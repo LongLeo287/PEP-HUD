@@ -57,6 +57,7 @@ def main() -> int:
                 assert not any(r.startswith("pil/_avif") or "/_avif." in r for r in rel_lower), "PIL/_avif leaked!"
                 assert not any(r.startswith("pil/_webp") or "/_webp." in r for r in rel_lower), "PIL/_webp leaked!"
                 assert not any(r.endswith("workbench.py") for r in rel_lower), "workbench.py leaked!"
+                assert any(r.startswith("tzdata/zoneinfo/") for r in rel_lower), "tzdata IANA zoneinfo missing from portable bundle!"
 
             ps_expr = (
                 f"(Get-Item -LiteralPath '{exe}').VersionInfo | "

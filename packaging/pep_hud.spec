@@ -11,7 +11,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 
 ROOT = Path(SPECPATH).resolve().parent
 EDITION = os.environ.get("PEP_HUD_EDITION", "latin").strip().lower()
-VERSION = os.environ.get("PEP_HUD_VERSION", "1.0.1").strip()
+VERSION = os.environ.get("PEP_HUD_VERSION", "1.0.2").strip()
 STAGE_DIR = Path(os.environ["PEP_HUD_STAGE_DIR"]).resolve()
 
 datas: list[tuple[str, str]] = [

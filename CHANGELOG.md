@@ -3,6 +3,18 @@
 All notable changes to **PEP HUD** are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.0.2] - 2026-12-24
+
+### Fixed
+- **Auto-Updater Streaming, Progress UI & PowerShell 5.1 Launch Fix**: Fixed the Windows PowerShell 5.1 `DETACHED_PROCESS` launch bug that prevented in-place updates from executing; replaced full-buffer downloads with 64 KB chunked disk streaming, incremental SHA-256 verification, background ZIP extraction, a native `CozyProgressBar` with live `%`, `MB/MB`, `MB/s`, ETA, phase labels, Cancel button, a Stage-then-Prompt install confirmation dialog, and detailed `data/logs/updater.log` diagnostics.
+- **Anti-Zombie Process & Single-Instance Hardening**: Enforced global session-wide Win32 Named Mutex locks for both Manager and Overlay (blocking duplicates across folders), attached Manager-spawned Overlay child processes to a Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) to eliminate orphaned background processes, and hardened `apply-pep-hud-update.ps1` to wait cleanly, force-stop any stuck process locking `app_root`, and guarantee a single clean relaunch while preserving `./data/`.
+- **Uniform Activity Overlay Text Baselines**: Replaced glyph ink-bbox vertical stepping with fixed font-metric baseline positioning (`compute_activity_text_baselines`) across 1-, 2-, and 3-line cards so species names with descenders (`g/y/p`) or stacked Vietnamese diacritics share identical baselines and line spacing at every `game_scale`.
+- **Crisp Status Bar Numeral Kerning**: Replaced wide per-digit monospace boxes on counter/metric numerals with natural proportional kerning inside `_stable_text_width`-locked chips (eliminating `1 8`, `3 49`, `4 21` gaps) while centering proportional digit pairs inside fixed clock slots for `HH:MM:SS` zero-jitter ticking.
+- **Windows IANA DST Timezone Support (`tzdata`)**: Declared and bundled `tzdata` in `pyproject.toml`, `setup_ocr.ps1`, and PyInstaller Portable builds so America/Europe server daily reset conversions follow IANA daylight-saving rules accurately year-round.
+
+### Added
+- **Settings → Error Log Viewer (`Nhật ký lỗi`)**: Added a dedicated privacy-safe Error Log panel inside Settings (localized across all 15 languages) aggregating Manager (`manager-error.log` rotating + unhandled exception hooks), Overlay (`fishing-overlay.log`), and Auto-Updater (`updater.log`) warnings/errors with automatic redaction of 9-digit UIDs (`UID:[REDACTED]`) and Windows profile usernames (`C:\Users\<USER>\`), plus Refresh, Copy, Open Log Folder, and Clear actions.
+
 ## [1.0.1] - 2026-12-24
 
 ### Fixed

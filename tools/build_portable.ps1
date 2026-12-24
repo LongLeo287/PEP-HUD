@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 <#
 .SYNOPSIS
-    Build PEP HUD v1.0.1 Portable Windows x64 Editions (Latin & CJK/Non-Latin).
+    Build PEP HUD v1.0.2 Portable Windows x64 Editions (Latin & CJK/Non-Latin).
 #>
 param(
     [ValidateSet('latin', 'cjk', 'all')]
@@ -15,7 +15,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$version = '1.0.1'
+$version = '1.0.2'
 
 if ([string]::IsNullOrWhiteSpace($Python)) {
     $Python = Join-Path $root '.ocr-venv\Scripts\python.exe'

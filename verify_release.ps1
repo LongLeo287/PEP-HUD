@@ -130,7 +130,7 @@ try {
         $pepHudExe = Join-Path $scriptDir 'pep-hud.exe'
         if (-not (Test-Path -LiteralPath $pepHudExe)) { $pepHudExe = Join-Path $scriptDir 'pep-hud' }
         Invoke-Checked $pepHudExe @('--version')
-        $nativeSmoke = "import sys, fishing_intelligence as fi; from fishing_intelligence.i18n import APP_VERSION; assert fi.__version__ == APP_VERSION == '1.0.1'; assert 'webview' not in sys.modules; print(f'PASS Native PEP HUD v{APP_VERSION}: zero WebView2, zero legacy web_panel/desktop_launcher')"
+        $nativeSmoke = "import sys, zoneinfo, fishing_intelligence as fi; from fishing_intelligence.i18n import APP_VERSION; assert fi.__version__ == APP_VERSION == '1.0.2'; assert zoneinfo.ZoneInfo('America/New_York') is not None; assert 'webview' not in sys.modules; print(f'PASS Native PEP HUD v{APP_VERSION}: zero WebView2, tzdata IANA DST ready')"
         Invoke-Checked $installed @('-I', '-X', 'utf8', '-c', $nativeSmoke)
     } finally {
         Pop-Location
