@@ -45,17 +45,12 @@ jobs:
       - name: Smoke-test both built portable EXEs
         shell: pwsh
         run: |
-          foreach ($ed in @('latin', 'cjk')) {
-            $zip = Get-ChildItem -LiteralPath dist -Filter "PEP-HUD-*-win64-$ed-portable.zip" | Select-Object -First 1
-            $tmp = Join-Path $env:RUNNER_TEMP "smoke-$ed"
-            if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-            Expand-Archive -LiteralPath $zip.FullName -DestinationPath $tmp -Force
-            $exe = Get-ChildItem -LiteralPath $tmp -Recurse -Filter 'PEP-HUD.exe' | Select-Object -First 1
-            & $exe.FullName --version
-            if ($LASTEXITCODE -ne 0) { throw "Version smoke failed for $ed" }
-            & $exe.FullName --self-check
-            if ($LASTEXITCODE -ne 0) { throw "Self-check smoke failed for $ed" }
-          }
+          $zips = @(
+            (Get-ChildItem -LiteralPath dist -Filter 'PEP-HUD-*-win64-latin-portable.zip' | Select-Object -First 1).FullName,
+            (Get-ChildItem -LiteralPath dist -Filter 'PEP-HUD-*-win64-cjk-portable.zip' | Select-Object -First 1).FullName
+          )
+          .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py --zip $zips[0] --zip $zips[1]
+          if ($LASTEXITCODE -ne 0) { throw 'Portable EXE smoke test failed' }
 
       - name: Upload release artifacts
         if: startsWith(github.ref, 'refs/tags/v')
