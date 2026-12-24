@@ -16,18 +16,20 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from fishing_intelligence.i18n import APP_VERSION  # noqa: E402
 from fishing_intelligence.updater import parse_sha256sums  # noqa: E402
 
 
 def main() -> int:
     dist = ROOT / "dist"
+    expected_pe_ver = f"{APP_VERSION}.0"
     sums_text = (dist / "SHA256SUMS.txt").read_text(encoding="utf-8")
     print("=== dist/SHA256SUMS.txt ===")
     print(sums_text.strip())
     sums = parse_sha256sums(sums_text)
 
     for edition in ("latin", "cjk"):
-        zpath = dist / f"PEP-HUD-v1.0.0-win64-{edition}-portable.zip"
+        zpath = dist / f"PEP-HUD-v{APP_VERSION}-win64-{edition}-portable.zip"
         size_bytes = zpath.stat().st_size
         sha = hashlib.sha256(zpath.read_bytes()).hexdigest()
         assert sums.get(zpath.name) == sha, (zpath.name, sums.get(zpath.name), sha)
@@ -69,8 +71,8 @@ def main() -> int:
             )
             pe_info = json.loads(pe_res.stdout.strip())
             print("PE VersionInfo:", json.dumps(pe_info, ensure_ascii=False))
-            assert pe_info["FileVersion"] == "1.0.0.0", pe_info
-            assert pe_info["ProductVersion"] == "1.0.0.0", pe_info
+            assert pe_info["FileVersion"] == expected_pe_ver, pe_info
+            assert pe_info["ProductVersion"] == expected_pe_ver, pe_info
             assert pe_info["CompanyName"] == "LongLeo", pe_info
             assert pe_info["ProductName"] == "PEP HUD", pe_info
             assert pe_info["LegalCopyright"] == "Copyright (c) 2026 LongLeo", pe_info
@@ -83,7 +85,7 @@ def main() -> int:
             ver = subprocess.run([str(exe), "--version"], cwd=tmp_path, env=clean_env, capture_output=True, text=True)
             print("--version rc:", ver.returncode, "stdout:", repr(ver.stdout.strip()))
             assert ver.returncode == 0, ver.stdout + ver.stderr
-            assert f"PEP HUD 1.0.0 ({edition})" in ver.stdout, ver.stdout
+            assert f"PEP HUD {APP_VERSION} ({edition})" in ver.stdout, ver.stdout
 
             chk = subprocess.run(
                 [str(exe), "--self-check", "--verify-runtime"],
@@ -106,7 +108,7 @@ def main() -> int:
             assert int(rt_checks["ocr"].get("inferences") or 0) >= 1, rt_checks["ocr"]
             rec_text = str(rt_checks["ocr"].get("recognized_text") or "").upper()
             assert "PEP" in rec_text and "2026" in rec_text, rt_checks["ocr"]
-            assert report["version"] == "1.0.0"
+            assert report["version"] == APP_VERSION
             assert report["edition"] == edition
             assert report["frozen"] is True
             assert report["portable_beside_root"] is True

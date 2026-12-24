@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "petit-planet-tools"
-version = "1.0.0"
+version = "1.0.1"
 description = "PEP HUD — Read-only native Petit Planet overlay, 15-language catalog, and session tracker"
 readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }

@@ -3,6 +3,17 @@
 All notable changes to **PEP HUD** are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.0.1] - 2026-12-24
+
+### Fixed
+- **Unified Viewport/Scene HUD Scaling (`game_scale`)**: Replaced OS-DPI-only overlay scaling with viewport/scene-relative scaling (`compute_game_scale(w, h) = clamp(min(w/1728, h/1080), 0.60, 3.00)`) across both Status Bar and Activity Overlay so HUD proportions stay crisp and balanced across `1280×720` windowed, `1600×900`, `1920×1080`, `2560×1440` (2K), `2560×1600` (16:10), `3440×1440` (21:9), `3840×2160` (4K at `2.0×`), and letterboxed/pillarboxed viewports, with live runtime resize tracking.
+- **Petit Planet Unity `Expand(1920×1080)` ROI Anchoring**: Anchored all gameplay gate, reward-ribbon, stamina, UID, and 3-tier dock ROIs to their actual viewport edges/corners/centers using Petit Planet's verified Unity `CanvasScaler` `Expand(1920×1080)` scale (exact `0.50×` at `1280×720` relative to `2560×1600`), unlocked the reward-ribbon and fast stamina pipeline on 16:9 / 2K / 4K / ultrawide viewports, and aligned 720p HSV stamina and UID watermark thresholds.
+- **Top-Left Third-Party FPS Overlay Resilience**: Preserved fail-closed gameplay admission and single-line local reward-ribbon ownership when an external top-left FPS overlay covers the `Esc` keycap while all three bottom-left shortcuts (`Q`/`C`/`Enter`) and the bottom-right UID watermark remain visible.
+- **16:10 Status Bar Row 3 Icon Preservation**: Prevented horizontal tightening from stripping Row 3 category icons or collapsing vertical breathing room on `2560×1600`.
+
+### Added
+- **Code Signing Preparation (`v1.1.0` Readiness)**: Added `CODE_SIGNING_POLICY.md`, `docs/SIGNPATH_SETUP.md`, `packaging/signpath-artifact-config.xml`, and opt-in SignPath.io gated release CI hooks (`SIGNPATH_ENABLED=true`).
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

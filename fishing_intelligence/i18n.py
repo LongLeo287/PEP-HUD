@@ -23,7 +23,7 @@ import sys
 from typing import Any, Mapping
 
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 DEFAULT_LANGUAGE = "vi"
 DEFAULT_EDITION = "latin"
 SUPPORTED_EDITIONS: tuple[str, ...] = ("latin", "cjk")

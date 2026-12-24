@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 <#
 .SYNOPSIS
-    Build PEP HUD v1.0.0 Portable Windows x64 Editions (Latin & CJK/Non-Latin).
+    Build PEP HUD v1.0.1 Portable Windows x64 Editions (Latin & CJK/Non-Latin).
 #>
 param(
     [ValidateSet('latin', 'cjk', 'all')]
@@ -15,7 +15,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$version = '1.0.0'
+$version = '1.0.1'
 
 if ([string]::IsNullOrWhiteSpace($Python)) {
     $Python = Join-Path $root '.ocr-venv\Scripts\python.exe'
@@ -241,6 +241,7 @@ print(f'Staged {edition} cleanly in {stage}')
     if ($LASTEXITCODE -ne 0) { throw "Staging failed for $ed" }
 
     $env:PEP_HUD_EDITION = $ed
+    $env:PEP_HUD_VERSION = $version
     $env:PEP_HUD_STAGE_DIR = $stageDir
     $pyiWork = Join-Path $root "build\pyi-$ed"
     $pyiDist = Join-Path $root "build\pyi-dist-$ed"
