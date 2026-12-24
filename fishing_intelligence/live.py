@@ -76,6 +76,10 @@ class RegionOfInterest:
     name: str
     rect: tuple[int, int, int, int]
     reference_size: tuple[int, int] | None = None
+    # Runtime anchor in viewport-relative coordinates. ``rect`` remains the
+    # legacy/reference rectangle for diagnostics and API compatibility, but a
+    # normalized anchor is always mapped from the current frame/scene size.
+    normalized_rect: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -88,11 +92,18 @@ class RegionOfInterest:
             len(self.reference_size) != 2 or any(value <= 0 for value in self.reference_size)
         ):
             raise ValueError("reference_size must contain two positive dimensions")
+        if self.normalized_rect is not None:
+            if len(self.normalized_rect) != 4 or any(value < 0 for value in self.normalized_rect):
+                raise ValueError("normalized_rect must contain four non-negative values")
+            if self.normalized_rect[2] <= 0 or self.normalized_rect[3] <= 0:
+                raise ValueError("normalized_rect must have positive dimensions")
+            if self.normalized_rect[0] + self.normalized_rect[2] > 1.000001 or self.normalized_rect[1] + self.normalized_rect[3] > 1.000001:
+                raise ValueError("normalized_rect must fit within the viewport")
 
     def for_frame(self, frame: CaptureFrame) -> tuple[int, int, int, int]:
         if self.name == "catch_result_lower_left" and _uses_reward_ribbon(frame):
             return _RIBBON_ROIS["panel"].for_frame(frame)
-        if frame.scene_rect is None or self.reference_size is None:
+        if frame.scene_rect is None or (self.reference_size is None and self.normalized_rect is None):
             return self.map_to(frame.width, frame.height)
         x, y, w, h = frame.scene_rect
         a, b, rw, rh = self.map_to(w, h)
@@ -102,7 +113,13 @@ class RegionOfInterest:
         if frame_width <= 0 or frame_height <= 0:
             raise ValueError("frame dimensions must be positive")
         x, y, width, height = self.rect
-        if self.reference_size is not None:
+        if self.normalized_rect is not None:
+            nx, ny, nw, nh = self.normalized_rect
+            x = round(nx * frame_width)
+            y = round(ny * frame_height)
+            width = round(nw * frame_width)
+            height = round(nh * frame_height)
+        elif self.reference_size is not None:
             ref_width, ref_height = self.reference_size
             x = round(x * frame_width / ref_width)
             y = round(y * frame_height / ref_height)
@@ -119,6 +136,27 @@ class RegionOfInterest:
 
 ROI = RegionOfInterest
 Roi = RegionOfInterest
+
+
+def _normalized_roi(
+    name: str,
+    rect: tuple[int, int, int, int],
+    reference_size: tuple[int, int],
+) -> RegionOfInterest:
+    """Create a viewport-relative ROI from one calibration receipt.
+
+    The integer rectangle is retained only as a human-readable calibration
+    record. Runtime mapping uses normalized ``x/y/w/h`` against the actual
+    frame or detected scene viewport, so a 2560x1600 owner capture cannot
+    become an implicit physical-pixel dependency.
+    """
+    rw, rh = reference_size
+    x, y, width, height = rect
+    return RegionOfInterest(
+        name,
+        rect,
+        normalized_rect=(x / rw, y / rh, width / rw, height / rh),
+    )
 
 # Result panels move with the game viewport. These are semantic reference
 # anchors, not a single fixed screenshot scale. The adaptive adapter checks
@@ -259,7 +297,7 @@ def _reward_quantity(lines, fields, metric_regions):
 # Calibrated on the native 16:10 playfield. Convert every dependent crop
 # through the same viewport transform, including actor and gauge evidence.
 _RIBBON_ROIS = {
-    name: RegionOfInterest(name, rect, (2560, 1600))
+    name: _normalized_roi(name, rect, (2560, 1600))
     for name, rect in {
         "panel": (0, 854, 667, 100),
         "glyphs": (98, 875, 420, 60),
@@ -932,8 +970,8 @@ STATUS_DOCK_TIERS = (
     STATUS_DOCK_ABOVE_SHARE,
     STATUS_DOCK_ABOVE_FARM,
 )
-_BANNER_STACK_DIFF_16_10 = RegionOfInterest("banner_stack_diff_16_10", (0, 854, 667, 200), (2560, 1600))
-_BANNER_STACK_DIFF_16_9 = RegionOfInterest("banner_stack_diff_16_9", (0, 576, 500, 136), (1920, 1080))
+_BANNER_STACK_DIFF_16_10 = _normalized_roi("banner_stack_diff_16_10", (0, 854, 667, 200), (2560, 1600))
+_BANNER_STACK_DIFF_16_9 = _normalized_roi("banner_stack_diff_16_9", (0, 576, 500, 136), (1920, 1080))
 _INTERACTION_KEY = RegionOfInterest("key_f", (1685, 953, 36, 32), (2560, 1600))
 _INTERACTION_TEXT = RegionOfInterest("interaction", (1760, 925, 190, 85), (2560, 1600))
 _PURCHASE_COIN = RegionOfInterest("purchase_coin", (1840, 935, 220, 65), (2560, 1600))
@@ -1092,7 +1130,7 @@ def _pending_reward_rows(frame: CaptureFrame) -> tuple[int, float]:
     mask = 0
     score = 0.
     for index, row in enumerate(rows):
-        rect = RegionOfInterest("row", row, reference).for_frame(frame)
+        rect = _normalized_roi("row", row, reference).for_frame(frame)
         quality = _ribbon_score(frame, rect) if ribbon else float(_has_text(frame, rect))
         if quality:
             mask |= 1 << index
@@ -3904,7 +3942,7 @@ class LiveCatchPanelAdapter:
                 rows = _STACKED_BANNER_ROWS_16_9
                 reference = DEFAULT_REFERENCE_SIZE
             rois.extend(
-                RegionOfInterest(f"activity_banner_row_{index}", rect, reference_size=reference)
+                _normalized_roi(f"activity_banner_row_{index}", rect, reference)
                 for index, rect in enumerate(rows, 1)
             )
 
