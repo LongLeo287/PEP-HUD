@@ -729,6 +729,35 @@ def _apply_catalog_extensions(connection: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_market_refs_kind ON catalog_market_references(market_kind, category);
 
+        CREATE TABLE IF NOT EXISTS catalog_crafting_recipes (
+            id INTEGER PRIMARY KEY,
+            diy_game_item_id INTEGER UNIQUE,
+            output_game_item_id INTEGER,
+            output_entity_id INTEGER REFERENCES catalog_entities(id) ON DELETE SET NULL,
+            output_canonical_id TEXT,
+            output_name_vi TEXT NOT NULL,
+            output_name_en TEXT,
+            category TEXT,
+            rarity TEXT,
+            sell_value REAL,
+            source_url TEXT NOT NULL,
+            source_snapshot_id INTEGER REFERENCES source_snapshots(id) ON DELETE SET NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_crafting_recipes_output ON catalog_crafting_recipes(output_entity_id, output_game_item_id);
+
+        CREATE TABLE IF NOT EXISTS catalog_crafting_ingredients (
+            crafting_recipe_id INTEGER NOT NULL REFERENCES catalog_crafting_recipes(id) ON DELETE CASCADE,
+            material_game_item_id INTEGER NOT NULL,
+            material_entity_id INTEGER REFERENCES catalog_entities(id) ON DELETE SET NULL,
+            material_canonical_id TEXT,
+            material_name_vi TEXT NOT NULL,
+            material_name_en TEXT,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            PRIMARY KEY (crafting_recipe_id, material_game_item_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_crafting_ing_mat ON catalog_crafting_ingredients(material_entity_id, material_game_item_id);
+
         CREATE TABLE IF NOT EXISTS entity_i18n (
             entity_id INTEGER NOT NULL REFERENCES catalog_entities(id) ON DELETE CASCADE,
             lang TEXT NOT NULL,
