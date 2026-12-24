@@ -1879,6 +1879,135 @@ def _remove_noactivate_wndproc(hwnd: int | None, user32=None) -> bool:
         return False
 
 
+_WDA_NONE = 0x00000000
+_WDA_EXCLUDEFROMCAPTURE = 0x00000011
+_EVENT_SYSTEM_FOREGROUND = 0x0003
+_WINEVENT_OUTOFCONTEXT = 0x0000
+_WINEVENT_SKIPOWNPROCESS = 0x0002
+_WINEVENTPROC_TYPE = ctypes.WINFUNCTYPE(
+    None,
+    wintypes.HANDLE,
+    wintypes.DWORD,
+    wintypes.HWND,
+    wintypes.LONG,
+    wintypes.LONG,
+    wintypes.DWORD,
+    wintypes.DWORD,
+)
+
+
+def _apply_display_affinity(hwnd: int | None, exclude_from_capture: bool, user32=None) -> bool:
+    """Apply ``SetWindowDisplayAffinity`` (``WDA_EXCLUDEFROMCAPTURE = 0x11``) with safe fallback.
+
+    Excludes the overlay HWND from screenshots, OBS/screen capture, and Windows
+    Graphics Capture (preventing any possibility of WGC self-capturing the HUD).
+    On older Windows builds (< Win10 2004) where ``0x11`` is unsupported, fails
+    safely to ``False`` without raising.
+    """
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return False
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        fn = getattr(u32, "SetWindowDisplayAffinity", None)
+        if fn is None:
+            return False
+        fn.argtypes = (wintypes.HWND, wintypes.DWORD)
+        fn.restype = wintypes.BOOL
+        affinity = _WDA_EXCLUDEFROMCAPTURE if exclude_from_capture else _WDA_NONE
+        ok = bool(fn(wintypes.HWND(hwnd), wintypes.DWORD(affinity)))
+        if not ok and exclude_from_capture:
+            _LOG.debug(
+                "SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) unsupported on this OS build (hwnd=0x%X err=%d)",
+                hwnd, ctypes.get_last_error(),
+            )
+        return ok
+    except Exception:
+        _LOG.debug("SetWindowDisplayAffinity skipped (hwnd=0x%X)", hwnd, exc_info=True)
+        return False
+
+
+class WinEventForegroundHook:
+    """Out-of-context Win32 ``EVENT_SYSTEM_FOREGROUND`` hook for <5ms Alt-Tab reactions.
+
+    Installed on the Tk main thread so Windows dispatches foreground-change
+    notifications directly through Tk's message loop with zero extra threads.
+    Always falls back cleanly to polling when unavailable or on non-Windows.
+    """
+
+    def __init__(self, on_foreground: Callable[[int], None], *, user32=None) -> None:
+        self._on_foreground = on_foreground
+        self._user32 = user32
+        self._handle: int | None = None
+        self._cb: object | None = None
+
+    @property
+    def active(self) -> bool:
+        return bool(self._handle)
+
+    def start(self) -> bool:
+        if sys.platform != "win32" or self._handle:
+            return bool(self._handle)
+        try:
+            u32 = self._user32 or _private_win32_dll("user32")
+            set_hook = getattr(u32, "SetWinEventHook", None)
+            if set_hook is None:
+                return False
+            set_hook.argtypes = (
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.HMODULE,
+                _WINEVENTPROC_TYPE,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.DWORD,
+            )
+            set_hook.restype = wintypes.HANDLE
+
+            @_WINEVENTPROC_TYPE
+            def _proc(_hook, event, hwnd, _id_obj, _id_child, _thread, _time):
+                if int(event) == _EVENT_SYSTEM_FOREGROUND:
+                    try:
+                        self._on_foreground(int(hwnd) if hwnd else 0)
+                    except Exception:
+                        _LOG.debug("foreground event callback error", exc_info=True)
+
+            handle = set_hook(
+                _EVENT_SYSTEM_FOREGROUND,
+                _EVENT_SYSTEM_FOREGROUND,
+                0,
+                _proc,
+                0,
+                0,
+                _WINEVENT_OUTOFCONTEXT | _WINEVENT_SKIPOWNPROCESS,
+            )
+            handle_int = int(handle) if handle else 0
+            if not handle_int:
+                return False
+            self._user32 = u32
+            self._cb = _proc
+            self._handle = handle_int
+            return True
+        except Exception:
+            _LOG.debug("SetWinEventHook unavailable; using poll fallback", exc_info=True)
+            return False
+
+    def close(self) -> None:
+        handle, self._handle = self._handle, None
+        cb, self._cb = self._cb, None
+        del cb
+        if not handle or sys.platform != "win32":
+            return
+        try:
+            u32 = self._user32 or _private_win32_dll("user32")
+            unhook = getattr(u32, "UnhookWinEvent", None)
+            if unhook is not None:
+                unhook.argtypes = (wintypes.HANDLE,)
+                unhook.restype = wintypes.BOOL
+                unhook(wintypes.HANDLE(handle))
+        except Exception:
+            _LOG.debug("UnhookWinEvent skipped", exc_info=True)
+
+
 def _show_windows_overlay(
     root,
     user32,
@@ -1886,6 +2015,7 @@ def _show_windows_overlay(
     *,
     per_pixel_alpha: bool = False,
     show_window: bool = True,
+    exclude_from_capture: bool = True,
 ) -> tuple[int, int]:
     """Style Tk's outer HWND while hidden, then optionally show it without activation.
 
@@ -1913,6 +2043,7 @@ def _show_windows_overlay(
     if user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & _INPUT_PASSTHROUGH != _INPUT_PASSTHROUGH:
         raise OverlayUnavailable("Windows did not apply the overlay input styles")
     _install_noactivate_wndproc(hwnd, user32)
+    _apply_display_affinity(hwnd, exclude_from_capture, user32)
 
     if opacity is not None and not per_pixel_alpha:
         user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, ctypes.c_ubyte, wintypes.DWORD)
@@ -2900,6 +3031,7 @@ class DesktopOverlay:
                         # with ShowWindow(SW_SHOWNOACTIVATE) so there is ZERO blank/stale flash!
                         hwnd, _ = _show_windows_overlay(
                             self.root, user32, None, per_pixel_alpha=True, show_window=False,
+                            exclude_from_capture=bool(getattr(self.settings, "exclude_from_capture", True)),
                         )
                         first_init = self._native_hwnd is None
                         if first_init:
@@ -2914,6 +3046,7 @@ class DesktopOverlay:
                     else:
                         hwnd, style = _show_windows_overlay(
                             self.root, user32, 0.0, per_pixel_alpha=False, show_window=True,
+                            exclude_from_capture=bool(getattr(self.settings, "exclude_from_capture", True)),
                         )
                         if self._native_hwnd is None:
                             self._native_hwnd = hwnd
@@ -2982,6 +3115,7 @@ class DesktopOverlay:
                         # BEFORE revealing so the Status Bar appears with zero first-frame flash.
                         hwnd, _ = _show_windows_overlay(
                             self.status_root, user32, None, per_pixel_alpha=True, show_window=False,
+                            exclude_from_capture=bool(getattr(self.status_settings, "exclude_from_capture", True)),
                         )
                         first_init = getattr(self, "_status_native_hwnd", None) is None
                         if first_init:
@@ -2997,6 +3131,7 @@ class DesktopOverlay:
                     else:
                         hwnd, style = _show_windows_overlay(
                             self.status_root, user32, 0.0, per_pixel_alpha=False, show_window=True,
+                            exclude_from_capture=bool(getattr(self.status_settings, "exclude_from_capture", True)),
                         )
                         if getattr(self, "_status_native_hwnd", None) is None:
                             self._status_native_hwnd = hwnd
@@ -4725,6 +4860,8 @@ class DesktopOverlay:
                 self.root.attributes("-alpha", settings.opacity)
         except Exception:
             pass
+        if sys.platform == "win32" and getattr(self, "_native_hwnd", None):
+            _apply_display_affinity(self._native_hwnd, bool(getattr(settings, "exclude_from_capture", True)))
         if not settings.visible:
             if sys.platform == "win32" and self._native_hwnd:
                 user32 = _private_win32_dll("user32")
@@ -4749,6 +4886,8 @@ class DesktopOverlay:
                     self.status_root.attributes("-alpha", settings.opacity)
             except Exception:
                 pass
+            if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
+                _apply_display_affinity(self._status_native_hwnd, bool(getattr(settings, "exclude_from_capture", True)))
             if not settings.visible:
                 if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
                     user32 = _private_win32_dll("user32")
@@ -6373,6 +6512,73 @@ class DesktopOverlay:
             _LOG.debug("status clock tick error", exc_info=True)
         self._schedule_status_clock_timer()
 
+    _PLAYTIME_HEARTBEAT_INTERVAL_S = 45.0
+
+    def _maybe_heartbeat_playtime(self, now_mono: float) -> bool:
+        """Persist elapsed PlayTime to SQLite every 45s without closing the open session."""
+        session = getattr(self, "_process_session", None)
+        history = getattr(self, "_history", None)
+        if session is None or history is None:
+            return False
+        hb_fn = getattr(history, "heartbeat", None)
+        if not callable(hb_fn):
+            return False
+        last_hb = getattr(self, "_last_playtime_heartbeat_mono", None)
+        if last_hb is not None and (now_mono - float(last_hb)) < self._PLAYTIME_HEARTBEAT_INTERVAL_S:
+            return False
+        try:
+            hb_fn(session, now_mono)
+            self._last_playtime_heartbeat_mono = now_mono
+            return True
+        except sqlite3.Error:
+            _LOG.debug("playtime heartbeat deferred on history lock", exc_info=True)
+            return False
+
+    def _on_foreground_event(self, fg_hwnd: int) -> None:
+        """React to Win32 ``EVENT_SYSTEM_FOREGROUND`` in <5ms for instant Alt-Tab hide/show."""
+        if getattr(self, "_stopped", False):
+            return
+        validator = getattr(self, "target_validator", None)
+        if validator is None:
+            return
+        validated = getattr(self, "_validated_target", None)
+        owns_fn = getattr(getattr(validator, "provider", None), "owns_foreground", None)
+
+        def _is_target_fg(target_hwnd: int | None) -> bool:
+            if not target_hwnd or not fg_hwnd:
+                return False
+            if callable(owns_fn):
+                try:
+                    return bool(owns_fn(fg_hwnd, target_hwnd))
+                except Exception:
+                    return int(fg_hwnd) == int(target_hwnd)
+            return int(fg_hwnd) == int(target_hwnd)
+
+        if validated is not None and not _is_target_fg(validated.hwnd):
+            if getattr(self, "_focus_cutoff", None) is None:
+                self._focus_cutoff = self._clock()
+            self._discard = True
+            if getattr(self, "_visible", False) or getattr(self, "_status_visible", False):
+                self._hide()
+                _LOG.info("hidden immediately via WinEventHook: foreground=0x%X", int(fg_hwnd))
+            return
+
+        if not (getattr(self, "_visible", False) or getattr(self, "_status_visible", False)):
+            target_now = validator.validate()
+            if target_now is not None and _is_target_fg(target_now.hwnd):
+                self._next_poll = 0.0
+                if not getattr(self, "_fg_wake_scheduled", False) and hasattr(self, "root"):
+                    self._fg_wake_scheduled = True
+                    try:
+                        self.root.after(0, self._on_foreground_return)
+                    except Exception:
+                        self._fg_wake_scheduled = False
+
+    def _on_foreground_return(self) -> None:
+        self._fg_wake_scheduled = False
+        if not getattr(self, "_stopped", False):
+            self.refresh()
+
     def _tick_status(self) -> None:
         # Advance clock, playtime (every single second via monotonic time), and
         # fast HsvStaminaOcr deltas independently of vision-worker OCR latency.
@@ -6383,6 +6589,7 @@ class DesktopOverlay:
                 self._status_visible = False
             self._last_status_tick_key = None
             return
+        self._maybe_heartbeat_playtime(self._clock())
         if (not getattr(self, "_gameplay_active", True) or self._scene_expired()
                 or getattr(self, "_focus_cutoff", None) is not None
                 or getattr(self, "_discard", False)):
@@ -6571,6 +6778,10 @@ class DesktopOverlay:
             return
         try:
             self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vision")
+            if sys.platform == "win32" and getattr(self, "target_validator", None) is not None:
+                hook = WinEventForegroundHook(self._on_foreground_event)
+                if hook.start():
+                    self._foreground_hook = hook
             self._schedule_status_clock_timer()
             self.refresh()
             self.root.mainloop()
@@ -6598,6 +6809,9 @@ class DesktopOverlay:
         self._stopped = True
         self._cancel_status_clock_timer()
         with ExitStack() as cleanup:
+            if getattr(self, "_foreground_hook", None) is not None:
+                cleanup.callback(self._foreground_hook.close)
+                self._foreground_hook = None
             if getattr(self, "_activity_layered_surface", None) is not None:
                 cleanup.callback(self._activity_layered_surface.close)
             if getattr(self, "_status_layered_surface", None) is not None:

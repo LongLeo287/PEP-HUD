@@ -677,6 +677,14 @@
       "value": "Độ trong suốt",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Ẩn HUD khỏi ảnh chụp màn hình / OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Loại trừ Status Bar và Activity Overlay khỏi ảnh chụp, quay màn hình và WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Hiện Hàng 3 (Phần nhặt)",
       "origin": "app_ui"

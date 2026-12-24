@@ -727,6 +727,14 @@
       "value": "Deckkraft",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "HUD in Screenshots & OBS ausblenden",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Schließt Statusleiste und Aktivitäts-Overlay von Screenshots, OBS und WGC aus (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Zeile 3 anzeigen (Sammeln)",
       "origin": "app_ui"

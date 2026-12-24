@@ -727,6 +727,14 @@
       "value": "Opacidade",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Ocultar HUD em capturas e OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Exclui a barra de status e a sobreposição de capturas de tela, OBS e WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Mostrar linha 3 (Coleta)",
       "origin": "app_ui"

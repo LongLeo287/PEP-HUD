@@ -728,6 +728,14 @@
       "value": "Opasitas",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Sembunyikan HUD dari tangkapan layar & OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Kecualikan Status Bar dan Activity Overlay dari tangkapan layar, OBS, dan WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Tampilkan Baris 3 (Kumpul)",
       "origin": "app_ui"

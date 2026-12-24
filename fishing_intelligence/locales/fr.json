@@ -727,6 +727,14 @@
       "value": "Opacité",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Masquer le HUD des captures et dOBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Exclut la barre détat et loverlay dactivité des captures, dOBS et de WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Afficher la ligne 3 (Récolte)",
       "origin": "app_ui"

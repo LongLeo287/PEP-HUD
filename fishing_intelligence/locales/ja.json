@@ -727,6 +727,14 @@
       "value": "不透明度",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "スクリーンショット・OBSからHUDを隠す",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "ステータスバーとアクティビティオーバーレイを撮影・配信・WGCから除外します（Win10 2004以降）。",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "3行目を表示 (採集)",
       "origin": "app_ui"

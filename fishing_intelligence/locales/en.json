@@ -706,6 +706,14 @@
       "value": "Opacity",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Hide HUD from screenshots & OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Exclude Status Bar and Activity Overlay from screenshots, OBS capture, and WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Show Row 3 (Gather)",
       "origin": "app_ui"

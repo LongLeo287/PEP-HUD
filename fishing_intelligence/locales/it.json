@@ -727,6 +727,14 @@
       "value": "Opacità",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Nascondi HUD da screenshot e OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Esclude barra di stato e overlay da screenshot, OBS e cattura WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Mostra riga 3 (Raccolta)",
       "origin": "app_ui"

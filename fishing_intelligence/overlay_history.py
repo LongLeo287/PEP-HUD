@@ -280,6 +280,22 @@ class OverlayHistory:
         return ProcessSession(row["session_id"], row["pid"], datetime.fromisoformat(row["started_at"]),
                               row["start_source"], row["monotonic_origin"])
 
+    def heartbeat(self, session: ProcessSession, monotonic: float) -> float:
+        """Persist elapsed playtime for an open process session without closing it.
+
+        Called periodically (every ~45s) so accumulated PlayTime survives a
+        sudden game crash or power loss while keeping ``ended_at`` and
+        ``end_source`` strictly ``NULL`` until real process exit.
+        """
+        duration = session.elapsed(monotonic)
+        with self.connection:
+            self.connection.execute(
+                "UPDATE process_sessions SET duration_seconds=? "
+                "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                (duration, session.session_id),
+            )
+        return duration
+
     def finish(self, session: ProcessSession, ended_at: datetime | None, monotonic: float | None,
                *, source: str) -> None:
         duration = session.elapsed(monotonic) if monotonic is not None else None

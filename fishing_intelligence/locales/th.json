@@ -727,6 +727,14 @@
       "value": "ความโปร่งใส",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "ซ่อน HUD จากภาพหน้าจอและ OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "ยกเว้นแถบสถานะและโอเวอร์เลย์กิจกรรมจากการจับภาพหน้าจอ OBS และ WGC (Win10 2004+)",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "แสดงแถวที่ 3 (เก็บเกี่ยว)",
       "origin": "app_ui"

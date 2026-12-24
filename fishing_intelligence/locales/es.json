@@ -727,6 +727,14 @@
       "value": "Opacidad",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Ocultar HUD en capturas y OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Excluye la barra de estado y la superposición de capturas, OBS y WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Mostrar fila 3 (Recolección)",
       "origin": "app_ui"

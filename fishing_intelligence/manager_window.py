@@ -26,6 +26,7 @@ import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass, replace
 from datetime import datetime
+import gc
 from hashlib import sha256
 import logging
 import os
@@ -2496,6 +2497,10 @@ class PepHudManagerWindow:
         self._theme_var = tk.StringVar(value=self.theme)
         self._opacity_var = tk.DoubleVar(value=round(self.overlay_settings.opacity * 100))
         self._opacity_label_var = tk.StringVar(value=f"{round(self.overlay_settings.opacity * 100)}%")
+        self._exclude_capture_var = tk.BooleanVar(
+            value=bool(getattr(self.overlay_settings, "exclude_from_capture", True)),
+        )
+        self._tray_memory_trimmed: bool = False
         self._show_row3_var = tk.BooleanVar(value=bool(self.status_settings.show_status_gather_row))
         self._gather_vars = {
             cat: tk.BooleanVar(value=bool(self.status_settings.status_gather_categories.get(cat, True)))
@@ -3641,6 +3646,39 @@ class PepHudManagerWindow:
             pady=3,
         )
         self._opacity_badge.pack(side="left")
+
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        # Exclude Overlay from Screenshots / OBS / WGC (WDA_EXCLUDEFROMCAPTURE)
+        excl_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        excl_row.pack(fill="x", pady=2)
+        excl_text_col = tk.Frame(excl_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        excl_text_col.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            excl_text_col,
+            text=self._t("settings.exclude_from_capture"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w")
+        tk.Label(
+            excl_text_col,
+            text=self._t("settings.exclude_from_capture_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
+        self.exclude_capture_toggle = self._ui["CozyToggleSwitch"](
+            excl_row,
+            variable=self._exclude_capture_var,
+            command=self._on_exclude_capture_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.exclude_capture_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.exclude_capture_toggle)
 
     def _sync_lang_note_visibility(self) -> None:
         if not hasattr(self, "_lang_note_lbl"):
@@ -5018,6 +5056,7 @@ class PepHudManagerWindow:
         start_win = bool(self._start_windows_var.get())
         auto_check = bool(self._auto_check_updates_var.get())
         auto_install = bool(self._auto_install_updates_var.get())
+        exclude_cap = bool(self._exclude_capture_var.get())
 
         self.close_to_tray = close_tray
         self.start_with_windows = start_win
@@ -5032,6 +5071,7 @@ class PepHudManagerWindow:
                 start_with_windows=start_win,
                 auto_check_updates=auto_check,
                 auto_install_updates=auto_install,
+                exclude_from_capture=exclude_cap,
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
@@ -5048,6 +5088,7 @@ class PepHudManagerWindow:
                 start_with_windows=start_win,
                 auto_check_updates=auto_check,
                 auto_install_updates=auto_install,
+                exclude_from_capture=exclude_cap,
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
@@ -5102,6 +5143,9 @@ class PepHudManagerWindow:
         self._persist_overlay_and_status_settings()
 
     def _on_auto_update_prefs_changed(self) -> None:
+        self._persist_overlay_and_status_settings()
+
+    def _on_exclude_capture_changed(self) -> None:
         self._persist_overlay_and_status_settings()
 
     def _on_start_with_windows_changed(self) -> None:
@@ -6006,6 +6050,23 @@ class PepHudManagerWindow:
         except Exception:
             pass
 
+    def trim_memory_for_tray(self) -> dict[str, int]:
+        """Release transient image & list caches while minimized to System Tray."""
+        cleared = {
+            "icon_photos": len(self._icon_photo_cache),
+            "donate_qr_photos": len(self._donate_qr_photos),
+            "sessions_cache": len(self._sessions_cache),
+            "profiles_cache": len(self._profiles_cache),
+        }
+        self._close_donate_dialog()
+        self._icon_photo_cache.clear()
+        self._donate_qr_photos.clear()
+        self._sessions_cache.clear()
+        self._profiles_cache.clear()
+        self._tray_memory_trimmed = True
+        gc.collect()
+        return cleared
+
     def hide_to_tray(self) -> None:
         self._hidden_to_tray = True
         self._tray_popup.close()
@@ -6013,10 +6074,18 @@ class PepHudManagerWindow:
             self.window.withdraw()
         except Exception:
             pass
+        self.trim_memory_for_tray()
 
     def show_window(self) -> None:
         self._hidden_to_tray = False
         self._tray_popup.close()
+        if getattr(self, "_tray_memory_trimmed", False):
+            self._tray_memory_trimmed = False
+            try:
+                self.refresh_profiles()
+                self.refresh_history()
+            except Exception:
+                pass
         try:
             self.window.deiconify()
             self.window.state("normal")

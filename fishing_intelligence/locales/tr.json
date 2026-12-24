@@ -727,6 +727,14 @@
       "value": "Opaklık",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "HUDı ekran görüntülerinden ve OBSden gizle",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Durum çubuğu ve etkinlik katmanını ekran görüntüsü, OBS ve WGC yakalamasından hariç tutar (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Satır 3'ü Göster (Toplama)",
       "origin": "app_ui"

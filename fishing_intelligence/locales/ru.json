@@ -727,6 +727,14 @@
       "value": "Прозрачность",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "Скрывать HUD на скриншотах и в OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Исключает панель статуса и оверлей из скриншотов, OBS и захвата WGC (Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Показывать строку 3 (Сбор)",
       "origin": "app_ui"

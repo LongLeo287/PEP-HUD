@@ -727,6 +727,14 @@
       "value": "투명도",
       "origin": "app_ui"
     },
+    "exclude_from_capture": {
+      "value": "스크린샷 및 OBS에서 HUD 숨기기",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "상태 표시줄과 활동 오버레이를 화면 캡처, OBS 및 WGC에서 제외합니다(Win10 2004+).",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "3행 표시 (채집)",
       "origin": "app_ui"
