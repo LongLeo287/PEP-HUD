@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Centralized portable runtime storage path resolution for PEP HUD.
 
-Resolution priority (never defaults to ``%LOCALAPPDATA%``):
+Resolution priority (strictly portable and isolated):
 1. Explicit ``PEP_HUD_DATA_DIR`` environment override (CLI / tests).
 2. User-selected custom folder via ``data_dir_override`` in
    ``pep-hud-bootstrap.json`` beside the app root.
@@ -11,10 +11,8 @@ Resolution priority (never defaults to ``%LOCALAPPDATA%``):
 4. Safe fallback to ``Documents\\PEP HUD\\data`` ONLY when ``./data/`` is
    read-only or unwritable (e.g. installed under Program Files).
 
-Portable instances are strictly isolated: startup never silently copies or
-tracks profiles/history from ``%LOCALAPPDATA%``, ``%APPDATA%``, or other
-installations. ``migrate_legacy_data`` remains available only for explicit
-manual invocation.
+Each portable installation is strictly self-contained and never reads, tracks,
+or copies data from external app-data directories.
 """
 
 from __future__ import annotations
@@ -31,7 +29,6 @@ import tempfile
 from typing import Final
 
 BOOTSTRAP_CONFIG_NAME: Final[str] = "pep-hud-bootstrap.json"
-LEGACY_APP_DIR_NAME: Final[str] = "PetitPlanetTools"
 PORTABLE_DATA_DIR_NAME: Final[str] = "data"
 DOCUMENTS_APP_FOLDER: Final[str] = "PEP HUD"
 
@@ -40,19 +37,8 @@ PROFILES_DB_NAME: Final[str] = "profiles.sqlite3"
 USER_STATE_DB_NAME: Final[str] = "user-state.sqlite3"
 OVERLAY_SETTINGS_NAME: Final[str] = "overlay-settings.json"
 STATUS_BAR_SETTINGS_NAME: Final[str] = "status-bar-settings.json"
-LEGACY_OVERLAY_SETTINGS_NAME: Final[str] = "petit_planet_overlay_settings.json"
-LEGACY_STATUS_BAR_SETTINGS_NAME: Final[str] = "petit_planet_status_bar_settings.json"
 OVERLAY_LOG_NAME: Final[str] = "fishing-overlay.log"
 
-_SQLITE_MIGRATION_FILES: Final[tuple[str, ...]] = (
-    HISTORY_DB_NAME,
-    PROFILES_DB_NAME,
-    USER_STATE_DB_NAME,
-)
-_SETTINGS_MIGRATION_PAIRS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
-    (OVERLAY_SETTINGS_NAME, (OVERLAY_SETTINGS_NAME, LEGACY_OVERLAY_SETTINGS_NAME)),
-    (STATUS_BAR_SETTINGS_NAME, (STATUS_BAR_SETTINGS_NAME, LEGACY_STATUS_BAR_SETTINGS_NAME)),
-)
 _CSIDL_PERSONAL: Final[int] = 0x0005
 
 
@@ -131,15 +117,9 @@ def _windows_documents_dir() -> Path | None:
 
 
 def documents_fallback_data_dir() -> Path:
-    """Return ``Documents\\PEP HUD\\data`` fallback (never ``%LOCALAPPDATA%``)."""
+    """Return ``Documents\\PEP HUD\\data`` fallback when ``./data/`` is read-only."""
     docs = _windows_documents_dir() or (Path.home() / "Documents")
     return docs / DOCUMENTS_APP_FOLDER / PORTABLE_DATA_DIR_NAME
-
-
-def legacy_localappdata_dir() -> Path:
-    """Return the legacy ``%LOCALAPPDATA%\\PetitPlanetTools`` directory for migration only."""
-    base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share"))
-    return base / LEGACY_APP_DIR_NAME
 
 
 def is_directory_writable(path: Path) -> bool:
@@ -212,58 +192,10 @@ def _copy_file_atomic(src: Path, dst: Path) -> None:
         raise
 
 
-def migrate_legacy_data(
-    target_dir: Path,
-    *,
-    legacy_dir: Path | None = None,
-    app_root: Path | None = None,
-) -> list[str]:
-    """Non-destructively copy legacy DBs/settings into a fresh portable data dir.
-
-    Runs ONLY when ``target_dir`` has no existing SQLite databases yet so newer
-    portable data is never clobbered. Source files in ``%LOCALAPPDATA%`` are
-    never modified or removed.
-    """
-    target = Path(target_dir)
-    if any((target / name).exists() for name in _SQLITE_MIGRATION_FILES):
-        return []
-    src_legacy = Path(legacy_dir) if legacy_dir is not None else legacy_localappdata_dir()
-    root = Path(app_root) if app_root is not None else resolve_app_root()
-    try:
-        if src_legacy.exists() and target.exists() and src_legacy.resolve() == target.resolve():
-            return []
-    except OSError:
-        pass
-
-    migrated: list[str] = []
-    if src_legacy.is_dir():
-        for db_name in _SQLITE_MIGRATION_FILES:
-            src_db = src_legacy / db_name
-            dst_db = target / db_name
-            if src_db.is_file() and not dst_db.exists():
-                _copy_sqlite_safe(src_db, dst_db)
-                migrated.append(db_name)
-
-    search_roots = tuple(p for p in (src_legacy, root) if p is not None and p.is_dir())
-    for dst_name, candidate_names in _SETTINGS_MIGRATION_PAIRS:
-        dst_file = target / dst_name
-        if dst_file.exists():
-            continue
-        for search_dir in search_roots:
-            found = next((search_dir / cand for cand in candidate_names if (search_dir / cand).is_file()), None)
-            if found is not None:
-                _copy_file_atomic(found, dst_file)
-                migrated.append(dst_name)
-                break
-    return migrated
-
-
 def resolve_data_dir(
     *,
     app_root: Path | None = None,
     create: bool = False,
-    migrate: bool = False,
-    legacy_dir: Path | None = None,
 ) -> Path:
     """Resolve the active runtime data directory according to portable rules."""
     env_override = os.environ.get("PEP_HUD_DATA_DIR")
@@ -271,8 +203,6 @@ def resolve_data_dir(
         chosen = Path(os.path.expandvars(env_override.strip())).expanduser().resolve()
         if create:
             chosen.mkdir(parents=True, exist_ok=True)
-        if migrate:
-            migrate_legacy_data(chosen, legacy_dir=legacy_dir, app_root=app_root)
         return chosen
 
     root = Path(app_root) if app_root is not None else resolve_app_root()
@@ -288,39 +218,37 @@ def resolve_data_dir(
 
     if create:
         chosen.mkdir(parents=True, exist_ok=True)
-    if migrate:
-        migrate_legacy_data(chosen, legacy_dir=legacy_dir, app_root=root)
     return chosen
 
 
-def default_data_dir(*, create: bool = False, migrate: bool = False) -> Path:
+def default_data_dir(*, create: bool = False) -> Path:
     """Return the active portable data directory."""
-    return resolve_data_dir(create=create, migrate=migrate)
+    return resolve_data_dir(create=create)
 
 
-def default_history_path(*, create: bool = False, migrate: bool = False) -> Path:
+def default_history_path(*, create: bool = False) -> Path:
     """Return the path to ``overlay-history.sqlite3`` inside the portable data dir."""
-    return resolve_data_dir(create=create, migrate=migrate) / HISTORY_DB_NAME
+    return resolve_data_dir(create=create) / HISTORY_DB_NAME
 
 
-def default_profiles_path(*, create: bool = False, migrate: bool = False) -> Path:
+def default_profiles_path(*, create: bool = False) -> Path:
     """Return the path to ``profiles.sqlite3`` inside the portable data dir."""
-    return resolve_data_dir(create=create, migrate=migrate) / PROFILES_DB_NAME
+    return resolve_data_dir(create=create) / PROFILES_DB_NAME
 
 
-def default_user_state_path(*, create: bool = False, migrate: bool = False) -> Path:
+def default_user_state_path(*, create: bool = False) -> Path:
     """Return the path to ``user-state.sqlite3`` inside the portable data dir."""
-    return resolve_data_dir(create=create, migrate=migrate) / USER_STATE_DB_NAME
+    return resolve_data_dir(create=create) / USER_STATE_DB_NAME
 
 
-def default_overlay_settings_path(*, create: bool = False, migrate: bool = False) -> Path:
+def default_overlay_settings_path(*, create: bool = False) -> Path:
     """Return the path to ``overlay-settings.json`` inside the portable data dir."""
-    return resolve_data_dir(create=create, migrate=migrate) / OVERLAY_SETTINGS_NAME
+    return resolve_data_dir(create=create) / OVERLAY_SETTINGS_NAME
 
 
-def default_status_bar_settings_path(*, create: bool = False, migrate: bool = False) -> Path:
+def default_status_bar_settings_path(*, create: bool = False) -> Path:
     """Return the path to ``status-bar-settings.json`` inside the portable data dir."""
-    return resolve_data_dir(create=create, migrate=migrate) / STATUS_BAR_SETTINGS_NAME
+    return resolve_data_dir(create=create) / STATUS_BAR_SETTINGS_NAME
 
 
 def default_logs_dir(*, create: bool = False) -> Path:
@@ -340,7 +268,6 @@ __all__ = [
     "BOOTSTRAP_CONFIG_NAME",
     "DOCUMENTS_APP_FOLDER",
     "HISTORY_DB_NAME",
-    "LEGACY_APP_DIR_NAME",
     "OVERLAY_LOG_NAME",
     "OVERLAY_SETTINGS_NAME",
     "PORTABLE_DATA_DIR_NAME",
@@ -358,8 +285,6 @@ __all__ = [
     "default_user_state_path",
     "documents_fallback_data_dir",
     "is_directory_writable",
-    "legacy_localappdata_dir",
-    "migrate_legacy_data",
     "read_data_dir_override",
     "resolve_app_root",
     "resolve_data_dir",

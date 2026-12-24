@@ -79,9 +79,9 @@ def utc_text(stamp: datetime) -> str:
     return stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
-def default_history_path(*, create: bool = False, migrate: bool = False) -> Path:
+def default_history_path(*, create: bool = False) -> Path:
     """Return the portable runtime ``overlay-history.sqlite3`` path under ``./data/``."""
-    return _app_default_history_path(create=create, migrate=migrate)
+    return _app_default_history_path(create=create)
 
 
 class LocalClock:

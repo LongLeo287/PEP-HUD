@@ -2352,7 +2352,7 @@ class PepHudManagerWindow:
 
         self.app_root = Path(app_root).resolve() if app_root is not None else resolve_app_root()
         self.data_dir = Path(data_dir).resolve() if data_dir is not None else resolve_data_dir(
-            app_root=self.app_root, create=True, migrate=False,
+            app_root=self.app_root, create=True,
         )
         self._explicit_edition = edition is not None or bool(os.environ.get("PEP_HUD_EDITION", "").strip())
         self.edition = normalize_edition(edition or get_active_edition(), default=DEFAULT_EDITION)

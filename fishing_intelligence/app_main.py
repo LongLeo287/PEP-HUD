@@ -176,7 +176,7 @@ def run_self_check(
     resolved_data = (
         Path(data_dir).expanduser().resolve()
         if data_dir is not None
-        else resolve_data_dir(app_root=app_root, create=True, migrate=False)
+        else resolve_data_dir(app_root=app_root, create=True)
     )
     resolved_data.mkdir(parents=True, exist_ok=True)
     # Verify portable data folder is writable and NOT inside %LOCALAPPDATA%
