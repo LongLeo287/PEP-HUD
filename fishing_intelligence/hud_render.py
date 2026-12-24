@@ -244,7 +244,7 @@ def _draw_cozy_sprite(
     # Verified Petit Planet 64x64 PNG sprite for mapped categories (bbox-normalized)
     icon_path = resolve_status_category_icon(kind, asset_root)
     if icon_path is not None:
-        sprite = _load_cached_pil_icon(icon_path, max(12, round(size * 0.84)), normalize_bbox=True)
+        sprite = _load_cached_pil_icon(icon_path, max(10, round(size * 0.84)), normalize_bbox=True)
         if sprite is not None:
             px = round(cx - sprite.width / 2)
             py = round(cy - sprite.height / 2)
@@ -766,15 +766,15 @@ def render_status_bar_image(
         # Delicate Starsea 4-point warm sparkles subtly tucked in the capsule shoulders
         spark_main = (248, 222, 136, 190) if is_dark else (214, 158, 52, 195)
         spark_soft = (255, 245, 206, 150) if is_dark else (232, 184, 84, 160)
-        if not single_bar_pill and bw >= 220 and bh >= 44:
+        if not single_bar_pill and bw >= round(160 * scale) and bh >= round(36 * scale):
             _draw_sparkle(draw, BX + round(13 * scale * s), BY + round(12 * scale * s), 3.8 * scale * s, spark_main)
             _draw_sparkle(draw, BX + round(21 * scale * s), BY + round(18 * scale * s), 2.0 * scale * s, spark_soft)
             _draw_sparkle(draw, BX + BW - round(13 * scale * s), BY + round(12 * scale * s), 3.8 * scale * s, spark_main)
             _draw_sparkle(draw, BX + BW - round(21 * scale * s), BY + round(18 * scale * s), 2.0 * scale * s, spark_soft)
-        elif single_bar_pill and bw >= 120 and bh >= 24:
+        elif single_bar_pill and bw >= round(96 * scale) and bh >= round(20 * scale):
             _draw_sparkle(draw, BX + round(9.5 * scale * s), BY + round(9.5 * scale * s), 2.6 * scale * s, spark_main)
             _draw_sparkle(draw, BX + BW - round(9.5 * scale * s), BY + round(9.5 * scale * s), 2.6 * scale * s, spark_main)
-        elif bw >= 96 and bh >= 24:
+        elif bw >= round(72 * scale) and bh >= round(20 * scale):
             _draw_sparkle(draw, BX + BW - round(9 * scale * s), BY + round(8 * scale * s), 2.4 * scale * s, spark_main)
 
     for pill in bar_pills:
@@ -801,7 +801,7 @@ def render_status_bar_image(
                 radius=pr,
                 fill=fill_rgba,
                 outline=parse_hex_color(tokens.pill_border, 95 if is_dark else 140),
-                width=max(1, round(0.75 * s)),
+                width=max(1, round(0.75 * scale * s)),
             )
         # Cute circular warm-cream medallion holding colorful Petit Planet category sprite
         if pill.sprite_box is not None:
@@ -1092,7 +1092,7 @@ def render_activity_card_image(
                 )
 
     # Subtle floating Starsea glints near the ribbon fade shoulder (Purple: 1, Gold: 2)
-    if tier_style is not None and tier_style.sparkle_primary and width >= 120 and height >= 40:
+    if tier_style is not None and tier_style.sparkle_primary and width >= round(100 * scale) and height >= round(32 * scale):
         sp_x = min(W - round(22 * scale * s), fs_2x + round(4 * scale * s))
         _draw_sparkle(
             draw,
@@ -1738,7 +1738,7 @@ def render_activity_layered_image(
             # Strictly borderless white circular medallion: no dark/colored outline ring.
 
     # 3. Subtle floating Starsea glints near the fade shoulder on Purple (1) & Gold (2)
-    if tier_style is not None and tier_style.sparkle_primary and card_width >= 120 and card_height >= 40:
+    if tier_style is not None and tier_style.sparkle_primary and card_width >= round(100 * scale) and card_height >= round(32 * scale):
         sp_x = OX + min(CW - round(22 * scale * s), fs_2x + round(4 * scale * s))
         sp_y = OY + ribbon_top_2x + round(10.0 * scale * s)
         _draw_sparkle(
@@ -1760,8 +1760,8 @@ def render_activity_layered_image(
     # 4. Crisp 2x-supersampled regular-weight bundled SIL OFL typography
     #    (stroke_width=0, zero faux-bold, zero double-draw) centered precisely
     #    on the circular white icon medallion center ``medallion_cy``.
-    lg_2x = max(round(5.5 * scale * s), round(line_gap * s)) if meta_lines else 0
-    mg_2x = max(round(4.5 * scale * s), round(meta_gap * s)) if len(meta_lines) > 1 else 0
+    lg_2x = max(round(2.0 * scale * s), round(line_gap * s)) if meta_lines else 0
+    mg_2x = max(round(1.5 * scale * s), round(meta_gap * s)) if len(meta_lines) > 1 else 0
 
     t_ink_h = max(1, int(t_bbox[3] - t_bbox[1]))
     rel_title_y = -int(t_bbox[1])

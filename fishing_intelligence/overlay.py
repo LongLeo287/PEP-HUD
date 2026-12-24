@@ -131,6 +131,34 @@ from .overlay_settings import (
 OVERLAY_LOG_MAX_BYTES = 2_000_000
 OVERLAY_LOG_BACKUP_COUNT = 2
 
+# Unified viewport/scene HUD scaling constants (1080p height = 1.0x reference,
+# 16:10-safe width guard = 1728px so 16:9 / 16:10 / 21:9 scale cleanly by
+# vertical viewport height while narrower windows scale down without overflow).
+# Upper clamp (3.0x) gives full headroom for 4K (2.0x) and 5K (2.67x).
+GAME_SCALE_REF_WIDTH = 1728.0
+GAME_SCALE_REF_HEIGHT = 1080.0
+MIN_GAME_SCALE = 0.60
+MAX_GAME_SCALE = 3.00
+
+
+def compute_game_scale(viewport_width: int, viewport_height: int) -> float:
+    """Compute unified HUD scale from the active game viewport or scene size.
+
+    Scales proportionally to the running game's physical client/scene dimensions
+    instead of Windows display DPI alone:
+      - 1280x720  (16:9)  -> 0.667
+      - 1600x900  (16:9)  -> 0.833
+      - 1920x1080 (16:9)  -> 1.000
+      - 2560x1440 (2K)    -> 1.333
+      - 2560x1600 (16:10) -> 1.481
+      - 3440x1440 (21:9)  -> 1.333
+      - 3840x2160 (4K)    -> 2.000
+    """
+    if viewport_width <= 0 or viewport_height <= 0:
+        return 1.0
+    raw = min(viewport_width / GAME_SCALE_REF_WIDTH, viewport_height / GAME_SCALE_REF_HEIGHT)
+    return max(MIN_GAME_SCALE, min(MAX_GAME_SCALE, raw))
+
 # Standard uniform Activity Overlay template dimensions per content tier (at scale=1.0).
 # Every standard 1-line, 2-line, or 3-line card shares an identical base width &
 # height (W_n, H_n) and proportional circular medallion diameter. Long titles or
@@ -266,6 +294,7 @@ class OverlayLayout:
     scale: float = 1.0
     origin: tuple[int, int] = (0, 0)
     status_dock_tier: str = STATUS_DOCK_DEFAULT
+    scene_rect: Rect | None = None
 
     @classmethod
     def compact_default(
@@ -335,8 +364,10 @@ class OverlayLayout:
     def fit_window(cls, client: Rect, work: Rect | None, dpi: float,
                    panel_settings: OverlaySettings, status_settings: OverlaySettings,
                    *, avoid_farm_toolbar: bool = False,
-                   status_dock_tier: str | None = None) -> "OverlayLayout":
-        """Lay out the two surfaces in physical client pixels on the current monitor."""
+                   status_dock_tier: str | None = None,
+                   scene_rect: Rect | tuple[int, int, int, int] | None = None) -> "OverlayLayout":
+        """Lay out the two surfaces in physical client pixels scaled to the game viewport."""
+        del dpi  # HUD scales strictly from the active game viewport/scene, not OS DPI alone.
         if avoid_farm_toolbar:
             tier = STATUS_DOCK_ABOVE_FARM
         elif status_dock_tier is None:
@@ -346,44 +377,73 @@ class OverlayLayout:
         else:
             raise ValueError(f"unsupported status_dock_tier: {status_dock_tier!r}")
         width, height = client.width, client.height
-        scale = max(.75, dpi / 96) if math.isfinite(dpi) else 1
-        margin = max(1, min(round(16 * scale), width // 10, height // 10))
+        scene = Rect(0, 0, width, height)
+        resolved_scene: Rect | None = None
+        if scene_rect is not None:
+            sr = scene_rect if isinstance(scene_rect, Rect) else Rect(*scene_rect)
+            clipped = sr.intersection(scene)
+            if clipped is not None and clipped.width > 0 and clipped.height > 0:
+                scene = clipped
+                resolved_scene = clipped
+        sx, sy, sw, sh = scene.x, scene.y, scene.width, scene.height
+        scale = compute_game_scale(sw, sh)
+        margin = max(1, min(round(16 * scale), sw // 10, sh // 10))
         visible = client.intersection(work) if work else client
         origin = (client.x, client.y)
         if visible is None:
             empty = Rect(0, 0, 0, 0)
-            return cls(width, height, empty, {}, empty, scale, origin, tier)
+            return cls(width, height, empty, {}, empty, scale, origin, tier, resolved_scene)
         empty = Rect(visible.x - client.x, visible.y - client.y, 0, 0)
-        inset = min(margin, (visible.width - 1) // 2, (visible.height - 1) // 2)
-        safe = Rect(visible.x - client.x + inset, visible.y - client.y + inset,
-                    visible.width - 2 * inset, visible.height - 2 * inset)
-        visible_bottom = visible.bottom - client.y
-        # Crisp close-to-bottom-edge margin (~10-14px across 96..192 DPI) for
-        # Tier 1 (`bottom_default`), while preserving tight clear gaps above
-        # Tier 2 (`[T] Chia Sẻ`) and Tier 3 (Precision Farming hotbar).
-        bar_bottom_margin = min(inset, max(4, min(14, round(4 * scale + 6))))
-        share_gap = min(inset, max(6, min(14, round(6 * scale + 3))))
-        farm_gap = min(inset, 16)
+        vis_rel = Rect(visible.x - client.x, visible.y - client.y, visible.width, visible.height)
+        active_vis = vis_rel.intersection(scene) or vis_rel
+        inset = min(margin, max(0, (active_vis.width - 1) // 2), max(0, (active_vis.height - 1) // 2))
+        safe = Rect(active_vis.x + inset, active_vis.y + inset,
+                    max(0, active_vis.width - 2 * inset), max(0, active_vis.height - 2 * inset))
+        visible_bottom = active_vis.bottom
+        # Proportional bottom margin and tier clearances across 720p..4K:
+        # ~5px @ 720p, ~8px @ 1080p, ~11px @ 1440p, ~12px @ 1600p, ~16px @ 4K.
+        bar_bottom_margin = min(inset, max(4, round(8.0 * scale)))
+        share_gap = min(inset, max(4, round(8.0 * scale)))
+        farm_gap = min(inset, max(6, round(11.0 * scale)))
         status_bottom_limit = max(safe.y + 1, visible_bottom - bar_bottom_margin)
 
-        reserved = dict(cls.compact_default(width, height).reserved)
-        if tier != STATUS_DOCK_ABOVE_FARM:
-            reserved.pop("bottom_center_farm_toolbar", None)
-        if tier == STATUS_DOCK_ABOVE_SHARE:
-            share_width = round(width * 0.20)
-            share_top = round(height * 0.953)
-            reserved["bottom_center_share_prompt"] = Rect(
-                max(0, (width - share_width) // 2),
-                max(0, share_top),
-                max(1, share_width),
-                max(1, height - share_top),
+        top_left_w = min(round(240 * scale), sw // 3)
+        top_left_h = min(round(108 * scale), sh // 4)
+        top_center_w = min(round(284 * scale), sw)
+        top_center_h = min(round(95 * scale), sh // 4)
+        bot_left_w = min(round(418 * scale), round(sw * 0.25))
+        bot_left_h = max(1, min(round(148 * scale), round(sh * 0.34)))
+        bot_right_w = min(round(297 * scale), round(sw * 0.18))
+        bot_right_h = max(1, min(round(176 * scale), round(sh * 0.34)))
+        gauge_w = min(round(380 * scale), round(sw * 0.22))
+        gauge_h = max(1, round(sh * 0.12))
+
+        reserved: dict[str, Rect] = {
+            "top_left_menu": Rect(sx, sy, top_left_w, top_left_h),
+            "top_center_icons": Rect(sx + max(0, (sw - top_center_w) // 2), sy, top_center_w, top_center_h),
+            "bottom_left_fish_result": Rect(sx, sy + sh - bot_left_h, bot_left_w, bot_left_h),
+            "bottom_right_stamina_food": Rect(sx + sw - bot_right_w, sy + sh - bot_right_h, bot_right_w, bot_right_h),
+            "gauge": Rect(sx + sw - gauge_w, sy + round(sh * 0.76), gauge_w, gauge_h),
+        }
+        if tier == STATUS_DOCK_ABOVE_FARM:
+            farm_w = min(round(588 * scale), round(sw * 0.34))
+            farm_h = max(1, round(sh * 0.20))
+            reserved["bottom_center_farm_toolbar"] = Rect(
+                sx + max(0, (sw - farm_w) // 2),
+                sy + max(0, sh - farm_h),
+                farm_w,
+                farm_h,
             )
-        for name in ("bottom_left_fish_result", "bottom_right_stamina_food"):
-            box = reserved[name]
-            hud_height = max(1, min(box.height, round(height * .34)))
-            reserved[name] = replace(box, y=height - hud_height, height=hud_height)
-        reserved["gauge"] = Rect(round(width * .78), round(height * .76),
-                                 round(width * .22), round(height * .12))
+        if tier == STATUS_DOCK_ABOVE_SHARE:
+            share_width = min(sw, max(1, round(345 * scale)))
+            share_top = sy + round(sh * 0.953)
+            reserved["bottom_center_share_prompt"] = Rect(
+                sx + max(0, (sw - share_width) // 2),
+                max(sy, share_top),
+                share_width,
+                max(1, (sy + sh) - share_top),
+            )
+
         top = max(safe.y, reserved["top_center_icons"].bottom + inset, reserved["top_left_menu"].bottom + inset)
         bottom_names = ["bottom_left_fish_result", "bottom_right_stamina_food", "gauge"]
         if "bottom_center_farm_toolbar" in reserved:
@@ -402,13 +462,13 @@ class OverlayLayout:
 
         panel = custom(panel_settings, reserved.values()) if panel_settings.visible else empty
         if panel is None:
-            visible_right = visible.right - client.x
-            right_margin = max(0, min(round(2 * scale), max(0, visible.width // 20)))
+            visible_right = active_vis.right
+            right_margin = max(0, min(round(2 * scale), max(0, active_vis.width // 20)))
             panel_max_w = max(1, visible_right - right_margin - safe.x)
             panel_width = min(panel_max_w, round(max(panel_settings.width, 460) * scale))
             panel_height = min(bottom - top, round(panel_settings.height * scale), round(180 * scale))
             if panel_height > 0:
-                desired_y = max(top, min(bottom - panel_height, round(height * 0.47)))
+                desired_y = max(top, min(bottom - panel_height, sy + round(sh * 0.47)))
                 panel_x = max(safe.x, visible_right - right_margin - panel_width)
                 panel = Rect(panel_x, desired_y, panel_width, panel_height)
             else:
@@ -452,7 +512,7 @@ class OverlayLayout:
             # intersection so bounds checks remain meaningful on a clipped or
             # unusually small monitor.  The status surface stays withdrawn.
             bar = Rect(max(0, visible.x - client.x), max(0, visible.y - client.y), 0, 0)
-        return cls(width, height, panel, reserved, bar, scale, origin, tier)
+        return cls(width, height, panel, reserved, bar, scale, origin, tier, resolved_scene)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2357,7 +2417,7 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
                  gather_gap: int | None = None, icon_text_gap: int | None = None,
                  charm_gap: int | None = None, dot_gap: int | None = None,
                  total_tier_gap: int | None = None, gem_gap: int | None = None,
-                 tier_gap: int | None = None):
+                 tier_gap: int | None = None, require_icons: bool = False):
     """Measure every row against its final chip widths before touching the canvas."""
     py = padding if pad_y is None else pad_y
     op = padding if outer_pad is None else outer_pad
@@ -2381,7 +2441,7 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
              "gather_mushroom": "Nấm", "gather_weed": "Cỏ", "stamina": "⚡"}
     eff_charm_gap = (max(5, round(charm_px * 0.40)) if charm_px > 0 else 0) if charm_gap is None else charm_gap
     eff_dot_gap = (max(16, round(charm_px * 1.32)) if charm_px > 0 else 0) if dot_gap is None else dot_gap
-    gem_px = max(9, round(charm_px * 0.80)) if charm_px > 0 else 0
+    gem_px = max(7, round(charm_px * 0.80)) if charm_px > 0 else 0
     eff_gem_gap = (max(2, round(gem_px * 0.26)) if gem_px > 0 else 0) if gem_gap is None else gem_gap
     eff_tier_gap = (max(5, round(gem_px * 0.52)) if gem_px > 0 else 0) if tier_gap is None else tier_gap
     eff_total_tier_gap = (max(6, round(gem_px * 0.65)) if gem_px > 0 else 0) if total_tier_gap is None else total_tier_gap
@@ -2438,7 +2498,10 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
                 icon_width = 0
             cells.append((key, content, icon, natural + 2 * padding, icon_width, use_system_charms, use_fauna_gems))
 
+        has_row_icons = any(cell[4] > 0 for cell in cells)
         show_icons = not compact and sum(cell[3] + cell[4] for cell in cells) <= available
+        if require_icons and has_row_icons and not show_icons:
+            return None
         slots = [cell[3] + (cell[4] if show_icons else 0) for cell in cells]
         remaining = available
         for index, pos in enumerate(sorted(range(len(row)), key=slots.__getitem__)):
@@ -3551,11 +3614,13 @@ class DesktopOverlay:
             self._attach_process(discovered, foreground=False)
 
     def _target_handle(self) -> int | None:
-        if self._validated_target is not None:
-            return self._validated_target.hwnd
-        if self.window_handle is not None:
-            return self.window_handle
-        return getattr(getattr(self.observer, "_capture", None), "active_window_handle", None)
+        validated = getattr(self, "_validated_target", None)
+        if validated is not None:
+            return validated.hwnd
+        window_handle = getattr(self, "window_handle", None)
+        if window_handle is not None:
+            return window_handle
+        return getattr(getattr(getattr(self, "observer", None), "_capture", None), "active_window_handle", None)
 
     def _layout_for(self, observation: FishingObservation) -> OverlayLayout:
         width = observation.frame_width or self._last_frame_size[0]
@@ -3573,11 +3638,28 @@ class DesktopOverlay:
             dock_tier = STATUS_DOCK_ABOVE_FARM
         elif dock_tier not in STATUS_DOCK_TIERS:
             dock_tier = STATUS_DOCK_DEFAULT
+        scene_rect = None
+        last_frame = getattr(getattr(self, "observer", None), "last_frame", None)
+        raw_scene = getattr(last_frame, "scene_rect", None)
+        if raw_scene is not None and len(raw_scene) == 4:
+            sx, sy, sw, sh = raw_scene
+            if sw > 0 and sh > 0:
+                fw = getattr(last_frame, "width", None) or width
+                fh = getattr(last_frame, "height", None) or height
+                cw, ch = (bounds[2], bounds[3]) if bounds else (width, height)
+                if fw > 0 and fh > 0 and (fw != cw or fh != ch):
+                    scene_rect = Rect(
+                        round(sx * cw / fw), round(sy * ch / fh),
+                        max(1, round(sw * cw / fw)), max(1, round(sh * ch / fh)),
+                    )
+                else:
+                    scene_rect = Rect(int(sx), int(sy), int(sw), int(sh))
         return OverlayLayout.fit_window(
             Rect(*(bounds or (0, 0, width, height))), work, dpi,
             getattr(self, "settings", OverlaySettings()),
             getattr(self, "status_settings", default_status_bar_settings()),
             status_dock_tier=dock_tier,
+            scene_rect=scene_rect,
         )
 
     def _position(self, layout: OverlayLayout) -> None:
@@ -3662,11 +3744,16 @@ class DesktopOverlay:
                 apply_rounded_window_region(hwnd, width, height, radius)
                 self._status_applied_region = region
         target_opacity = float(getattr(getattr(self, "status_settings", None), "opacity", 0.80))
+        viewport_sig = (layout.origin, layout.screen_width, layout.screen_height, round(layout.scale, 3))
+        prev_viewport_sig = getattr(self, "_status_viewport_sig", None)
+        viewport_changed = prev_viewport_sig is not None and prev_viewport_sig != viewport_sig
+        self._status_viewport_sig = viewport_sig
         if geometry != getattr(self, "_status_geometry", None):
             self._status_geometry = geometry
             current_bottom = self._current_status_anim_bottom()
             height_changed = prev_h != height
-            if (getattr(self, "_status_visible", False)
+            if (not viewport_changed
+                    and getattr(self, "_status_visible", False)
                     and current_bottom is not None
                     and abs(target_bottom - current_bottom) >= 2.0):
                 # Smoothly glide vertically between dock tiers via cubic
@@ -3675,7 +3762,9 @@ class DesktopOverlay:
                     cur_y = round(current_bottom) - height
                     self._commit_status_surface(x, cur_y, self._status_current_alpha or target_opacity, upload=True)
                 self._start_status_slide_anim(current_bottom, float(target_bottom))
-            elif getattr(self, "_status_visible", False) and height_changed and per_pixel:
+            elif (not viewport_changed
+                  and getattr(self, "_status_visible", False)
+                  and height_changed and per_pixel):
                 # Smooth row expand/collapse glide + soft alpha settle (bottom-anchored).
                 self._cancel_status_slide_anim()
                 start_bottom = float(target_bottom) + (8.0 if height > prev_h else -6.0) * layout.scale
@@ -3734,7 +3823,8 @@ class DesktopOverlay:
         if render.surface == "activity" and activity_key == getattr(self, "_activity_draw_key", None):
             return
         self._activity_draw_key = None
-        if not render.lines or render.panel.width < 64 or render.panel.height < 32:
+        min_draw_h = max(18, round(32 * min(1.0, render.scale)))
+        if not render.lines or render.panel.width < 64 or render.panel.height < min_draw_h:
             self._canvas.delete("all")
             self._activity_card_width = self._activity_card_height = 0
             self._activity_image = None
@@ -3793,7 +3883,8 @@ class DesktopOverlay:
         self._activity_layered_image = None
         self._activity_layered_pad = 0
         self._activity_layered_key = None
-        if not render.lines or width < 64 or max_height < 32:
+        min_draw_h = max(18, round(32 * min(1.0, render.scale)))
+        if not render.lines or width < 64 or max_height < min_draw_h:
             return
         scale = render.scale
         tokens = getattr(self, "_theme_tokens", None) or resolve_theme(
@@ -3875,11 +3966,11 @@ class DesktopOverlay:
 
             for density in (1, .90, .80, .70):
                 factor = scale * density
-                title_px = max(12, round(14.8 * factor))
+                title_px = max(9, round(14.8 * factor))
                 ui_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
                     getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
                 )
-                detail_px = max(11, round(12.2 * factor))
+                detail_px = max(8, round(12.2 * factor))
                 # Strictly regular-weight bundled SIL OFL font (zero faux-bold / synthetic bold)
                 title_font = Font(root=self.root, family=ui_font, size=-title_px, weight="normal")
                 detail_font = Font(root=self.root, family=ui_font, size=-detail_px, weight="normal")
@@ -3906,8 +3997,8 @@ class DesktopOverlay:
 
                 title_lh = title_font.metrics("linespace")
                 detail_lh = detail_font.metrics("linespace") if meta_lines else 0
-                line_gap = max(5, round(5.5 * factor)) if meta_lines else 0
-                meta_gap = max(4, round(4.5 * factor)) if len(meta_lines) > 1 else 0
+                line_gap = max(2, round(5.5 * factor)) if meta_lines else 0
+                meta_gap = max(2, round(4.5 * factor)) if len(meta_lines) > 1 else 0
                 body_h = max(1, final_h - 2 * ribbon_inset)
 
                 # Uniform standard base width per 1/2/3-line tier; auto-expand
@@ -4015,7 +4106,7 @@ class DesktopOverlay:
                     continue
 
                 fade_start_x = min(
-                    width - max(18, round(24 * scale)),
+                    width - max(12, round(24 * scale)),
                     max(fixed_fade_start_x, max_text_right + body_right_pad),
                 )
                 self._activity_card_width = width
@@ -4242,14 +4333,14 @@ class DesktopOverlay:
         use_cute_pil = bool(pil_available() and is_tk_widget(canvas) and is_tk_widget(getattr(self, "status_root", None)))
         asset_root = getattr(self, "_asset_root", None)
         attempts = (
-            (1, False), (1, False), (.85, False), (.74, False),
+            (1, False), (1, False), (.92, False), (.85, False), (.74, False),
             (.64, False), (.60, True), (.54, True), (.46, True), (.42, True),
         )
         selected = None
         for attempt, (density, compact) in enumerate(attempts):
             scale = render.scale * density
-            min_text_px = 8 if (compact and density < 0.50) else 10
-            min_icon_px = 9 if (compact and density < 0.50) else 11
+            min_text_px = 8
+            min_icon_px = 9
             text_px = max(min_text_px, round(12.8 * scale))
             # Crisp regular-weight bundled SIL OFL typography matching Petit Planet HUD
             text_font = (ui_font, -text_px, "normal")
@@ -4281,25 +4372,43 @@ class DesktopOverlay:
                     lru_cache(maxsize=32)(icon_metrics.measure),
                     text_metrics.metrics("linespace"), icon_metrics.metrics("linespace"),
                 )
-            padding = max(5, round(6.5 * scale)) if not attempt else 3
+            tight_h = attempt == 1
+            padding = (
+                max(3, round(6.5 * scale)) if not attempt
+                else (max(3, round(4.0 * scale)) if tight_h else (max(2, round(3.5 * scale)) if not compact else 2))
+            )
             single_bar_input = len(bar_rows) == 1 and len(bar_rows[0]) == 1
-            bar_pad_x = (padding + max(4, round(4.5 * scale))) if (single_bar_input and not attempt) else padding
-            pad_y = (max(2, round(2.5 * scale)) if single_bar_input else max(3, round(3.5 * scale))) if not attempt else 2
-            outer_pad = (max(4, round(5.5 * scale)) if single_bar_input else max(6, round(7.0 * scale))) if not attempt else 3
-            gap = max(4, round(5.5 * scale)) if not attempt else 3
-            row_gap = max(8, round(10.0 * scale)) if (len(bar_rows) > 1 and not attempt) else max(4, round(5.5 * scale))
-            sprite_px = max(16, round(18.5 * scale)) if (use_cute_pil and not compact) else 0
-            charm_px = max(12, round(14.0 * scale)) if (use_cute_pil and not compact) else 0
-            charm_gap = max(5, round(5.5 * scale)) if (charm_px > 0 and not attempt) else (max(3, round(charm_px * 0.30)) if charm_px > 0 else 0)
-            dot_side = max(7, round(7.5 * scale)) if not attempt else max(5, round(5.5 * scale))
-            dot_gap = (2 * dot_side + max(3, round(charm_px * 0.28))) if charm_px > 0 else 0
-            gem_px = max(9, round(charm_px * 0.80)) if charm_px > 0 else 0
-            gem_gap = max(2, round(2.6 * scale)) if (gem_px > 0 and not attempt) else (max(2, round(gem_px * 0.22)) if gem_px > 0 else 0)
-            tier_gap = max(5, round(5.2 * scale)) if (gem_px > 0 and not attempt) else (max(4, round(gem_px * 0.48)) if gem_px > 0 else 0)
-            total_tier_gap = max(6, round(6.5 * scale)) if (gem_px > 0 and not attempt) else (max(4, round(gem_px * 0.50)) if gem_px > 0 else 0)
-            icon_text_gap = max(5, round(5.0 * scale)) if not attempt else max(3, round(3.5 * scale))
-            fauna_gap = max(14, round(15.0 * scale)) if not attempt else max(6, round(7.5 * scale))
-            gather_gap = max(12, round(13.0 * scale)) if not attempt else max(5, round(6.5 * scale))
+            bar_pad_x = (padding + max(3, round(4.5 * scale))) if (single_bar_input and not attempt) else padding
+            pad_y = (
+                (max(2, round(2.5 * scale)) if single_bar_input else max(2, round(3.5 * scale))) if not attempt
+                else (max(2, round(3.0 * scale)) if tight_h else (max(2, round(2.5 * scale)) if not compact else 2))
+            )
+            outer_pad = (
+                (max(3, round(5.5 * scale)) if single_bar_input else max(4, round(7.0 * scale))) if not attempt
+                else (max(4, round(6.0 * scale)) if tight_h else (max(3, round(5.0 * scale)) if not compact else 3))
+            )
+            gap = (
+                max(3, round(5.5 * scale)) if not attempt
+                else (max(3, round(4.0 * scale)) if tight_h else (max(2, round(3.5 * scale)) if not compact else 2))
+            )
+            row_gap = (
+                max(5, round(10.0 * scale)) if (len(bar_rows) > 1 and not attempt)
+                else (max(5, round(9.0 * scale)) if (len(bar_rows) > 1 and tight_h) else (
+                    max(4, round(7.5 * scale)) if (len(bar_rows) > 1 and not compact) else max(3, round(5.5 * scale))
+                ))
+            )
+            sprite_px = max(12, round(18.5 * scale)) if (use_cute_pil and not compact) else 0
+            charm_px = max(9, round(14.0 * scale)) if (use_cute_pil and not compact) else 0
+            charm_gap = max(3, round(5.5 * scale)) if (charm_px > 0 and not attempt) else (max(2, round(charm_px * 0.30)) if charm_px > 0 else 0)
+            dot_side = max(4, round(7.5 * scale)) if not attempt else max(3, round(5.5 * scale))
+            dot_gap = (2 * dot_side + max(2, round(charm_px * 0.28))) if charm_px > 0 else 0
+            gem_px = max(7, round(charm_px * 0.80)) if charm_px > 0 else 0
+            gem_gap = max(2, round(2.6 * scale)) if (gem_px > 0 and not attempt) else (max(1, round(gem_px * 0.22)) if gem_px > 0 else 0)
+            tier_gap = max(3, round(5.2 * scale)) if (gem_px > 0 and not attempt) else (max(3, round(gem_px * 0.48)) if gem_px > 0 else 0)
+            total_tier_gap = max(4, round(6.5 * scale)) if (gem_px > 0 and not attempt) else (max(3, round(gem_px * 0.50)) if gem_px > 0 else 0)
+            icon_text_gap = max(3, round(5.0 * scale)) if not attempt else max(2, round(3.0 * scale))
+            fauna_gap = max(8, round(15.0 * scale)) if not attempt else max(4, round(7.0 * scale))
+            gather_gap = max(6, round(13.0 * scale)) if not attempt else max(4, round(5.5 * scale))
 
             bar_plan = _status_plan(
                 bar_rows, lane, *self._status_metrics[fonts],
@@ -4308,6 +4417,7 @@ class DesktopOverlay:
                 fauna_gap=fauna_gap, gather_gap=gather_gap, icon_text_gap=icon_text_gap,
                 charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
                 gem_gap=gem_gap, tier_gap=tier_gap,
+                require_icons=(not compact and density >= 0.74),
             )
             if not bar_plan:
                 continue
@@ -6093,8 +6203,8 @@ class DesktopOverlay:
                   getattr(self, "_status_rect", None) if getattr(self, "_status_visible", False) else None,
                   layout.status_dock_tier)
         if sys.platform == "win32" and actual != getattr(self, "_logged_layout", None) and self._target_handle():
-            _LOG.info("layout target=0x%X dpi=%d tier=%s panel=%s bar=%s reserved_overlap=%s/%s",
-                      self._target_handle(), round(layout.scale * 96), layout.status_dock_tier,
+            _LOG.info("layout target=0x%X scale=%.3f tier=%s panel=%s bar=%s reserved_overlap=%s/%s",
+                      self._target_handle(), layout.scale, layout.status_dock_tier,
                       actual[0], actual[1], *(bool(rect and any(rect.intersects(region) for region in layout.reserved.values()))
                                               for rect in actual[:2]))
             self._logged_layout = actual
@@ -6137,10 +6247,11 @@ class DesktopOverlay:
                 new_layout = OverlayLayout.fit_window(
                     Rect(*old_layout.origin, old_layout.screen_width, old_layout.screen_height),
                     None,
-                    round(old_layout.scale * 96),
+                    96,
                     getattr(self, "settings", OverlaySettings()),
                     getattr(self, "status_settings", default_status_bar_settings()),
                     status_dock_tier=new_tier,
+                    scene_rect=old_layout.scene_rect,
                 )
             self._last_view = (new_layout, view)
             self._position_status_bar(new_layout)
@@ -6234,14 +6345,28 @@ class DesktopOverlay:
         )
         prev_key = getattr(self, "_last_status_tick_key", None)
         playtime_rolled = play_sec is not None and (prev_key is None or prev_key[0] != play_sec)
-        if clock_stamp is None and not playtime_rolled and not stamina_changed:
+        layout, _ = last
+        handle = self._target_handle() if hasattr(self, "_target_handle") else None
+        live_bounds = window_client_bounds(handle) if handle else None
+        bounds_changed = bool(
+            live_bounds is not None
+            and (
+                (live_bounds[0], live_bounds[1]) != layout.origin
+                or live_bounds[2] != layout.screen_width
+                or live_bounds[3] != layout.screen_height
+            )
+        )
+        if clock_stamp is None and not playtime_rolled and not stamina_changed and not bounds_changed:
             return
         stamp = (
             clock_stamp
             or (local_clock.tick(force=True) if local_clock is not None else os_local_time(utcnow()))
         )
         sampled_mono = now_mono if (playtime_rolled or local_clock is None) else local_clock.sampled_monotonic
-        layout, _ = last
+        if bounds_changed and live_bounds is not None:
+            layout = self._layout_for(
+                FishingObservation(stamp, ObserverStatus.WAITING, frame_width=live_bounds[2], frame_height=live_bounds[3])
+            )
         dashboard = self._activity_dashboard(stamp, sampled_mono, observed_at=utcnow())
         # Rebuild all sections so an old view cannot resurrect cleared rows.
         view = OverlayViewModel.from_observation(
@@ -6251,6 +6376,21 @@ class DesktopOverlay:
         self._last_status_tick_key = (play_sec, dashboard.get("clock"))
         self._draw_status(self._render_status_model(layout, view))
         self._position_status_bar(layout)
+        if bounds_changed and getattr(self, "_visible", False) and getattr(self, "settings", OverlaySettings()).visible:
+            display, _held = self._catch_retention.current() if hasattr(self, "_catch_retention") else (None, False)
+            if display is not None:
+                database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
+                visual = getattr(self, "_event_visual", (None, None))[1]
+                active_burst = (
+                    getattr(self, "_gather_burst", None).current(display.canonical_id)
+                    if getattr(self, "_gather_burst", None) is not None
+                    else None
+                )
+                active_lang = getattr(getattr(self, "settings", None), "language", DEFAULT_LANGUAGE)
+                act_render = ActivityPanelRenderer(layout).render(
+                    view, display, visual, burst=active_burst, locale=active_lang, database=database,
+                )
+                self._place_card(layout, act_render)
 
     def refresh(self) -> None:
         if self._stopped:
@@ -6775,8 +6915,13 @@ __all__ = [
     "StatusBarRenderer",
     "OverlayUnavailable",
     "OverlayViewModel",
+    "GAME_SCALE_REF_HEIGHT",
+    "GAME_SCALE_REF_WIDTH",
+    "MAX_GAME_SCALE",
+    "MIN_GAME_SCALE",
     "Rect",
     "WindowIdentity",
+    "compute_game_scale",
     "configure_overlay_logging",
     "default_overlay_log_path",
     "run_overlay",

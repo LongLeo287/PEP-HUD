@@ -64,12 +64,27 @@ class WindowCaptureError(RuntimeError):
     """A selected window could not be captured read-only."""
 
 
+_VALID_ROI_ANCHORS = frozenset({
+    "top_left",
+    "top_right",
+    "bottom_left",
+    "bottom_right",
+    "bottom_center",
+    "center_left",
+    "center",
+})
+
+
 @dataclass(frozen=True, slots=True)
 class RegionOfInterest:
     """A semantic ROI, optionally defined in a reference coordinate space.
 
     ``rect`` is ``(x, y, width, height)``.  With ``reference_size`` it is
     scaled to the live frame; without it, coordinates are already pixels.
+    When ``anchor`` is specified alongside ``reference_size``, coordinates are
+    mapped with uniform Unity-style UI scale ``min(W / ref_w, H / ref_h)``
+    pinned to that viewport edge/corner/center so HUD ROIs stay aligned across
+    16:10, 16:9 (720p/900p/1080p/2K/4K), 21:9 ultrawide, and custom windows.
     This is deliberately metadata-only: no game asset or template is bundled.
     """
 
@@ -80,6 +95,7 @@ class RegionOfInterest:
     # legacy/reference rectangle for diagnostics and API compatibility, but a
     # normalized anchor is always mapped from the current frame/scene size.
     normalized_rect: tuple[float, float, float, float] | None = None
+    anchor: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -99,6 +115,11 @@ class RegionOfInterest:
                 raise ValueError("normalized_rect must have positive dimensions")
             if self.normalized_rect[0] + self.normalized_rect[2] > 1.000001 or self.normalized_rect[1] + self.normalized_rect[3] > 1.000001:
                 raise ValueError("normalized_rect must fit within the viewport")
+        if self.anchor is not None:
+            if self.anchor not in _VALID_ROI_ANCHORS:
+                raise ValueError(f"unsupported ROI anchor {self.anchor!r}")
+            if self.reference_size is None:
+                raise ValueError("anchored ROI requires reference_size")
 
     def for_frame(self, frame: CaptureFrame) -> tuple[int, int, int, int]:
         if self.name == "catch_result_lower_left" and _uses_reward_ribbon(frame):
@@ -113,7 +134,24 @@ class RegionOfInterest:
         if frame_width <= 0 or frame_height <= 0:
             raise ValueError("frame dimensions must be positive")
         x, y, width, height = self.rect
-        if self.normalized_rect is not None:
+        if self.anchor is not None and self.reference_size is not None:
+            ref_width, ref_height = self.reference_size
+            scale = min(frame_width / ref_width, frame_height / ref_height)
+            if self.anchor in {"top_right", "bottom_right"}:
+                x = round(frame_width - (ref_width - x) * scale)
+            elif self.anchor in {"bottom_center", "center"}:
+                x = round(frame_width / 2.0 + (x - ref_width / 2.0) * scale)
+            else:
+                x = round(x * scale)
+            if self.anchor in {"bottom_left", "bottom_right", "bottom_center"}:
+                y = round(frame_height - (ref_height - y) * scale)
+            elif self.anchor in {"center_left", "center"}:
+                y = round(frame_height / 2.0 + (y - ref_height / 2.0) * scale)
+            else:
+                y = round(y * scale)
+            width = max(1, round(width * scale))
+            height = max(1, round(height * scale))
+        elif self.normalized_rect is not None:
             nx, ny, nw, nh = self.normalized_rect
             x = round(nx * frame_width)
             y = round(ny * frame_height)
@@ -136,6 +174,16 @@ class RegionOfInterest:
 
 ROI = RegionOfInterest
 Roi = RegionOfInterest
+
+
+def _anchored_roi(
+    name: str,
+    rect: tuple[int, int, int, int],
+    reference_size: tuple[int, int],
+    anchor: str,
+) -> RegionOfInterest:
+    """Create an edge/corner/center-anchored ROI with uniform viewport UI scale."""
+    return RegionOfInterest(name, rect, reference_size=reference_size, anchor=anchor)
 
 
 def _normalized_roi(
@@ -182,8 +230,8 @@ _UID_PATTERN = re.compile(r"(?i)\bUID\s*[:：;.\-]?\s*([0-9]{6,12})\b")
 
 
 def default_uid_roi() -> RegionOfInterest:
-    """Return the normalized bottom-right ROI for the ``UID: <digits>`` watermark."""
-    return RegionOfInterest("uid_watermark", DEFAULT_UID_ROI, reference_size=DEFAULT_UID_REFERENCE_SIZE)
+    """Return the bottom-right anchored ROI for the ``UID: <digits>`` watermark."""
+    return _anchored_roi("uid_watermark", DEFAULT_UID_ROI, DEFAULT_UID_REFERENCE_SIZE, "bottom_right")
 
 
 def parse_uid_text(value: str | None) -> str | None:
@@ -294,21 +342,22 @@ def _reward_quantity(lines, fields, metric_regions):
         return {"status": "uncertain", "value": None}
     return {"status": "verified", "value": values.pop()}
 
-# Calibrated on the native 16:10 playfield. Convert every dependent crop
-# through the same viewport transform, including actor and gauge evidence.
+# Calibrated on the native 16:10 playfield and pinned to their actual Unity UI
+# edge/corner anchors so every crop scales uniformly across 16:10, 16:9
+# (720p/900p/1080p/2K/4K), 21:9 ultrawide, and arbitrary windowed aspect ratios.
 _RIBBON_ROIS = {
-    name: _normalized_roi(name, rect, (2560, 1600))
-    for name, rect in {
-        "panel": (0, 854, 667, 100),
-        "glyphs": (98, 875, 420, 60),
-        "name": (96, 854, 571, 100),
-        "gauge": (2090, 1255, 50, 104),
-        "icon": (0, 866, 96, 75),
-        "reward_actor": (1174, 598, 221, 70),
-        "stamina_after": (2012, 1276, 85, 60),
-        "stamina_digits": (2008, 1276, 82, 54),
-        "stamina_digits_shifted": (2136, 1276, 100, 54),
-        "food_count": (2200, 1311, 56, 54),
+    name: _anchored_roi(name, rect, (2560, 1600), anchor)
+    for name, (rect, anchor) in {
+        "panel": ((0, 854, 667, 100), "center_left"),
+        "glyphs": ((98, 875, 420, 60), "center_left"),
+        "name": ((96, 854, 571, 100), "center_left"),
+        "gauge": ((2090, 1255, 50, 104), "bottom_right"),
+        "icon": ((0, 866, 96, 75), "center_left"),
+        "reward_actor": ((1174, 598, 221, 70), "center"),
+        "stamina_after": ((2012, 1276, 85, 60), "bottom_right"),
+        "stamina_digits": ((2008, 1276, 82, 54), "bottom_right"),
+        "stamina_digits_shifted": ((2136, 1276, 100, 54), "bottom_right"),
+        "food_count": ((2200, 1311, 56, 54), "bottom_right"),
     }.items()
 }
 
@@ -317,6 +366,17 @@ def _uses_reward_ribbon(frame: CaptureFrame) -> bool:
     width, height = frame.scene_rect[2:] if frame.scene_rect else (frame.width, frame.height)
     # Permit one pixel of aspect rounding when the compositor resizes.
     return width >= 320 and height >= 200 and abs(width - height * 1.6) <= 1
+
+
+def _supports_reward_ribbon(frame: CaptureFrame) -> bool:
+    """Return True for any valid gameplay viewport using anchored Unity ribbon ROIs.
+
+    Covers 16:10 (2560x1600, 1280x800), 16:9 (1280x720, 1600x900, 1920x1080,
+    2560x1440, 3840x2160), 21:9 ultrawide (3440x1440), 4:3, and arbitrary
+    windowed aspect ratios.
+    """
+    width, height = frame.scene_rect[2:] if frame.scene_rect else (frame.width, frame.height)
+    return width >= 320 and height >= 200 and 1.15 <= (width / height) <= 3.60
 
 
 def _ribbon_row_rect(
@@ -332,7 +392,8 @@ def _ribbon_row_rect(
     x, y, width, height = row_rect
     x += dx
     y += dy
-    width = min(subrect[2], max(0, row_rect[2] - dx))
+    avail_w = max(0, row_rect[2] - dx)
+    width = avail_w if key == "name" else min(subrect[2], avail_w)
     height = min(subrect[3], max(0, row_rect[3] - dy))
     if width <= 0 or height <= 0:
         raise ValueError(f"ribbon sub-region {key!r} is outside row {row_rect!r}")
@@ -917,46 +978,48 @@ def _same_sliding_label(old, new) -> bool:
     return np.count_nonzero((new & ~expanded(old)) | (old & ~expanded(new))) <= .004 * previous
 
 
-_CHAT_SEND = RegionOfInterest("chat_send", (1268, 1394, 156, 82), (2560, 1600))
-_CHAT_BACK = RegionOfInterest("chat_back", (2380, 30, 120, 105), (2560, 1600))
-_CHAT_TITLE = RegionOfInterest("chat_title_icon", (36, 45, 72, 71), (2560, 1600))
+_CHAT_SEND = _anchored_roi("chat_send", (1268, 1394, 156, 82), (2560, 1600), "bottom_center")
+_CHAT_BACK = _anchored_roi("chat_back", (2380, 30, 120, 105), (2560, 1600), "top_right")
+_CHAT_TITLE = _anchored_roi("chat_title_icon", (36, 45, 72, 71), (2560, 1600), "top_left")
 _CLOSE_BUTTONS = (
-    RegionOfInterest("island_close", (2411, 48, 66, 66), (2560, 1600)),
-    RegionOfInterest("camera_close", (2458, 49, 54, 54), (2560, 1600)),
+    _anchored_roi("island_close", (2411, 48, 66, 66), (2560, 1600), "top_right"),
+    _anchored_roi("camera_close", (2458, 49, 54, 54), (2560, 1600), "top_right"),
 )
 _GAMEPLAY_KEYS = tuple(
-    RegionOfInterest(name, rect, (2560, 1600))
+    _anchored_roi(name, rect, (2560, 1600), "bottom_left")
     for name, rect in (("key_q", (63, 1521, 41, 32)), ("key_c", (180, 1521, 40, 32)),
                        ("key_enter", (272, 1521, 89, 32)))
 )
-_ESC_KEY = RegionOfInterest("key_esc", (46, 12, 60, 36), (2560, 1600))
-_FARM_ESC_KEY = RegionOfInterest("farm_esc", (2332, 44, 58, 30), (2560, 1600))
-_FARM_TAB_KEY = RegionOfInterest("farm_tab", (2394, 1352, 72, 34), (2560, 1600))
-_FARM_EDIT_KEY = RegionOfInterest("farm_edit", (622, 1456, 44, 34), (2560, 1600))
-_FARM_NANG_LUC = RegionOfInterest("farm_nang_luc", (1940, 36, 360, 108), (2560, 1600))
+_ESC_KEY = _anchored_roi("key_esc", (46, 12, 60, 36), (2560, 1600), "top_left")
+_FARM_ESC_KEY = _anchored_roi("farm_esc", (2332, 44, 58, 30), (2560, 1600), "top_right")
+_FARM_TAB_KEY = _anchored_roi("farm_tab", (2394, 1352, 72, 34), (2560, 1600), "bottom_right")
+_FARM_EDIT_KEY = _anchored_roi("farm_edit", (622, 1456, 44, 34), (2560, 1600), "bottom_left")
+_FARM_NANG_LUC = _anchored_roi("farm_nang_luc", (1940, 36, 360, 108), (2560, 1600), "top_right")
 _FARM_T_KEYS = (
-    RegionOfInterest("farm_t_key", (2135, 1528, 45, 32), (2560, 1600)),
-    RegionOfInterest("farm_t_key_shifted", (2275, 1528, 45, 32), (2560, 1600)),
+    _anchored_roi("farm_t_key", (2135, 1528, 45, 32), (2560, 1600), "bottom_right"),
+    _anchored_roi("farm_t_key_shifted", (2275, 1528, 45, 32), (2560, 1600), "bottom_right"),
 )
-_FARM_SCROLL_HINT = RegionOfInterest("farm_scroll_hint", (1160, 1518, 250, 50), (2560, 1600))
+_FARM_SCROLL_HINT = _anchored_roi("farm_scroll_hint", (1160, 1518, 250, 50), (2560, 1600), "bottom_center")
 # Bottom-center ``[T] Chia Sẻ`` / ``[T] Thoát Chia Sẻ`` prompt seen on normal
-# gameplay frames (calibrated in 2560x1600 reference space:
+# gameplay frames (calibrated in 2560x1600 reference space and anchored to
+# ``bottom_center`` so offsets from screen center stay exact across 16:10,
+# 16:9 720p/900p/1080p/2K/4K, 21:9 ultrawide, and custom windows:
 #   - ``[T] Chia Sẻ``:       dark ``[T]`` at x=1200..1242, text at x=1250..1370
 #   - ``[T] Thoát Chia Sẻ``: dark ``[T]`` at x=1160..1202, text at x=1210..1400
-# Scanning centered keycap offsets across x=1080..1220 (~42%..48%) catches any
-# centered bottom-edge ``[Key] <Action>`` prompt regardless of label width.)
-_SHARE_PROMPT_KEYCAP = RegionOfInterest("share_prompt_keycap", (1200, 1526, 42, 36), (2560, 1600))
-_SHARE_PROMPT_TEXT = RegionOfInterest("share_prompt_text", (1250, 1526, 120, 36), (2560, 1600))
+# Scanning centered keycap offsets catches any centered bottom-edge
+# ``[Key] <Action>`` prompt regardless of label width.)
+_SHARE_PROMPT_KEYCAP = _anchored_roi("share_prompt_keycap", (1200, 1526, 42, 36), (2560, 1600), "bottom_center")
+_SHARE_PROMPT_TEXT = _anchored_roi("share_prompt_text", (1250, 1526, 120, 36), (2560, 1600), "bottom_center")
 _SHARE_PROMPT_CANDIDATES = (
     (_SHARE_PROMPT_KEYCAP, _SHARE_PROMPT_TEXT),
     (
-        RegionOfInterest("share_prompt_keycap_exit", (1160, 1526, 42, 36), (2560, 1600)),
-        RegionOfInterest("share_prompt_text_exit", (1210, 1526, 128, 36), (2560, 1600)),
+        _anchored_roi("share_prompt_keycap_exit", (1160, 1526, 42, 36), (2560, 1600), "bottom_center"),
+        _anchored_roi("share_prompt_text_exit", (1210, 1526, 128, 36), (2560, 1600), "bottom_center"),
     ),
     *(
         (
-            RegionOfInterest(f"share_prompt_keycap_{kx}", (kx, 1526, 42, 36), (2560, 1600)),
-            RegionOfInterest(f"share_prompt_text_{kx}", (kx + 50, 1526, 128, 36), (2560, 1600)),
+            _anchored_roi(f"share_prompt_keycap_{kx}", (kx, 1526, 42, 36), (2560, 1600), "bottom_center"),
+            _anchored_roi(f"share_prompt_text_{kx}", (kx + 50, 1526, 128, 36), (2560, 1600), "bottom_center"),
         )
         for kx in (1180, 1140, 1120, 1100, 1080, 1220)
     ),
@@ -970,20 +1033,20 @@ STATUS_DOCK_TIERS = (
     STATUS_DOCK_ABOVE_SHARE,
     STATUS_DOCK_ABOVE_FARM,
 )
-_BANNER_STACK_DIFF_16_10 = _normalized_roi("banner_stack_diff_16_10", (0, 854, 667, 200), (2560, 1600))
-_BANNER_STACK_DIFF_16_9 = _normalized_roi("banner_stack_diff_16_9", (0, 576, 500, 136), (1920, 1080))
-_INTERACTION_KEY = RegionOfInterest("key_f", (1685, 953, 36, 32), (2560, 1600))
-_INTERACTION_TEXT = RegionOfInterest("interaction", (1760, 925, 190, 85), (2560, 1600))
-_PURCHASE_COIN = RegionOfInterest("purchase_coin", (1840, 935, 220, 65), (2560, 1600))
-_PURCHASE_SECOND_BUTTON = RegionOfInterest("purchase_second_button", (1760, 1035, 360, 85), (2560, 1600))
-_DIALOG_CHOICES = tuple(RegionOfInterest("choice", (1760, y, 190, 65), (2560, 1600))
+_BANNER_STACK_DIFF_16_10 = _anchored_roi("banner_stack_diff_16_10", (0, 854, 667, 200), (2560, 1600), "center_left")
+_BANNER_STACK_DIFF_16_9 = _anchored_roi("banner_stack_diff_16_9", (0, 576, 500, 136), (1920, 1080), "center_left")
+_INTERACTION_KEY = _anchored_roi("key_f", (1685, 953, 36, 32), (2560, 1600), "center")
+_INTERACTION_TEXT = _anchored_roi("interaction", (1760, 925, 190, 85), (2560, 1600), "center")
+_PURCHASE_COIN = _anchored_roi("purchase_coin", (1840, 935, 220, 65), (2560, 1600), "center")
+_PURCHASE_SECOND_BUTTON = _anchored_roi("purchase_second_button", (1760, 1035, 360, 85), (2560, 1600), "center")
+_DIALOG_CHOICES = tuple(_anchored_roi("choice", (1760, y, 190, 65), (2560, 1600), "center")
                         for y in (880, 985))
 # Bottom-center warm-cream NPC dialogue speech bubble (e.g. Msafiri) and
 # right-side full-height warm-cream bag / seed-bar drawer (opened via [E] in
 # Precision Farming). Both only fire when main gameplay HUD and Precision
 # Farming landmarks are completely absent.
-_NPC_DIALOG_BUBBLE = RegionOfInterest("npc_dialog_bubble", (720, 1200, 1120, 340), (2560, 1600))
-_RIGHT_CREAM_DRAWER = RegionOfInterest("right_cream_drawer", (1800, 80, 720, 1460), (2560, 1600))
+_NPC_DIALOG_BUBBLE = _anchored_roi("npc_dialog_bubble", (720, 1200, 1120, 340), (2560, 1600), "bottom_center")
+_RIGHT_CREAM_DRAWER = _anchored_roi("right_cream_drawer", (1800, 80, 720, 1460), (2560, 1600), "top_right")
 
 
 def _warm_cream_ratio(frame: CaptureFrame, roi: RegionOfInterest, *, min_r: int = 215) -> float:
@@ -1097,7 +1160,7 @@ def _dialogue_glyphs(frame, panel):
     # While the main shortcut strip or Precision Farming HUD is present this
     # crop contains toolbar/ability headers and world scenery. Native rewards
     # occupy the separate left 2-slot banner lane.
-    if _uses_reward_ribbon(frame) and (
+    if _supports_reward_ribbon(frame) and (
         _button_caption(frame, _ESC_KEY) or GameplaySurfaceGate._precision_farming_landmarks(frame)
     ):
         return False
@@ -1124,13 +1187,14 @@ def _pending_reward_rows(frame: CaptureFrame) -> tuple[int, float]:
     """Return an occupancy mask and a ranking hint, never an event."""
     if frame.width < 320 or frame.height < 180 or _blocking_menu(frame):
         return 0, 0.
-    ribbon = _uses_reward_ribbon(frame)
-    rows = _STACKED_BANNER_ROWS_16_10 if ribbon else _STACKED_BANNER_ROWS_16_9
-    reference = (2560, 1600) if ribbon else DEFAULT_REFERENCE_SIZE
+    is_16_10 = _uses_reward_ribbon(frame)
+    ribbon = _supports_reward_ribbon(frame)
+    rows = _STACKED_BANNER_ROWS_16_10 if is_16_10 else _STACKED_BANNER_ROWS_16_9
+    reference = (2560, 1600) if is_16_10 else DEFAULT_REFERENCE_SIZE
     mask = 0
     score = 0.
     for index, row in enumerate(rows):
-        rect = _normalized_roi("row", row, reference).for_frame(frame)
+        rect = _anchored_roi("row", row, reference, "center_left").for_frame(frame)
         quality = _ribbon_score(frame, rect) if ribbon else float(_has_text(frame, rect))
         if quality:
             mask |= 1 << index
@@ -1570,7 +1634,7 @@ class _GraphicsCaptureStream:
         the Status Bar updates ``TL -36 -> -37 -> -38`` in real time without
         waiting behind slower banner OCR passes.
         """
-        if not (_uses_reward_ribbon(hint) and hint.pixel_format == "BGRA32" and hint.payload is not None):
+        if not (_supports_reward_ribbon(hint) and hint.pixel_format == "BGRA32" and hint.payload is not None):
             return
         if self._hsv_stamina is None:
             self._hsv_stamina = HsvStaminaOcr()
@@ -2058,8 +2122,9 @@ def _has_text(frame, rect, *, min_light=175):
     if light.sum() < 12:
         return False
     dark = (b < 150) & (g < 150) & (r < 150)
-    viewport_width = frame.scene_rect[2] if frame.scene_rect else frame.width
-    gap = min(max(2, round(viewport_width/500)), max(1, crop.shape[1]//4))
+    vw, vh = frame.scene_rect[2:] if frame.scene_rect else (frame.width, frame.height)
+    ui_width = min(vw, round(vh * 1.6))
+    gap = min(max(2, round(ui_width / 500)), max(1, crop.shape[1] // 4))
     strokes = (light[:, gap:] & dark[:, :-gap]) | (light[:, :-gap] & dark[:, gap:])
     return bool(np.count_nonzero(strokes.sum(axis=1) >= 4) >= 4)
 
@@ -2156,8 +2221,8 @@ class ToolHudIconDetector:
     _REFERENCE_SIZE = (2560, 1600)
     # The outer cream button is stable across resolution/DPI changes.  Keep a
     # little margin around it so the circular mask below rejects scene art.
-    _TAB_BUTTON = RegionOfInterest("tab_tool_button", (2285, 1180, 250, 250), _REFERENCE_SIZE)
-    _AXE_FALLBACK = RegionOfInterest("tab_axe_fallback", (2320, 1390, 240, 210), _REFERENCE_SIZE)
+    _TAB_BUTTON = _anchored_roi("tab_tool_button", (2285, 1180, 250, 250), _REFERENCE_SIZE, "bottom_right")
+    _AXE_FALLBACK = _anchored_roi("tab_axe_fallback", (2320, 1390, 240, 210), _REFERENCE_SIZE, "bottom_right")
 
     @staticmethod
     def _shape_features(frame: CaptureFrame, rect: tuple[int, int, int, int]) -> tuple[float, float, float]:
@@ -2270,7 +2335,7 @@ class GameplaySurfaceGate:
     """
 
     _REFERENCE_SIZE = (2560, 1600)
-    _TOOL_ROI = RegionOfInterest("gameplay_tool_wheel", (2150, 1160, 390, 330), _REFERENCE_SIZE)
+    _TOOL_ROI = _anchored_roi("gameplay_tool_wheel", (2150, 1160, 390, 330), _REFERENCE_SIZE, "bottom_right")
     _TAB_ICON = ToolHudIconDetector()
     TOOL_KINDS = frozenset({"shovel", "net", "fishing_rod", "watering_can", "axe", "main_hud"})
 
@@ -2537,14 +2602,14 @@ class FarmHudAdapter:
     the left tool rail before asking OCR for the fixed numeric fields.
     """
 
-    _TITLE = RegionOfInterest("farm_title", (40, 20, 700, 150), FARM_HUD_REFERENCE_SIZE)
-    _TOOL_RAIL = RegionOfInterest("farm_tool_rail", (0, 480, 300, 600), FARM_HUD_REFERENCE_SIZE)
-    _TOOLBAR = RegionOfInterest("farm_food_toolbar", (850, 1240, 850, 320), FARM_HUD_REFERENCE_SIZE)
-    _STAMINA = RegionOfInterest("farm_stamina_current", (1940, 1190, 180, 180), FARM_HUD_REFERENCE_SIZE)
+    _TITLE = _anchored_roi("farm_title", (40, 20, 700, 150), FARM_HUD_REFERENCE_SIZE, "top_left")
+    _TOOL_RAIL = _anchored_roi("farm_tool_rail", (0, 480, 300, 600), FARM_HUD_REFERENCE_SIZE, "center_left")
+    _TOOLBAR = _anchored_roi("farm_food_toolbar", (850, 1240, 850, 320), FARM_HUD_REFERENCE_SIZE, "bottom_center")
+    _STAMINA = _anchored_roi("farm_stamina_current", (1940, 1190, 180, 180), FARM_HUD_REFERENCE_SIZE, "bottom_right")
     _FOOD_SLOTS = (
-        ("food_slot_1", RegionOfInterest("farm_food_slot_1", (1160, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE)),
-        ("food_slot_2", RegionOfInterest("farm_food_slot_2", (1340, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE)),
-        ("food_slot_3", RegionOfInterest("farm_food_slot_3", (1520, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE)),
+        ("food_slot_1", _anchored_roi("farm_food_slot_1", (1160, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE, "bottom_center")),
+        ("food_slot_2", _anchored_roi("farm_food_slot_2", (1340, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE, "bottom_center")),
+        ("food_slot_3", _anchored_roi("farm_food_slot_3", (1520, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE, "bottom_center")),
     )
     _OCR_REGIONS = {
         "farm_title": _TITLE,
@@ -2552,9 +2617,9 @@ class FarmHudAdapter:
         "stamina_current": _STAMINA,
         # Count crops are deliberately smaller than the slot so the status
         # strip cannot be mistaken for an inventory number.
-        "food_slot_1_count": RegionOfInterest("food_slot_1_count", (1190, 1420, 100, 70), FARM_HUD_REFERENCE_SIZE),
-        "food_slot_2_count": RegionOfInterest("food_slot_2_count", (1370, 1420, 100, 70), FARM_HUD_REFERENCE_SIZE),
-        "food_slot_3_count": RegionOfInterest("food_slot_3_count", (1550, 1420, 100, 70), FARM_HUD_REFERENCE_SIZE),
+        "food_slot_1_count": _anchored_roi("food_slot_1_count", (1190, 1420, 100, 70), FARM_HUD_REFERENCE_SIZE, "bottom_center"),
+        "food_slot_2_count": _anchored_roi("food_slot_2_count", (1370, 1420, 100, 70), FARM_HUD_REFERENCE_SIZE, "bottom_center"),
+        "food_slot_3_count": _anchored_roi("food_slot_3_count", (1550, 1420, 100, 70), FARM_HUD_REFERENCE_SIZE, "bottom_center"),
     }
 
     def __init__(self, capture: CaptureProvider, *, ocr: OcrProvider) -> None:
@@ -2799,7 +2864,7 @@ class GameplayHudMetricsAdapter:
         if not frame.frame_id or self._last_frame_id == frame.frame_id:
             return None
         self._last_frame_id = frame.frame_id
-        calibrated = (_uses_reward_ribbon(frame) and frame.pixel_format == "BGRA32"
+        calibrated = (_supports_reward_ribbon(frame) and frame.pixel_format == "BGRA32"
                       and frame.payload is not None and isinstance(self.ocr, OnnxOcrProvider))
         # Pixel landmarks already detect Precision Farming in <0.2ms. Never run
         # PP-OCRv5 on Precision Farming headers/buttons/slots on every frame;
@@ -2977,7 +3042,7 @@ class LiveCurrentFishAdapter:
             return replace(self._cached_target, frame_id=frame.frame_id, captured_at=frame.captured_at, roi=rect)
         self._last_digest = key
         if ocr_only and isinstance(self.ocr, OnnxOcrProvider):
-            if _uses_reward_ribbon(frame) and GameplaySurfaceGate._precision_farming_landmarks(frame):
+            if _supports_reward_ribbon(frame) and GameplaySurfaceGate._precision_farming_landmarks(frame):
                 return self._finish(CurrentFishFrame(
                     frame.frame_id, frame.captured_at, rect, False,
                     diagnostic="precision farming HUD active; skipping fish HUD OCR",
@@ -3942,7 +4007,7 @@ class LiveCatchPanelAdapter:
                 rows = _STACKED_BANNER_ROWS_16_9
                 reference = DEFAULT_REFERENCE_SIZE
             rois.extend(
-                _normalized_roi(f"activity_banner_row_{index}", rect, reference)
+                _anchored_roi(f"activity_banner_row_{index}", rect, reference, "center_left")
                 for index, rect in enumerate(rows, 1)
             )
 
@@ -4314,7 +4379,7 @@ class LiveCatchPanelAdapter:
             generic_activity = roi.name == "activity_banner"
             ribbon = (
                 (roi.name == "catch_result_lower_left" or roi.name.startswith("activity_banner_row_"))
-                and _uses_reward_ribbon(frame)
+                and _supports_reward_ribbon(frame)
             )
             ribbon_scored = False
             if ribbon and frame.payload is not None and frame.pixel_format == "BGRA32":
@@ -4817,8 +4882,8 @@ class LiveCatchPanelAdapter:
         )
 
     def _calibrated_metrics(self, frame, evidence):
-        """Read independently validated numeric crops on the 16:10 gauge."""
-        if not _uses_reward_ribbon(frame):
+        """Read independently validated numeric crops on the anchored stamina gauge."""
+        if not _supports_reward_ribbon(frame):
             return {}
         gauge_rect = _RIBBON_ROIS["gauge"].for_frame(frame)
         gauge = _bgr(frame, gauge_rect)
@@ -4860,7 +4925,7 @@ class LiveCatchPanelAdapter:
             return panel
         current = self.field_rois.get("stamina_current")
         if current is None:
-            if not _uses_reward_ribbon(frame):
+            if not _supports_reward_ribbon(frame):
                 return panel
             gauge_rect = _RIBBON_ROIS["gauge"].for_frame(frame)
             if (_bgr(frame, gauge_rect).min(axis=2) > 190).mean() < .08:
