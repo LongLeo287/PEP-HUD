@@ -1,0 +1,304 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Ultra-lightweight CPU circular banner icon matcher (0% GPU, <1ms/match).
+
+Extracts compact 56-float L2-normalized descriptors (4x4 circular-interior
+spatial RGB grid + 8-bin saturation-weighted hue histogram) from:
+- Verified offline 64x64 catalog PNG icons (lazy on-demand cached in RAM), and
+- Live BGRA32 reward-ribbon circular icon ROIs.
+
+Used for three fail-closed banner reliability improvements:
+1. Cross-verification of borderline / vowel-repaired OCR matches (blocks wrong
+   fuzzy mappings from polluting Activity Overlay and Status Bar).
+2. Disambiguation/rescue of ambiguous Vietnamese diacritic OCR candidates.
+3. Visual slot-shift continuity (``Slot 1 -> Slot 2``) so rapid consecutive
+   banners never double-count or get swallowed.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Sequence
+
+from .assets import resolve_asset_root, resolve_entity_icon
+
+try:
+    import numpy as np
+    from PIL import Image
+    _CV_DEPS_AVAILABLE = True
+except ImportError:  # pragma: no cover - bare clean-install venvs
+    np = None  # type: ignore[assignment]
+    Image = None  # type: ignore[assignment]
+    _CV_DEPS_AVAILABLE = False
+
+_ICON_WORK_SIZE = 32
+_WARM_BADGE_BG = (246.0, 244.0, 238.0)
+
+
+def _circular_interior_mask(size: int = _ICON_WORK_SIZE):
+    yy, xx = np.ogrid[:size, :size]
+    center = (size - 1) / 2.0
+    radius = size * 0.39  # strictly inside circular white medallion border (78% diameter)
+    return ((xx - center) ** 2 + (yy - center) ** 2) <= (radius ** 2)
+
+
+_CIRCLE_MASK_32 = _circular_interior_mask(_ICON_WORK_SIZE) if _CV_DEPS_AVAILABLE else None
+
+
+def _rgb_to_hue_hist_8(rgb_01, mask) -> "np.ndarray":
+    """Compute 8-bin saturation-weighted hue histogram over masked RGB pixels in [0, 1]."""
+    pts = rgb_01[mask]
+    if pts.size == 0:
+        return np.zeros(8, dtype=np.float32)
+    r = pts[:, 0]
+    g = pts[:, 1]
+    b = pts[:, 2]
+    cmax = np.maximum(np.maximum(r, g), b)
+    cmin = np.minimum(np.minimum(r, g), b)
+    delta = cmax - cmin
+    sat = np.where(cmax > 1e-4, delta / np.maximum(cmax, 1e-4), 0.0)
+    # Downweight near-white badge background and near-black shadow pixels.
+    weight = sat * np.clip((1.0 - np.abs(cmax - 0.58) * 1.4), 0.15, 1.0)
+    valid = (delta > 0.06) & (sat > 0.10)
+    if not np.any(valid):
+        return np.zeros(8, dtype=np.float32)
+    rv, gv, bv = r[valid], g[valid], b[valid]
+    dv = delta[valid]
+    cmaxv = cmax[valid]
+    wv = weight[valid]
+
+    hue = np.zeros_like(dv)
+    m_r = cmaxv == rv
+    m_g = (~m_r) & (cmaxv == gv)
+    m_b = (~m_r) & (~m_g)
+    hue[m_r] = ((gv[m_r] - bv[m_r]) / dv[m_r]) % 6.0
+    hue[m_g] = ((bv[m_g] - rv[m_g]) / dv[m_g]) + 2.0
+    hue[m_b] = ((rv[m_b] - gv[m_b]) / dv[m_b]) + 4.0
+    hue_01 = (hue / 6.0) % 1.0
+    bins = np.clip((hue_01 * 8.0).astype(np.int32), 0, 7)
+    hist = np.bincount(bins, weights=wv, minlength=8).astype(np.float32)
+    total = float(hist.sum())
+    if total > 1e-6:
+        hist /= total
+    return hist
+
+
+def _descriptor_from_rgb32(rgb32) -> "np.ndarray | None":
+    """Compute a 56-float L2-normalized descriptor from a 32x32 uint8/float32 RGB array."""
+    if not _CV_DEPS_AVAILABLE or rgb32 is None:
+        return None
+    rgb_01 = np.asarray(rgb32, dtype=np.float32) / 255.0
+    if rgb_01.shape[:2] != (_ICON_WORK_SIZE, _ICON_WORK_SIZE) or rgb_01.shape[2] < 3:
+        return None
+    rgb_01 = rgb_01[:, :, :3]
+    mask = _CIRCLE_MASK_32
+
+    # Compute pixel foreground weight (colored / darker artwork stands out from
+    # the warm-white circular badge disc across both catalog PNGs and live frames).
+    cmax = rgb_01.max(axis=2)
+    cmin = rgb_01.min(axis=2)
+    sat = np.where(cmax > 1e-4, (cmax - cmin) / np.maximum(cmax, 1e-4), 0.0)
+    darkness = np.clip(0.95 - cmax, 0.0, 1.0)
+    fg_w = (0.15 + 1.8 * sat + 1.4 * darkness) * mask.astype(np.float32)
+
+    grid = np.zeros((4, 4, 3), dtype=np.float32)
+    for gy in range(4):
+        y0, y1 = gy * 8, (gy + 1) * 8
+        for gx in range(4):
+            x0, x1 = gx * 8, (gx + 1) * 8
+            cell_w = fg_w[y0:y1, x0:x1]
+            w_sum = float(cell_w.sum())
+            if w_sum > 1e-5:
+                cell_rgb = rgb_01[y0:y1, x0:x1]
+                # Center around warm-white medallion neutral so colored artwork
+                # drives cosine similarity rather than the shared white badge.
+                mean_rgb = (cell_rgb * cell_w[:, :, None]).sum(axis=(0, 1)) / w_sum
+                grid[gy, gx] = mean_rgb - np.array([0.82, 0.81, 0.79], dtype=np.float32)
+
+    spatial = grid.reshape(-1)
+    s_norm = float(np.linalg.norm(spatial))
+    if s_norm > 1e-5:
+        spatial = spatial / s_norm
+
+    hue_hist = _rgb_to_hue_hist_8(rgb_01, mask)
+    h_norm = float(np.linalg.norm(hue_hist))
+    if h_norm > 1e-5:
+        hue_hist = hue_hist / h_norm
+
+    # Blend 65% spatial structure/color + 35% global hue distribution
+    vec = np.concatenate((spatial * 0.806, hue_hist * 0.592)).astype(np.float32)
+    v_norm = float(np.linalg.norm(vec))
+    if v_norm <= 1e-6:
+        return None
+    return vec / v_norm
+
+
+def extract_catalog_icon_descriptor(icon_path: str | Path) -> "np.ndarray | None":
+    """Extract a 56-float visual descriptor from an offline catalog PNG icon."""
+    if not _CV_DEPS_AVAILABLE:
+        return None
+    p = Path(icon_path)
+    if not p.is_file():
+        return None
+    try:
+        with Image.open(p) as opened:
+            rgba = opened.convert("RGBA")
+        arr = np.asarray(rgba, dtype=np.uint8)
+        alpha = arr[:, :, 3] > 16
+        ys, xs = np.nonzero(alpha)
+        if len(xs) < 8:
+            return None
+        # Trim transparent margins and center inside the 76%-diameter medallion
+        # canvas over warm-white background, matching live game badge rendering.
+        trimmed = rgba.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+        tw, th = trimmed.size
+        target_art = round(_ICON_WORK_SIZE * 0.76)
+        scale = min(target_art / max(1, tw), target_art / max(1, th))
+        nw, nh = max(1, round(tw * scale)), max(1, round(th * scale))
+        resized = trimmed.resize((nw, nh), Image.Resampling.BILINEAR)
+        canvas = Image.new("RGBA", (_ICON_WORK_SIZE, _ICON_WORK_SIZE), (246, 244, 238, 255))
+        ox = (_ICON_WORK_SIZE - nw) // 2
+        oy = (_ICON_WORK_SIZE - nh) // 2
+        canvas.alpha_composite(resized, (ox, oy))
+        return _descriptor_from_rgb32(np.asarray(canvas.convert("RGB"), dtype=np.uint8))
+    except Exception:
+        return None
+
+
+def extract_live_icon_descriptor(frame: Any, icon_rect: tuple[int, int, int, int]) -> "np.ndarray | None":
+    """Extract a 56-float visual descriptor from a live BGRA32 banner icon ROI (<0.4ms)."""
+    if not _CV_DEPS_AVAILABLE or frame is None:
+        return None
+    payload = getattr(frame, "payload", None)
+    if payload is None or getattr(frame, "pixel_format", None) != "BGRA32":
+        return None
+    x, y, w, h = icon_rect
+    if w < 10 or h < 10:
+        return None
+    fw, fh = int(getattr(frame, "width", 0)), int(getattr(frame, "height", 0))
+    if x < 0 or y < 0 or x + w > fw or y + h > fh:
+        return None
+    stride = int(getattr(frame, "stride", None) or (fw * 4))
+    buf = np.frombuffer(payload, dtype=np.uint8)
+    if buf.size < (y + h - 1) * stride + (x + w) * 4:
+        return None
+    rows = np.lib.stride_tricks.as_strided(
+        buf[y * stride + x * 4:],
+        shape=(h, w, 4),
+        strides=(stride, 4, 1),
+    )
+    # Fast pure-NumPy 32x32 grid sampling avoids Pillow object allocation (<0.3ms).
+    ys = np.linspace(0, h - 1, _ICON_WORK_SIZE).astype(np.intp)
+    xs = np.linspace(0, w - 1, _ICON_WORK_SIZE).astype(np.intp)
+    rgb32 = rows[np.ix_(ys, xs)][:, :, 2::-1]
+    # Reject nearly flat/empty crops (no badge/artwork contrast)
+    if int(rgb32.max()) - int(rgb32.min()) < 18:
+        return None
+    return _descriptor_from_rgb32(rgb32)
+
+
+def cosine_similarity(vec_a: Any, vec_b: Any) -> float:
+    if not _CV_DEPS_AVAILABLE or vec_a is None or vec_b is None:
+        return 0.0
+    val = float(np.dot(vec_a, vec_b))
+    return max(-1.0, min(1.0, val))
+
+
+class CatalogIconMatcher:
+    """Lazy on-demand CPU circular icon verifier, diacritic rescuer, and shift tracker."""
+
+    def __init__(self, *, asset_root: str | Path | None = None) -> None:
+        self._asset_root = resolve_asset_root(asset_root)
+        self._cache: dict[str, Any] = {}
+
+    @property
+    def cache_size(self) -> int:
+        return len(self._cache)
+
+    def register_descriptor(self, canonical_id: str, descriptor: Any) -> None:
+        """Register or override a descriptor (useful for unit/stress tests)."""
+        self._cache[canonical_id] = descriptor
+
+    def descriptor_for(self, canonical_id: str | None) -> Any:
+        if not _CV_DEPS_AVAILABLE or not canonical_id:
+            return None
+        if canonical_id in self._cache:
+            return self._cache[canonical_id]
+        icon_path = resolve_entity_icon(self._asset_root, canonical_id=canonical_id)
+        vec = extract_catalog_icon_descriptor(icon_path) if icon_path is not None else None
+        self._cache[canonical_id] = vec
+        return vec
+
+    def extract_live_signature(self, frame: Any, icon_rect: tuple[int, int, int, int]) -> Any:
+        return extract_live_icon_descriptor(frame, icon_rect)
+
+    def similarity(self, live_vec: Any, canonical_id: str | None) -> float | None:
+        if live_vec is None or not canonical_id:
+            return None
+        ref = self.descriptor_for(canonical_id)
+        if ref is None:
+            return None
+        return cosine_similarity(live_vec, ref)
+
+    def verify_candidate(
+        self,
+        live_vec: Any,
+        canonical_id: str | None,
+        *,
+        min_similarity: float = 0.35,
+    ) -> tuple[bool, float | None]:
+        """Cross-verify an OCR candidate against its real catalog icon.
+
+        Returns ``(True, score)`` when verified or when no icon asset exists for
+        the entity; returns ``(False, score)`` when a verified catalog icon
+        clearly contradicts the live circular banner icon.
+        """
+        score = self.similarity(live_vec, canonical_id)
+        if score is None:
+            return True, None
+        return (score >= float(min_similarity)), score
+
+    def rescue_candidates(
+        self,
+        live_vec: Any,
+        candidate_ids: Sequence[str],
+        *,
+        min_similarity: float = 0.45,
+        min_margin: float = 0.06,
+    ) -> tuple[str | None, float]:
+        """Pick the unambiguous icon winner among close diacritic OCR candidates."""
+        if live_vec is None or not candidate_ids:
+            return None, 0.0
+        scored: list[tuple[float, str]] = []
+        seen: set[str] = set()
+        for cid in candidate_ids:
+            if not cid or cid in seen:
+                continue
+            seen.add(cid)
+            sim = self.similarity(live_vec, cid)
+            if sim is not None:
+                scored.append((sim, cid))
+        if not scored:
+            return None, 0.0
+        scored.sort(reverse=True)
+        best_score, best_id = scored[0]
+        if best_score < float(min_similarity):
+            return None, best_score
+        if len(scored) >= 2 and (best_score - scored[1][0]) < float(min_margin):
+            return None, best_score
+        return best_id, best_score
+
+    @staticmethod
+    def visual_same_icon(vec_a: Any, vec_b: Any, *, threshold: float = 0.84) -> bool:
+        """Return True when two live banner slots display the same circular icon."""
+        if vec_a is None or vec_b is None:
+            return False
+        return cosine_similarity(vec_a, vec_b) >= float(threshold)
+
+
+__all__ = [
+    "CatalogIconMatcher",
+    "cosine_similarity",
+    "extract_catalog_icon_descriptor",
+    "extract_live_icon_descriptor",
+]

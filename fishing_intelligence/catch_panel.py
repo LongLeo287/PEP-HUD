@@ -91,6 +91,52 @@ def _token_vowel_drop_match(observed: str, canonical: str, *, allow_single_char:
     )
 
 
+def _candidate_vowel_drop_matches(
+    normalized_name: str,
+    entities: Iterable[tuple[str, dict[str, Any], tuple[str, ...]]],
+    invalid_ids: set[str] | frozenset[str],
+    *,
+    max_candidates: int = 6,
+) -> list[dict[str, Any]]:
+    """Return close multi-word Vietnamese diacritic/1-vowel-drop candidates (for icon CV rescue).
+
+    Strictly requires identical word count (>=2 words) and at most 1 dropped/mismatched
+    character/vowel per token. Returns ``[]`` if more than ``max_candidates`` match.
+    """
+    observed_words = _folded_words(normalized_name)
+    if len(observed_words) < 2:
+        return []
+    allow_single_char = len(observed_words) >= 3
+    fuzzy: dict[str, dict[str, Any]] = {}
+    for canonical_id, row, canonical_words in entities:
+        if canonical_id in invalid_ids or len(canonical_words) != len(observed_words):
+            continue
+        if all(
+            _token_vowel_drop_match(obs, can, allow_single_char=allow_single_char)
+            for obs, can in zip(observed_words, canonical_words)
+        ):
+            fuzzy[canonical_id] = {**row, "_vowel_repaired": True}
+            if len(fuzzy) > max_candidates:
+                return []
+    if len(fuzzy) >= 1:
+        return list(fuzzy.values())
+    # Fallback for 1-character OCR substitution inside one word (e.g. "Cá Móng" vs "Cá Măng")
+    # strictly bounded to multi-word names >= 6 folded chars for icon CV disambiguation only.
+    obs_joined = " ".join(observed_words)
+    if len(obs_joined) < 6:
+        return []
+    sub_fuzzy: dict[str, dict[str, Any]] = {}
+    for canonical_id, row, canonical_words in entities:
+        if canonical_id in invalid_ids or len(canonical_words) != len(observed_words):
+            continue
+        can_joined = " ".join(canonical_words)
+        if len(can_joined) == len(obs_joined) and sum(a != b for a, b in zip(obs_joined, can_joined)) <= 1:
+            sub_fuzzy[canonical_id] = {**row, "_vowel_repaired": True}
+            if len(sub_fuzzy) > max_candidates:
+                return []
+    return list(sub_fuzzy.values())
+
+
 def _unique_vowel_drop_match(
     normalized_name: str,
     entities: Iterable[tuple[str, dict[str, Any], tuple[str, ...]]],
@@ -434,6 +480,19 @@ class CatchPanelRecognizer:
         normalized = normalize_ocr_text(value)
         rows = self._rows_for_name(normalized) if normalized else []
         return rows[0]["canonical_id"] if len(rows) == 1 else None
+
+    def candidate_catalog_matches(self, value: str | None) -> list[tuple[str, str]]:
+        """Return close multi-word catalog ``(canonical_id, canonical_name)`` candidates for icon CV rescue."""
+        normalized = normalize_ocr_text(value)
+        if not normalized:
+            return []
+        self._rows_for_name(normalized, allow_vowel_repair=False)
+        rows = _candidate_vowel_drop_matches(
+            normalized,
+            getattr(self, "_catch_vowel_index", ()),
+            getattr(self, "_invalid_catch_ids", frozenset()),
+        )
+        return [(str(r["canonical_id"]), str(r["canonical_name"])) for r in rows]
 
     def resolve_catalog_name(self, value: str | None) -> str | None:
         """Resolve a read-only observed label to one canonical catalog name.

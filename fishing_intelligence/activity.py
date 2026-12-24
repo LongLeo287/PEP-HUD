@@ -17,6 +17,7 @@ from .catch_panel import (
     CatchPanelEvent,
     CatchPanelFrame,
     PanelOwnership,
+    _candidate_vowel_drop_matches,
     _comparison_keys,
     _folded_words,
     _unique_vowel_drop_match,
@@ -704,6 +705,14 @@ class ActivityBannerRecognizer:
     def resolve_catalog_id(self, label: str) -> str | None:
         rows = self._matches(label)
         return next(iter(rows)) if len(rows) == 1 else None
+
+    def candidate_catalog_matches(self, label: str | None) -> list[tuple[str, str]]:
+        """Return close multi-word catalog ``(canonical_id, canonical_name)`` candidates for icon CV rescue."""
+        if not label or not label.strip():
+            return []
+        self._refresh_index()
+        rows = _candidate_vowel_drop_matches(label.strip(), self._vowel_index, self._ambiguous)
+        return [(str(r["canonical_id"]), str(r["canonical_name"])) for r in rows]
 
     @staticmethod
     def _gather_categories(row: dict, names=()) -> set[str]:

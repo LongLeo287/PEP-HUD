@@ -949,7 +949,7 @@ class OnnxOcrProvider(_RoiOcrProvider):
                 "Rec.model_type": ModelType.MOBILE,
                 "Rec.model_path": str(paths["recognizer"].resolve()),
                 "Rec.lang_type": recognizer_language,
-                "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                "EngineConfig.onnxruntime.intra_op_num_threads": 2,
                 "EngineConfig.onnxruntime.inter_op_num_threads": 1,
                 "EngineConfig.onnxruntime.use_cuda": False,
                 "EngineConfig.onnxruntime.use_dml": False,
@@ -958,6 +958,7 @@ class OnnxOcrProvider(_RoiOcrProvider):
         except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
             raise OcrUnavailable(f"PP-OCRv5 runtime unavailable: {exc}. Run .\\setup_ocr.ps1") from exc
         self._roi_cache = {}
+        self._fast_rec_enabled = True
         self._hsv_stamina = HsvStaminaOcr()
         self.inferences = self.cache_hits = 0
         self.hsv_stamina_hits = self.hsv_stamina_fallbacks = 0
@@ -1018,6 +1019,88 @@ class OnnxOcrProvider(_RoiOcrProvider):
             return label, score
         return None
 
+    def _try_fast_rec_banner(self, image, resolve):
+        """Ultra-fast ~22ms rec-only path for crisp centered 1-line local banners.
+
+        Strictly gated: requires clean centered 1-line white glyph bounds,
+        zero Line-2 guest subline strokes below the glyph band, high recognizer
+        confidence (>= 0.92), and an exact catalog resolution. Any ambiguity,
+        upper-half guest geometry, or subline stroke falls back immediately to
+        the full DBNet det+rec pipeline.
+        """
+        if not getattr(self, "_fast_rec_enabled", False):
+            return None
+        engine = getattr(self, "_engine", None)
+        if engine is None:
+            return None
+        try:
+            from PIL import Image
+            import numpy as np
+        except ImportError:
+            return None
+        if not isinstance(image, Image.Image):
+            return None
+        img_w, img_h = image.size
+        if img_w < 80 or img_h < 24:
+            return None
+        rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
+        ink = _neutral_glyph_ink_rgb(rgb)
+        if int(np.count_nonzero(ink)) < 35:
+            return None
+        # Compute vertical ink profile to confirm single centered line
+        row_counts = ink.sum(axis=1)
+        active_ys = np.flatnonzero(row_counts >= 2)
+        if len(active_ys) < max(6, round(0.14 * img_h)):
+            return None
+        y0, y1 = int(active_ys[0]), int(active_ys[-1])
+        ink_h = y1 - y0 + 1
+        cy = (y0 + y1) / 2.0
+        # Reject upper-half guest layout (top<=0.18, center<=0.41) or tall 2-line stacks
+        if y0 < round(0.18 * img_h) or y1 > round(0.86 * img_h):
+            return None
+        if not (0.38 * img_h <= cy <= 0.65 * img_h) or not (0.14 * img_h <= ink_h <= 0.56 * img_h):
+            return None
+        col_counts = ink[y0:y1 + 1, :].sum(axis=0)
+        active_xs = np.flatnonzero(col_counts >= 2)
+        if len(active_xs) < 12:
+            return None
+        x0, x1 = int(active_xs[0]), int(active_xs[-1])
+        if x0 > round(0.30 * img_w) or (x1 - x0) < 18:
+            return None
+        norm_box = (x0 / img_w, y0 / img_h, (x1 + 1) / img_w, (y1 + 1) / img_h)
+        # Fail-closed Co-op guest check (<0.3ms): any text-like strokes below
+        # Line 1 immediately bypasses fast-path into full det+rec!
+        if _has_guest_subline_strokes(image, norm_box):
+            return None
+        pad_x = max(4, round(0.10 * img_h))
+        pad_y = max(3, round(0.08 * img_h))
+        tight = image.crop((
+            max(0, x0 - pad_x),
+            max(0, y0 - pad_y),
+            min(img_w, x1 + 1 + pad_x),
+            min(img_h, y1 + 1 + pad_y),
+        )).convert("RGB")
+        self.inferences += 1
+        res = engine(tight, use_det=False, use_cls=False, use_rec=True)
+        txts = res.txts or ()
+        scores = res.scores or ()
+        if len(txts) != 1 or len(scores) != 1:
+            return None
+        label = " ".join(str(txts[0]).split())
+        score = float(scores[0])
+        if not label or not (0.92 <= score <= 1.0):
+            return None
+        if not resolve(label):
+            return None
+        self._last_banner_box_geometry_checked = True
+        self._last_banner_has_line2 = False
+        self._last_banner_line2_labels = set()
+        self._last_banner_line1_norm_box = norm_box
+        self._last_banner_left_x_ratio = x0 / img_w
+        self._last_banner_upper_half = False
+        self._last_banner_subline_suspect = False
+        return [(label, score)]
+
     def _read_banner_lines(self, image, resolve):
         """Validate item geometry in the actual crop, at any preprocessing scale.
 
@@ -1027,7 +1110,27 @@ class OnnxOcrProvider(_RoiOcrProvider):
         horizontal Line-1 joining/disambiguation and NEVER become guest actor
         ownership vetoes.
         """
-        result = self._detect_lines(image)
+        fast_hits = self._try_fast_rec_banner(image, resolve)
+        if fast_hits is not None:
+            return fast_hits
+        detect_image = image
+        # Safe far-right dead-margin trim on real ONNX instances (preserves full
+        # vertical height for Line-2 guest names and left x0/x1 coordinates).
+        if getattr(self, "_fast_rec_enabled", False):
+            try:
+                from PIL import Image
+                import numpy as np
+                if isinstance(image, Image.Image) and image.width >= 360 and image.height >= 24:
+                    ink = _neutral_glyph_ink_rgb(np.asarray(image.convert("RGB"), dtype=np.uint8))
+                    active_xs = np.flatnonzero(ink.sum(axis=0) >= 2)
+                    if len(active_xs) >= 12:
+                        margin = max(80, round(1.5 * image.height))
+                        tight_w = min(image.width, max(round(image.width * 0.56), int(active_xs[-1]) + margin))
+                        if tight_w <= image.width - 64:
+                            detect_image = image.crop((0, 0, tight_w, image.height))
+            except Exception:
+                detect_image = image
+        result = self._detect_lines(detect_image)
         hits = list(zip(result.txts or (), result.scores or ()))
         boxes = result.boxes
         has_boxes = boxes is not None and len(boxes) == len(hits) and len(hits) > 0

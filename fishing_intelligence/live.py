@@ -47,6 +47,7 @@ from .catch_panel import (
     normalize_ocr_text,
     _panel_ownership,
 )
+from .icon_matcher import CatalogIconMatcher
 from .activity import ACTIVE_ACTIVITY_TYPES, activity_action
 from .ocr import (
     DEFAULT_LANGUAGE, HsvStaminaOcr, OcrUnavailable, OnnxOcrProvider, UnavailableOcrProvider,
@@ -3712,6 +3713,7 @@ class LiveCatchPanelAdapter:
         *,
         ocr: OcrProvider | None = None,
         icon: IconProvider | None = None,
+        icon_matcher: CatalogIconMatcher | None = None,
         field_rois: Mapping[str, RegionOfInterest] | None = None,
         identity_resolver: _IdentityResolver | None = None,
         activity_identity_resolver: _IdentityResolver | None = None,
@@ -3738,6 +3740,7 @@ class LiveCatchPanelAdapter:
         self.panel_roi = panel_rois[0]
         self.ocr = ocr if ocr is not None else catch_panel_ocr_provider()
         self.icon = icon or UnavailableIconProvider()
+        self.icon_matcher = icon_matcher
         self.field_rois = dict(field_rois or {})
         self.identity_resolver = identity_resolver
         self.activity_identity_resolver = activity_identity_resolver
@@ -3765,11 +3768,17 @@ class LiveCatchPanelAdapter:
         self._frame_stationary_slots: dict[str, str] = {}
         self._slot_ink_telemetry: dict[str, dict[str, object]] = {}
         self._slot_epochs: dict[str, int] = {}
+        self._slot_icon_sigs: dict[str, tuple[str, object, float | None]] = {}
+        self._prev_slot_icon_sigs: dict[str, tuple[str, object, float | None]] = {}
         self._slot_ocr_cache: dict[str, tuple[tuple[int, int, int, int], float | None, object, str]] = {}
         self._foreign_confirm_counts: dict[str, tuple[str, int]] = {}
         self._diag_ribbon_score_hits = 0
         self._diag_looks_like_panel_drops = 0
         self._diag_slot_cache_skips = 0
+        self._diag_settle_waits = 0
+        self._diag_icon_vetoes = 0
+        self._diag_icon_rescues = 0
+        self._diag_visual_slot_shifts = 0
         self._diag_owner_reject_reasons: dict[str, int] = {}
 
     @property
@@ -3779,6 +3788,10 @@ class LiveCatchPanelAdapter:
             "ribbon_score_hits": self._diag_ribbon_score_hits,
             "looks_like_panel_drops": self._diag_looks_like_panel_drops,
             "slot_cache_skips": self._diag_slot_cache_skips,
+            "settle_waits": self._diag_settle_waits,
+            "icon_vetoes": self._diag_icon_vetoes,
+            "icon_rescues": self._diag_icon_rescues,
+            "visual_slot_shifts": self._diag_visual_slot_shifts,
             "owner_reject_reasons": dict(self._diag_owner_reject_reasons),
         }
 
@@ -3844,6 +3857,8 @@ class LiveCatchPanelAdapter:
         self._frame_stationary_slots.clear()
         self._slot_ink_telemetry.clear()
         self._slot_epochs.clear()
+        self._slot_icon_sigs.clear()
+        self._prev_slot_icon_sigs.clear()
         self._slot_ocr_cache.clear()
         self._foreign_confirm_counts.clear()
 
@@ -4058,6 +4073,7 @@ class LiveCatchPanelAdapter:
         uncertain: list[CatchPanelFrame] = []
         prev_foreign_snapshot = dict(self._foreign_ribbons)
         prev_local_snapshot = dict(self._prev_local_ribbons)
+        self._prev_slot_icon_sigs = dict(self._slot_icon_sigs)
         self._frame_stationary_slots.clear()
         self._frame_primary_actor_cache = None
         try:
@@ -4240,8 +4256,8 @@ class LiveCatchPanelAdapter:
             return False, None
         import numpy as np
 
-        count = int(np.count_nonzero(ink))
         state = self._slot_ink_telemetry.get(slot_name)
+        count = int(np.count_nonzero(ink))
         if count < 30:
             self._mark_slot_absent(slot_name, monotonic=monotonic)
             return True, None
@@ -4251,7 +4267,13 @@ class LiveCatchPanelAdapter:
             return False, None
         x_max = int(xs[-1])
         y_center = float(ys.mean())
-        metrics = {"x_max": x_max, "y_center": y_center, "count": count, "mask": ink}
+        metrics: dict[str, object] = {
+            "x_max": x_max,
+            "y_center": y_center,
+            "count": count,
+            "mask": ink,
+            "unstable": False,
+        }
         if state is None:
             self._slot_ink_telemetry[slot_name] = {
                 "present": True,
@@ -4264,13 +4286,25 @@ class LiveCatchPanelAdapter:
                 "resting_ink": count,
                 "resting_mask": ink,
                 "last_epoch_at": None,
+                "last_seen_y": y_center,
+                "last_seen_count": count,
+                "last_seen_mono": monotonic,
             }
-            return bool(sliding_edge), metrics
+            return False, metrics
         pulse = bool(state.get("pulse_armed", False))
         roi_w, roi_h = max(1, roi_rect[2]), max(1, roi_rect[3])
         rest_x = int(state.get("resting_x_max", x_max))
         rest_y = float(state.get("resting_y", y_center))
         rest_ink = max(1, int(state.get("resting_ink", count)))
+        prev_y = float(state.get("last_seen_y", rest_y))
+        prev_count = max(1, int(state.get("last_seen_count", rest_ink)))
+        prev_mono = state.get("last_seen_mono")
+        dt_prev = (
+            (float(monotonic) - float(prev_mono))
+            if (monotonic is not None and prev_mono is not None)
+            else None
+        )
+        continuous_stream = (dt_prev is not None and 0.0 <= dt_prev <= 0.45)
         rest_mask = state.get("resting_mask")
         retained_ratio = 1.0
         if rest_mask is not None and getattr(rest_mask, "shape", None) == ink.shape:
@@ -4286,11 +4320,22 @@ class LiveCatchPanelAdapter:
         left_jump_thresh = max(10, round(0.025 * roi_w))
         vert_jump_thresh = max(5.0, 0.05 * roi_h)
         rightward_settle_only = (x_max > rest_x + 4) and (abs(y_center - rest_y) < 3.0)
+        mid_scroll = abs(y_center - rest_y) >= vert_jump_thresh
+        fade_dip = count <= int(0.65 * rest_ink)
+        # Do not treat the initial rightward slide-in settling of a newly-opened
+        # banner as a second arrival pulse (fixes live 22:12:04 / 22:12:10 double-count).
+        last_epoch_at = state.get("last_epoch_at")
+        in_initial_settle = bool(
+            rightward_settle_only
+            and last_epoch_at is not None
+            and monotonic is not None
+            and 0.0 <= (float(monotonic) - float(last_epoch_at)) < 0.60
+        )
         motion_pulse = bool(
-            sliding_edge
+            (sliding_edge and not in_initial_settle)
             or (x_max - rest_x) <= -left_jump_thresh
-            or abs(y_center - rest_y) >= vert_jump_thresh
-            or count <= int(0.65 * rest_ink)
+            or mid_scroll
+            or fade_dip
             or (retained_ratio <= 0.58 and not rightward_settle_only)
         )
         if motion_pulse:
@@ -4311,11 +4356,31 @@ class LiveCatchPanelAdapter:
             )
             if not brief_unchanged_flicker:
                 pulse = True
+        # Settlement Gate: only hold genuinely mid-motion frames inside a
+        # continuous live stream (active vertical scroll away from rest_y OR
+        # in-place fade-out where horizontal extent stays near rest_x while ink
+        # density collapses). A brand-new settled shorter banner (different
+        # x_max or after a time gap) is NEVER falsely held.
+        active_scroll = bool(
+            continuous_stream
+            and mid_scroll
+            and abs(y_center - prev_y) >= max(4.0, vert_jump_thresh * 0.8)
+        )
+        in_place_fade = bool(
+            continuous_stream
+            and fade_dip
+            and abs(x_max - rest_x) <= max(16, round(0.03 * roi_w))
+            and count < int(0.75 * prev_count)
+        )
+        metrics["unstable"] = bool(active_scroll or in_place_fade)
         state["present"] = True
         state["absent_pulse"] = False
         state["absent_frames"] = 0
         state["absent_since"] = None
         state["pulse_armed"] = pulse
+        state["last_seen_y"] = y_center
+        state["last_seen_count"] = count
+        state["last_seen_mono"] = monotonic
         return pulse, metrics
 
     def _commit_slot_epoch(
@@ -4325,21 +4390,33 @@ class LiveCatchPanelAdapter:
         *,
         sliding_edge: bool,
         monotonic: float | None,
+        visual_shift_continuation: bool = False,
     ) -> None:
         if not slot_name.startswith("activity_banner_row_"):
             return
         state = self._slot_ink_telemetry.get(slot_name)
         if slot_name not in self._slot_epochs:
             self._slot_epochs[slot_name] = 1
-            if state is not None and metrics is not None and not sliding_edge:
-                state["resting_x_max"] = metrics["x_max"]
-                state["resting_y"] = metrics["y_center"]
-                state["resting_ink"] = metrics["count"]
-                state["resting_mask"] = metrics.get("mask")
+            if state is not None:
+                if metrics is not None:
+                    state["resting_x_max"] = metrics["x_max"]
+                    state["resting_y"] = metrics["y_center"]
+                    state["resting_ink"] = metrics["count"]
+                    state["resting_mask"] = metrics.get("mask")
                 state["pulse_armed"] = False
                 state["last_epoch_at"] = monotonic
             return
         if state is None or sliding_edge:
+            return
+        if visual_shift_continuation:
+            # Slot 2 visually matches the exact icon + item that just shifted
+            # up from Slot 1: absorb any motion pulse without bumping epoch.
+            state["pulse_armed"] = False
+            if metrics is not None:
+                state["resting_x_max"] = metrics["x_max"]
+                state["resting_y"] = metrics["y_center"]
+                state["resting_ink"] = metrics["count"]
+                state["resting_mask"] = metrics.get("mask")
             return
         if state.get("pulse_armed"):
             # Require ink recovery before locking a new settled epoch so mid-fade
@@ -4468,6 +4545,7 @@ class LiveCatchPanelAdapter:
             action_text = None
             action_score = None
             sliding_edge = False
+            true_left_edge_slide = False
             guest_compact_layout = False
             regions = {"catch_name": _ribbon_row_rect(frame, rect, "name") if ribbon else rect}
             if ribbon and frame.payload is not None and frame.pixel_format == "BGRA32":
@@ -4482,7 +4560,18 @@ class LiveCatchPanelAdapter:
                     # A prefix outside the viewport cannot be recovered by
                     # increasing contrast. Read the entire visible row now,
                     # then give the next uncropped frame its normal budget.
-                    sliding_edge = _has_text(frame, (rect[0], gy, max(1, leading[2]//2), gh))
+                    sliding_edge = _has_text(frame, (rect[0], gy, max(1, leading[2] // 2), gh))
+                    # Strict extreme-left viewport border check (x < 12.5% of glyph
+                    # margin, strictly left of settled circular icon discs at x>=14%).
+                    import numpy as np
+                    edge_w = max(4, round((gx - rect[0]) * 0.125))
+                    edge_bgr = _bgr(frame, (rect[0], gy, edge_w, gh))
+                    eb, eg, er = edge_bgr.transpose(2, 0, 1)
+                    e_light = (eb >= 175) & (eg >= 175) & (er >= 175)
+                    e_dark = (eb < 150) & (eg < 150) & (er < 150)
+                    if int(e_light.sum()) >= 12 and int(e_dark.sum()) >= 12:
+                        e_trans = (e_light[:, 1:] & e_dark[:, :-1]) | (e_light[:, :-1] & e_dark[:, 1:])
+                        true_left_edge_slide = int(np.count_nonzero(e_trans.sum(axis=1) >= 2)) >= 4
                 elif gx > rect[0] + 4:
                     # Guest 2-line banners (e.g. "Cua Đá Dẹt / Choco") have a
                     # compact left icon (~x=0..46), a clean gap (~x=48..66), and
@@ -4509,23 +4598,52 @@ class LiveCatchPanelAdapter:
             ink = None
             slot_pulse_armed = False
             slot_ink_metrics = None
+            live_icon_vec = None
             if (ribbon and frame.payload is not None and frame.pixel_format == "BGRA32"
                     and not self.activity_action_roi):
+                if self.icon_matcher is not None:
+                    try:
+                        live_icon_vec = self.icon_matcher.extract_live_signature(
+                            frame, _ribbon_row_rect(frame, rect, "icon"),
+                        )
+                    except Exception:
+                        live_icon_vec = None
                 # Moving scenery under a translucent, stationary result makes
                 # the raw pixel digest change. A duplicate is presence only.
                 # Never reuse a positive ID, actor or quantity on a new frame.
                 # Use a luminance-neutral bright low-saturation glyph mask so
                 # icy-blue snow tint and HDR shifts never fracture glyph ink.
+                # Always measure foreground glyph telemetry on the pure text
+                # lane (excluding the circular icon disc) so vertical scroll &
+                # fade-dip detection are never drowned out by badge pixels.
                 import numpy as np
-                b, g, r = _bgr(frame, regions["catch_name"]).transpose(2, 0, 1)
+                ink_rect = _ribbon_row_rect(frame, rect, "name")
+                b, g, r = _bgr(frame, ink_rect).transpose(2, 0, 1)
                 low_ch = np.minimum(np.minimum(b, g), r)
                 high_ch = np.maximum(np.maximum(b, g), r)
                 ink = (low_ch >= 205) & ((high_ch.astype(np.int16) - low_ch.astype(np.int16)) <= 45)
                 slot_pulse_armed, slot_ink_metrics = self._inspect_slot_ink_pulse(
-                    roi.name, ink, regions["catch_name"],
-                    sliding_edge=sliding_edge,
+                    roi.name, ink, ink_rect,
+                    sliding_edge=true_left_edge_slide,
                     monotonic=frame.captured_monotonic,
                 )
+                # Visual icon change immediately breaks stationary cache so
+                # rapid consecutive banners with different icons are never swallowed.
+                if (not slot_pulse_armed and live_icon_vec is not None and self.icon_matcher is not None):
+                    prev_sig = self._prev_slot_icon_sigs.get(roi.name)
+                    if prev_sig is not None and prev_sig[1] is not None:
+                        if not self.icon_matcher.visual_same_icon(prev_sig[1], live_icon_vec):
+                            slot_pulse_armed = True
+                            st = self._slot_ink_telemetry.get(roi.name)
+                            if st is not None:
+                                st["pulse_armed"] = True
+                # Slot Settlement / Sharpness Gate: hold off OCR and event
+                # publication on mid-slide, mid-scroll, or mid-fade frames so
+                # blurred/partial glyphs never pollute Activity Overlay or Status Bar.
+                if (self.overlay_sampling and slot_ink_metrics is not None
+                        and slot_ink_metrics.get("unstable")):
+                    self._diag_settle_waits += 1
+                    continue
                 if (previous and self.overlay_sampling and isinstance(self.ocr, OnnxOcrProvider)
                         and frame.captured_monotonic is not None and not slot_pulse_armed):
                     old_rect, stamp, old_ink, old_canonical = previous
@@ -4629,6 +4747,7 @@ class LiveCatchPanelAdapter:
                 provider_unavailable = True
                 ocr_confidence = 0.0
             canonical = None
+            icon_rescued = False
             has_text_evidence = bool(ocr_text and ocr_text.strip())
             if has_text_evidence and identity_resolver is not None:
                 try:
@@ -4636,20 +4755,53 @@ class LiveCatchPanelAdapter:
                 except Exception:
                     canonical = None
                 has_text_evidence = bool(canonical)
-                if isinstance(canonical, str) and canonical and not provider_unavailable:
-                    # Diagnostic only. Desktop publication waits for ownership
-                    # and the complete batch. No UI is wired to this callback.
-                    candidate = BannerCandidate(
-                        frame.frame_id, frame.captured_at, roi.name, rect, regions["catch_name"],
-                        canonical, ocr_text, float(ocr_confidence or 0),
-                    )
-                    _LOG.info("banner_candidate frame=%s roi=%s id=%s confidence=%.4f",
-                              candidate.frame_id, candidate.roi, candidate.canonical_id, candidate.confidence)
-                    if self.on_banner_candidate is not None:
+            # Vietnamese Diacritic Rescue via real catalog circular icon CV (<0.6ms):
+            # when OCR dropped/corrupted diacritics leaving 2-6 close catalog names,
+            # use the circular badge icon on the left to pick the unambiguous winner.
+            if (ribbon and not has_text_evidence and not provider_unavailable
+                    and self.icon_matcher is not None and live_icon_vec is not None):
+                probe_labels = [ocr_text.strip()] if (ocr_text and ocr_text.strip()) else []
+                for pl_label, pl_score in panel_lines:
+                    if pl_label and pl_label.strip() and pl_score >= 0.72 and pl_label.strip() not in probe_labels:
+                        probe_labels.append(pl_label.strip())
+                cand_by_id: dict[str, str] = {}
+                for res_fn in (self.identity_resolver, self.activity_identity_resolver):
+                    owner_obj = getattr(res_fn, "__self__", None)
+                    cand_fn = getattr(owner_obj, "candidate_catalog_matches", None) if owner_obj is not None else None
+                    if not callable(cand_fn):
+                        continue
+                    for p_label in probe_labels:
                         try:
-                            self.on_banner_candidate(candidate)
+                            for cid, cname in cand_fn(p_label):
+                                cand_by_id.setdefault(cid, cname)
                         except Exception:
-                            _LOG.warning("banner candidate listener failed", exc_info=True)
+                            pass
+                if cand_by_id:
+                    rescued_id, rescued_sim = self.icon_matcher.rescue_candidates(
+                        live_icon_vec, tuple(cand_by_id.keys()),
+                    )
+                    if rescued_id is not None:
+                        canonical = rescued_id
+                        ocr_text = cand_by_id[rescued_id]
+                        has_text_evidence = True
+                        icon_rescued = True
+                        icon_confidence = rescued_sim
+                        ocr_confidence = max(float(ocr_confidence or 0.0), 0.88)
+                        self._diag_icon_rescues += 1
+            if has_text_evidence and isinstance(canonical, str) and canonical and not provider_unavailable:
+                # Diagnostic only. Desktop publication waits for ownership
+                # and the complete batch. No UI is wired to this callback.
+                candidate = BannerCandidate(
+                    frame.frame_id, frame.captured_at, roi.name, rect, regions["catch_name"],
+                    canonical, ocr_text, float(ocr_confidence or 0),
+                )
+                _LOG.info("banner_candidate frame=%s roi=%s id=%s confidence=%.4f",
+                          candidate.frame_id, candidate.roi, candidate.canonical_id, candidate.confidence)
+                if self.on_banner_candidate is not None:
+                    try:
+                        self.on_banner_candidate(candidate)
+                    except Exception:
+                        _LOG.warning("banner candidate listener failed", exc_info=True)
             try:
                 icon_key, icon_hash, icon_confidence = self.icon.extract(frame, rect)
             except Exception as exc:  # optional provider boundary
@@ -4699,7 +4851,30 @@ class LiveCatchPanelAdapter:
             effective_guest_layout = upper_half_guest_layout or subline_guest_layout or (
                 guest_compact_layout and not confirmed_local_text_x
             )
-            vowel_repaired = bool(has_text_evidence and not self._is_exact_catalog_match(ocr_text))
+            vowel_repaired = bool(has_text_evidence and not icon_rescued and not self._is_exact_catalog_match(ocr_text))
+            # While sliding across the extreme left viewport edge, reject
+            # fuzzy/low-conf readings so partial letters wait one tick to settle cleanly.
+            if (ribbon and true_left_edge_slide and self.overlay_sampling and has_text_evidence
+                    and (vowel_repaired or float(ocr_confidence or 0.0) < 0.96)):
+                self._diag_settle_waits += 1
+                continue
+            # Cross-Verification (Fail-Closed Anti-False-Positive): whenever OCR
+            # relied on vowel-drop repair or borderline confidence (<0.90), verify
+            # the candidate against the real circular banner icon so broken OCR text
+            # never maps to the wrong item in Activity Overlay or Status Bar.
+            if (ribbon and has_text_evidence and isinstance(canonical, str) and canonical
+                    and self.icon_matcher is not None and live_icon_vec is not None
+                    and not icon_rescued and (vowel_repaired or float(ocr_confidence or 0.0) < 0.90)):
+                icon_ok, icon_sim = self.icon_matcher.verify_candidate(live_icon_vec, canonical)
+                if icon_sim is not None:
+                    icon_confidence = icon_sim
+                if not icon_ok:
+                    self._diag_icon_vetoes += 1
+                    _LOG.info(
+                        "banner_icon_veto frame=%s roi=%s id=%s ocr_conf=%.3f icon_sim=%.3f",
+                        frame.frame_id, roi.name, canonical, float(ocr_confidence or 0.0), float(icon_sim or 0.0),
+                    )
+                    continue
             ownership, ownership_evidence = self._result_owner(
                 frame, rect, roi.name, actor_labels, ribbon=ribbon, action=action_text,
                 gather_row=is_gather_row,
@@ -4758,12 +4933,24 @@ class LiveCatchPanelAdapter:
             # Advisory models cannot establish ownership. Keep rejected rows
             # out of the expensive inference path while retaining OCR evidence.
             local = ownership == PanelOwnership.LOCAL_PLAYER
+            visual_shift_continuation = False
+            if (local and ribbon and has_text_evidence and isinstance(canonical, str) and canonical
+                    and roi.name == "activity_banner_row_2"
+                    and self.icon_matcher is not None and live_icon_vec is not None):
+                prev_s1 = self._prev_slot_icon_sigs.get("activity_banner_row_1")
+                if (prev_s1 is not None and prev_s1[0] == canonical and prev_s1[1] is not None
+                        and self.icon_matcher.visual_same_icon(prev_s1[1], live_icon_vec)):
+                    visual_shift_continuation = True
+                    self._diag_visual_slot_shifts += 1
             if local and ribbon and has_text_evidence and not action_text and (ocr_confidence or 0) >= (0.85 if vowel_repaired else 0.72):
                 self._commit_slot_epoch(
                     roi.name, slot_ink_metrics,
-                    sliding_edge=sliding_edge,
+                    sliding_edge=true_left_edge_slide,
                     monotonic=frame.captured_monotonic,
+                    visual_shift_continuation=visual_shift_continuation,
                 )
+                if isinstance(canonical, str) and canonical and live_icon_vec is not None:
+                    self._slot_icon_sigs[roi.name] = (canonical, live_icon_vec, frame.captured_monotonic)
             if (local and ink is not None and ink.any() and has_text_evidence and identity_resolver
                     and not action_text and (ocr_confidence or 0) >= .85):
                 cached_id = canonical if isinstance(canonical, str) and canonical else None

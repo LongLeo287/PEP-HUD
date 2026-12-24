@@ -62,6 +62,7 @@ from .hud_render import (
     render_status_bar_image,
     resolve_tk_font_family,
 )
+from .icon_matcher import CatalogIconMatcher
 from .telemetry import read_telemetry
 from .ui_theme import normalize_activity_tier, resolve_activity_tier_style, resolve_theme
 from .catalog_audit import (
@@ -6731,6 +6732,7 @@ def run_overlay(
         panel = LiveCatchPanelAdapter(
             capture, configured_panel_rois,
             ocr=ocr,
+            icon_matcher=CatalogIconMatcher(asset_root=resolve_asset_root()),
             # Caller-calibrated fields supplement the native 16:10 HUD.
             field_rois={
                 roi.name: roi for roi in rois
