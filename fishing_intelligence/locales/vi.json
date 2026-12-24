@@ -124,6 +124,10 @@
     "telemetry_unavailable": {
       "value": "chưa có dữ liệu",
       "origin": "app_ui"
+    },
+    "network": {
+      "value": "Mạng",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -158,6 +162,10 @@
     "any_weather": {
       "value": "Mọi thời tiết",
       "origin": "verified_game"
+    },
+    "just_gathered": {
+      "value": "Vừa nhặt",
+      "origin": "app_ui"
     }
   },
   "fauna": {

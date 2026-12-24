@@ -125,6 +125,10 @@
       "value": "Jeton",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Ağ",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "Herhangi",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Toplandı",
+      "origin": "app_ui"
     }
   },
   "fauna": {

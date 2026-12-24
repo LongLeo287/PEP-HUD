@@ -125,6 +125,10 @@
       "value": "코인",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "네트워크",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "모든 날씨",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "방금 획득",
+      "origin": "app_ui"
     }
   },
   "fauna": {

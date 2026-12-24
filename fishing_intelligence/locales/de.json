@@ -125,6 +125,10 @@
       "value": "Moneten",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Netz",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "Jedes Wetter",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Gesammelt",
+      "origin": "app_ui"
     }
   },
   "fauna": {

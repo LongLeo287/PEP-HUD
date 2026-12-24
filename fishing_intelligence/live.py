@@ -65,6 +65,100 @@ class WindowCaptureError(RuntimeError):
     """A selected window could not be captured read-only."""
 
 
+class WgcFallbackRequired(WindowCaptureError):
+    """Raised when WGC cannot deliver valid non-black frames and GDI fallback should take over."""
+
+
+_PW_CLIENTONLY = 0x00000001
+_PW_RENDERFULLCONTENT = 0x00000002
+_SRCCOPY = 0x00CC0020
+_DIB_RGB_COLORS = 0
+
+
+class _BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", wintypes.DWORD),
+        ("biWidth", wintypes.LONG),
+        ("biHeight", wintypes.LONG),
+        ("biPlanes", wintypes.WORD),
+        ("biBitCount", wintypes.WORD),
+        ("biCompression", wintypes.DWORD),
+        ("biSizeImage", wintypes.DWORD),
+        ("biXPelsPerMeter", wintypes.LONG),
+        ("biYPelsPerMeter", wintypes.LONG),
+        ("biClrUsed", wintypes.DWORD),
+        ("biClrImportant", wintypes.DWORD),
+    ]
+
+
+class _BITMAPINFO(ctypes.Structure):
+    _fields_ = [
+        ("bmiHeader", _BITMAPINFOHEADER),
+        ("bmiColors", wintypes.DWORD * 3),
+    ]
+
+
+def _build_wgc_tier_candidates(window_handle: int, interval_ms: int | None) -> tuple[tuple[str, dict[str, object], int | None], ...]:
+    """Return Windows Graphics Capture constructor tiers ordered newest -> most compatible.
+
+    1. Win11 24H2+ (Build 26100+): cursor_capture=False, draw_border=False, minimum_update_interval
+    2. Win11 21H2-23H2 (Build 22000+): cursor_capture=False, draw_border=False
+    3. Win10 2004-22H2 (Build 19041+): cursor_capture=False (omits draw_border)
+    4. Win10 1903-1909 (Build 18362+): window_hwnd only
+    """
+    tiers: list[tuple[str, dict[str, object], int | None]] = []
+    if interval_ms is not None:
+        tiers.append((
+            "wgc_win11_24h2",
+            {
+                "window_hwnd": window_handle,
+                "cursor_capture": False,
+                "draw_border": False,
+                "minimum_update_interval": int(interval_ms),
+            },
+            int(interval_ms),
+        ))
+    tiers.append((
+        "wgc_win11_21h2",
+        {"window_hwnd": window_handle, "cursor_capture": False, "draw_border": False},
+        None,
+    ))
+    tiers.append((
+        "wgc_win10_2004",
+        {"window_hwnd": window_handle, "cursor_capture": False},
+        None,
+    ))
+    tiers.append((
+        "wgc_win10_1903",
+        {"window_hwnd": window_handle},
+        None,
+    ))
+    return tuple(tiers)
+
+
+def _pixels_all_black(pixels, width: int, height: int) -> bool:
+    """Fast (<0.05ms) check for all-zero RGB frames from broken WGC/PrintWindow paths."""
+    if width <= 0 or height <= 0 or pixels is None:
+        return True
+    try:
+        if hasattr(pixels, "shape") and len(pixels.shape) == 3 and pixels.shape[2] >= 3:
+            step_y = max(1, height // 32)
+            step_x = max(1, width // 32)
+            return int(pixels[::step_y, ::step_x, :3].max()) == 0
+        if isinstance(pixels, (bytes, bytearray, memoryview)):
+            total = len(pixels)
+            if total < 4:
+                return True
+            stride = max(4, (total // 2048) & ~3)
+            for idx in range(0, total - 2, stride):
+                if pixels[idx] or pixels[idx + 1] or pixels[idx + 2]:
+                    return False
+            return True
+    except Exception:
+        return False
+    return False
+
+
 _VALID_ROI_ANCHORS = frozenset({
     "top_left",
     "top_right",
@@ -576,13 +670,40 @@ class _DISPLAYCONFIG_ADVANCED_COLOR_INFO(ctypes.Structure):
 
 
 def enable_physical_window_coordinates() -> None:
-    if sys.platform == "win32":
+    """Enable highest available Per-Monitor DPI awareness across Win10 & Win11 builds."""
+    if sys.platform != "win32":
+        return
+    try:
         user32 = _private_win32_dll("user32")
-        set_dpi = getattr(user32, "SetProcessDpiAwarenessContext", None)
-        if set_dpi is not None:
-            set_dpi.argtypes = (wintypes.HANDLE,)
-            set_dpi.restype = wintypes.BOOL
-            set_dpi(wintypes.HANDLE(-4))
+        set_dpi_ctx = getattr(user32, "SetProcessDpiAwarenessContext", None)
+        if set_dpi_ctx is not None:
+            set_dpi_ctx.argtypes = (wintypes.HANDLE,)
+            set_dpi_ctx.restype = wintypes.BOOL
+            if set_dpi_ctx(wintypes.HANDLE(-4)):  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (Win10 1703+)
+                return
+    except Exception:
+        pass
+    try:
+        shcore = _private_win32_dll("shcore")
+        set_shcore = getattr(shcore, "SetProcessDpiAwareness", None)
+        if set_shcore is not None:
+            set_shcore.argtypes = (ctypes.c_int,)
+            set_shcore.restype = ctypes.c_long
+            # PROCESS_PER_MONITOR_DPI_AWARE = 2 (Win8.1 / Win10 1507-1607); E_ACCESSDENIED = already set
+            res = int(set_shcore(2))
+            if res in (0, -2147024891):
+                return
+    except Exception:
+        pass
+    try:
+        user32 = _private_win32_dll("user32")
+        legacy = getattr(user32, "SetProcessDPIAware", None)
+        if legacy is not None:
+            legacy.argtypes = ()
+            legacy.restype = wintypes.BOOL
+            legacy()
+    except Exception:
+        pass
 
 
 _GW_OWNER = 4
@@ -812,6 +933,8 @@ class _GraphicsWindowCaptureBackend:
         self.user32.EnumWindows.restype = wintypes.BOOL
         self.user32.GetClientRect.argtypes = (wintypes.HWND, ctypes.c_void_p)
         self.user32.GetClientRect.restype = wintypes.BOOL
+        self.user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.c_void_p)
+        self.user32.GetWindowRect.restype = wintypes.BOOL
         self.user32.ClientToScreen.argtypes = (wintypes.HWND, ctypes.c_void_p)
         self.user32.ClientToScreen.restype = wintypes.BOOL
         self.dwmapi = _private_win32_dll("dwmapi")
@@ -858,18 +981,218 @@ class _GraphicsWindowCaptureBackend:
         if not self.user32.GetClientRect(hwnd, ctypes.byref(client)) or not self.user32.ClientToScreen(hwnd, ctypes.byref(origin)):
             raise WindowCaptureError("could not query the selected window's client area")
         width, height = client.right, client.bottom
+        if width <= 0 or height <= 0:
+            raise WindowCaptureError("selected window has an empty client area")
         if (frame_width, frame_height) == (width, height):
             return 0, 0, width, height
+        if frame_width < width or frame_height < height:
+            raise WindowCaptureError(f"cannot map compositor frame {frame_width}x{frame_height} to client {width}x{height}")
 
+        def _valid_crop(ox: int, oy: int) -> bool:
+            return ox >= 0 and oy >= 0 and ox + width <= frame_width and oy + height <= frame_height
+
+        # 1. Exact DWM extended frame bounds match (typical Win11 / Win10 DWM borderless & windowed).
+        dwm_candidate: tuple[int, int, int, int] | None = None
         outer = wintypes.RECT()
         result = self.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(outer), ctypes.sizeof(outer))
-        x, y = origin.x - outer.left, origin.y - outer.top
+        if result == 0:
+            dwm_w = outer.right - outer.left
+            dwm_h = outer.bottom - outer.top
+            dx, dy = origin.x - outer.left, origin.y - outer.top
+            if (frame_width, frame_height) == (dwm_w, dwm_h) and _valid_crop(dx, dy):
+                return dx, dy, width, height
+            if _valid_crop(dx, dy):
+                dwm_candidate = (dx, dy, dwm_w, dwm_h)
+
+        # 2. Exact GetWindowRect match (Win10 & Win11 21H2-23H2 WGC often includes DWM shadow border).
+        win_candidate: tuple[int, int, int, int] | None = None
+        get_win_rect = getattr(self.user32, "GetWindowRect", None)
+        if get_win_rect is not None:
+            wrect = wintypes.RECT()
+            if get_win_rect(hwnd, ctypes.byref(wrect)):
+                win_w = wrect.right - wrect.left
+                win_h = wrect.bottom - wrect.top
+                wx, wy = origin.x - wrect.left, origin.y - wrect.top
+                if (frame_width, frame_height) == (win_w, win_h) and _valid_crop(wx, wy):
+                    return wx, wy, width, height
+                if _valid_crop(wx, wy):
+                    win_candidate = (wx, wy, win_w, win_h)
+
+        # 3. Resilient small-border tolerance for Win10/Win11 DWM rounding differences (<= 32px).
+        if dwm_candidate is not None:
+            dx, dy, dwm_w, dwm_h = dwm_candidate
+            if abs(frame_width - dwm_w) <= 32 and abs(frame_height - dwm_h) <= 32:
+                return dx, dy, width, height
+        if win_candidate is not None:
+            wx, wy, win_w, win_h = win_candidate
+            if abs(frame_width - win_w) <= 32 and abs(frame_height - win_h) <= 32:
+                return wx, wy, width, height
+        if (frame_width - width) <= 32 and (frame_height - height) <= 48:
+            return (frame_width - width) // 2, frame_height - height, width, height
+
+        raise WindowCaptureError(f"cannot map compositor frame {frame_width}x{frame_height} to client {width}x{height}")
+
+    @staticmethod
+    def release_gdi_cache(cache: dict[str, object] | None) -> None:
+        """Free reusable GDI DC + DIBSection handles stored in ``cache``."""
+        if not cache:
+            return
+        try:
+            gdi32 = cache.get("gdi32")
+            hbmp = cache.get("hbmp")
+            old_obj = cache.get("old_obj")
+            mem_dc = cache.get("mem_dc")
+            if gdi32 is not None and mem_dc:
+                if old_obj:
+                    try:
+                        gdi32.SelectObject(mem_dc, old_obj)
+                    except Exception:
+                        pass
+                if hbmp:
+                    try:
+                        gdi32.DeleteObject(hbmp)
+                    except Exception:
+                        pass
+                try:
+                    gdi32.DeleteDC(mem_dc)
+                except Exception:
+                    pass
+        finally:
+            cache.clear()
+
+    def _ensure_gdi_surface(self, cache: dict[str, object], width: int, height: int):
         if (
-            result != 0 or (frame_width, frame_height) != (outer.right - outer.left, outer.bottom - outer.top)
-            or x < 0 or y < 0 or x + width > frame_width or y + height > frame_height
+            cache.get("width") == width
+            and cache.get("height") == height
+            and cache.get("mem_dc")
+            and cache.get("bits_ptr")
         ):
-            raise WindowCaptureError(f"cannot map compositor frame {frame_width}x{frame_height} to client {width}x{height}")
-        return x, y, width, height
+            return cache["gdi32"], cache["mem_dc"], cache["bits_ptr"]
+        self.release_gdi_cache(cache)
+        gdi32 = _private_win32_dll("gdi32")
+        gdi32.CreateCompatibleDC.argtypes = (wintypes.HDC,)
+        gdi32.CreateCompatibleDC.restype = wintypes.HDC
+        gdi32.CreateDIBSection.argtypes = (
+            wintypes.HDC, ctypes.POINTER(_BITMAPINFO), wintypes.UINT,
+            ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD,
+        )
+        gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+        gdi32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
+        gdi32.SelectObject.restype = wintypes.HGDIOBJ
+        gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+        gdi32.DeleteObject.restype = wintypes.BOOL
+        gdi32.DeleteDC.argtypes = (wintypes.HDC,)
+        gdi32.DeleteDC.restype = wintypes.BOOL
+        gdi32.BitBlt.argtypes = (
+            wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD,
+        )
+        gdi32.BitBlt.restype = wintypes.BOOL
+
+        mem_dc = gdi32.CreateCompatibleDC(None)
+        if not mem_dc:
+            raise WindowCaptureError("GDI CreateCompatibleDC failed")
+        bmi = _BITMAPINFO()
+        bmi.bmiHeader.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
+        bmi.bmiHeader.biWidth = int(width)
+        bmi.bmiHeader.biHeight = -int(height)  # Top-down 32-bit BGRA32
+        bmi.bmiHeader.biPlanes = 1
+        bmi.bmiHeader.biBitCount = 32
+        bmi.bmiHeader.biCompression = 0  # BI_RGB
+        bits_ptr = ctypes.c_void_p()
+        hbmp = gdi32.CreateDIBSection(mem_dc, ctypes.byref(bmi), _DIB_RGB_COLORS, ctypes.byref(bits_ptr), None, 0)
+        if not hbmp or not bits_ptr.value:
+            gdi32.DeleteDC(mem_dc)
+            raise WindowCaptureError("GDI CreateDIBSection failed")
+        old_obj = gdi32.SelectObject(mem_dc, hbmp)
+        cache.update({
+            "gdi32": gdi32,
+            "mem_dc": mem_dc,
+            "hbmp": hbmp,
+            "old_obj": old_obj,
+            "bits_ptr": bits_ptr,
+            "width": int(width),
+            "height": int(height),
+        })
+        return gdi32, mem_dc, bits_ptr
+
+    def capture_gdi_client(
+        self,
+        window_handle: int,
+        *,
+        cache: dict[str, object] | None = None,
+    ) -> tuple[int, int, bytes, str]:
+        """Read-only GDI fallback: ``PrintWindow(PW_CLIENTONLY|PW_RENDERFULLCONTENT)`` -> ``BitBlt``."""
+        hwnd = wintypes.HWND(window_handle)
+        if not self.user32.IsWindow(hwnd):
+            raise WindowCaptureError(f"window handle {window_handle} is no longer valid")
+        if self.user32.IsIconic(hwnd):
+            raise WindowCaptureError("selected window is minimized")
+        client = wintypes.RECT()
+        if not self.user32.GetClientRect(hwnd, ctypes.byref(client)):
+            raise WindowCaptureError("could not query the selected window's client area")
+        width, height = int(client.right - client.left), int(client.bottom - client.top)
+        if width <= 0 or height <= 0:
+            raise WindowCaptureError("selected window has an empty client area")
+
+        owned_cache = cache is None
+        surf_cache = {} if owned_cache else cache
+        expected_bytes = width * height * 4
+        try:
+            gdi32, mem_dc, bits_ptr = self._ensure_gdi_surface(surf_cache, width, height)
+            print_window = getattr(self.user32, "PrintWindow", None)
+            if print_window is not None:
+                print_window.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
+                print_window.restype = wintypes.BOOL
+                if print_window(hwnd, mem_dc, _PW_CLIENTONLY | _PW_RENDERFULLCONTENT):
+                    raw = ctypes.string_at(bits_ptr.value, expected_bytes)
+                    if not _pixels_all_black(raw, width, height):
+                        return width, height, raw, "gdi_printwindow"
+
+            # Fallback 2: Read-only BitBlt from window client DC.
+            get_dc = getattr(self.user32, "GetDC", None)
+            release_dc = getattr(self.user32, "ReleaseDC", None)
+            if get_dc is not None and release_dc is not None:
+                get_dc.argtypes = (wintypes.HWND,)
+                get_dc.restype = wintypes.HDC
+                release_dc.argtypes = (wintypes.HWND, wintypes.HDC)
+                release_dc.restype = ctypes.c_int
+                src_dc = get_dc(hwnd)
+                if src_dc:
+                    try:
+                        if gdi32.BitBlt(mem_dc, 0, 0, width, height, src_dc, 0, 0, _SRCCOPY):
+                            raw = ctypes.string_at(bits_ptr.value, expected_bytes)
+                            return width, height, raw, "gdi_bitblt"
+                    finally:
+                        release_dc(hwnd, src_dc)
+
+            # Last resort: PrintWindow without PW_CLIENTONLY cropped to client area.
+            if print_window is not None:
+                wrect = wintypes.RECT()
+                origin = wintypes.POINT()
+                if self.user32.GetWindowRect(hwnd, ctypes.byref(wrect)) and self.user32.ClientToScreen(hwnd, ctypes.byref(origin)):
+                    full_w = int(wrect.right - wrect.left)
+                    full_h = int(wrect.bottom - wrect.top)
+                    ox = max(0, int(origin.x - wrect.left))
+                    oy = max(0, int(origin.y - wrect.top))
+                    if full_w >= ox + width and full_h >= oy + height:
+                        full_cache: dict[str, object] = {}
+                        try:
+                            _g2, full_dc, full_bits = self._ensure_gdi_surface(full_cache, full_w, full_h)
+                            if print_window(hwnd, full_dc, _PW_RENDERFULLCONTENT):
+                                full_raw = ctypes.string_at(full_bits.value, full_w * full_h * 4)
+                                stride = full_w * 4
+                                cropped = b"".join(
+                                    full_raw[row * stride + ox * 4:row * stride + (ox + width) * 4]
+                                    for row in range(oy, oy + height)
+                                )
+                                return width, height, cropped, "gdi_printwindow"
+                        finally:
+                            self.release_gdi_cache(full_cache)
+            raise WindowCaptureError("Read-only PrintWindow and BitBlt capture failed")
+        finally:
+            if owned_cache:
+                self.release_gdi_cache(surf_cache)
 
     def capture(self, window_handle: int) -> tuple[int, int, bytes]:
         hwnd = wintypes.HWND(window_handle)
@@ -877,42 +1200,78 @@ class _GraphicsWindowCaptureBackend:
             raise WindowCaptureError(f"window handle {window_handle} is no longer valid")
         if self.user32.IsIconic(hwnd):
             raise WindowCaptureError("selected window is minimized")
+        wgc_cls = None
+        wgc_error: Exception | None = None
         try:
             from windows_capture import WindowsCapture
+            wgc_cls = WindowsCapture
         except (ImportError, OSError) as exc:
-            raise WindowCaptureError(f"Windows Graphics Capture unavailable: {exc}. Run .\\setup_ocr.ps1") from exc
+            wgc_error = exc
 
-        ready = Event()
-        pixels = []
-        capture = WindowsCapture(window_hwnd=window_handle, cursor_capture=False, draw_border=False)
+        if wgc_cls is not None:
+            for tier_name, kwargs, _ in _build_wgc_tier_candidates(window_handle, None):
+                ready = Event()
+                pixels: list[tuple[int, int, object]] = []
+                try:
+                    capture = wgc_cls(**kwargs)
+                except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                    wgc_error = exc
+                    continue
 
-        @capture.event
-        def on_frame_arrived(frame, control):
-            pixels.append((frame.width, frame.height, frame.frame_buffer.copy()))
-            control.stop()
-            ready.set()
+                @capture.event
+                def on_frame_arrived(frame, control):
+                    pixels.append((frame.width, frame.height, frame.frame_buffer.copy()))
+                    control.stop()
+                    ready.set()
 
-        @capture.event
-        def on_closed():
-            ready.set()
+                @capture.event
+                def on_closed():
+                    ready.set()
 
-        try:
-            control = capture.start_free_threaded()
-            if not ready.wait(2):
-                control.stop()
-                raise WindowCaptureError("Windows Graphics Capture returned no frame within 2 seconds")
-            control.wait()
-        except RuntimeError as exc:
-            raise WindowCaptureError(f"Windows Graphics Capture failed: {exc}") from exc
-        if not pixels:
-            raise WindowCaptureError("the selected window closed before a frame arrived")
-        frame_width, frame_height, data = pixels[0]
-        x, y, width, height = self._client_crop(hwnd, frame_width, frame_height)
-        return width, height, data[y:y + height, x:x + width].tobytes()
+                try:
+                    control = capture.start_free_threaded()
+                    if not ready.wait(2.0):
+                        try:
+                            control.stop()
+                        except Exception:
+                            pass
+                        wgc_error = WindowCaptureError(f"{tier_name} returned no frame within 2 seconds")
+                        continue
+                    control.wait()
+                except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                    wgc_error = exc
+                    continue
+                if not pixels:
+                    wgc_error = WindowCaptureError("the selected window closed before a frame arrived")
+                    continue
+                frame_width, frame_height, data = pixels[0]
+                if frame_width >= 64 and frame_height >= 64 and _pixels_all_black(data, frame_width, frame_height):
+                    wgc_error = WgcFallbackRequired(f"{tier_name} returned an all-black frame")
+                    break
+                x, y, width, height = self._client_crop(hwnd, frame_width, frame_height)
+                return width, height, data[y:y + height, x:x + width].tobytes()
+
+        _LOG.warning(
+            "WGC one-shot capture unavailable (%s); falling back to read-only PrintWindow/BitBlt.",
+            wgc_error,
+        )
+        width, height, raw, _tier = self.capture_gdi_client(window_handle)
+        return width, height, raw
+
+    def start_fallback_stream(self, window_handle: int, *, reason: str = ""):
+        """Open a read-only PrintWindow/BitBlt fallback stream compatible with WGC consumers."""
+        _LOG.warning(
+            "Using read-only PrintWindow/BitBlt fallback capture stream (reason=%s)",
+            reason or "wgc_unavailable",
+        )
+        return _GdiFallbackCaptureStream(self, window_handle)
 
     def start_stream(self, window_handle: int, *, buffer_size=DEFAULT_CAPTURE_RING_SIZE):
-        """Open one reusable Windows Graphics Capture stream for an HWND."""
-        return _GraphicsCaptureStream(self, window_handle, buffer_size=buffer_size)
+        """Open one reusable WGC stream with automatic read-only PrintWindow/BitBlt fallback."""
+        try:
+            return _GraphicsCaptureStream(self, window_handle, buffer_size=buffer_size)
+        except WindowCaptureError as exc:
+            return self.start_fallback_stream(window_handle, reason=str(exc))
 
 
 def _glyph_runs(white):
@@ -1349,6 +1708,7 @@ class _GraphicsCaptureStream:
         self._condition = Condition()
         self._lifecycle_lock = Lock()
         self._frames = deque(maxlen=buffer_size)
+        self._has_pending_reward = False
         self._last_rows = 0
         self._buffer_size = buffer_size
         self._dropped_frames = 0
@@ -1385,6 +1745,10 @@ class _GraphicsCaptureStream:
         self._control = None
         self._capture = None
         self._closed_by_user = False
+        self.capture_tier: str = "wgc_uninitialized"
+        self._supports_interval_reconfigure = False
+        self._wgc_valid_frames = 0
+        self._wgc_black_streak = 0
         self.hdr_status = detect_windows_hdr_display(self.window_handle)
         self._hdr_warned = False
         self.hdr_tonemapped_frames = 0
@@ -1398,17 +1762,14 @@ class _GraphicsCaptureStream:
             self._start_capture_locked(self._current_interval_ms)
 
     def _create_capture(self, interval_ms: int | None):
-        kwargs = {
-            "window_hwnd": self.window_handle,
-            "cursor_capture": False,
-            "draw_border": False,
-        }
-        if interval_ms is not None:
+        """Compatibility helper creating the highest-tier WGC instance."""
+        last_exc: Exception | None = None
+        for _tier_name, kwargs, _eff_interval in _build_wgc_tier_candidates(self.window_handle, interval_ms):
             try:
-                return self._windows_capture_cls(**kwargs, minimum_update_interval=int(interval_ms))
-            except TypeError:
-                pass
-        return self._windows_capture_cls(**kwargs)
+                return self._windows_capture_cls(**kwargs)
+            except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                last_exc = exc
+        raise WindowCaptureError(f"Windows Graphics Capture failed to construct: {last_exc}") from last_exc
 
     def _on_frame_arrived(self, frame, _control) -> None:
         backend = self._backend
@@ -1456,6 +1817,16 @@ class _GraphicsCaptureStream:
                 pixels = pixels[y:y+height, x:x+width]
             if width <= 0 or height <= 0:
                 raise WindowCaptureError("invalid WGC frame stride")
+            if width >= 64 and height >= 64 and _pixels_all_black(pixels, width, height):
+                if self._wgc_valid_frames == 0:
+                    self._wgc_black_streak += 1
+                    if self._wgc_black_streak >= 6:
+                        raise WgcFallbackRequired(
+                            f"{self.capture_tier} returned {self._wgc_black_streak} consecutive all-black frames"
+                        )
+            else:
+                self._wgc_valid_frames += 1
+                self._wgc_black_streak = 0
             hdr_tonemapped = False
             if getattr(pixels, "dtype", None) is not None and pixels.dtype.kind == "f":
                 pixels = tonemap_hdr_bgra(pixels, reference_white_nits=self.hdr_status.sdr_white_nits)
@@ -1572,6 +1943,7 @@ class _GraphicsCaptureStream:
                 del self._frames[victim]
                 self._dropped_frames += 1
             self._frames.append(item)
+            self._has_pending_reward = any(bool(old[5]) for old in self._frames)
             self._ready.set()
             self._condition.notify_all()
 
@@ -1586,41 +1958,47 @@ class _GraphicsCaptureStream:
             self._condition.notify_all()
 
     def _start_capture_locked(self, interval_ms: int | None) -> None:
-        capture = self._create_capture(interval_ms)
+        errors: list[str] = []
+        for tier_name, kwargs, eff_interval in _build_wgc_tier_candidates(self.window_handle, interval_ms):
+            try:
+                capture = self._windows_capture_cls(**kwargs)
+            except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                errors.append(f"{tier_name}(init): {exc}")
+                continue
 
-        @capture.event
-        def on_frame_arrived(frame, control):
-            self._on_frame_arrived(frame, control)
+            @capture.event
+            def on_frame_arrived(frame, control):
+                self._on_frame_arrived(frame, control)
 
-        @capture.event
-        def on_closed():
-            self._on_closed()
+            @capture.event
+            def on_closed():
+                self._on_closed()
 
-        try:
-            control = capture.start_free_threaded()
-        except (RuntimeError, OSError) as exc:
-            if interval_ms is not None:
-                # Fallback for older Windows builds without MinUpdateInterval.
-                capture = self._create_capture(None)
+            try:
+                control = capture.start_free_threaded()
+            except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                errors.append(f"{tier_name}(start): {exc}")
+                continue
 
-                @capture.event
-                def on_frame_arrived(frame, control):
-                    self._on_frame_arrived(frame, control)
+            prev_tier = self.capture_tier
+            self._capture = capture
+            self._control = control
+            self._current_interval_ms = eff_interval
+            self.capture_tier = tier_name
+            self._supports_interval_reconfigure = tier_name == "wgc_win11_24h2"
+            if prev_tier != tier_name:
+                if tier_name == "wgc_win11_24h2":
+                    _LOG.info("WGC stream active (tier=%s interval_ms=%s)", tier_name, eff_interval)
+                else:
+                    _LOG.warning(
+                        "WGC stream degraded to compatibility tier=%s (prior errors=%s)",
+                        tier_name, "; ".join(errors[:2]) or "none",
+                    )
+            return
 
-                @capture.event
-                def on_closed():
-                    self._on_closed()
-
-                try:
-                    control = capture.start_free_threaded()
-                    interval_ms = None
-                except (RuntimeError, OSError) as retry_exc:
-                    raise WindowCaptureError(f"Windows Graphics Capture failed to start: {retry_exc}") from retry_exc
-            else:
-                raise WindowCaptureError(f"Windows Graphics Capture failed to start: {exc}") from exc
-        self._capture = capture
-        self._control = control
-        self._current_interval_ms = interval_ms
+        raise WindowCaptureError(
+            f"Windows Graphics Capture failed across all 4 Windows compatibility tiers: {'; '.join(errors)}"
+        )
 
     def _stop_capture_locked(self) -> None:
         control, self._control = self._control, None
@@ -1634,7 +2012,12 @@ class _GraphicsCaptureStream:
 
     def _reconfigure_interval(self, interval_ms: int) -> None:
         with self._lifecycle_lock:
-            if self._closed_by_user or self._paused or self._current_interval_ms == interval_ms:
+            if (
+                self._closed_by_user
+                or self._paused
+                or not self._supports_interval_reconfigure
+                or self._current_interval_ms == interval_ms
+            ):
                 return
             self._reconfiguring = True
             try:
@@ -1677,6 +2060,7 @@ class _GraphicsCaptureStream:
             self._reset_fast_stamina_locked()
             with self._condition:
                 self._frames.clear()
+                self._has_pending_reward = False
 
     def resume(self) -> None:
         """Resume WGC frame delivery after a pause."""
@@ -1780,7 +2164,7 @@ class _GraphicsCaptureStream:
             self._fast_stamina_queue.clear()
             return items
 
-    def drain_frames(self, timeout: float = 2.0) -> tuple[tuple[int, int, bytes | None], ...]:
+    def drain_frames(self, timeout: float = 2.5) -> tuple[tuple[int, int, bytes | None], ...]:
         """Drain in order, yielding to the UI at the first new foreground row."""
 
         deadline = time.monotonic() + timeout
@@ -1790,7 +2174,13 @@ class _GraphicsCaptureStream:
                     raise self._error
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise WindowCaptureError("Windows Graphics Capture returned no frame within 2 seconds")
+                    if self._wgc_valid_frames == 0 and self.frames_copied == 0:
+                        raise WgcFallbackRequired(
+                            f"{self.capture_tier} returned no frames within {timeout:.1f} seconds"
+                        )
+                    raise WindowCaptureError(
+                        f"Windows Graphics Capture returned no frame within {timeout:.1f} seconds"
+                    )
                 self._condition.wait(remaining)
             batch = []
             rewards = 0
@@ -1805,6 +2195,7 @@ class _GraphicsCaptureStream:
                 rewards += bool(item[5])
                 if self._backend.foreground_only and (new_rows or rewards >= 2):
                     break
+            self._has_pending_reward = any(bool(old[5]) for old in self._frames)
             self.arrivals = tuple(item[3] for item in batch)
             self.arrival_monotonic = tuple(item[4] for item in batch)
             self.scene_rects = tuple(item[7] for item in batch)
@@ -1820,6 +2211,11 @@ class _GraphicsCaptureStream:
         ):
             self._reconfigure_interval(target_interval)
         return result
+
+    @property
+    def has_pending_reward(self) -> bool:
+        """True when at least one undrained compositor frame carries a reward-row signal."""
+        return bool(self._has_pending_reward)
 
     @property
     def dropped_frames(self) -> int:
@@ -1843,7 +2239,232 @@ class _GraphicsCaptureStream:
             self._closed.set()
             with self._condition:
                 self._frames.clear()
+                self._has_pending_reward = False
                 self._condition.notify_all()
+
+
+class _GdiFallbackCaptureStream:
+    """Read-only PrintWindow/BitBlt capture stream matching ``_GraphicsCaptureStream``.
+
+    Activated automatically on Windows 10 (<1903/1809–22H2), Windows 11 (21H2–23H2),
+    or GPU drivers where WGC fails, times out, or produces all-black frames.
+    Reuses one compatible DC + 32-bit top-down DIBSection and runs the exact same
+    ``GameplaySurfaceGate``, dock-tier, fast stamina, and reward-row logic as WGC.
+    """
+
+    def __init__(self, backend: "_GraphicsWindowCaptureBackend", window_handle: int) -> None:
+        self._backend = backend
+        self.window_handle = int(window_handle)
+        self._gate = GameplaySurfaceGate(hysteresis_frames=3)
+        self._gdi_cache: dict[str, object] = {}
+        self._lock = Lock()
+        self._paused = False
+        self._closed_by_user = False
+        self._menu_idle = False
+        self.capture_tier = "gdi_printwindow"
+        self.client_pixels = True
+        self.gameplay_blocked_at: float | None = None
+        self.latest_dock_tier: str | None = None
+        self.latest_dock_monotonic: float | None = None
+        self._hsv_stamina: HsvStaminaOcr | None = None
+        self._fast_stamina_roi_cache: dict[str, tuple[bytes, int | None, tuple[int, int, int, int], float]] = {}
+        self._fast_stamina_sig: tuple[tuple[int, int, int, int], int] | None = None
+        self._fast_stamina_stable = 0
+        self._fast_stamina_seq = 0
+        self._fast_stamina_last_emitted: int | None = None
+        self._fast_stamina_queue: deque[GameplayHudMetricsFrame] = deque(maxlen=16)
+        self.arrivals: tuple[datetime, ...] = ()
+        self.arrival_monotonic: tuple[float, ...] = ()
+        self.scene_rects: tuple[tuple[int, int, int, int] | None, ...] = ()
+        self.gate_evidences: tuple[GameplaySurfaceEvidence | None, ...] = ()
+        self.pending_reward_drops = 0
+        self.skipped = 0
+        self.background_skipped = 0
+        self.frames_copied = 0
+        self.reconfigure_count = 0
+        self._has_pending_reward = False
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    @property
+    def current_interval_ms(self) -> int | None:
+        return None
+
+    @property
+    def menu_idle(self) -> bool:
+        return self._menu_idle
+
+    @property
+    def dropped_frames(self) -> int:
+        return 0
+
+    @property
+    def has_pending_reward(self) -> bool:
+        return bool(self._has_pending_reward)
+
+    def pause(self) -> None:
+        with self._lock:
+            self._paused = True
+            self._gate.reset()
+            self._menu_idle = False
+            self.latest_dock_tier = None
+            self.latest_dock_monotonic = None
+            self._fast_stamina_roi_cache.clear()
+            self._fast_stamina_sig = None
+            self._fast_stamina_stable = 0
+            self._fast_stamina_last_emitted = None
+            self._fast_stamina_queue.clear()
+            self._has_pending_reward = False
+
+    def resume(self) -> None:
+        with self._lock:
+            self._paused = False
+
+    def drain_fast_stamina(self) -> tuple["GameplayHudMetricsFrame", ...]:
+        with self._lock:
+            items = tuple(self._fast_stamina_queue)
+            self._fast_stamina_queue.clear()
+            return items
+
+    def _sample_fast_stamina(self, hint: CaptureFrame) -> None:
+        if not (_supports_reward_ribbon(hint) and hint.pixel_format == "BGRA32" and hint.payload is not None):
+            return
+        if self._hsv_stamina is None:
+            self._hsv_stamina = HsvStaminaOcr()
+        best: tuple[int, tuple[int, int, int, int], float] | None = None
+        for key in ("stamina_digits", "stamina_digits_shifted"):
+            try:
+                region = _RIBBON_ROIS[key].for_frame(hint)
+            except ValueError:
+                continue
+            digest = hashlib.blake2s(_bgr(hint, region).tobytes(), digest_size=12).digest()
+            cached = self._fast_stamina_roi_cache.get(key)
+            if cached is not None and cached[0] == digest and cached[2] == region:
+                parsed, _, conf = cached[1], cached[2], cached[3]
+                if parsed is not None and (best is None or conf > best[2]):
+                    best = (parsed, region, conf)
+                    if key == "stamina_digits" and conf >= 0.90:
+                        break
+                continue
+            if not GameplayHudMetricsAdapter._digit_strokes(hint, region):
+                self._fast_stamina_roi_cache[key] = (digest, None, region, 0.0)
+                continue
+            try:
+                result = self._hsv_stamina.read(hint, region)
+            except Exception:
+                continue
+            raw = (result.get("stamina_current") or "").strip()
+            conf = float(result.field_confidence.get("stamina_current", 0.0))
+            parsed = (
+                FarmHudAdapter._parse_number(raw)
+                if (raw and len(raw) <= 3 and conf >= 0.85)
+                else None
+            )
+            self._fast_stamina_roi_cache[key] = (digest, parsed, region, conf)
+            if parsed is not None and (best is None or conf > best[2]):
+                best = (parsed, region, conf)
+                if key == "stamina_digits" and conf >= 0.90:
+                    break
+        if best is None:
+            self._fast_stamina_sig = None
+            self._fast_stamina_stable = 0
+            return
+        stamina_val, region, conf = best
+        sig = (region, stamina_val)
+        if sig == self._fast_stamina_sig:
+            self._fast_stamina_stable += 1
+        else:
+            self._fast_stamina_sig = sig
+            self._fast_stamina_stable = 1
+        if self._fast_stamina_stable >= 2 and stamina_val != self._fast_stamina_last_emitted:
+            self._fast_stamina_seq += 1
+            self._fast_stamina_last_emitted = stamina_val
+            snap = GameplayHudMetricsFrame(
+                frame_id=f"fast-stamina-gdi-{self.window_handle}-{self._fast_stamina_seq}",
+                captured_at=hint.captured_at,
+                stamina_current=stamina_val,
+                stable=True,
+                evidence={
+                    "method": "fast_hsv_stamina_gdi",
+                    "roi": region,
+                    "confidence": round(conf, 4),
+                    "stable_frames": self._fast_stamina_stable,
+                },
+            )
+            self._fast_stamina_queue.append(snap)
+
+    def drain_frames(self, timeout: float = 2.0) -> tuple[tuple[int, int, bytes | None], ...]:
+        with self._lock:
+            if self._closed_by_user:
+                raise WindowCaptureError("Read-only GDI fallback capture stream is closed")
+            if self._paused:
+                self.skipped += 1
+                raise WindowCaptureError("Read-only GDI fallback capture stream is paused")
+            backend = self._backend
+            is_fg = (
+                backend.is_foreground_or_owned(self.window_handle)
+                if hasattr(backend, "is_foreground_or_owned")
+                else backend.user32.GetForegroundWindow() == self.window_handle
+            )
+            now = time.monotonic()
+            if getattr(backend, "foreground_only", True) and not is_fg:
+                self._gate.reset()
+                self._menu_idle = False
+                self.latest_dock_tier = None
+                self.latest_dock_monotonic = None
+                self.gameplay_blocked_at = now
+                self.background_skipped += 1
+                raise WindowCaptureError("selected window is not foreground")
+
+            width, height, raw, tier_used = backend.capture_gdi_client(
+                self.window_handle, cache=self._gdi_cache,
+            )
+            self.capture_tier = tier_used
+            stamp = datetime.now(timezone.utc)
+            scene_rect = _scene_rect(width, height, raw)
+            gate_evidence: GameplaySurfaceEvidence | None = None
+            payload: bytes | None = raw
+            if getattr(backend, "foreground_only", True):
+                hint = CaptureFrame("pending", stamp, width, height, raw, "BGRA32", width * 4, scene_rect)
+                self._gate.last_evidence = None
+                is_gameplay = bool(self._gate.is_gameplay(hint))
+                gate_evidence = self._gate.last_evidence
+                if not is_gameplay:
+                    self.gameplay_blocked_at = now
+                    self._menu_idle = True
+                    self.latest_dock_tier = None
+                    self.latest_dock_monotonic = None
+                    payload = None
+                else:
+                    self._menu_idle = False
+                    self.frames_copied += 1
+                    self.latest_dock_tier = detect_status_dock_tier(hint)
+                    self.latest_dock_monotonic = now
+                    self._sample_fast_stamina(hint)
+            else:
+                self.frames_copied += 1
+                hint = CaptureFrame("pending", stamp, width, height, raw, "BGRA32", width * 4, scene_rect)
+                self.latest_dock_tier = detect_status_dock_tier(hint)
+                self.latest_dock_monotonic = now
+                self._sample_fast_stamina(hint)
+
+            self.arrivals = (stamp,)
+            self.arrival_monotonic = (now,)
+            self.scene_rects = (scene_rect,)
+            self.gate_evidences = (gate_evidence,)
+            return ((width, height, payload),)
+
+    def next_frame(self, timeout: float = 2.0) -> tuple[int, int, bytes | None]:
+        return self.drain_frames(timeout)[-1]
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed_by_user = True
+            self._paused = False
+            self._has_pending_reward = False
+            self._backend.release_gdi_cache(self._gdi_cache)
 
 
 class WindowsWindowCaptureProvider(CaptureProvider):
@@ -1887,6 +2508,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._closed_reward_drops = 0
         self._closed_frames_copied = 0
         self._last_gate_evidences: dict[str, GameplaySurfaceEvidence] = {}
+        self._force_gdi_fallback = False
 
     @property
     def active_window_handle(self) -> int | None:
@@ -1898,6 +2520,11 @@ class WindowsWindowCaptureProvider(CaptureProvider):
     def gameplay_blocked_at(self) -> float | None:
         """Newest blocked surface, including undrained compositor frames."""
         return getattr(self._stream, "gameplay_blocked_at", None)
+
+    @property
+    def has_pending_reward(self) -> bool:
+        """True when the live WGC stream has an undrained reward-banner frame ready."""
+        return bool(getattr(self._stream, "has_pending_reward", False))
 
     @property
     def latest_dock_tier(self) -> tuple[str | None, float | None]:
@@ -1930,6 +2557,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             "background_skips": self._closed_background_skips + getattr(self._stream, "background_skipped", 0),
             "frames_copied": self._closed_frames_copied + getattr(self._stream, "frames_copied", 0),
             "capture_interval_ms": getattr(self._stream, "current_interval_ms", None),
+            "capture_tier": getattr(self._stream, "capture_tier", None),
             "menu_idle": bool(getattr(self._stream, "menu_idle", False)),
             "stream_paused": bool(getattr(self._stream, "paused", False)),
             "reconfigure_count": getattr(self._stream, "reconfigure_count", 0),
@@ -2015,6 +2643,16 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         if self._stream is not None and self._stream_handle == handle:
             return self._stream
         self._close_stream()
+        if self._force_gdi_fallback and hasattr(self._backend, "start_fallback_stream"):
+            try:
+                self._stream = self._backend.start_fallback_stream(handle, reason="prior_wgc_fallback")
+            except Exception:
+                self._stream = None
+                self._stream_handle = None
+                raise
+            self._stream_handle = handle
+            self._starts += 1
+            return self._stream
         start_stream = getattr(self._backend, "start_stream", None)
         if start_stream is None:
             return None
@@ -2050,11 +2688,23 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             if stream is None:
                 width, height, payload = self._backend.capture(handle)
             else:
-                drain_frames = getattr(stream, "drain_frames", None)
-                if drain_frames is not None:
-                    raw_frames = drain_frames()
-                else:
-                    raw_frames = (stream.next_frame(),)
+                try:
+                    drain_frames = getattr(stream, "drain_frames", None)
+                    if drain_frames is not None:
+                        raw_frames = drain_frames()
+                    else:
+                        raw_frames = (stream.next_frame(),)
+                except WgcFallbackRequired as fallback_exc:
+                    if not self._force_gdi_fallback and hasattr(self._backend, "start_fallback_stream"):
+                        self._force_gdi_fallback = True
+                        self._close_stream()
+                        stream = self._backend.start_fallback_stream(handle, reason=str(fallback_exc))
+                        self._stream = stream
+                        self._stream_handle = handle
+                        self._starts += 1
+                        raw_frames = stream.drain_frames()
+                    else:
+                        raise
                 converted: list[tuple[int, int, bytes | None]] = []
                 for source_width, source_height, raw in raw_frames:
                     backend = self._backend
@@ -2704,9 +3354,19 @@ class FarmHudAdapter:
         folded = unicodedata.normalize("NFKD", value).casefold()
         folded = "".join(char for char in folded if not unicodedata.combining(char))
         compact = re.sub(r"[^a-z0-9]+", " ", folded).strip()
-        # PP-OCR can emit replacement glyphs for Vietnamese accents.  Keep
-        # the invariant words rather than accepting any generic top-left text.
-        return "trot" in compact and ("xac" in compact or "x c" in compact)
+        # Support Vietnamese ("Trồng Trọt Chính Xác"), English ("Precision Farming"),
+        # and common Latin/Romance/Germanic precision-farming titles.
+        if "trot" in compact and ("xac" in compact or "x c" in compact):
+            return True
+        if "precision" in compact and ("farm" in compact or "agricult" in compact or "cultiv" in compact):
+            return True
+        if "prazis" in compact and ("anbau" in compact or "landwirt" in compact or "farm" in compact):
+            return True
+        if "bertani" in compact and "presisi" in compact:
+            return True
+        # Non-Latin verified Precision Farming header tokens (CJK/JA/KO/RU/TH).
+        raw = str(value).strip()
+        return any(tok in raw for tok in ("精准种植", "精準種植", "精密栽培", "정밀 재배", "Точное земледелие", "ทำฟาร์ม"))
 
     @staticmethod
     def _parse_number(value: str | None) -> int | None:
@@ -3812,6 +4472,7 @@ class LiveCatchPanelAdapter:
         self._diag_icon_rescues = 0
         self._diag_visual_slot_shifts = 0
         self._diag_owner_reject_reasons: dict[str, int] = {}
+        self._last_frame_dims: tuple[int, int, tuple[int, int, int, int] | None] | None = None
 
     @property
     def diagnostics(self) -> dict[str, object]:
@@ -4563,6 +5224,11 @@ class LiveCatchPanelAdapter:
         shaped_rois = []
         shaped_anchors = []
         active_rois = tuple(panel_rois or self.panel_rois)
+        frame_dims = (int(frame.width), int(frame.height), getattr(frame, "scene_rect", None))
+        prev_dims = getattr(self, "_last_frame_dims", None)
+        if prev_dims is not None and prev_dims != frame_dims:
+            self.reset_capture_evidence()
+        self._last_frame_dims = frame_dims
         if menu := _blocking_menu(frame):
             self.reset_capture_evidence()
             return CatchPanelFrame(

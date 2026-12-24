@@ -1233,7 +1233,7 @@ def _compact_activity_metadata_lines(
         base_habitat = term_label("habitat", habitat) or habitat
         where_parts.append(localize_condition_term(base_habitat, lang))
     if exclusive_regions:
-        where_parts.append(" / ".join(exclusive_regions))
+        where_parts.append(" / ".join(localize_condition_term(r, lang) for r in exclusive_regions))
     where_line = " · ".join(where_parts)
 
     when_parts: list[str] = []
@@ -1312,8 +1312,14 @@ class ActivityPanelRenderer:
         else:
             name = f"{activity_icon} {display_name}"
         lines = [name]
-        if active_burst is not None and active_burst.summary_line:
-            lines.append(active_burst.summary_line)
+        if active_burst is not None:
+            burst_line = (
+                active_burst.localized_summary_line(locale=lang, database=database)
+                if hasattr(active_burst, "localized_summary_line")
+                else active_burst.summary_line
+            )
+            if burst_line:
+                lines.append(burst_line)
         else:
             catch = event.catch
             habitat = event.habitat or (visual.habitat if visual else None)
@@ -1483,7 +1489,7 @@ class StatusBarRenderer:
             system_row.append(("stamina", i18n_t("status_bar.stamina_spent", lang), "", str(spent)))
         coins_total = sections.coins_total if sections else view_model.activity_coins_total
         if type(coins_total) is int and coins_total > 0:
-            system_row.append(("coins", i18n_t("status_bar.coins", lang), "", _format_coin_total(coins_total)))
+            system_row.append(("coins", i18n_t("status_bar.coins", lang), "", _format_coin_total(coins_total, locale=lang)))
 
         if view_model.telemetry_enabled:
             telemetry = view_model.telemetry
@@ -1492,7 +1498,7 @@ class StatusBarRenderer:
                 ("cpu_percent", "CPU", f"{telemetry.get('cpu_percent'):.0f}%" if isinstance(telemetry.get("cpu_percent"), (int, float)) else None),
                 ("gpu_percent", "GPU", f"{telemetry.get('gpu_percent'):.0f}%" if isinstance(telemetry.get("gpu_percent"), (int, float)) else None),
                 ("ram_bytes", "RAM", f"{telemetry.get('ram_bytes') / (1024 ** 3):.1f} GB" if isinstance(telemetry.get("ram_bytes"), (int, float)) else None),
-                ("network_bytes_per_sec", "Mạng", f"{telemetry.get('network_bytes_per_sec') / 1024:.1f} KB/s" if isinstance(telemetry.get("network_bytes_per_sec"), (int, float)) else None),
+                ("network_bytes_per_sec", i18n_t("status_bar.network", lang), f"{telemetry.get('network_bytes_per_sec') / 1024:.1f} KB/s" if isinstance(telemetry.get("network_bytes_per_sec"), (int, float)) else None),
             ):
                 if value is not None:
                     system_row.append((metric, label_text, "", value))
@@ -1832,19 +1838,35 @@ def _single_overlay(kernel32, user32):
         kernel32.CloseHandle(handle)
 
 
+_WM_ERASEBKGND = 0x0014
 _WM_MOUSEACTIVATE = 0x0021
+_WM_DISPLAYCHANGE = 0x007E
+_WM_DPICHANGED = 0x02E0
 _MA_NOACTIVATE = 3
 _GWLP_WNDPROC = -4
 _WNDPROC_TYPE = ctypes.WINFUNCTYPE(
     ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
 )
 _NOACTIVATE_SUBCLASSES: dict[int, tuple[object, int]] = {}
+_DISPLAY_CHANGE_CALLBACKS: dict[int, Callable[[], None]] = {}
 
 
-def _install_noactivate_wndproc(hwnd: int, user32=None) -> bool:
-    """Subclass an overlay HWND so ``WM_MOUSEACTIVATE`` always returns ``MA_NOACTIVATE``."""
+def _install_noactivate_wndproc(
+    hwnd: int,
+    user32=None,
+    *,
+    on_display_change: Callable[[], None] | None = None,
+) -> bool:
+    """Subclass an overlay HWND for no-activate, zero-erase-flicker, and display/DPI sync.
+
+    - ``WM_MOUSEACTIVATE`` -> ``MA_NOACTIVATE`` (never steals focus from game)
+    - ``WM_ERASEBKGND`` -> ``1`` (prevents Tk/Windows background erase flashes on layered HWNDs)
+    - ``WM_DISPLAYCHANGE`` / ``WM_DPICHANGED`` -> invokes optional ``on_display_change`` callback
+    """
     if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
         return False
+    if on_display_change is not None:
+        _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
     if hwnd in _NOACTIVATE_SUBCLASSES:
         return True
     try:
@@ -1865,6 +1887,15 @@ def _install_noactivate_wndproc(hwnd: int, user32=None) -> bool:
         def _wndproc(h, msg, wparam, lparam):
             if msg == _WM_MOUSEACTIVATE:
                 return _MA_NOACTIVATE
+            if msg == _WM_ERASEBKGND:
+                return 1
+            if msg in (_WM_DISPLAYCHANGE, _WM_DPICHANGED):
+                cb = _DISPLAY_CHANGE_CALLBACKS.get(int(h))
+                if cb is not None:
+                    try:
+                        cb()
+                    except Exception:
+                        pass
             return call_prev(holder[0], h, msg, wparam, lparam)
 
         cb_addr = ctypes.cast(_wndproc, ctypes.c_void_p).value
@@ -1881,7 +1912,10 @@ def _install_noactivate_wndproc(hwnd: int, user32=None) -> bool:
 
 def _remove_noactivate_wndproc(hwnd: int | None, user32=None) -> bool:
     """Restore the original ``WndProc`` for a previously subclassed overlay HWND."""
-    if not isinstance(hwnd, int) or hwnd not in _NOACTIVATE_SUBCLASSES:
+    if not isinstance(hwnd, int):
+        return False
+    _DISPLAY_CHANGE_CALLBACKS.pop(hwnd, None)
+    if hwnd not in _NOACTIVATE_SUBCLASSES:
         return False
     _cb, prev = _NOACTIVATE_SUBCLASSES.pop(hwnd)
     if sys.platform != "win32":
@@ -2243,9 +2277,34 @@ def window_display_metrics(window_handle: int) -> tuple[Rect | None, int | None]
             if measure(wintypes.HANDLE(monitor), 0, ctypes.byref(x_dpi), ctypes.byref(y_dpi)) == 0:
                 dpi = x_dpi.value or None
     if dpi is None and (measure_window := getattr(user32, "GetDpiForWindow", None)):
-        measure_window.argtypes = (wintypes.HWND,)
-        measure_window.restype = wintypes.UINT
-        dpi = measure_window(hwnd) or None
+        try:
+            measure_window.argtypes = (wintypes.HWND,)
+            measure_window.restype = wintypes.UINT
+            dpi = measure_window(hwnd) or None
+        except Exception:
+            dpi = None
+    if dpi is None:
+        # Fallback for Windows 10 pre-1607 or restricted environments: GetDeviceCaps(LOGPIXELSX=88) -> 96.
+        try:
+            gdi32 = _private_win32_dll("gdi32")
+            user32.GetDC.argtypes = (wintypes.HWND,)
+            user32.GetDC.restype = wintypes.HDC
+            user32.ReleaseDC.argtypes = (wintypes.HWND, wintypes.HDC)
+            user32.ReleaseDC.restype = ctypes.c_int
+            gdi32.GetDeviceCaps.argtypes = (wintypes.HDC, ctypes.c_int)
+            gdi32.GetDeviceCaps.restype = ctypes.c_int
+            hdc = user32.GetDC(None)
+            if hdc:
+                try:
+                    val = int(gdi32.GetDeviceCaps(hdc, 88))  # LOGPIXELSX
+                    if val >= 48:
+                        dpi = val
+                finally:
+                    user32.ReleaseDC(None, hdc)
+        except Exception:
+            dpi = None
+    if dpi is None:
+        dpi = 96
     return work, dpi
 
 
@@ -2352,15 +2411,21 @@ _COMPACT_COUNTER_LABELS = {
     "crop_harvest": "Cây trồng",
 }
 
-_COMMON_TIER_PREFIXES = ("xám", "thường", "grey", "gray")
+_COMMON_TIER_PREFIXES = ("xám", "thường", "grey", "gray", "common", "standard", "normal")
 _TIER_TOKEN_PREFIXES = (
     ("vàng rực rỡ", "vivid"),
     ("sặc sỡ", "vivid"),
     ("rực rỡ", "vivid"),
+    ("vivid", "vivid"),
+    ("radiant", "vivid"),
     ("vàng độc quyền", "gold"),
     ("vàng", "gold"),
+    ("gold", "gold"),
+    ("epic", "gold"),
     ("tím", "purple"),
     ("hiếm", "purple"),
+    ("purple", "purple"),
+    ("rare", "purple"),
 )
 
 
@@ -2431,31 +2496,46 @@ def _plain_fauna_display(content: str) -> str:
     return f"{base} " + " ".join(f"{syms.get(tk, '◆')}{cnt}" for tk, cnt in tiers)
 
 
-def _format_coin_total(amount: int) -> str:
-    """Format a verified positive coin total in compact Vietnamese style (e.g. ``2.450 xu``)."""
-    return f"{int(amount):,}".replace(",", ".") + " xu"
+def _format_coin_total(amount: int, *, locale: str = DEFAULT_LANGUAGE) -> str:
+    """Format a verified positive coin total in the active app language."""
+    lang = normalize_language(locale)
+    if lang == "vi":
+        return f"{int(amount):,}".replace(",", ".") + " xu"
+    unit = i18n_t("status_bar.coins", lang)
+    return f"{int(amount):,} {unit}"
 
 
-def _compact_status_rows(rows):
+def _compact_status_rows(rows, *, locale: str = DEFAULT_LANGUAGE):
     """Build strictly 3 independent functional HUD rows from canonical ``StatusBarRenderer`` rows.
 
     - Row 1 (always visible): Time · Playtime · Stamina (lightning + pure int) · Coins
-    - Row 2 (fauna only, never merged with Row 3): Cá · Biển · Côn trùng
-    - Row 3 (gather only, never merged with Row 2): up to 10 gather categories
+    - Row 2 (fauna only, never merged with Row 3): Fish · Shore · Insect (localized)
+    - Row 3 (gather only, never merged with Row 2): up to 10 gather categories (localized)
     """
+    lang = normalize_language(locale)
     system_chips = []
     fauna_chips = []
     gather_chips = []
     telemetry_chips = []
+
+    def _compact_label(key: str, label: str) -> str:
+        clean = str(label or "").strip()
+        if key == "shellfish":
+            if clean == "Sinh vật biển" or (lang == "vi" and not clean):
+                return "Biển"
+            return clean or _COMPACT_COUNTER_LABELS.get(key, key)
+        if clean:
+            return clean
+        return _COMPACT_COUNTER_LABELS.get(key, key)
 
     for row in rows:
         for key, label, icon, value in row:
             if key in {"clock", "playtime", "stamina_current", "stamina", "coins"}:
                 system_chips.append((key, value))
             elif key in {"fish", "shellfish", "insect"}:
-                fauna_chips.append((key, _COMPACT_COUNTER_LABELS.get(key, label), icon, _compact_counter_value(value)))
+                fauna_chips.append((key, _compact_label(key, label), icon, _compact_counter_value(value)))
             elif key.startswith("gather_") or key.endswith("_harvest"):
-                gather_chips.append((key, _COMPACT_COUNTER_LABELS.get(key, label), icon, value))
+                gather_chips.append((key, _compact_label(key, label), icon, value))
             else:
                 telemetry_chips.append((key, label, icon, value))
 
@@ -2482,7 +2562,7 @@ def _compact_status_rows(rows):
             raw_coins = str(coins_val).strip()
             if raw_coins.isdigit():
                 if int(raw_coins) > 0:
-                    parts.append(_format_coin_total(int(raw_coins)))
+                    parts.append(_format_coin_total(int(raw_coins), locale=lang))
             elif raw_coins:
                 parts.append(raw_coins)
         if parts:
@@ -2505,6 +2585,7 @@ def _parse_system_segments(content: str) -> list[tuple[str, str]]:
 
     Separates local clock (with clock charm) and process playtime (plain text)
     so every ``·`` separator dot across Row 1 gets identical symmetrical spacing.
+    Works across all 15 localized coin currency units (``xu``, ``Dough``, etc.).
     """
     tokens = [part.strip() for part in str(content).split(" · ") if part.strip()]
     segments: list[tuple[str, str]] = []
@@ -2514,7 +2595,7 @@ def _parse_system_segments(content: str) -> list[tuple[str, str]]:
             stamina_num = tok.lstrip("⚡").strip()
             if stamina_num:
                 segments.append(("stamina", stamina_num))
-        elif tok.endswith(" xu"):
+        elif tok.endswith(" xu") or (bool(tok) and tok[0].isdigit() and " " in tok and ":" not in tok):
             segments.append(("coins", tok))
         elif not seen_clock:
             segments.append(("clock", tok))
@@ -3078,6 +3159,7 @@ class DesktopOverlay:
                         hwnd, _ = _show_windows_overlay(
                             self.root, user32, None, per_pixel_alpha=True, show_window=False,
                         )
+                        _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
                             bool(getattr(getattr(self, "settings", None), "exclude_from_capture", True)),
@@ -3097,6 +3179,7 @@ class DesktopOverlay:
                         hwnd, style = _show_windows_overlay(
                             self.root, user32, 0.0, per_pixel_alpha=False, show_window=True,
                         )
+                        _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
                             bool(getattr(getattr(self, "settings", None), "exclude_from_capture", True)),
@@ -3138,14 +3221,29 @@ class DesktopOverlay:
                 )
             elif event_seq != shown_seq:
                 self._activity_shown_seq = event_seq
-                if sys.platform == "win32" and getattr(self, "_activity_per_pixel_active", False) and has_layered:
-                    card_rect = getattr(self, "_card_native_rect", None)
+                card_rect = getattr(self, "_card_native_rect", None)
+                cur_anim = getattr(self, "_activity_anim", None)
+                if isinstance(cur_anim, dict) and cur_anim.get("mode") == "show":
+                    # Already gliding in smoothly: swap bitmap in-place at the
+                    # current smooth alpha/offset without resetting or flashing!
                     if card_rect is not None:
-                        scale = float(getattr(self, "_card_scale", 1.0))
-                        nudge_px = max(3, round(self._ACTIVITY_UPDATE_SLIDE_PX * scale))
-                        start_alpha = min(target_opacity, 0.55)
-                        self._commit_activity_surface(card_rect[0] + nudge_px, card_rect[1], start_alpha, upload=True)
-                self._start_activity_update_anim(target_opacity)
+                        cur_anim["base_rect"] = card_rect
+                        cur_anim["target_alpha"] = target_opacity
+                        cur_alpha = float(getattr(self, "_activity_current_alpha", 0.0))
+                        cur_dx = int(getattr(self, "_activity_current_dx", 0))
+                        self._commit_activity_surface(
+                            card_rect[0] + cur_dx, card_rect[1], cur_alpha, upload=True,
+                        )
+                else:
+                    # Already visible and settled: update bitmap, size, and position
+                    # in-place via ONE single atomic UpdateLayeredWindow call
+                    # (zero withdraw/deiconify, zero alpha dip, zero horizontal jump!).
+                    if cur_anim is not None:
+                        self._cancel_activity_anim()
+                    if card_rect is not None:
+                        self._commit_activity_surface(
+                            card_rect[0], card_rect[1], target_opacity, upload=True,
+                        )
             elif getattr(self, "_activity_anim", None) is None:
                 card_rect = getattr(self, "_card_native_rect", None)
                 if card_rect is not None:
@@ -3170,6 +3268,7 @@ class DesktopOverlay:
                         hwnd, _ = _show_windows_overlay(
                             self.status_root, user32, None, per_pixel_alpha=True, show_window=False,
                         )
+                        _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
                             bool(getattr(getattr(self, "status_settings", None), "exclude_from_capture", True)),
@@ -3190,6 +3289,7 @@ class DesktopOverlay:
                         hwnd, style = _show_windows_overlay(
                             self.status_root, user32, 0.0, per_pixel_alpha=False, show_window=True,
                         )
+                        _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
                             bool(getattr(getattr(self, "status_settings", None), "exclude_from_capture", True)),
@@ -3670,9 +3770,20 @@ class DesktopOverlay:
             delay = self.refresh_ms
             if getattr(self, "_executor", None):
                 # Fast OCR still respects the configured cadence. If a slow
-                # pass has overrun it, drain again on the next Tk turn.
+                # pass has overrun it or a live WGC reward frame is waiting,
+                # drain immediately on the next Tk turn.
+                capture = getattr(getattr(self, "observer", None), "_capture", None)
+                reward_waiting = bool(
+                    getattr(self, "_gameplay_active", True)
+                    and getattr(capture, "has_pending_reward", False)
+                )
                 remaining = math.ceil((self._next_poll - time.monotonic()) * 1000)
-                delay = 15 if self._pending else min(35, max(1, remaining))
+                if self._pending:
+                    delay = 15
+                elif reward_waiting:
+                    delay = 1
+                else:
+                    delay = min(35, max(1, remaining))
             self.root.after(delay, self.refresh)
 
     def _validate_target(self) -> WindowIdentity | None:
@@ -3903,15 +4014,19 @@ class DesktopOverlay:
             self._activity_recover_from = None
         if not has_layered:
             self.root.geometry(f"{w}x{h}+{x}+{y}")
-        elif viewport_changed or size_changed:
+        elif (viewport_changed or size_changed) and not (per_pixel and getattr(self, "_visible", False)):
+            # Only resize hidden Tk wrapper before per-pixel UpdateLayeredWindow is active.
+            # On active per-pixel layered HWNDs, calling Tk geometry()/update_idletasks()
+            # triggers SetWindowPos + WM_SIZE before bitmap upload and causes flicker;
+            # UpdateLayeredWindow updates (x, y, w, h) + pixels + alpha atomically in 1 call.
             self.root.geometry(f"{w}x{h}+{x}+{y}")
-            if is_tk_widget(self.root):
-                self.root.update_idletasks()
         hwnd = getattr(self, "_native_hwnd", None)
+        seq_pending = int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_shown_seq", 0))
+        cur_anim = getattr(self, "_activity_anim", None)
         anim_pending = (
-            getattr(self, "_activity_anim", None) is not None
+            cur_anim is not None
             or getattr(self, "_activity_recover_from", None) is not None
-            or int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_shown_seq", 0))
+            or seq_pending
         )
         if not anim_pending:
             if per_pixel and getattr(self, "_visible", False):
@@ -3919,6 +4034,13 @@ class DesktopOverlay:
                 self._commit_activity_surface(x, y, target_opacity, upload=True)
             elif not per_pixel:
                 _apply_native_window_bounds(hwnd, x, y, w, h)
+        elif (per_pixel and getattr(self, "_visible", False) and not seq_pending
+              and isinstance(cur_anim, dict) and cur_anim.get("mode") == "show"):
+            # Settings/language hot-reload while fade-in is active: keep gliding seamlessly.
+            cur_anim["base_rect"] = (x, y, w, h)
+            cur_alpha = float(getattr(self, "_activity_current_alpha", 0.0))
+            cur_dx = int(getattr(self, "_activity_current_dx", 0))
+            self._commit_activity_surface(x + cur_dx, y, cur_alpha, upload=True)
         if not has_layered:
             apply_rounded_window_region(hwnd, w, h, radius)
 
@@ -4006,9 +4128,8 @@ class DesktopOverlay:
                         self._cancel_status_fade_anim()
                 self._status_anim_bottom_y = float(target_bottom)
                 if per_pixel and getattr(self, "_status_visible", False):
-                    self.status_root.geometry(geometry)
-                    if is_tk_widget(self.status_root):
-                        self.status_root.update_idletasks()
+                    # Atomic UpdateLayeredWindow updates (x, y, w, h) + pixels + alpha
+                    # in one Win32 call; avoid Tk geometry()/update_idletasks() flicker.
                     self._commit_status_surface(x, y, target_opacity, upload=True)
                 else:
                     self.status_root.geometry(geometry)
@@ -4406,6 +4527,12 @@ class DesktopOverlay:
                         layered_params["icon_path"], layered_params["fallback_sprite_key"],
                         layered_params["fade_start_x"], layered_params["ribbon_inset"], round(scale, 3),
                     )
+                    if (sys.platform == "win32"
+                            and getattr(self, "_activity_per_pixel_active", False)
+                            and layered_img is not None):
+                        # Win32 UpdateLayeredWindow composites _activity_layered_image directly;
+                        # skip redundant Tk PhotoImage/canvas repaints to save CPU and avoid flicker.
+                        return
                 bg_pil = render_activity_card_image(
                     width, height, tokens,
                     accent=accent,
@@ -4435,7 +4562,7 @@ class DesktopOverlay:
         image_width = (self._activity_image.width() + padding) if self._activity_image is not None else 0
 
         header, *details = render.lines
-        if header == "Hoạt động":
+        if header in {"Hoạt động", i18n_t("activity.title", self._active_app_language())}:
             icon, title_text = "", header
         else:
             icon, _, title_text = header.partition(" ")
@@ -4591,15 +4718,14 @@ class DesktopOverlay:
             return
         from tkinter.font import Font
 
+        ui_locale = self._active_app_language()
         raw_rows = tuple(row for row in (render.status_rows or (render.status_chips,)) if row)
-        bar_rows = _compact_status_rows(raw_rows)
+        bar_rows = _compact_status_rows(raw_rows, locale=ui_locale)
 
         lane = render.panel
         status_theme = getattr(getattr(self, "status_settings", None), "theme", "system")
         status_tokens = resolve_theme(status_theme)
         ui_font = getattr(self, "_ui_font_family", None) or "Segoe UI"
-
-        ui_locale = self._active_app_language()
         # Strict NO PURPLE BAR invariant: Status Bar chrome/accent must never
         # resolve to any purple color even if an unexpected accent is supplied.
         safe_accent = None if is_purple_hex(render.accent) else render.accent
@@ -4866,6 +4992,19 @@ class DesktopOverlay:
                 locale=ui_locale,
             )
             self._status_layered_key = cache_key
+            if (sys.platform == "win32"
+                    and getattr(self, "_status_per_pixel_active", False)
+                    and self._status_layered_image is not None):
+                # Win32 UpdateLayeredWindow composites _status_layered_image directly;
+                # skip redundant second PIL render + Tk canvas item repaints.
+                self._status_tag = tag
+                self._status_draw_key = cache_key
+                self._status_rect = None
+                self._status_content_size = (width, height)
+                self._status_bar_radius = bar_radius
+                self._status_bar_box = (0, 0, width, height)
+                _LOG.debug("status chips=%s size=%sx%s (per-pixel)", render.lines, width, height)
+                return
             # 2. Chrome-only photo for Tk Canvas fallback / non-Win32 hosts
             bg_pil = render_status_bar_image(
                 width, height, pill_specs, status_tokens,
@@ -6421,8 +6560,11 @@ class DesktopOverlay:
                         float(getattr(self, "_activity_current_alpha", 0.0)),
                         int(getattr(self, "_activity_current_dx", 0)),
                     )
-                if hasattr(self, "_cancel_activity_anim"):
-                    self._cancel_activity_anim()
+                    if hasattr(self, "_cancel_activity_anim"):
+                        self._cancel_activity_anim()
+                elif isinstance(prev_anim, dict) and prev_anim.get("mode") != "show":
+                    if hasattr(self, "_cancel_activity_anim"):
+                        self._cancel_activity_anim()
                 _LOG.debug("session_stamina=%s frame=%s", self._ledger.stamina, event.frame_id)
                 catch = event.catch
                 _LOG.info("local_activity frame=%s type=%s id=%s name=%r category=%s quantity=%s "
@@ -6766,7 +6908,32 @@ class DesktopOverlay:
         if not getattr(self, "_stopped", False):
             self.refresh()
 
-    def _tick_status(self) -> None:
+    def _on_display_change(self) -> None:
+        """React to OS WM_DISPLAYCHANGE / WM_DPICHANGED without blocking WndProc."""
+        if getattr(self, "_stopped", False):
+            return
+        if getattr(self, "_display_change_scheduled", False):
+            return
+        self._display_change_scheduled = True
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            try:
+                root.after(0, self._handle_display_change)
+                return
+            except Exception:
+                pass
+        self._handle_display_change()
+
+    def _handle_display_change(self) -> None:
+        self._display_change_scheduled = False
+        if getattr(self, "_stopped", False):
+            return
+        self._last_display_metrics = None
+        self._status_draw_key = None
+        self._activity_draw_key = None
+        self._tick_status(force_bounds=True)
+
+    def _tick_status(self, *, force_bounds: bool = False) -> None:
         # Advance clock, playtime (every single second via monotonic time), and
         # fast HsvStaminaOcr deltas independently of vision-worker OCR latency.
         rotated = self._roll_status_session(utcnow())
@@ -6809,7 +6976,8 @@ class DesktopOverlay:
         bounds_changed = bool(
             live_bounds is not None
             and (
-                (live_bounds[0], live_bounds[1]) != layout.origin
+                force_bounds
+                or (live_bounds[0], live_bounds[1]) != layout.origin
                 or live_bounds[2] != layout.screen_width
                 or live_bounds[3] != layout.screen_height
                 or display_changed
@@ -6945,7 +7113,12 @@ class DesktopOverlay:
                 self.root.after(self._BACKGROUND_SLEEP_MS, self.refresh)
                 return
         elif executor:
-            if time.monotonic() >= self._next_poll:
+            capture = getattr(getattr(self, "observer", None), "_capture", None)
+            reward_waiting = bool(
+                getattr(self, "_gameplay_active", True)
+                and getattr(capture, "has_pending_reward", False)
+            )
+            if time.monotonic() >= self._next_poll or reward_waiting:
                 poll_ms = (
                     self.refresh_ms
                     if getattr(self, "_gameplay_active", True)

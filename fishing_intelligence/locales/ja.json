@@ -125,6 +125,10 @@
       "value": "コイン",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "通信",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "任意の天気",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "採取済み",
+      "origin": "app_ui"
     }
   },
   "fauna": {

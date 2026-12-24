@@ -737,9 +737,14 @@ def _apply_win32_dark_titlebar(window, is_dark: bool) -> None:
         if not hwnd:
             return
         dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+        fn = getattr(dwmapi, "DwmSetWindowAttribute", None)
+        if fn is None:
+            return
+        fn.argtypes = (wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
+        fn.restype = ctypes.c_long
         val = ctypes.c_int(1 if is_dark else 0)
         for attr in (_DWMWA_USE_IMMERSIVE_DARK_MODE, _DWMWA_USE_IMMERSIVE_DARK_MODE_OLD):
-            res = dwmapi.DwmSetWindowAttribute(
+            res = fn(
                 wintypes.HWND(hwnd),
                 wintypes.DWORD(attr),
                 ctypes.byref(val),

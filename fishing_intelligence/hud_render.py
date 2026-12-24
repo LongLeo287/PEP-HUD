@@ -1119,6 +1119,9 @@ def render_activity_card_image(
     return canvas.resize((width, height), Image.Resampling.LANCZOS)
 
 
+_PIL_FONT_PATH_CACHE: dict[tuple[str, str], tuple[str, int] | None] = {}
+
+
 def _load_pil_font(
     size_px: int,
     *,
@@ -1136,10 +1139,19 @@ def _load_pil_font(
     if not pil_available() or ImageFont is None:
         return None
     px = max(8, int(round(size_px)))
-    font_path = resolve_font_asset(asset_root, locale=locale)
-    if font_path is not None and font_path.is_file():
-        cand = str(font_path.resolve())
-        face_index = resolve_font_face_index(font_path, locale=locale)
+    path_key = (str(asset_root) if asset_root is not None else "", str(locale or ""))
+    resolved_entry = _PIL_FONT_PATH_CACHE.get(path_key, False)
+    if resolved_entry is False:
+        font_path = resolve_font_asset(asset_root, locale=locale)
+        if font_path is not None and font_path.is_file():
+            resolved_entry = (str(font_path.resolve()), resolve_font_face_index(font_path, locale=locale))
+        else:
+            resolved_entry = None
+        if len(_PIL_FONT_PATH_CACHE) >= 32:
+            _PIL_FONT_PATH_CACHE.clear()
+        _PIL_FONT_PATH_CACHE[path_key] = resolved_entry
+    if resolved_entry is not None:
+        cand, face_index = resolved_entry
         key = (cand, face_index, px)
         cached = _PIL_FONT_CACHE.get(key)
         if cached is not None:

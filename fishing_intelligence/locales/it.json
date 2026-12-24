@@ -125,6 +125,10 @@
       "value": "Moneta",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Rete",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "Qualsiasi tempo",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Raccolto",
+      "origin": "app_ui"
     }
   },
   "fauna": {

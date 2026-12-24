@@ -25,6 +25,7 @@ from .catch_panel import (
 from .database import CHANGE_CATEGORIES
 from .i18n import (
     DEFAULT_GAME_LANGUAGE,
+    DEFAULT_LANGUAGE,
     SUPPORTED_LANGUAGES,
     allowed_game_languages,
     normalize_game_language,
@@ -1635,6 +1636,7 @@ class GatherBurstSummary:
     latest_name: str
     latest_count: int
     other_items: tuple[tuple[str, int], ...] = ()
+    other_items_with_ids: tuple[tuple[str, str, int], ...] = ()
 
     @property
     def summary_line(self) -> str | None:
@@ -1642,6 +1644,28 @@ class GatherBurstSummary:
             return None
         parts = " · ".join(f"{name} ×{count}" for name, count in self.other_items)
         return f"Vừa nhặt: {parts}"
+
+    def localized_summary_line(
+        self,
+        *,
+        locale: str = DEFAULT_LANGUAGE,
+        database: Any = None,
+    ) -> str | None:
+        """Render the rolling gather burst line in ``locale`` using verified catalog names."""
+        if not self.other_items and not self.other_items_with_ids:
+            return None
+        from .i18n import normalize_language, resolve_localized_entity_name, t as i18n_t
+
+        lang = normalize_language(locale)
+        prefix = i18n_t("activity.just_gathered", lang)
+        if self.other_items_with_ids:
+            parts = " · ".join(
+                f"{resolve_localized_entity_name(database, cid, lang, fallback=name) or name} ×{count}"
+                for cid, name, count in self.other_items_with_ids
+            )
+        else:
+            parts = " · ".join(f"{name} ×{count}" for name, count in self.other_items)
+        return f"{prefix}: {parts}"
 
 
 class GatherBurstTracker:
@@ -1681,11 +1705,15 @@ class GatherBurstTracker:
         other_items = tuple(
             (names[cid], totals[cid]) for cid in order if cid != latest_cid
         )
+        other_items_with_ids = tuple(
+            (cid, names[cid], totals[cid]) for cid in order if cid != latest_cid
+        )
         self._last_summary = GatherBurstSummary(
             latest_canonical_id=latest_cid,
             latest_name=names[latest_cid],
             latest_count=totals[latest_cid],
             other_items=other_items,
+            other_items_with_ids=other_items_with_ids,
         )
         return self._last_summary
 

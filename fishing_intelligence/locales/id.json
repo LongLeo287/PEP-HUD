@@ -126,6 +126,10 @@
       "value": "Dough",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Jaringan",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -163,6 +167,10 @@
       "value": "Cuaca Apa Saja",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Baru diambil",
+      "origin": "app_ui"
     }
   },
   "fauna": {

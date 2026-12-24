@@ -124,6 +124,10 @@
     "telemetry_unavailable": {
       "value": "unavailable",
       "origin": "app_ui"
+    },
+    "network": {
+      "value": "Net",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -158,6 +162,10 @@
     "any_weather": {
       "value": "Any Weather",
       "origin": "verified_game"
+    },
+    "just_gathered": {
+      "value": "Gathered",
+      "origin": "app_ui"
     }
   },
   "fauna": {

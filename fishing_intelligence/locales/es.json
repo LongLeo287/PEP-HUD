@@ -125,6 +125,10 @@
       "value": "Moneda",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Red",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "Cualquier clima",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Recogido",
+      "origin": "app_ui"
     }
   },
   "fauna": {

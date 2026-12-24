@@ -125,6 +125,10 @@
       "value": "碎钱",
       "origin": "gameta",
       "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "网络",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -162,6 +166,10 @@
       "value": "任意天气",
       "origin": "gameta",
       "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "刚刚拾取",
+      "origin": "app_ui"
     }
   },
   "fauna": {
