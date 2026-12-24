@@ -2015,7 +2015,6 @@ def _show_windows_overlay(
     *,
     per_pixel_alpha: bool = False,
     show_window: bool = True,
-    exclude_from_capture: bool = True,
 ) -> tuple[int, int]:
     """Style Tk's outer HWND while hidden, then optionally show it without activation.
 
@@ -2043,7 +2042,6 @@ def _show_windows_overlay(
     if user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & _INPUT_PASSTHROUGH != _INPUT_PASSTHROUGH:
         raise OverlayUnavailable("Windows did not apply the overlay input styles")
     _install_noactivate_wndproc(hwnd, user32)
-    _apply_display_affinity(hwnd, exclude_from_capture, user32)
 
     if opacity is not None and not per_pixel_alpha:
         user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, ctypes.c_ubyte, wintypes.DWORD)
@@ -3031,7 +3029,11 @@ class DesktopOverlay:
                         # with ShowWindow(SW_SHOWNOACTIVATE) so there is ZERO blank/stale flash!
                         hwnd, _ = _show_windows_overlay(
                             self.root, user32, None, per_pixel_alpha=True, show_window=False,
-                            exclude_from_capture=bool(getattr(self.settings, "exclude_from_capture", True)),
+                        )
+                        _apply_display_affinity(
+                            hwnd,
+                            bool(getattr(getattr(self, "settings", None), "exclude_from_capture", True)),
+                            user32,
                         )
                         first_init = self._native_hwnd is None
                         if first_init:
@@ -3046,7 +3048,11 @@ class DesktopOverlay:
                     else:
                         hwnd, style = _show_windows_overlay(
                             self.root, user32, 0.0, per_pixel_alpha=False, show_window=True,
-                            exclude_from_capture=bool(getattr(self.settings, "exclude_from_capture", True)),
+                        )
+                        _apply_display_affinity(
+                            hwnd,
+                            bool(getattr(getattr(self, "settings", None), "exclude_from_capture", True)),
+                            user32,
                         )
                         if self._native_hwnd is None:
                             self._native_hwnd = hwnd
@@ -3115,7 +3121,11 @@ class DesktopOverlay:
                         # BEFORE revealing so the Status Bar appears with zero first-frame flash.
                         hwnd, _ = _show_windows_overlay(
                             self.status_root, user32, None, per_pixel_alpha=True, show_window=False,
-                            exclude_from_capture=bool(getattr(self.status_settings, "exclude_from_capture", True)),
+                        )
+                        _apply_display_affinity(
+                            hwnd,
+                            bool(getattr(getattr(self, "status_settings", None), "exclude_from_capture", True)),
+                            user32,
                         )
                         first_init = getattr(self, "_status_native_hwnd", None) is None
                         if first_init:
@@ -3131,7 +3141,11 @@ class DesktopOverlay:
                     else:
                         hwnd, style = _show_windows_overlay(
                             self.status_root, user32, 0.0, per_pixel_alpha=False, show_window=True,
-                            exclude_from_capture=bool(getattr(self.status_settings, "exclude_from_capture", True)),
+                        )
+                        _apply_display_affinity(
+                            hwnd,
+                            bool(getattr(getattr(self, "status_settings", None), "exclude_from_capture", True)),
+                            user32,
                         )
                         if getattr(self, "_status_native_hwnd", None) is None:
                             self._status_native_hwnd = hwnd

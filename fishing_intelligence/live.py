@@ -4375,7 +4375,10 @@ class LiveCatchPanelAdapter:
         if fade_dip:
             reasons.add("fade")
             pulse = True
-        if (x_max - rest_x) <= -left_jump_thresh or (retained_ratio <= 0.58 and not rightward_settle_only):
+        if (x_max - rest_x) <= -left_jump_thresh:
+            reasons.add("left_jump")
+            pulse = True
+        if retained_ratio <= 0.58 and not rightward_settle_only:
             reasons.add("drift")
             pulse = True
         if not state.get("present", False) or state.get("absent_pulse", False):
@@ -4477,7 +4480,7 @@ class LiveCatchPanelAdapter:
             same_continuous_item = bool(canonical_id and prev_cid and canonical_id == prev_cid)
             genuine_rearm = bool(
                 (reasons & {"absent", "slide", "scroll", "icon_change"})
-                or ("fade" in reasons and saturated_stack)
+                or (saturated_stack and (reasons & {"fade", "left_jump"}))
             )
             if same_continuous_item and not genuine_rearm:
                 state["pulse_armed"] = False
