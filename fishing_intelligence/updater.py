@@ -593,6 +593,7 @@ def write_update_helper_script(
     script_dir: Path | None = None,
     cleanup_dir: Path | None = None,
     log_file: Path | None = None,
+    wait_timeout_seconds: float = 15.0,
 ) -> Path:
     """Write a detached PowerShell helper script that logs, waits, updates binaries, and relaunches.
 
@@ -607,6 +608,7 @@ def write_update_helper_script(
         if log_file is not None
         else (resolved_dst / PORTABLE_DATA_DIR_NAME / "logs" / "updater.log")
     )
+    wait_iters = max(2, int(round(max(0.5, float(wait_timeout_seconds)) / 0.25)))
     src = str(Path(staging_root).resolve()).replace("'", "''")
     dst = str(resolved_dst).replace("'", "''")
     exe = str(Path(relaunch_exe).resolve()).replace("'", "''") if relaunch_exe is not None else ""
@@ -673,21 +675,26 @@ try {{
     Write-UpdaterLog "dstRoot=$dstRoot"
     Write-UpdaterLog "relaunchExe=$relaunchExe"
 
-    # Wait for the exiting manager PID and any remaining PEP-HUD.exe running from $dstRoot
-    $stillRunning = $false
-    for ($i = 0; $i -lt 180; $i++) {{
-        $pidAlive = $false
-        if ($targetPid -gt 0) {{
-            $pidAlive = [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
-        }}
-        $dirProcs = @(Get-Process -Name 'PEP-HUD' -ErrorAction SilentlyContinue | Where-Object {{
+    function Get-TargetDirProcesses {{
+        @(Get-Process -ErrorAction SilentlyContinue | Where-Object {{
             try {{
+                if ($_.Id -eq $PID) {{ return $false }}
                 $p = $_.Path
                 $p -and $p.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)
             }} catch {{
                 $false
             }}
         }})
+    }}
+
+    # Wait up to wait_timeout_seconds for the exiting manager PID and any remaining processes running from $dstRoot
+    $stillRunning = $false
+    for ($i = 0; $i -lt {wait_iters}; $i++) {{
+        $pidAlive = $false
+        if ($targetPid -gt 0 -and $targetPid -ne $PID) {{
+            $pidAlive = [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
+        }}
+        $dirProcs = @(Get-TargetDirProcesses)
         if (-not $pidAlive -and $dirProcs.Count -eq 0) {{
             $stillRunning = $false
             Write-UpdaterLog "Target processes exited cleanly after $($i * 250)ms"
@@ -700,8 +707,37 @@ try {{
         }}
         Start-Sleep -Milliseconds 250
     }}
+
+    # Force-stop any hung/orphaned processes still locking files inside $dstRoot
     if ($stillRunning) {{
-        Write-UpdaterLog "WARNING: Target process still running after timeout; attempting file replacement with retry"
+        $stuck = New-Object System.Collections.Generic.List[int]
+        if ($targetPid -gt 0 -and $targetPid -ne $PID) {{
+            $tp = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
+            if ($tp) {{
+                [void]$stuck.Add($tp.Id)
+            }}
+        }}
+        foreach ($dp in @(Get-TargetDirProcesses)) {{
+            if (-not $stuck.Contains($dp.Id)) {{ [void]$stuck.Add($dp.Id) }}
+        }}
+        foreach ($sid in $stuck) {{
+            Write-UpdaterLog "FORCE-STOP stuck process pid=$sid in $dstRoot"
+            Stop-Process -Id $sid -Force -ErrorAction SilentlyContinue
+        }}
+        for ($j = 0; $j -lt 20; $j++) {{
+            $rem = @(Get-TargetDirProcesses)
+            $tpStill = ($targetPid -gt 0 -and $targetPid -ne $PID -and [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue))
+            if ($rem.Count -eq 0 -and -not $tpStill) {{
+                Write-UpdaterLog "Confirmed 0 remaining processes in $dstRoot after force-stop"
+                break
+            }}
+            Start-Sleep -Milliseconds 250
+        }}
+        $leftover = @(Get-TargetDirProcesses)
+        if ($leftover.Count -gt 0) {{
+            $leftIds = @($leftover | ForEach-Object {{ $_.Id }}) -join ','
+            Write-UpdaterLog "WARNING: Processes still active after force-stop: [$leftIds]"
+        }}
     }}
 
     if (-not (Test-Path -LiteralPath $srcRoot)) {{
@@ -770,8 +806,14 @@ try {{
     Write-UpdaterLog "File replacement complete (entries updated: $updatedCount)"
 
     if ($relaunchExe -ne '' -and (Test-Path -LiteralPath $relaunchExe)) {{
-        $launched = Start-Process -FilePath $relaunchExe -WorkingDirectory $dstRoot -PassThru
-        Write-UpdaterLog "Relaunched $relaunchExe (pid=$($launched.Id))"
+        $existingAfter = @(Get-TargetDirProcesses)
+        if ($existingAfter.Count -gt 0) {{
+            $exIds = @($existingAfter | ForEach-Object {{ $_.Id }}) -join ','
+            Write-UpdaterLog "Relaunch skipped: existing process(es) already running in $dstRoot (pids=[$exIds])"
+        }} else {{
+            $launched = Start-Process -FilePath $relaunchExe -WorkingDirectory $dstRoot -PassThru
+            Write-UpdaterLog "Relaunched single instance $relaunchExe (pid=$($launched.Id))"
+        }}
     }} else {{
         Write-UpdaterLog "Relaunch skipped (relaunchExe='$relaunchExe')"
     }}

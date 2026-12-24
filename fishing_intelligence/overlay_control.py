@@ -18,6 +18,13 @@ _SYNCHRONIZE = 0x00100000
 _EVENT_MODIFY_STATE = 0x0002
 _TH32CS_SNAPPROCESS = 0x00000002
 _INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+
+# Machine/session-wide overlay identifiers shared across all install directories
+# so launching PEP HUD from two different folders can never run duplicate overlays.
+OVERLAY_INSTANCE_MUTEX = r"Local\PetitPlanetFishingIntelligenceOverlay"
+GLOBAL_OVERLAY_STOP_EVENT = r"Local\PEPHUD.OverlayStop.Global"
 
 
 def _scope_key() -> str:
@@ -38,6 +45,7 @@ def _kernel32():
     for name, result, args in (
         ("CreateEventW", wintypes.HANDLE, (wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)),
         ("OpenEventW", wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)),
+        ("OpenMutexW", wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)),
         ("SetEvent", wintypes.BOOL, (wintypes.HANDLE,)),
         ("WaitForSingleObject", wintypes.DWORD, (wintypes.HANDLE, wintypes.DWORD)),
         ("CloseHandle", wintypes.BOOL, (wintypes.HANDLE,)),
@@ -50,31 +58,45 @@ def _kernel32():
 @contextmanager
 def overlay_stop_listener():
     kernel = _kernel32()
-    handle = kernel.CreateEventW(None, True, False, _event_name())
-    if not handle:
+    scoped_handle = kernel.CreateEventW(None, True, False, _event_name())
+    if not scoped_handle:
         raise ctypes.WinError(ctypes.get_last_error())
+    global_handle = kernel.CreateEventW(None, True, False, GLOBAL_OVERLAY_STOP_EVENT)
     try:
-        yield lambda: kernel.WaitForSingleObject(handle, 0) == 0
+        def _is_stopped() -> bool:
+            if kernel.WaitForSingleObject(scoped_handle, 0) == 0:
+                return True
+            if global_handle and kernel.WaitForSingleObject(global_handle, 0) == 0:
+                return True
+            return False
+
+        yield _is_stopped
     finally:
-        kernel.CloseHandle(handle)
+        if global_handle:
+            kernel.CloseHandle(global_handle)
+        kernel.CloseHandle(scoped_handle)
 
 
 def request_overlay_stop() -> bool:
     if sys.platform != "win32":
         return False
     kernel = _kernel32()
-    handle = kernel.OpenEventW(_EVENT_MODIFY_STATE | _SYNCHRONIZE, False, _event_name())
-    if not handle:
-        error = ctypes.get_last_error()
-        if error == 2:
-            return False
-        raise ctypes.WinError(error)
-    try:
-        if not kernel.SetEvent(handle):
-            raise ctypes.WinError(ctypes.get_last_error())
-        return True
-    finally:
-        kernel.CloseHandle(handle)
+    signaled = False
+    for ev_name in (_event_name(), GLOBAL_OVERLAY_STOP_EVENT):
+        handle = kernel.OpenEventW(_EVENT_MODIFY_STATE | _SYNCHRONIZE, False, ev_name)
+        if not handle:
+            error = ctypes.get_last_error()
+            if error == 2:
+                continue
+            if ev_name == _event_name():
+                raise ctypes.WinError(error)
+            continue
+        try:
+            if kernel.SetEvent(handle):
+                signaled = True
+        finally:
+            kernel.CloseHandle(handle)
+    return signaled
 
 
 @contextmanager
@@ -114,18 +136,142 @@ def request_overlay_uid_rescan() -> bool:
 
 
 def is_overlay_running() -> bool:
-    """Read-only probe checking whether a PEP HUD overlay listener is currently active."""
+    """Read-only probe checking whether any PEP HUD overlay instance is currently active."""
     if sys.platform != "win32":
         return False
     try:
         kernel = _kernel32()
-        handle = kernel.OpenEventW(_SYNCHRONIZE, False, _event_name())
-        if not handle:
-            return False
-        kernel.CloseHandle(handle)
-        return True
+        for ev_name in (_event_name(), GLOBAL_OVERLAY_STOP_EVENT):
+            handle = kernel.OpenEventW(_SYNCHRONIZE, False, ev_name)
+            if handle:
+                kernel.CloseHandle(handle)
+                return True
+        mutex_handle = kernel.OpenMutexW(_SYNCHRONIZE, False, OVERLAY_INSTANCE_MUTEX)
+        if mutex_handle:
+            kernel.CloseHandle(mutex_handle)
+            return True
+        return False
     except OSError:
         return False
+
+
+class _JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("PerProcessUserTimeLimit", ctypes.c_int64),
+        ("PerJobUserTimeLimit", ctypes.c_int64),
+        ("LimitFlags", wintypes.DWORD),
+        ("MinimumWorkingSetSize", ctypes.c_size_t),
+        ("MaximumWorkingSetSize", ctypes.c_size_t),
+        ("ActiveProcessLimit", wintypes.DWORD),
+        ("Affinity", ctypes.c_size_t),
+        ("PriorityClass", wintypes.DWORD),
+        ("SchedulingClass", wintypes.DWORD),
+    ]
+
+
+class _IO_COUNTERS(ctypes.Structure):
+    _fields_ = [
+        ("ReadOperationCount", ctypes.c_uint64),
+        ("WriteOperationCount", ctypes.c_uint64),
+        ("OtherOperationCount", ctypes.c_uint64),
+        ("ReadTransferCount", ctypes.c_uint64),
+        ("WriteTransferCount", ctypes.c_uint64),
+        ("OtherTransferCount", ctypes.c_uint64),
+    ]
+
+
+class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("BasicLimitInformation", _JOBOBJECT_BASIC_LIMIT_INFORMATION),
+        ("IoInfo", _IO_COUNTERS),
+        ("ProcessMemoryLimit", ctypes.c_size_t),
+        ("JobMemoryLimit", ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed", ctypes.c_size_t),
+    ]
+
+
+class OverlayChildJob:
+    """Windows Job Object with ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``.
+
+    Attaching the spawned Overlay child process to this job ensures Windows
+    kernel automatically cleans up the child if the Manager crashes or exits
+    abnormally — preventing orphaned background ``PEP-HUD.exe`` processes.
+    """
+
+    def __init__(self) -> None:
+        self._handle: int = 0
+        self._kernel32 = None
+
+    def _k32(self):
+        if self._kernel32 is None:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
+            k32.CreateJobObjectW.restype = wintypes.HANDLE
+            k32.SetInformationJobObject.argtypes = (
+                wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD,
+            )
+            k32.SetInformationJobObject.restype = wintypes.BOOL
+            k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+            k32.AssignProcessToJobObject.restype = wintypes.BOOL
+            k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            k32.CloseHandle.restype = wintypes.BOOL
+            self._kernel32 = k32
+        return self._kernel32
+
+    def _ensure_created(self) -> bool:
+        if sys.platform != "win32":
+            return False
+        if self._handle:
+            return True
+        try:
+            k32 = self._k32()
+            job = k32.CreateJobObjectW(None, None)
+            if not job:
+                return False
+            info = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+            info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            ok = k32.SetInformationJobObject(
+                wintypes.HANDLE(job),
+                _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                ctypes.byref(info),
+                ctypes.sizeof(info),
+            )
+            if not ok:
+                k32.CloseHandle(wintypes.HANDLE(job))
+                return False
+            self._handle = int(job)
+            return True
+        except OSError:
+            return False
+
+    def assign(self, proc) -> bool:
+        """Assign a ``subprocess.Popen`` child process to the KILL_ON_JOB_CLOSE job."""
+        if sys.platform != "win32" or proc is None:
+            return False
+        proc_handle = getattr(proc, "_handle", None)
+        if not proc_handle:
+            return False
+        if not self._ensure_created():
+            return False
+        try:
+            return bool(
+                self._k32().AssignProcessToJobObject(
+                    wintypes.HANDLE(self._handle),
+                    wintypes.HANDLE(int(proc_handle)),
+                )
+            )
+        except OSError:
+            return False
+
+    def close(self) -> None:
+        """Close the job handle (automatically terminating any assigned child processes)."""
+        if sys.platform == "win32" and self._handle and self._kernel32 is not None:
+            try:
+                self._kernel32.CloseHandle(wintypes.HANDLE(self._handle))
+            except Exception:
+                pass
+        self._handle = 0
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
@@ -180,6 +326,9 @@ def is_game_running(process_name: str = "PetitPlanet.exe") -> bool:
 
 
 __all__ = [
+    "GLOBAL_OVERLAY_STOP_EVENT",
+    "OVERLAY_INSTANCE_MUTEX",
+    "OverlayChildJob",
     "is_game_running",
     "is_overlay_running",
     "overlay_stop_listener",

@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) se descargó, verificó con SHA-256 y extrajo correctamente.\n\nLa actualización se instalará en:\n{app_root}\n\nTu carpeta ./data/ (perfiles, historial, ajustes) se conservará al 100%. PEP HUD se cerrará brevemente y se volverá a abrir automáticamente.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Registro de errores",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Registro de errores",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Reúne errores recientes de Manager, Overlay y Auto-Updater. Los UID y nombres de usuario de Windows se ocultan automáticamente.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "No se han registrado errores.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Actualizar",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Copiar registro",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Registro censurado copiado al portapapeles.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Abrir carpeta de logs",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Borrar logs",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Registros antiguos borrados.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Mostrando {count} líneas recientes de error/aviso (censuradas).",
+      "origin": "app_ui"
     }
   },
   "tray": {

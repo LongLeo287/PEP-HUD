@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) foi baixado, verificado via SHA-256 e extraído com segurança.\n\nA atualização será instalada em:\n{app_root}\n\nSua pasta ./data/ (perfis, histórico, configurações) será 100% preservada. O PEP HUD será fechado rapidamente e reaberto automaticamente na nova versão.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Registro de erros",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Registro de erros",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Reúne erros recentes do Manager, Overlay e Auto-Updater. UIDs e nomes de usuário do Windows são ocultados automaticamente.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Nenhum erro registrado.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Atualizar",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Copiar log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Log ocultado copiado para a área de transferência.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Abrir pasta de logs",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Limpar logs",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Logs antigos removidos.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Exibindo {count} linhas recentes de erro/aviso (ocultadas).",
+      "origin": "app_ui"
     }
   },
   "tray": {

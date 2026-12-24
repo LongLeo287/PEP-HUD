@@ -999,6 +999,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) telah diunduh, diverifikasi SHA-256, dan diekstrak dengan aman.\n\nPembaruan akan dipasang langsung ke:\n{app_root}\n\nFolder ./data/ Anda (profil, riwayat, pengaturan) tetap aman 100%. PEP HUD akan menutup sebentar lalu terbuka otomatis di versi baru.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Log Kesalahan",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Log Kesalahan",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Mengumpulkan kesalahan terbaru dari Manager, Overlay, dan Auto-Updater. UID game dan nama pengguna Windows disamarkan otomatis.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Belum ada kesalahan yang tercatat.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Salin Log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Log tersamarkan telah disalin ke papan klip.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Buka Folder Log",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Hapus Log Lama",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Log kesalahan lama telah dihapus.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Menampilkan {count} baris kesalahan/peringatan terbaru (disamarkan).",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -977,6 +977,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) has been downloaded, SHA-256 verified, and staged cleanly.\n\nThe update will be installed into:\n{app_root}\n\nYour ./data/ folder (profiles, history, settings) is 100% preserved. PEP HUD will close briefly and automatically relaunch into the new version.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Error Log",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Error Log",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Aggregates recent errors from Manager, Overlay, and Auto-Updater. Game UIDs and Windows usernames are automatically redacted.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "No errors recorded.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Refresh",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Copy Log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Copied redacted error log to clipboard.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Open Log Folder",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Clear Logs",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Cleared old error logs.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Showing {count} recent error/warning lines (redacted).",
+      "origin": "app_ui"
     }
   },
   "tray": {

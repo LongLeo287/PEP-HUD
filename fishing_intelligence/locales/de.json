@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) wurde heruntergeladen, per SHA-256 verifiziert und entpackt.\n\nDas Update wird installiert in:\n{app_root}\n\nDein Ordner ./data/ (Profile, Verlauf, Einstellungen) bleibt zu 100 % erhalten. PEP HUD schließt sich kurz und startet automatisch in der neuen Version.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Fehlerprotokoll",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Fehlerprotokoll",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Sammelt aktuelle Fehler aus Manager, Overlay und Auto-Updater. Spiel-UIDs und Windows-Benutzernamen werden automatisch geschwärzt.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Keine Fehler aufgezeichnet.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Aktualisieren",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Log kopieren",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Geschwärztes Fehlerprotokoll in die Zwischenablage kopiert.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Log-Ordner öffnen",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Alte Logs löschen",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Alte Fehlerprotokolle gelöscht.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "{count} aktuelle Fehler-/Warnzeilen angezeigt (geschwärzt).",
+      "origin": "app_ui"
     }
   },
   "tray": {

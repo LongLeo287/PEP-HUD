@@ -948,6 +948,50 @@
     "update_confirm_body": {
       "value": "Bản cập nhật PEP HUD v{latest} ({asset}) đã tải xuống, xác minh SHA-256 an toàn và giải nén hoàn tất.\n\nCập nhật sẽ áp dụng trực tiếp vào thư mục hiện tại:\n{app_root}\n\nToàn bộ dữ liệu trong ./data/ (hồ sơ, lịch sử, cài đặt) sẽ được giữ nguyên 100%. PEP HUD sẽ tạm đóng và tự động mở lại ở phiên bản mới.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Nhật ký lỗi",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Nhật ký lỗi",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Tổng hợp lỗi từ Manager, Overlay và Auto-Updater. Tự động che UID và tên người dùng Windows trước khi hiển thị hoặc sao chép.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Chưa ghi nhận lỗi nào.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Sao chép log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Đã sao chép nhật ký lỗi (đã che UID & tên người dùng).",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Mở thư mục log",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Xóa log cũ",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Đã xóa nhật ký lỗi cũ.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Đang hiển thị {count} dòng lỗi/cảnh báo gần nhất (đã che riêng tư).",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "ดาวน์โหลด ตรวจสอบ SHA-256 และแตกไฟล์ PEP HUD v{latest} ({asset}) เรียบร้อยแล้ว\n\nจะติดตั้งอัปเดตลงในโฟลเดอร์:\n{app_root}\n\nข้อมูลทั้งหมดใน ./data/ (โปรไฟล์ ประวัติ การตั้งค่า) จะถูกเก็บรักษาไว้ 100% แอปจะปิดชั่วคราวและเปิดใหม่เป็นเวอร์ชันล่าสุดโดยอัตโนมัติ",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "บันทึกข้อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "บันทึกข้อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "รวมข้อผิดพลาดล่าสุดจาก Manager, Overlay และ Auto-Updater โดยซ่อน UID และชื่อผู้ใช้ Windows อัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "ยังไม่มีบันทึกข้อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "รีเฟรช",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "คัดลอกล็อก",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "คัดลอกบันทึกข้อผิดพลาดที่ซ่อนข้อมูลส่วนตัวแล้ว",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "เปิดโฟลเดอร์ล็อก",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "ล้างล็อกเก่า",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "ล้างบันทึกข้อผิดพลาดเก่าเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "แสดง {count} บรรทัดล่าสุดของคำเตือน/ข้อผิดพลาด (ซ่อนข้อมูลส่วนตัวแล้ว)",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -90,7 +90,16 @@ from .i18n import (
     t,
 )
 from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code
+from .error_log import (
+    clear_error_logs,
+    close_manager_error_logging,
+    collect_error_log_entries,
+    configure_manager_error_logging,
+    install_global_exception_hooks,
+    log_unhandled_exception,
+)
 from .overlay_control import (
+    OverlayChildJob,
     is_game_running,
     is_overlay_running,
     request_overlay_stop,
@@ -174,10 +183,15 @@ class SingleInstanceGuard:
     """Named Win32 mutex + auto-reset wake event for single-instance PEP HUD."""
 
     def __init__(self, scope_id: str | None = None) -> None:
-        raw = scope_id or os.path.normcase(str(resolve_app_root().resolve()))
-        digest = sha256(raw.encode("utf-8")).hexdigest()[:24]
-        self.mutex_name = f"Local\\PEPHUD.ManagerInstance.{digest}"
-        self.wake_event_name = f"Local\\PEPHUD.ManagerWake.{digest}"
+        if scope_id is None:
+            # Global per-session lock prevents running duplicate Managers even
+            # when launched accidentally from two different portable folders.
+            self.mutex_name = "Local\\PEPHUD.ManagerInstance.Global"
+            self.wake_event_name = "Local\\PEPHUD.ManagerWake.Global"
+        else:
+            digest = sha256(str(scope_id).encode("utf-8")).hexdigest()[:24]
+            self.mutex_name = f"Local\\PEPHUD.ManagerInstance.{digest}"
+            self.wake_event_name = f"Local\\PEPHUD.ManagerWake.{digest}"
         self._mutex_handle: int = 0
         self._wake_handle: int = 0
         self._kernel32 = None
@@ -2325,6 +2339,7 @@ class PepHudManagerWindow:
         startup_setter: Callable[[bool], bool] | None = None,
         auto_check_on_startup: bool | None = None,
         open_url_fn: Callable[[str], bool] | None = None,
+        open_folder_fn: Callable[[Path], None] | None = None,
     ) -> None:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
@@ -2360,6 +2375,13 @@ class PepHudManagerWindow:
             bool(getattr(sys, "frozen", False)) if auto_check_on_startup is None else bool(auto_check_on_startup)
         )
         self._open_url_fn = open_url_fn or (lambda url: bool(webbrowser.open(url)))
+        self._open_folder_fn = open_folder_fn
+        self._overlay_job = OverlayChildJob()
+        self._overlay_proc: subprocess.Popen | None = None
+        try:
+            configure_manager_error_logging(self.data_dir)
+        except OSError:
+            pass
 
         self._bind_stores(self.data_dir)
         self.overlay_settings = self._overlay_store.load()
@@ -2372,6 +2394,10 @@ class PepHudManagerWindow:
 
         self._owns_root = master is None
         self.root = master or tk.Tk()
+        try:
+            self.root.report_callback_exception = self._handle_tk_exception
+        except Exception:
+            pass
         self.window = self.root if self._owns_root else tk.Toplevel(self.root)
         self.window.title(t("app.title", self.language, version=APP_VERSION))
         wa_l, wa_t, wa_r, wa_b = _primary_monitor_work_area(self.window)
@@ -2482,6 +2508,8 @@ class PepHudManagerWindow:
         self._auto_install_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_install_updates))
         self._update_status_var = tk.StringVar(value="")
         self._update_progress_meta_var = tk.StringVar(value="")
+        self._error_log_status_var = tk.StringVar(value="")
+        self._error_log_raw_text: str = ""
 
         self._style = ttk.Style(self.window)
         try:
@@ -3432,6 +3460,7 @@ class PepHudManagerWindow:
             ("row3", self._t("settings.nav_row3")),
             ("system", self._t("settings.nav_system")),
             ("updates", self._t("settings.nav_updates")),
+            ("error_log", self._t("settings.nav_error_log")),
             ("about", self._t("settings.nav_about")),
         )
         for sec_key, sec_title in nav_items:
@@ -3458,11 +3487,12 @@ class PepHudManagerWindow:
         self._settings_right_host.pack(side="left", fill="both", expand=True)
         self._settings_right_host.bind("<Configure>", self._on_settings_right_resize)
 
-        # Build all 5 panels upfront so programmatic vars/buttons always exist
+        # Build all 6 panels upfront so programmatic vars/buttons always exist
         self._build_settings_general_panel()
         self._build_settings_row3_panel()
         self._build_settings_system_panel()
         self._build_settings_updates_panel()
+        self._build_settings_error_log_panel()
         self._build_settings_about_panel()
 
         self.select_settings_section(self._active_settings_section)
@@ -4049,6 +4079,150 @@ class PepHudManagerWindow:
         self.auto_install_updates_toggle.pack(side="right", pady=4)
         self._themed_controls.append(self.auto_install_updates_toggle)
 
+    def _build_settings_error_log_panel(self) -> None:
+        tk = self._tk
+        ttk = self._ttk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["error_log"] = panel
+
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        card.pack(fill="both", expand=True)
+        self._themed_cards.append(card)
+
+        tk.Label(
+            card.body,
+            text=self._t("settings.section_error_log"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+
+        self._error_log_hint_lbl = tk.Label(
+            card.body,
+            text=self._t("settings.error_log_privacy_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            justify="left",
+            anchor="w",
+            wraplength=540,
+        )
+        self._error_log_hint_lbl.pack(anchor="w", pady=(0, 10))
+        if not hasattr(self, "_about_wrap_labels"):
+            self._about_wrap_labels = []
+        self._about_wrap_labels.append(self._error_log_hint_lbl)
+
+        btn_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        btn_row.pack(fill="x", pady=(0, 8))
+
+        self.error_log_refresh_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.error_log_refresh"),
+            command=self.refresh_error_log,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=76,
+            padx=10,
+        )
+        self.error_log_refresh_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(self.error_log_refresh_btn)
+
+        self.error_log_copy_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.error_log_copy"),
+            command=self.copy_error_log,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=100,
+            padx=10,
+        )
+        self.error_log_copy_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(self.error_log_copy_btn)
+
+        self.error_log_open_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.error_log_open_folder"),
+            command=self.open_error_log_folder,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=106,
+            padx=10,
+        )
+        self.error_log_open_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(self.error_log_open_btn)
+
+        self.error_log_clear_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.error_log_clear"),
+            command=self.clear_error_log_files,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=84,
+            padx=10,
+        )
+        self.error_log_clear_btn.pack(side="left")
+        self._themed_controls.append(self.error_log_clear_btn)
+
+        self._error_log_status_lbl = tk.Label(
+            card.body,
+            textvariable=self._error_log_status_var,
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 8),
+            justify="left",
+            anchor="w",
+            wraplength=540,
+        )
+        self._error_log_status_lbl.pack(anchor="w", pady=(0, 8))
+        self._about_wrap_labels.append(self._error_log_status_lbl)
+
+        text_wrap = tk.Frame(
+            card.body,
+            bg=p.tree_bg,
+            bd=0,
+            highlightthickness=1,
+            highlightbackground=p.card_border,
+        )
+        text_wrap.pack(fill="both", expand=True)
+        self._error_log_wrap = text_wrap
+
+        self._error_log_text = tk.Text(
+            text_wrap,
+            bg=p.tree_bg,
+            fg=p.fg,
+            insertbackground=p.fg,
+            selectbackground=p.tree_sel_bg,
+            selectforeground=p.tree_sel_fg,
+            font=("Consolas", 8),
+            wrap="word",
+            bd=0,
+            highlightthickness=0,
+            padx=10,
+            pady=8,
+            height=12,
+            state="disabled",
+        )
+        scroll = ttk.Scrollbar(
+            text_wrap,
+            orient="vertical",
+            command=self._error_log_text.yview,
+            style="PEP.Vertical.TScrollbar",
+        )
+        self._error_log_text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self._error_log_text.pack(side="left", fill="both", expand=True)
+
+        self.refresh_error_log()
+
     def _build_settings_about_panel(self) -> None:
         tk = self._tk
         p = self._palette
@@ -4344,6 +4518,8 @@ class PepHudManagerWindow:
                 panel.pack(fill="both", expand=True)
             else:
                 panel.pack_forget()
+        if section == "error_log":
+            self.refresh_error_log()
         self._refresh_settings_nav_styles()
 
     def _on_settings_nav_hover(self, key: str, entering: bool) -> None:
@@ -4482,6 +4658,22 @@ class PepHudManagerWindow:
             except Exception:
                 pass
 
+        if hasattr(self, "_error_log_text"):
+            try:
+                self._error_log_text.configure(
+                    bg=p.tree_bg,
+                    fg=p.fg,
+                    insertbackground=p.fg,
+                    selectbackground=p.tree_sel_bg,
+                    selectforeground=p.tree_sel_fg,
+                )
+            except Exception:
+                pass
+        if hasattr(self, "_error_log_wrap"):
+            try:
+                self._error_log_wrap.configure(bg=p.tree_bg, highlightbackground=p.card_border)
+            except Exception:
+                pass
         self._refresh_settings_nav_styles()
         self._draw_account_pill()
         if hasattr(self, "_kpi_strip_host"):
@@ -5505,6 +5697,96 @@ class PepHudManagerWindow:
         self._close_update_confirm_dialog()
         self._set_update_buttons_state(busy=False)
 
+    def _handle_tk_exception(self, exc_type, exc_value, exc_tb) -> None:
+        """Persist any unhandled Tkinter callback exception into redacted manager-error.log."""
+        try:
+            log_unhandled_exception("tk", exc_type, exc_value, exc_tb, data_dir=self.data_dir)
+        except Exception:
+            pass
+
+    def refresh_error_log(self) -> str:
+        """Reload and display redacted error/warning lines from Manager, Overlay, and Updater."""
+        text, count = collect_error_log_entries(self.data_dir, max_lines=300)
+        self._error_log_raw_text = text
+        display = text if count > 0 else self._t("settings.error_log_empty")
+        if count > 0:
+            self._error_log_status_var.set(self._t("settings.error_log_count", count=count))
+        else:
+            self._error_log_status_var.set(self._t("settings.error_log_empty"))
+        if hasattr(self, "_error_log_text"):
+            try:
+                self._error_log_text.configure(state="normal")
+                self._error_log_text.delete("1.0", "end")
+                self._error_log_text.insert("1.0", display)
+                self._error_log_text.see("end")
+                self._error_log_text.configure(state="disabled")
+            except Exception:
+                pass
+        return text
+
+    def copy_error_log(self) -> str:
+        """Copy the 100%-redacted error log text to the clipboard."""
+        text = self.refresh_error_log()
+        payload = text if text else self._t("settings.error_log_empty")
+        try:
+            self.window.clipboard_clear()
+            self.window.clipboard_append(payload)
+            self.window.update_idletasks()
+        except Exception:
+            pass
+        self._error_log_status_var.set(self._t("settings.error_log_copied"))
+        self._status_bar_var.set(self._t("settings.error_log_copied"))
+        return payload
+
+    def open_error_log_folder(self) -> Path:
+        """Open ``<data_dir>/logs/`` in Windows Explorer (creating it if needed)."""
+        logs_dir = self.data_dir / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        if self._open_folder_fn is not None:
+            self._open_folder_fn(logs_dir)
+        elif sys.platform == "win32":
+            try:
+                os.startfile(str(logs_dir))
+            except OSError:
+                pass
+        return logs_dir
+
+    def clear_error_log_files(self) -> int:
+        """Clear old log files inside ``<data_dir>/logs/`` and refresh the viewer."""
+        cleared = clear_error_logs(self.data_dir)
+        self.refresh_error_log()
+        self._error_log_status_var.set(self._t("settings.error_log_cleared"))
+        self._status_bar_var.set(self._t("settings.error_log_cleared"))
+        return cleared
+
+    def _terminate_owned_overlay(self, *, timeout: float = 2.5) -> bool:
+        """Gracefully stop overlay and force-terminate owned child process if it hangs."""
+        stopped = False
+        try:
+            stopped = bool(self._stop_overlay_fn())
+        except OSError:
+            stopped = False
+        proc = getattr(self, "_overlay_proc", None)
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    try:
+                        proc.wait(timeout=max(0.2, float(timeout)))
+                        stopped = True
+                    except subprocess.TimeoutExpired:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=1.5)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                            proc.wait(timeout=1.0)
+                        stopped = True
+            except OSError:
+                pass
+            finally:
+                self._overlay_proc = None
+        return stopped
+
     def confirm_install_staged_update(self) -> bool:
         """Launch the detached PowerShell helper for the verified staged update and exit cleanly."""
         self._close_update_confirm_dialog()
@@ -5517,14 +5799,14 @@ class PepHudManagerWindow:
         staged = self._staged_update
         pending = self._pending_apply_payload
         try:
-            was_overlay_running = bool(self._overlay_running_fn())
+            was_overlay_running = bool(self._overlay_running_fn()) or (
+                self._overlay_proc is not None and self._overlay_proc.poll() is None
+            )
             self._update_status_var.set(self._t("settings.applying_update"))
             self._sync_update_status_visibility()
             if was_overlay_running:
-                try:
-                    self._stop_overlay_fn()
-                except OSError:
-                    pass
+                self._terminate_owned_overlay(timeout=2.5)
+            self._overlay_job.close()
             if self._guard is not None:
                 self._guard.release()
             if pending is not None and self._apply_update_fn is not None:
@@ -5601,11 +5883,13 @@ class PepHudManagerWindow:
             kwargs: dict[str, Any] = {"cwd": str(self.app_root), "stdin": subprocess.DEVNULL}
             if os.name == "nt":
                 kwargs["creationflags"] = (
-                    getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
-                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                    | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
                     | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
                 )
             proc = subprocess.Popen(args, **kwargs)
+            self._overlay_proc = proc
+            self._overlay_job.assign(proc)
             self._live_status_error = False
             self._status_bar_var.set(self._t("controls.overlay_started", pid=proc.pid))
             self._refresh_status_indicators()
@@ -5617,10 +5901,7 @@ class PepHudManagerWindow:
             return None
 
     def stop_overlay(self) -> bool:
-        try:
-            stopped = bool(self._stop_overlay_fn())
-        except OSError:
-            stopped = False
+        stopped = self._terminate_owned_overlay(timeout=2.5)
         self._status_bar_var.set(self._t("controls.overlay_stopped_ok" if stopped else "controls.overlay_not_running"))
         self._refresh_status_indicators()
         return stopped
@@ -5778,10 +6059,8 @@ class PepHudManagerWindow:
                     pass
                 setattr(self, attr, None)
         if stop_running_overlay:
-            try:
-                self._stop_overlay_fn()
-            except OSError:
-                pass
+            self._terminate_owned_overlay(timeout=2.5)
+            self._overlay_job.close()
         if self.tray is not None:
             try:
                 self.tray.stop()
@@ -5790,6 +6069,7 @@ class PepHudManagerWindow:
             self.tray = None
         if self._guard is not None:
             self._guard.release()
+        close_manager_error_logging(self.data_dir)
         try:
             if self._owns_root:
                 self.root.destroy()
@@ -5833,6 +6113,7 @@ def main(argv: list[str] | None = None) -> int:
             start_minimized=args.minimized,
             auto_check_on_startup=True,
         )
+        install_global_exception_hooks(app.data_dir)
         app.run()
         return 0
     finally:

@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest}（{asset}）のダウンロード、SHA-256 検証、展開が完了しました。\n\nインストール先フォルダ：\n{app_root}\n\n./data/ 内のデータ（プロファイル・履歴・設定）は 100% 保持されます。アプリはいったん終了し、新しいバージョンで自動的に再起動します。",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "エラーログ",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "エラーログ",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Manager・Overlay・自動更新の最近のエラーを表示します。UID や Windows ユーザー名は自動的にマスクされます。",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "エラーは記録されていません。",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "ログをコピー",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "マスク済みエラーログをクリップボードにコピーしました。",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "ログフォルダを開く",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "古いログを削除",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "古いエラーログを削除しました。",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "最近の警告/エラー {count} 行を表示中（マスク済み）。",
+      "origin": "app_ui"
     }
   },
   "tray": {

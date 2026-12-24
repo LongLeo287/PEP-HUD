@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) indirildi, SHA-256 ile doğrulandı ve ayıklandı.\n\nGüncelleme şu klasöre kurulacak:\n{app_root}\n\n./data/ klasörünüz (profiller, geçmiş, ayarlar) %100 korunur. PEP HUD kısa süreliğine kapanıp yeni sürümle otomatik yeniden açılacaktır.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Hata Günlüğü",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Hata Günlüğü",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Manager, Overlay ve Auto-Updater kaynaklı son hataları toplar. Oyun UID'leri ve Windows kullanıcı adları otomatik gizlenir.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Kayıtlı hata yok.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Günlüğü Kopyala",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Gizlenmiş hata günlüğü panoya kopyalandı.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Log Klasörünü Aç",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Eski Logları Sil",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Eski hata günlükleri temizlendi.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Son {count} hata/uyarı satırı gösteriliyor (gizlenmiş).",
+      "origin": "app_ui"
     }
   },
   "tray": {

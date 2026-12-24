@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest}（{asset}）已完成下载、SHA-256 校验与解压。\n\n将直接更新到当前目录：\n{app_root}\n\n./data/ 中的所有数据（账号、历史记录、设置）将 100% 保留。应用将短暂关闭并自动重启为新版本。",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "错误日志",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "错误日志",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "汇总管理器、悬浮窗与自动更新的近期错误。显示与复制前会自动隐藏 UID 与 Windows 用户名。",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "暂未记录任何错误。",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "刷新",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "复制日志",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "已复制脱敏后的错误日志到剪贴板。",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "打开日志目录",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "清除旧日志",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "已清除旧错误日志。",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "正在显示最近 {count} 行警告/错误日志（已脱敏）。",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest}({asset}) 다운로드, SHA-256 검증 및 압축 해제가 완료되었습니다.\n\n업데이트 설치 경로:\n{app_root}\n\n./data/ 폴더(프로필, 기록, 설정)는 100% 보존됩니다. 앱이 잠시 종료된 후 새 버전으로 자동 재시작됩니다.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "오류 로그",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "오류 로그",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Manager, Overlay 및 자동 업데이트의 최근 오류를 표시합니다. 게임 UID와 Windows 사용자 이름은 자동으로 마스킹됩니다.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "기록된 오류가 없습니다.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "로그 복사",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "마스킹된 오류 로그를 클립보드에 복사했습니다.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "로그 폴더 열기",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "이전 로그 삭제",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "이전 오류 로그를 삭제했습니다.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "최근 경고/오류 {count}줄 표시 중 (마스킹됨).",
+      "origin": "app_ui"
     }
   },
   "tray": {

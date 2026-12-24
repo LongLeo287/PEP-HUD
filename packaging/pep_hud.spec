@@ -33,8 +33,10 @@ binaries.extend(collect_dynamic_libs("onnxruntime"))
 hiddenimports: list[str] = [
     "fishing_intelligence",
     "fishing_intelligence.app_main",
+    "fishing_intelligence.error_log",
     "fishing_intelligence.manager_window",
     "fishing_intelligence.overlay",
+    "fishing_intelligence.overlay_control",
     "fishing_intelligence.process_session",
     "fishing_intelligence.tray",
     "fishing_intelligence.ocr",

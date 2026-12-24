@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest}（{asset}）已完成下載、SHA-256 驗證與解壓縮。\n\n將直接更新至目前資料夾：\n{app_root}\n\n./data/ 中的所有資料（設定檔、紀錄、設定）將 100% 保留。應用程式將短暫關閉並自動重新啟動為新版本。",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "錯誤日誌",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "錯誤日誌",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "彙整管理員、懸浮窗與自動更新的近期錯誤。顯示與複製前會自動遮蔽 UID 與 Windows 使用者名稱。",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "尚未記錄任何錯誤。",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "重新整理",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "複製日誌",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "已複製遮蔽後的錯誤日誌至剪貼簿。",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "開啟日誌資料夾",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "清除舊日誌",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "已清除舊錯誤日誌。",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "正在顯示最近 {count} 行警告/錯誤日誌（已遮蔽）。",
+      "origin": "app_ui"
     }
   },
   "tray": {

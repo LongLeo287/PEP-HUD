@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) загружен, проверен по SHA-256 и распакован.\n\nОбновление будет установлено в:\n{app_root}\n\nПапка ./data/ (профили, история, настройки) полностью сохранится. Приложение ненадолго закроется и автоматически перезапустится в новой версии.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Журнал ошибок",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Журнал ошибок",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Показывает недавние ошибки Manager, Overlay и Auto-Updater. UID и имя пользователя Windows скрываются автоматически.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Ошибок не зафиксировано.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Копировать лог",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Обезличенный журнал ошибок скопирован в буфер обмена.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Открыть папку логов",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Очистить логи",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Старые журналы ошибок очищены.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Показано {count} недавних строк предупреждений/ошибок (обезличено).",
+      "origin": "app_ui"
     }
   },
   "tray": {

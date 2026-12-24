@@ -998,6 +998,50 @@
     "update_confirm_body": {
       "value": "PEP HUD v{latest} ({asset}) a été téléchargé, vérifié par SHA-256 et extrait.\n\nLa mise à jour sera installée dans :\n{app_root}\n\nVotre dossier ./data/ (profils, historique, paramètres) est préservé à 100 %. PEP HUD va se fermer brièvement puis redémarrer automatiquement.",
       "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Journal d'erreurs",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Journal d'erreurs",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Regroupe les erreurs récentes de Manager, Overlay et Auto-Updater. Les UID et noms d'utilisateur Windows sont masqués automatiquement.",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Aucune erreur enregistrée.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Actualiser",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Copier le journal",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Journal masqué copié dans le presse-papiers.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Ouvrir le dossier logs",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Effacer les logs",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Anciens journaux effacés.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "{count} lignes d'erreur/avertissement récentes (masquées).",
+      "origin": "app_ui"
     }
   },
   "tray": {
