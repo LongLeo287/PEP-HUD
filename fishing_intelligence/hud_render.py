@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import logging
 import math
 from pathlib import Path
+import re
 import sys
 from typing import Iterable, Sequence
 
@@ -612,6 +613,9 @@ class StatusTextRun:
     tabular_digits: bool = True
 
 
+_CLOCK_TEXT_RE = re.compile(r"^\d{1,2}(?::\d{2})+$")
+
+
 def _draw_tabular_text(
     draw,
     x: float,
@@ -623,7 +627,15 @@ def _draw_tabular_text(
     digit_cell_w: float,
     tabular: bool = True,
 ) -> float:
-    """Draw regular-weight bundled SIL OFL text with fixed digit advance (0px jitter)."""
+    """Draw regular-weight bundled SIL OFL text with crisp proportional numerals.
+
+    - Colon clocks (``HH:MM:SS`` / ``MM:SS``) center each proportional digit group
+      inside a fixed group box so colons never wiggle and narrow digits like ``1``
+      keep natural tight kerning (zero ``0 1`` gap).
+    - Counters and metrics (``Cá 18``, ``349``, ``421``, ``74 xu``) render with
+      natural proportional kerning while ``_stable_text_width`` locks the outer
+      chip/segment width (zero ``1 8`` / ``3 49`` gaps and zero horizontal jitter).
+    """
     if not text:
         return x
     # Vertical centering based on consistent reference ascender/descender height
@@ -633,41 +645,35 @@ def _draw_tabular_text(
         y = round(cy - (ref[1] + ref[3]) / 2.0)
     except Exception:
         y = round(cy)
-    if not tabular or not any(ch.isdigit() for ch in text):
-        draw.text((round(x), y), text, font=font, fill=fill, stroke_width=0)
+    if tabular and _CLOCK_TEXT_RE.match(text):
+        cursor = float(x)
+        parts = text.split(":")
         try:
-            bbox = draw.textbbox((0, 0), text, font=font, stroke_width=0)
-            return x + max(0.0, float(bbox[2] - bbox[0]))
+            colon_adv = float(draw.textlength(":", font=font))
         except Exception:
-            return x
-    cursor = float(x)
-    idx = 0
-    n = len(text)
-    while idx < n:
-        ch = text[idx]
-        if ch.isdigit():
+            cb = draw.textbbox((0, 0), ":", font=font, stroke_width=0)
+            colon_adv = max(0.0, float(cb[2] - cb[0]))
+        for idx, group in enumerate(parts):
+            if idx > 0:
+                draw.text((round(cursor), y), ":", font=font, fill=fill, stroke_width=0)
+                cursor += colon_adv
+            box_w = len(group) * digit_cell_w
             try:
-                db = draw.textbbox((0, 0), ch, font=font, stroke_width=0)
-                gw = max(0.0, float(db[2] - db[0]))
-                dx = (digit_cell_w - gw) / 2.0 - float(db[0])
+                gw = float(draw.textlength(group, font=font))
+                dx = max(0.0, (box_w - gw) / 2.0)
             except Exception:
                 dx = 0.0
-            draw.text((round(cursor + dx), y), ch, font=font, fill=fill, stroke_width=0)
-            cursor += digit_cell_w
-            idx += 1
-        else:
-            start = idx
-            while idx < n and not text[idx].isdigit():
-                idx += 1
-            seg = text[start:idx]
-            draw.text((round(cursor), y), seg, font=font, fill=fill, stroke_width=0)
-            try:
-                adv = float(draw.textlength(seg, font=font))
-            except Exception:
-                sb = draw.textbbox((0, 0), seg, font=font, stroke_width=0)
-                adv = max(0.0, float(sb[2] - sb[0]))
-            cursor += adv
-    return cursor
+            draw.text((round(cursor + dx), y), group, font=font, fill=fill, stroke_width=0)
+            cursor += box_w
+        return cursor
+    draw.text((round(x), y), text, font=font, fill=fill, stroke_width=0)
+    try:
+        if hasattr(draw, "textlength"):
+            return x + max(0.0, float(draw.textlength(text, font=font)))
+        bbox = draw.textbbox((0, 0), text, font=font, stroke_width=0)
+        return x + max(0.0, float(bbox[2] - bbox[0]))
+    except Exception:
+        return x
 
 
 def render_status_bar_image(
@@ -1175,36 +1181,25 @@ def measure_status_text_width(
         return None
     try:
         dummy = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
-        if not tabular or not any(ch.isdigit() for ch in text):
-            if hasattr(dummy, "textlength"):
-                adv = float(dummy.textlength(text, font=font))
-            else:
-                bb = dummy.textbbox((0, 0), text, font=font, stroke_width=0)
-                adv = max(0.0, float(bb[2] - min(0, bb[0])))
-            return max(0, math.ceil(adv / s))
-        digit_cell_w = max(
-            float(dummy.textlength(d, font=font)) if hasattr(dummy, "textlength")
-            else float(dummy.textbbox((0, 0), d, font=font, stroke_width=0)[2])
-            for d in "0123456789"
-        )
-        cursor = 0.0
-        idx = 0
-        n = len(text)
-        while idx < n:
-            if text[idx].isdigit():
-                cursor += digit_cell_w
-                idx += 1
-            else:
-                start = idx
-                while idx < n and not text[idx].isdigit():
-                    idx += 1
-                seg = text[start:idx]
-                if hasattr(dummy, "textlength"):
-                    cursor += float(dummy.textlength(seg, font=font))
-                else:
-                    sb = dummy.textbbox((0, 0), seg, font=font, stroke_width=0)
-                    cursor += max(0.0, float(sb[2] - sb[0]))
-        return max(0, math.ceil(cursor / s))
+        if tabular and _CLOCK_TEXT_RE.match(text):
+            digit_cell_w = max(
+                float(dummy.textlength(d, font=font)) if hasattr(dummy, "textlength")
+                else float(dummy.textbbox((0, 0), d, font=font, stroke_width=0)[2])
+                for d in "0123456789"
+            )
+            parts = text.split(":")
+            colon_adv = (
+                float(dummy.textlength(":", font=font)) if hasattr(dummy, "textlength")
+                else max(0.0, float(dummy.textbbox((0, 0), ":", font=font, stroke_width=0)[2]))
+            )
+            cursor = sum(len(group) * digit_cell_w for group in parts) + colon_adv * max(0, len(parts) - 1)
+            return max(0, math.ceil(cursor / s))
+        if hasattr(dummy, "textlength"):
+            adv = float(dummy.textlength(text, font=font))
+        else:
+            bb = dummy.textbbox((0, 0), text, font=font, stroke_width=0)
+            adv = max(0.0, float(bb[2] - min(0, bb[0])))
+        return max(0, math.ceil(adv / s))
     except Exception:
         return None
 
@@ -1555,6 +1550,68 @@ class Win32LayeredSurface:
             return False
 
 
+def compute_activity_text_baselines(
+    *,
+    title_ascent: int,
+    title_descent: int,
+    detail_ascent: int,
+    detail_descent: int,
+    meta_count: int,
+    medallion_cy: float,
+    body_top_y: int,
+    body_bot_y: int,
+    line_gap: int,
+    meta_gap: int,
+    min_v_pad: int,
+) -> tuple[int, tuple[int, ...]]:
+    """Compute invariant font-metric text baselines for 1-, 2-, or 3-line Activity cards.
+
+    Strictly independent of glyph ink bounding boxes so species names with or without
+    descenders (``g/y/p``) or stacked Vietnamese diacritics (*Cá Rô Phi*, *Rệp Len Tuyết*,
+    *Còng Trắng*, *Cá Quế Đốm Đỏ*) share identical baseline positions and line spacing.
+    """
+    n_meta = max(0, int(meta_count))
+    title_cap_h = max(1, round(title_ascent * 0.84))
+    title_desc_h = max(1, round(title_descent * 0.65))
+    detail_cap_h = max(1, round(detail_ascent * 0.84))
+    detail_desc_h = max(1, round(detail_descent * 0.65))
+
+    pitch_title_to_meta = title_desc_h + max(0, int(line_gap)) + detail_cap_h
+    pitch_meta_to_meta = detail_desc_h + max(0, int(meta_gap)) + detail_cap_h
+
+    if n_meta == 0:
+        block_h = title_cap_h + round(title_descent * 0.25)
+    elif n_meta == 1:
+        block_h = title_cap_h + pitch_title_to_meta + round(detail_descent * 0.25)
+    else:
+        block_h = (
+            title_cap_h
+            + pitch_title_to_meta
+            + (n_meta - 1) * pitch_meta_to_meta
+            + round(detail_descent * 0.25)
+        )
+
+    desired_top = round(medallion_cy - block_h / 2.0)
+    clamped_top = max(
+        int(body_top_y) + int(min_v_pad),
+        min(int(body_bot_y) - int(min_v_pad) - block_h, desired_top),
+    )
+    title_baseline = clamped_top + title_cap_h
+    meta_baselines = tuple(
+        title_baseline + pitch_title_to_meta + idx * pitch_meta_to_meta
+        for idx in range(n_meta)
+    )
+    return title_baseline, meta_baselines
+
+
+def _font_metrics_pair(font, fallback_px: float) -> tuple[int, int]:
+    try:
+        asc, desc = font.getmetrics()
+        return max(1, int(asc)), max(1, abs(int(desc)))
+    except Exception:
+        return max(1, round(fallback_px * 0.95)), max(1, round(fallback_px * 0.28))
+
+
 def render_activity_layered_image(
     card_width: int,
     card_height: int,
@@ -1758,37 +1815,43 @@ def render_activity_layered_image(
             )
 
     # 4. Crisp 2x-supersampled regular-weight bundled SIL OFL typography
-    #    (stroke_width=0, zero faux-bold, zero double-draw) centered precisely
-    #    on the circular white icon medallion center ``medallion_cy``.
+    #    (stroke_width=0, zero faux-bold, zero double-draw) positioned on fixed
+    #    font-metric baselines centered on ``medallion_cy`` so 1/2/3-line cards
+    #    keep uniform line spacing across all Vietnamese diacritics and descenders.
     lg_2x = max(round(2.0 * scale * s), round(line_gap * s)) if meta_lines else 0
     mg_2x = max(round(1.5 * scale * s), round(meta_gap * s)) if len(meta_lines) > 1 else 0
-
-    t_ink_h = max(1, int(t_bbox[3] - t_bbox[1]))
-    rel_title_y = -int(t_bbox[1])
-    rel_cur_bottom = t_ink_h
-    rel_meta_ys: list[int] = []
-    for idx_m, mb in enumerate(meta_bboxes):
-        gap = lg_2x if idx_m == 0 else mg_2x
-        m_ink_top = rel_cur_bottom + gap
-        m_ink_h = max(1, int(mb[3] - mb[1]))
-        rel_meta_ys.append(m_ink_top - int(mb[1]))
-        rel_cur_bottom = m_ink_top + m_ink_h
-
-    block_ink_h = rel_cur_bottom
     min_v_pad = max(2, round(3.0 * scale * s))
     body_top_y = OY + ribbon_top_2x
     body_bot_y = OY + ribbon_bot_2x
-    desired_ink_top = round(medallion_cy - block_ink_h / 2.0)
-    clamped_ink_top = max(body_top_y + min_v_pad, min(body_bot_y - min_v_pad - block_ink_h, desired_ink_top))
+
+    t_asc, t_desc = _font_metrics_pair(pil_title_font, title_px * s)
+    d_asc, d_desc = _font_metrics_pair(pil_detail_font, detail_px * s)
+    title_bl, meta_bls = compute_activity_text_baselines(
+        title_ascent=t_asc,
+        title_descent=t_desc,
+        detail_ascent=d_asc,
+        detail_descent=d_desc,
+        meta_count=len(meta_lines),
+        medallion_cy=medallion_cy,
+        body_top_y=body_top_y,
+        body_bot_y=body_bot_y,
+        line_gap=lg_2x,
+        meta_gap=mg_2x,
+        min_v_pad=min_v_pad,
+    )
 
     tx = OX + tx_rel
-    ty = clamped_ink_top + rel_title_y
+    if title:
+        try:
+            draw.text((tx, title_bl), title, font=pil_title_font, fill=title_rgba, anchor="ls", stroke_width=0)
+        except ValueError:
+            draw.text((tx, title_bl - t_asc), title, font=pil_title_font, fill=title_rgba, stroke_width=0)
 
-    draw.text((tx, ty), title, font=pil_title_font, fill=title_rgba, stroke_width=0)
-
-    for m_text, rel_my in zip(meta_lines, rel_meta_ys):
-        my = clamped_ink_top + rel_my
-        draw.text((tx, my), m_text, font=pil_detail_font, fill=detail_rgba, stroke_width=0)
+    for m_text, meta_bl in zip(meta_lines, meta_bls):
+        try:
+            draw.text((tx, meta_bl), m_text, font=pil_detail_font, fill=detail_rgba, anchor="ls", stroke_width=0)
+        except ValueError:
+            draw.text((tx, meta_bl - d_asc), m_text, font=pil_detail_font, fill=detail_rgba, stroke_width=0)
 
     final_img = canvas.resize((total_w, total_h), Image.Resampling.LANCZOS)
     # Exact 2x2 box-filter alpha eliminates Lanczos-3 ringing lobes so pixels
@@ -1838,6 +1901,7 @@ __all__ = [
     "Win32LayeredSurface",
     "apply_rounded_window_region",
     "blend_rgba",
+    "compute_activity_text_baselines",
     "is_purple_hex",
     "is_tk_widget",
     "load_crisp_icon_photo",

@@ -102,6 +102,16 @@ try {
     }
     Push-Location -LiteralPath $smokeDir
     try {
+        # Mirror pure-Python tzdata from the project venv into the offline smoke venv so
+        # pip check and zoneinfo IANA DST conversions are verified with zero network access.
+        $srcSite = (& $Python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])").Trim()
+        $dstSite = (& $installed -I -c "import sysconfig; print(sysconfig.get_paths()['purelib'])").Trim()
+        if ($srcSite -and $dstSite -and (Test-Path -LiteralPath (Join-Path $srcSite 'tzdata'))) {
+            Copy-Item -LiteralPath (Join-Path $srcSite 'tzdata') -Destination (Join-Path $dstSite 'tzdata') -Recurse -Force
+            foreach ($distInfo in @(Get-ChildItem -LiteralPath $srcSite -Directory -Filter 'tzdata-*.dist-info')) {
+                Copy-Item -LiteralPath $distInfo.FullName -Destination (Join-Path $dstSite $distInfo.Name) -Recurse -Force
+            }
+        }
         Invoke-Checked $installed @('-I', '-m', 'pip', 'install', '--no-index', '--no-deps', $wheel.FullName)
         Invoke-Checked $installed @('-I', '-m', 'pip', 'check')
         Invoke-Checked $installed @('-I', '-X', 'utf8', (Join-Path $root 'tools\check_offline_catalog.py'), $installDir, $wheel.FullName, $root)

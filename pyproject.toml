@@ -13,6 +13,9 @@ readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "LongLeo" }]
 requires-python = ">=3.11"
+dependencies = [
+    "tzdata>=2024.1; sys_platform == 'win32'",
+]
 
 [project.urls]
 Homepage = "https://github.com/LongLeo287/PEP-HUD"

@@ -27,6 +27,9 @@ for src, dst in collect_data_files("rapidocr"):
     if not src.lower().endswith(".onnx"):
         datas.append((src, dst))
 
+# Include IANA timezone database so Windows DST server-reset conversions work offline
+datas.extend(collect_data_files("tzdata"))
+
 binaries: list[tuple[str, str]] = []
 binaries.extend(collect_dynamic_libs("onnxruntime"))
 
@@ -51,6 +54,7 @@ hiddenimports: list[str] = [
     "tkinter.filedialog",
     "tkinter.messagebox",
     "onnxruntime.capi._pybind_state",
+    "tzdata",
     "windows_capture",
 ]
 hiddenimports.extend(collect_submodules("rapidocr"))

@@ -1,4 +1,4 @@
-# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+﻿# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
 # SPDX-License-Identifier: AGPL-3.0-or-later
 param(
     [switch]$IncludeCjk
@@ -16,7 +16,7 @@ if (-not (Test-Path $python)) {
 }
 $packages = @(
     # PEP 517 metadata and bdist_wheel must come from this project-local venv.
-    'setuptools>=68,<81', 'wheel>=0.42,<1',
+    'setuptools>=68,<81', 'wheel>=0.42,<1', 'tzdata>=2024.1',
     'Pillow>=10,<14', 'rapidocr==3.10.0', 'onnxruntime==1.26.0',
     'winrt-Windows.Media.Ocr==3.2.1', 'winrt-Windows.Globalization==3.2.1',
     'winrt-Windows.Graphics.Imaging==3.2.1', 'winrt-Windows.Storage.Streams==3.2.1',
