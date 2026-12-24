@@ -44,6 +44,9 @@ jobs:
 
       - name: Smoke-test both built portable EXEs
         shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           $zips = @(
             (Get-ChildItem -LiteralPath dist -Filter 'PEP-HUD-*-win64-latin-portable.zip' | Select-Object -First 1).FullName,
