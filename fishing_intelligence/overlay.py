@@ -41,7 +41,6 @@ from .app_paths import (
     default_overlay_log_path as _app_default_overlay_log_path,
     default_overlay_settings_path,
     default_status_bar_settings_path,
-    migrate_legacy_data,
 )
 from .assets import resolve_asset_root, resolve_entity_icon
 from .hud_render import (
@@ -5502,6 +5501,9 @@ class DesktopOverlay:
             stored_label: str | None = None
             if profile_store is not None:
                 try:
+                    if profile_store.is_truncated_prefix(uid):
+                        _LOG.info("uid_truncated_prefix_blocked_from_profiles uid_len=%d", len(uid))
+                        return
                     stored_prof = profile_store.find_by_uid(uid)
                     if stored_prof is not None:
                         uid_server_region = stored_prof.server_region
@@ -6681,14 +6683,7 @@ def run_overlay(
             Path(history_file).samefile(BUNDLED_CATALOG)
             or (read_only_catalog and Path(history_file).samefile(catalog_path))):
         raise ValueError("Overlay history must be separate from the catalog")
-    @contextmanager
-    def _migrate_on_enter():
-        if not no_history and history_path is None and str(history_file) != ":memory:":
-            migrate_legacy_data(Path(history_file).parent)
-        yield
-
     with (_single_overlay(kernel32, user32),
-          _migrate_on_enter(),
           overlay_stop_listener() as stop_requested,
           overlay_uid_rescan_listener() as uid_rescan_requested,
           LocalDatabase(catalog_path, read_only=read_only_catalog) as database,
@@ -6749,12 +6744,18 @@ def run_overlay(
             overlay_sampling=True,
             local_name=local_player_name, foreign_names=tuple(foreign_player_names),
         )
-        uid_adapter = LiveUidAdapter(ocr)
         profile_store = (
             ProfileStore(Path(history.path).parent / "profiles.sqlite3")
             if history.path != ":memory:"
             else None
         )
+        known_uids: tuple[str, ...] = ()
+        if profile_store is not None:
+            try:
+                known_uids = tuple(p.uid for p in profile_store.list())
+            except (OSError, sqlite3.Error):
+                known_uids = ()
+        uid_adapter = LiveUidAdapter(ocr, known_uids=known_uids)
         overlay = DesktopOverlay(
             observer, window_handle=hwnd, refresh_ms=refresh_ms, catch_hold_ms=catch_hold_ms,
             catch_panel_adapter=panel,

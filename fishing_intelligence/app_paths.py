@@ -11,9 +11,10 @@ Resolution priority (never defaults to ``%LOCALAPPDATA%``):
 4. Safe fallback to ``Documents\\PEP HUD\\data`` ONLY when ``./data/`` is
    read-only or unwritable (e.g. installed under Program Files).
 
-When initializing a fresh portable ``./data/`` directory, any legacy SQLite
-databases and settings JSON found in ``%LOCALAPPDATA%\\PetitPlanetTools`` are
-copied non-destructively so existing user history is preserved.
+Portable instances are strictly isolated: startup never silently copies or
+tracks profiles/history from ``%LOCALAPPDATA%``, ``%APPDATA%``, or other
+installations. ``migrate_legacy_data`` remains available only for explicit
+manual invocation.
 """
 
 from __future__ import annotations

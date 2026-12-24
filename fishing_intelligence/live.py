@@ -3205,12 +3205,13 @@ class LiveUidAdapter:
         ocr: OcrProvider,
         *,
         uid_roi: RegionOfInterest | None = None,
-        confirm_frames: int = 2,
+        confirm_frames: int = 3,
         switch_confirm_frames: int = 3,
-        min_confidence: float = 0.90,
-        switch_min_confidence: float = 0.93,
+        min_confidence: float = 0.96,
+        switch_min_confidence: float = 0.96,
         reverify_interval_seconds: float | None = None,
         unlocked_poll_seconds: float = 0.35,
+        known_uids: Iterable[str] | None = None,
         clock: Callable[[], float] | None = None,
     ) -> None:
         if confirm_frames < 1:
@@ -3234,6 +3235,10 @@ class LiveUidAdapter:
         self._clock = clock or time.monotonic
         self.locked_uid: str | None = None
         self.locked_confidence: float = 0.0
+        self._known_uids: set[str] = {
+            u.strip() for u in (known_uids or ())
+            if isinstance(u, str) and u.strip().isascii() and u.strip().isdecimal()
+        }
         self._rescan_armed: bool = True
         self._allow_prefix_switch: bool = False
         self._pending_uid: str | None = None
@@ -3386,6 +3391,24 @@ class LiveUidAdapter:
             )
 
         is_switching = self.locked_uid is not None
+        if not self._allow_prefix_switch:
+            reference_uids = set(self._known_uids)
+            if self.locked_uid is not None:
+                reference_uids.add(self.locked_uid)
+            if any(ref.startswith(parsed) and len(parsed) < len(ref) for ref in reference_uids):
+                self._pending_uid = None
+                self._pending_count = 0
+                return UidObservation(
+                    frame_id=frame.frame_id,
+                    captured_at=frame.captured_at,
+                    roi=rect,
+                    uid=self.locked_uid,
+                    raw_text=raw_text,
+                    confidence=self.locked_confidence if self.locked_uid is not None else 0.0,
+                    locked=self.locked_uid is not None,
+                    switched=False,
+                    diagnostic="uid truncated prefix rejected; retaining lock",
+                )
         if is_switching:
             if score < self.switch_min_confidence:
                 self._pending_uid = None
@@ -3401,22 +3424,6 @@ class LiveUidAdapter:
                     switched=False,
                     diagnostic="uid switch candidate below confidence threshold; retaining lock",
                 )
-            if (not self._allow_prefix_switch
-                    and self.locked_uid.startswith(parsed)
-                    and len(parsed) < len(self.locked_uid)):
-                self._pending_uid = None
-                self._pending_count = 0
-                return UidObservation(
-                    frame_id=frame.frame_id,
-                    captured_at=frame.captured_at,
-                    roi=rect,
-                    uid=self.locked_uid,
-                    raw_text=raw_text,
-                    confidence=self.locked_confidence,
-                    locked=True,
-                    switched=False,
-                    diagnostic="uid truncated prefix rejected; retaining lock",
-                )
 
         required_frames = self.switch_confirm_frames if is_switching else self.confirm_frames
         if parsed == self._pending_uid:
@@ -3428,6 +3435,7 @@ class LiveUidAdapter:
         if self._pending_count >= required_frames:
             self.locked_uid = parsed
             self.locked_confidence = score
+            self._known_uids.add(parsed)
             self._rescan_armed = False
             self._allow_prefix_switch = False
             if uid_digest is None and frame.payload is not None and frame.pixel_format == "BGRA32":

@@ -1310,8 +1310,13 @@ class OnnxOcrProvider(_RoiOcrProvider):
         x1, y1 = float(box[:, 0].max()), float(box[:, 1].max())
         box_h = max(1.0, y1 - y0)
         img_w, img_h = image.size
+        usable_right = img_w - max(0, pad_px)
+        # If the matched UID box runs flush against the right boundary of the
+        # unpadded ROI crop, trailing digits may have been clipped off-frame.
+        if x1 >= usable_right - max(2.0, 0.12 * box_h):
+            return True
         rx0 = int(math.ceil(x1)) + max(2, round(0.08 * box_h))
-        rx1 = min(img_w - max(0, pad_px), int(math.ceil(x1 + 2.5 * box_h)))
+        rx1 = min(usable_right, int(math.ceil(x1 + 2.5 * box_h)))
         ry0 = max(max(0, pad_px), int(math.floor(y0)))
         ry1 = min(img_h - max(0, pad_px), int(math.ceil(y1)))
         if rx1 - rx0 < max(4, round(0.22 * box_h)) or ry1 - ry0 < 4:

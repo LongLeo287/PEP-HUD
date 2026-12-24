@@ -225,6 +225,13 @@ class ProfileStore:
             ).fetchone()
             return self._row_to_profile(row) if row else None
 
+    def is_truncated_prefix(self, uid: str) -> bool:
+        """Return True if ``uid`` is a shorter prefix of an already-confirmed stored UID."""
+        clean = validate_uid(uid)
+        with self._connect() as db:
+            rows = db.execute("SELECT uid FROM profiles WHERE length(uid) > ?", (len(clean),)).fetchall()
+            return any(str(row[0]).startswith(clean) for row in rows)
+
     def delete(self, uid: str) -> bool:
         """Delete a stored launcher profile by UID, clearing launcher_state if active."""
         uid = validate_uid(uid)
@@ -267,6 +274,11 @@ class ProfileStore:
                     db.execute("UPDATE profiles SET label=? WHERE id=?", (new_label, profile.id))
                     profile = LauncherProfile(profile.id, new_label, profile.uid, new_region, new_code)
             else:
+                longer = db.execute(
+                    "SELECT uid FROM profiles WHERE length(uid) > ?", (len(uid),),
+                ).fetchall()
+                if any(str(r[0]).startswith(uid) for r in longer):
+                    raise ValueError("Từ chối tạo hồ sơ mới: UID là tiền tố cắt cụt của UID đã xác nhận.")
                 region = normalize_server_region(server_region, default=DEFAULT_SERVER_REGION)
                 clean_code = None if star_code is _UNSET else validate_star_code(star_code)  # type: ignore[arg-type]
                 profile = LauncherProfile(uuid4().hex, clean_name or default_label, uid, region, clean_code)
