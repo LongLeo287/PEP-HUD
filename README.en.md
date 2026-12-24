@@ -91,7 +91,7 @@ Download the **Portable `.zip`** matching your Petit Planet in-game language fro
 - 📊 **3-Row Adaptive Status Bar**:
   - **Row 1**: Clock, playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.
   - **Row 2**: Fauna counters (**Fish**, **Shellfish**, **Insects**) with separate **Purple** & **Gold** rarity highlights.
-  - **Row 3**: **9 toggleable Gather categories** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**).
+  - **Row 3**: **10 toggleable Gather categories** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**, **Crop**).
 - 🎴 **Activity Overlay Card**: Displays verified catches and gathers with habitat, exclusive regions, season, time/weather, tier styling (White / Purple / Gold), and **1,774 offline 64×64 icons**. Foreign or guest-owned banners fail closed and never pollute your counters.
 - 🖥️ **3-Tab Management Window & System Tray**: Clean **Profiles**, **History**, and **Settings** tabs, single-instance guard, Cozy Dark & Light modes, and optional Windows startup (`HKCU`, no admin rights needed).
 - 🪪 **Multi-Account UID Tracking & `06:00` Server Reset**: Automatically detects your bottom-right UID read-only, isolates history per account, and resets daily stats accurately at **`06:00` server time** (`Asia`, `America`, `Europe`, `TW / HK / MO`).

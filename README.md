@@ -91,7 +91,7 @@ Tải bản **Portable `.zip`** phù hợp với ngôn ngữ game Petit Planet c
 - 📊 **Thanh trạng thái 3 hàng linh hoạt (Status Bar)**:
   - **Hàng 1**: Đồng hồ hiện tại, thời gian chơi, thể lực hiện tại & tổng thể lực đã dùng trong ngày (xử lý `<1ms`), tổng xu kiếm được.
   - **Hàng 2**: Đếm sinh vật đã bắt (**Cá**, **Sinh vật biển**, **Côn trùng**) kèm tách riêng số lượng phẩm chất **Tím** & **Vàng**.
-  - **Hàng 3**: **9 nhóm thu thập** bật/tắt tùy ý (**Gỗ**, **Nhựa cây**, **Quặng**, **Trái cây**, **Hoa**, **Vỏ sò**, **San hô**, **Nấm**, **Cỏ dại**).
+  - **Hàng 3**: **10 nhóm thu thập** bật/tắt tùy ý (**Gỗ**, **Nhựa cây**, **Quặng**, **Trái cây**, **Hoa**, **Vỏ sò**, **San hô**, **Nấm**, **Cỏ dại**, **Cây trồng**).
 - 🎴 **Thẻ hoạt động (Activity Overlay)**: Tự động hiển thị thông tin chi tiết ngay khi bạn câu cá hoặc thu thập (môi trường sống, khu vực độc quyền, mùa, thời gian/thời tiết, khung phẩm chất Trắng/Tím/Vàng cùng **1.774 icon 64×64 ngoại tuyến**). Banner của người chơi khác ghé thăm tự động bị bỏ qua (fail-closed) để không làm sai lệch bộ đếm của bạn.
 - 🖥️ **Cửa sổ Quản lý 3 thẻ & Khay hệ thống (System Tray)**: 3 tab trực quan (**Hồ sơ**, **Lịch sử**, **Cài đặt**), tự ngăn mở trùng ứng dụng, hỗ trợ giao diện Sáng/Tối và tùy chọn khởi động cùng Windows (không cần quyền Quản trị viên).
 - 🪪 **Tự nhận diện nhiều UID & Giờ Reset Server `06:00`**: Đọc UID góc phải dưới (chỉ đọc) để tự tách nhật ký theo từng tài khoản, đồng thời tính chính xác mốc reset ngày mới **`06:00`** theo từng máy chủ (`Asia`, `America`, `Europe`, `TW / HK / MO`).
