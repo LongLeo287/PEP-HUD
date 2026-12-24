@@ -90,12 +90,16 @@ from .live import (
     StatusDockTierTracker,
     _uid_watermark_present,
     detect_status_dock_tier,
+    enable_physical_window_coordinates,
 )
 from .launcher_profiles import ProfileStore
 from .gameta_refresh import GametaRefreshManager
 from .i18n import (
+    DEFAULT_GAME_LANGUAGE,
     DEFAULT_LANGUAGE,
+    GAME_LANGUAGE_AUTO,
     localize_condition_term,
+    normalize_game_language,
     normalize_language,
     resolve_localized_entity_name,
     t as i18n_t,
@@ -492,24 +496,42 @@ class OverlayLayout:
                 bar_bottom = status_bottom_limit
             # The lane is the maximum available space. The canvas uses only
             # the measured height of the rows, anchored at its lower edge.
-            bar_top = top
-            if panel.width and panel.x < right and left < panel.right:
-                bar_top = max(bar_top, panel.bottom + inset)
-            central = Rect(left, bar_top, right - left, max(0, bar_bottom - bar_top))
+            min_bar_w = round(72 * scale)
+            min_bar_h = round(32 * scale)
+            panel_overlaps_x = bool(panel.width and panel.x < right and left < panel.right)
+            below_top = max(top, panel.bottom + inset) if panel_overlaps_x else top
+            central_below = Rect(left, below_top, max(0, right - left), max(0, bar_bottom - below_top))
+            beside_right = min(right, panel.x - inset) if panel_overlaps_x else right
+            central_beside = Rect(left, top, max(0, beside_right - left), max(0, bar_bottom - top))
+            min_multi_row_h = min(round(135 * scale), max(0, bar_bottom - top))
+
+            # Prefer full-width lane below the right-hand card when it easily fits
+            # all 3 rows (normal gameplay / share prompt). During Precision Farming
+            # (or whenever the card squeezes vertical clearance below 3 rows), use
+            # the full-height centered lane beside the card — anchored cleanly at
+            # bar_bottom (above the farming toolbar), never shifted left to safe.x
+            # or raised to gauge.y!
+            if (panel_overlaps_x
+                    and central_below.height < min_multi_row_h
+                    and central_beside.width >= min_bar_w
+                    and central_beside.height >= min_bar_h):
+                if (toolbar and panel.width and panel_settings.position_mode == "safe"
+                        and central_beside.width < round(480 * scale)
+                        and safe.width >= round(400 * scale)):
+                    card_width = min(panel.width, round((safe.width - inset) * .35))
+                    panel = replace(panel, x=max(safe.x, panel.right - card_width), width=card_width)
+                    beside_right = min(right, panel.x - inset)
+                    central_beside = Rect(left, top, max(0, beside_right - left), max(0, bar_bottom - top))
+                central = central_beside
+            else:
+                central = central_below
+
             # A window clipped at the side of the work area can lose its bottom lane.
             # Use the free band below the top HUD in that case.
             below_panel = max(top, panel.bottom + inset) if panel.width else top
-            above_hud = Rect(safe.x, below_panel, safe.width, bottom - below_panel)
-            bar = next((lane for lane in (central, above_hud)
-                        if lane.width >= round(72 * scale) and lane.height >= round(32 * scale)), empty)
-            # A visible toolbar can leave too little space below the card for
-            # four rows. Share the clear band between top and bottom HUDs.
-            if (toolbar and panel.width and panel_settings.position_mode == "safe"
-                    and bar.height < min(round(135 * scale), bottom - top)
-                    and safe.width >= round(400 * scale)):
-                card_width = min(panel.width, round((safe.width - inset) * .40))
-                panel = replace(panel, x=max(safe.x, panel.right - card_width), width=card_width)
-                bar = Rect(safe.x, top, panel.x - inset - safe.x, bottom - top)
+            above_hud = Rect(safe.x, below_panel, safe.width, max(0, bottom - below_panel))
+            bar = next((lane for lane in (central, central_beside, central_below, above_hud)
+                        if lane.width >= min_bar_w and lane.height >= min_bar_h), empty)
         if not bar.width or not bar.height:
             # Keep an empty layout sentinel inside the visible client/work
             # intersection so bounds checks remain meaningful on a clipped or
@@ -2193,7 +2215,15 @@ def window_display_metrics(window_handle: int) -> tuple[Rect | None, int | None]
             cx, cy, cw, ch = client_bounds
             if (cx <= monitor_rect.x and cy <= monitor_rect.y
                     and cx + cw >= monitor_rect.right and cy + ch >= monitor_rect.bottom):
-                work = monitor_rect
+                # During live Windows resolution switches (e.g. 1920x1080 -> 2560x1600),
+                # GetMonitorInfoW can briefly lag behind the resized fullscreen client.
+                # Never clip a fullscreen game to a stale smaller monitor rect.
+                work = Rect(
+                    min(cx, monitor_rect.x),
+                    min(cy, monitor_rect.y),
+                    max(cx + cw, monitor_rect.right) - min(cx, monitor_rect.x),
+                    max(cy + ch, monitor_rect.bottom) - min(cy, monitor_rect.y),
+                )
             elif (cw >= monitor_rect.width - 16
                   and cy + ch >= monitor_rect.bottom
                   and work is not None):
@@ -2800,6 +2830,8 @@ class DesktopOverlay:
             raise ValueError("refresh_ms must be at least 50 milliseconds")
         if catch_hold_ms is not None and catch_hold_ms < 0:
             raise ValueError("catch_hold_ms must be non-negative")
+        if sys.platform == "win32":
+            enable_physical_window_coordinates()
         try:
             if root is None:
                 import tkinter as tk
@@ -2857,6 +2889,17 @@ class DesktopOverlay:
         self._status_settings_store = StatusBarSettingsStore(status_settings_path) if status_settings_path is not None else None
         self.status_settings = (self._status_settings_store.load() if self._status_settings_store is not None
                                 else default_status_bar_settings())
+        # Keep App Language & Game Language unified across both surfaces at startup
+        # (prevents Activity Overlay vs Status Bar language divergence when only one JSON exists).
+        if self._settings_store is not None and self._settings_store.path.is_file():
+            self.status_settings = replace(
+                self.status_settings,
+                locale=self.settings.language,
+                language=self.settings.language,
+                game_language=self.settings.game_language,
+            )
+        self._detected_game_language: str | None = None
+        self._sync_recognizer_game_language()
         self._session_id: int | None = None
         self.stamina_profile = stamina_profile
         self._fauna_price_cache: dict[str, int | None] = {}
@@ -2872,9 +2915,7 @@ class DesktopOverlay:
         self._icon_cache: dict[tuple[str, int], Any] = {}
         self._activity_bg_image = None
         self._status_bg_images: dict[str, Any] = {}
-        init_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
-            getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
-        )
+        init_locale = self._active_app_language()
         private_family, _ = register_private_font(self._asset_root, locale=init_locale)
         self._ui_font_family = resolve_tk_font_family(self.root, private_family, fallback="Segoe UI")
         # ``None`` keeps pure-data/unit hosts backwards compatible.  The live
@@ -2926,6 +2967,13 @@ class DesktopOverlay:
         self._next_poll = 0.0
         self._next_settings_check = 0.0
         self._last_settings_stamp = {}
+        for _store in (self._settings_store, self._status_settings_store):
+            if _store is not None:
+                try:
+                    _st = _store.path.stat()
+                    self._last_settings_stamp[_store.path] = (_st.st_mtime_ns, _st.st_size)
+                except OSError:
+                    pass
         self._last_state = None
         if sys.platform == "win32":
             self.root.update_idletasks()
@@ -3895,7 +3943,10 @@ class DesktopOverlay:
             return
         x = lane.x
         if self.status_settings.position_mode == "safe":
-            x += (lane.width - width) // 2
+            scene = layout.scene_rect or Rect(0, 0, layout.screen_width, layout.screen_height)
+            scene_center_x = scene.x + (scene.width // 2)
+            ideal_x = scene_center_x - (width // 2)
+            x = max(lane.x, min(lane.right - width, ideal_x))
         anchor_bottom = lane.bottom
         y = anchor_bottom - height
         x += origin_x
@@ -4150,9 +4201,7 @@ class DesktopOverlay:
             for density in (1, .90, .80, .70):
                 factor = scale * density
                 title_px = max(9, round(14.8 * factor))
-                ui_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
-                    getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
-                )
+                ui_locale = self._active_app_language()
                 detail_px = max(8, round(12.2 * factor))
                 # Strictly regular-weight bundled SIL OFL font (zero faux-bold / synthetic bold)
                 title_font = Font(root=self.root, family=ui_font, size=-title_px, weight="normal")
@@ -4347,9 +4396,7 @@ class DesktopOverlay:
                         tier=render.activity_tier,
                         fade_start_x=layered_params["fade_start_x"],
                         ribbon_inset=layered_params["ribbon_inset"],
-                        locale=getattr(getattr(self, "status_settings", None), "language", None) or getattr(
-                            getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
-                        ),
+                        locale=self._active_app_language(),
                     )
                     self._activity_layered_image = layered_img
                     self._activity_layered_pad = layered_pad
@@ -4455,11 +4502,83 @@ class DesktopOverlay:
         rail = canvas.create_rectangle(1, 1, max(2, round(4 * scale)), height - 1, fill=accent, outline="")
         canvas.tag_lower(rail)
 
+    def _active_app_language(self) -> str:
+        """Return the single authoritative App Language shared by both overlay surfaces."""
+        settings_lang = getattr(getattr(self, "settings", None), "language", None)
+        status_lang = getattr(getattr(self, "status_settings", None), "language", None)
+        return normalize_language(settings_lang or status_lang or DEFAULT_LANGUAGE)
+
+    def _sync_recognizer_game_language(self) -> None:
+        """Propagate ``game_language`` and ``edition`` into both catalog recognizers."""
+        settings = getattr(self, "settings", None)
+        game_lang = normalize_game_language(
+            getattr(settings, "game_language", DEFAULT_GAME_LANGUAGE),
+            default=DEFAULT_GAME_LANGUAGE,
+        )
+        edition = getattr(settings, "edition", None) if settings is not None else None
+        for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
+            rec = getattr(self, attr, None)
+            setter = getattr(rec, "set_game_language", None)
+            if callable(setter):
+                setter(game_lang, edition=edition)
+
+    @property
+    def detected_game_language(self) -> str | None:
+        """Return the latest in-game language auto-detected from recognized banners."""
+        for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
+            rec = getattr(self, attr, None)
+            detected = getattr(rec, "detected_game_language", None)
+            if isinstance(detected, str) and detected:
+                return detected
+        return getattr(self, "_detected_game_language", None)
+
+    def _refresh_ui_font_for_language(self, lang: str) -> None:
+        if not hasattr(self, "root"):
+            return
+        try:
+            private_family, _ = register_private_font(getattr(self, "_asset_root", None), locale=lang)
+            self._ui_font_family = resolve_tk_font_family(self.root, private_family, fallback="Segoe UI")
+        except Exception:
+            pass
+
+    def _rerender_visible_surfaces_for_settings(self) -> None:
+        """Hot-reload visible Activity Overlay and Status Bar immediately after a settings change."""
+        last = getattr(self, "_last_view", None)
+        if last is None:
+            return
+        layout, view = last
+        if layout is None or view is None:
+            return
+        active_lang = self._active_app_language()
+        if (hasattr(self, "_status_canvas")
+                and getattr(self, "status_settings", OverlaySettings()).visible
+                and (getattr(self, "_status_visible", False) or getattr(self, "_status_content_size", (0, 0))[0] > 0)):
+            status_render = self._render_status_model(layout, view)
+            self._draw_status(status_render)
+            self._position_status_bar(layout)
+        if (hasattr(self, "_canvas")
+                and getattr(self, "settings", OverlaySettings()).visible
+                and not getattr(self, "_activity_idle_hidden", False)):
+            retention = getattr(self, "_catch_retention", None)
+            display, _held = retention.current() if retention is not None else (None, False)
+            if display is not None:
+                database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
+                visual = getattr(self, "_event_visual", (None, None))[1]
+                active_burst = (
+                    getattr(self, "_gather_burst", None).current(display.canonical_id)
+                    if getattr(self, "_gather_burst", None) is not None
+                    else None
+                )
+                act_render = ActivityPanelRenderer(layout).render(
+                    view, display, visual, burst=active_burst, locale=active_lang, database=database,
+                )
+                self._place_card(layout, act_render)
+
     def _render_status_model(self, layout: OverlayLayout, view: OverlayViewModel) -> OverlayRender:
         status_cfg = getattr(self, "status_settings", None)
         show_gather = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
-        lang = getattr(status_cfg, "language", None) or getattr(getattr(self, "settings", None), "language", DEFAULT_LANGUAGE)
+        lang = self._active_app_language()
         return StatusBarRenderer(layout).render(
             view,
             show_gather_row=show_gather,
@@ -4480,9 +4599,7 @@ class DesktopOverlay:
         status_tokens = resolve_theme(status_theme)
         ui_font = getattr(self, "_ui_font_family", None) or "Segoe UI"
 
-        ui_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
-            getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
-        )
+        ui_locale = self._active_app_language()
         # Strict NO PURPLE BAR invariant: Status Bar chrome/accent must never
         # resolve to any purple color even if an unexpected accent is supplied.
         safe_accent = None if is_purple_hex(render.accent) else render.accent
@@ -4855,9 +4972,26 @@ class DesktopOverlay:
         return render
 
     def _settings_changed(self, settings: OverlaySettings) -> None:
+        prev_settings = getattr(self, "settings", None)
+        prev_lang = getattr(prev_settings, "language", None)
         self.settings = settings
+        if hasattr(self, "status_settings") and self.status_settings is not None:
+            if (getattr(self.status_settings, "language", None) != settings.language
+                    or getattr(self.status_settings, "game_language", None) != settings.game_language):
+                self.status_settings = replace(
+                    self.status_settings,
+                    locale=settings.language,
+                    language=settings.language,
+                    game_language=settings.game_language,
+                )
         self._theme_tokens = resolve_theme(getattr(settings, "theme", "system"))
         self._activity_draw_key = None
+        self._status_draw_key = None
+        self._published_snapshot = None
+        self._last_status_tick_key = None
+        if prev_lang != settings.language:
+            self._refresh_ui_font_for_language(settings.language)
+        self._sync_recognizer_game_language()
         try:
             self._canvas.configure(background=self._theme_tokens.background,
                                    highlightbackground=self._theme_tokens.accent)
@@ -4884,11 +5018,30 @@ class DesktopOverlay:
                 user32.ShowWindow(wintypes.HWND(self._native_hwnd), 0)
             self.root.withdraw()
             self._visible = False
+        else:
+            self._rerender_visible_surfaces_for_settings()
 
     def _status_settings_changed(self, settings: OverlaySettings) -> None:
+        prev_status = getattr(self, "status_settings", None)
+        prev_lang = getattr(prev_status, "language", None)
         self.status_settings = settings
+        if hasattr(self, "settings") and self.settings is not None:
+            if (getattr(self.settings, "language", None) != settings.language
+                    or getattr(self.settings, "game_language", None) != settings.game_language):
+                self.settings = replace(
+                    self.settings,
+                    locale=settings.language,
+                    language=settings.language,
+                    game_language=settings.game_language,
+                )
         status_tokens = resolve_theme(getattr(settings, "theme", "system"))
         self._status_draw_key = None
+        self._activity_draw_key = None
+        self._published_snapshot = None
+        self._last_status_tick_key = None
+        if prev_lang != settings.language:
+            self._refresh_ui_font_for_language(settings.language)
+        self._sync_recognizer_game_language()
         try:
             self._status_canvas.configure(background=status_tokens.background,
                                           highlightbackground=status_tokens.accent)
@@ -4910,6 +5063,8 @@ class DesktopOverlay:
                     user32.ShowWindow(wintypes.HWND(self._status_native_hwnd), 0)
                 self.status_root.withdraw()
                 self._status_visible = False
+            else:
+                self._rerender_visible_surfaces_for_settings()
 
     def open_settings(self, panel: str = "fishing") -> OverlaySettingsWindow:
         """Open independent settings for ``fishing`` or ``status_bar``."""
@@ -5130,21 +5285,29 @@ class DesktopOverlay:
             "telemetry_enabled": getattr(self, "telemetry_provider", None) is not None,
         }
 
-    def _reload_settings(self):
-        if time.monotonic() < self._next_settings_check:
-            return
-        self._next_settings_check = time.monotonic() + 0.5
-        for store, apply in ((self._settings_store, self._settings_changed),
-                             (self._status_settings_store, self._status_settings_changed)):
+    def _reload_settings(self, *, force: bool = False) -> bool:
+        now = time.monotonic()
+        if not force and now < getattr(self, "_next_settings_check", 0.0):
+            return False
+        self._next_settings_check = now + 0.5
+        reloaded = False
+        stamp_map = getattr(self, "_last_settings_stamp", None)
+        if stamp_map is None:
+            stamp_map = self._last_settings_stamp = {}
+        for store, apply in ((getattr(self, "_settings_store", None), self._settings_changed),
+                             (getattr(self, "_status_settings_store", None), self._status_settings_changed)):
             if store is None:
                 continue
             try:
-                stamp = store.path.stat().st_mtime_ns
+                st = store.path.stat()
+                stamp = (st.st_mtime_ns, st.st_size)
             except OSError:
                 continue
-            if self._last_settings_stamp.get(store.path) != stamp:
-                self._last_settings_stamp[store.path] = stamp
+            if force or stamp_map.get(store.path) != stamp:
+                stamp_map[store.path] = stamp
                 apply(store.load())
+                reloaded = True
+        return reloaded
 
     @staticmethod
     def _is_gameplay(evidence) -> bool:
@@ -6359,7 +6522,7 @@ class DesktopOverlay:
                 if getattr(self, "_gather_burst", None) is not None
                 else None
             )
-            active_lang = getattr(getattr(self, "settings", None), "language", DEFAULT_LANGUAGE)
+            active_lang = self._active_app_language()
             render = ActivityPanelRenderer(layout).render(
                 view, display, visual, burst=active_burst, locale=active_lang, database=database,
             )
@@ -6466,6 +6629,16 @@ class DesktopOverlay:
                     scene_rect=old_layout.scene_rect,
                 )
             self._last_view = (new_layout, view)
+            need_redraw = (
+                new_layout.scale != old_layout.scale
+                or (
+                    new_layout.status_bar is not None
+                    and old_layout.status_bar is not None
+                    and new_layout.status_bar.width != old_layout.status_bar.width
+                )
+            )
+            if need_redraw and hasattr(self, "_draw_status"):
+                self._draw_status(self._render_status_model(new_layout, view))
             self._position_status_bar(new_layout)
         return True
 
@@ -6677,7 +6850,7 @@ class DesktopOverlay:
                     if getattr(self, "_gather_burst", None) is not None
                     else None
                 )
-                active_lang = getattr(getattr(self, "settings", None), "language", DEFAULT_LANGUAGE)
+                active_lang = self._active_app_language()
                 act_render = ActivityPanelRenderer(layout).render(
                     view, display, visual, burst=active_burst, locale=active_lang, database=database,
                 )
@@ -6711,8 +6884,7 @@ class DesktopOverlay:
             self._schedule_refresh()
             return
         executor = getattr(self, "_executor", None)
-        if executor:
-            self._reload_settings()
+        self._reload_settings()
         expired = self._scene_expired()
         published_stamp = getattr(self, "_published_scene_stamp", None)
         if expired or (published_stamp is not None and self._scene_blocked_since(published_stamp)):
@@ -6911,7 +7083,16 @@ def run_overlay(
 
     if sys.platform != "win32":
         raise OverlayUnavailable("The live desktop overlay requires Windows")
+    enable_physical_window_coordinates()
     _set_process_below_normal_priority()
+    initial_settings = (
+        OverlaySettingsStore(settings_path).load()
+        if settings_path is not None
+        else OverlaySettings()
+    )
+    effective_ocr_language = ocr_language
+    if initial_settings.game_language != GAME_LANGUAGE_AUTO:
+        effective_ocr_language = initial_settings.game_language
     if no_history is None:
         no_history = history_path is None and read_only_catalog is not False
     read_only_catalog = database_path != ":memory:"
@@ -6949,9 +7130,10 @@ def run_overlay(
             gameta_refresh = (GametaRefreshManager(gameta_star_code, snapshot_dir=None)
                               if history.path == ":memory:" else GametaRefreshManager(gameta_star_code))
             startup.callback(gameta_refresh.close)
-        ocr = catch_panel_ocr_provider(ocr_language)
+        ocr = catch_panel_ocr_provider(effective_ocr_language)
         hud_metrics = GameplayHudMetricsAdapter(capture, ocr=ocr)
-        _LOG.info("%s | catalog_read_only=%s", ocr.diagnostic, read_only_catalog)
+        _LOG.info("%s | catalog_read_only=%s | app_language=%s game_language=%s",
+                  ocr.diagnostic, read_only_catalog, initial_settings.language, initial_settings.game_language)
         _LOG.info(
             "ownership_anchor=%s local_name=%s foreign_names=%s",
             ownership_anchor_roi, local_player_name, tuple(foreign_player_names),
@@ -6965,8 +7147,16 @@ def run_overlay(
             else (RegionOfInterest("catch_result_panel", catch_panel_roi, reference_size=DEFAULT_REFERENCE_SIZE),)
         )
         configured_panel_rois += tuple(roi for roi in rois if roi.name == "activity_banner")
-        recognizer = CatchPanelRecognizer(database)
-        activity_recognizer = ActivityBannerRecognizer(database)
+        recognizer = CatchPanelRecognizer(
+            database,
+            game_language=initial_settings.game_language,
+            edition=initial_settings.edition,
+        )
+        activity_recognizer = ActivityBannerRecognizer(
+            database,
+            game_language=initial_settings.game_language,
+            edition=initial_settings.edition,
+        )
         activity_action_roi = next((roi for roi in rois if roi.name == "activity_action"), None)
         ownership_resolver = None
         if ownership_anchor_roi is not None:

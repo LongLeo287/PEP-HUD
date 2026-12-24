@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "แสดง {count} บรรทัดล่าสุดของคำเตือน/ข้อผิดพลาด (ซ่อนข้อมูลส่วนตัวแล้ว)",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "ภาษาของแอป",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "ภาษาในเกม",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "ตรวจจับอัตโนมัติ (แนะนำ)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "อ่านแบนเนอร์ตามภาษาในเกมและแสดงผลทั้งหมดเป็นภาษาของแอปเสมอ",
+      "origin": "app_ui"
     }
   },
   "tray": {

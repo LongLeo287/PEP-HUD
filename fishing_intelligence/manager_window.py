@@ -78,16 +78,21 @@ from .hud_render import (
     pil_available,
     resolve_status_category_icon,
 )
+from .database import BUNDLED_CATALOG, LocalDatabase
 from .i18n import (
     APP_VERSION,
     DEFAULT_EDITION,
+    DEFAULT_GAME_LANGUAGE,
     DEFAULT_LANGUAGE,
+    GAME_LANGUAGE_AUTO,
     LocaleInfo,
     get_active_edition,
     get_locale_info,
     list_selectable_locales,
     normalize_edition,
+    normalize_game_language,
     normalize_language,
+    resolve_localized_entity_name,
     t,
 )
 from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code
@@ -567,6 +572,7 @@ def load_session_summaries(
     server_day: str | None = None,
     locale: str = DEFAULT_LANGUAGE,
     limit: int = 100,
+    catalog_db: Any = None,
 ) -> tuple[list[SessionSummaryRow], list[str]]:
     """Read recorded process sessions + breakdowns read-only from ``overlay-history.sqlite3``."""
     path = Path(history_path)
@@ -575,6 +581,15 @@ def load_session_summaries(
     ongoing_label = t("history.ongoing", locale)
     summaries: list[SessionSummaryRow] = []
     all_dates: set[str] = set()
+    owned_catalog = None
+    active_catalog = catalog_db
+    if active_catalog is None and Path(BUNDLED_CATALOG).is_file():
+        try:
+            owned_catalog = LocalDatabase(BUNDLED_CATALOG, read_only=True)
+            active_catalog = owned_catalog
+        except (OSError, sqlite3.Error):
+            owned_catalog = None
+    name_cache: dict[str, str] = {}
     try:
         with OverlayHistory(path, read_only=True) as hist:
             sessions = hist.sessions(recent_limit=limit, uid=uid)
@@ -653,7 +668,19 @@ def load_session_summaries(
                         if gcat in gather_counts:
                             gather_counts[gcat] += qty_int
 
-                    item_name = str(ev.get("name") or ev.get("canonical_id") or "—")
+                    raw_cid = str(ev.get("canonical_id") or "").strip()
+                    fallback_name = str(ev.get("name") or raw_cid or "—")
+                    if raw_cid and active_catalog is not None:
+                        cached_loc_name = name_cache.get(raw_cid)
+                        if cached_loc_name is None:
+                            resolved_loc = resolve_localized_entity_name(
+                                active_catalog, raw_cid, locale, fallback=fallback_name,
+                            )
+                            cached_loc_name = resolved_loc or fallback_name
+                            name_cache[raw_cid] = cached_loc_name
+                        item_name = cached_loc_name
+                    else:
+                        item_name = fallback_name
                     item_tier = activity_tier_token(ev.get("tier")) if etype in {"catch", "shellfish_pickup", "insect_catch"} else None
                     item_cat = normalize_item_group_key(cat or etype)
                     gkey = (item_name, item_cat, item_tier)
@@ -686,6 +713,12 @@ def load_session_summaries(
     except (OSError, sqlite3.Error) as exc:
         _LOG.debug("load_session_summaries read failed: %s", exc)
         return [], []
+    finally:
+        if owned_catalog is not None:
+            try:
+                owned_catalog.close()
+            except Exception:
+                pass
     return summaries, sorted(all_dates, reverse=True)
 
 
@@ -2388,6 +2421,10 @@ class PepHudManagerWindow:
         self.overlay_settings = self._overlay_store.load()
         self.status_settings = self._status_store.load()
         self.language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
+        self.game_language = normalize_game_language(
+            getattr(self.overlay_settings, "game_language", DEFAULT_GAME_LANGUAGE),
+            default=DEFAULT_GAME_LANGUAGE,
+        )
         self.theme = normalize_theme(self.overlay_settings.theme)
         self._palette: ManagerPalette = resolve_manager_palette(self.theme)
         self.close_to_tray = bool(self.overlay_settings.close_to_tray)
@@ -2493,6 +2530,7 @@ class PepHudManagerWindow:
 
         # Settings vars
         self._lang_choice_var = tk.StringVar(value="")
+        self._game_lang_choice_var = tk.StringVar(value="")
         self._lang_pending_note_var = tk.StringVar(value="")
         self._theme_var = tk.StringVar(value=self.theme)
         self._opacity_var = tk.DoubleVar(value=round(self.overlay_settings.opacity * 100))
@@ -3542,10 +3580,10 @@ class PepHudManagerWindow:
             font=(p.font_family, 11, "bold"),
         ).pack(anchor="w", pady=(0, 12))
 
-        # Language Row (label left, dropdown right)
+        # App Language Row (label left, dropdown right)
         lang_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         lang_row.pack(fill="x", pady=4)
-        tk.Label(lang_row, text=self._t("settings.language"), bg=p.card_bg, fg=p.fg, font=(p.font_family, 10)).pack(
+        tk.Label(lang_row, text=self._t("settings.app_language"), bg=p.card_bg, fg=p.fg, font=(p.font_family, 10)).pack(
             side="left",
         )
 
@@ -3577,6 +3615,55 @@ class PepHudManagerWindow:
         )
         self.language_combo.pack(side="right")
         self._themed_controls.append(self.language_combo)
+
+        # In-Game Language Row (auto-detect default or manual override)
+        game_lang_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        game_lang_row.pack(fill="x", pady=(8, 2))
+        tk.Label(game_lang_row, text=self._t("settings.game_language"), bg=p.card_bg, fg=p.fg, font=(p.font_family, 10)).pack(
+            side="left",
+        )
+
+        self._game_lang_display_to_code: dict[str, str] = {}
+        self._game_lang_code_to_display: dict[str, str] = {}
+        auto_disp = self._t("settings.game_language_auto")
+        self._game_lang_display_to_code[auto_disp] = GAME_LANGUAGE_AUTO
+        self._game_lang_code_to_display[GAME_LANGUAGE_AUTO] = auto_disp
+        game_selectable = list(list_selectable_locales(edition=self._language_filter_edition))
+        if self.game_language != GAME_LANGUAGE_AUTO and not any(item.code == self.game_language for item in game_selectable):
+            game_selectable.insert(0, get_locale_info(self.game_language))
+        for info in game_selectable:
+            disp = f"{info.native_name} ({info.code})"
+            self._game_lang_display_to_code[disp] = info.code
+            self._game_lang_code_to_display[info.code] = disp
+        self._suppress_settings_events = True
+        try:
+            self._game_lang_choice_var.set(self._game_lang_code_to_display.get(self.game_language, auto_disp))
+        finally:
+            self._suppress_settings_events = False
+
+        self.game_language_combo = self._ui["CozyDropdown"](
+            game_lang_row,
+            textvariable=self._game_lang_choice_var,
+            values=tuple(self._game_lang_display_to_code.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=250,
+            height=34,
+            on_select=self._on_game_language_changed,
+        )
+        self.game_language_combo.pack(side="right")
+        self._themed_controls.append(self.game_language_combo)
+
+        self._game_lang_hint_lbl = tk.Label(
+            card.body,
+            text=self._t("settings.game_language_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+        )
+        self._game_lang_hint_lbl.pack(anchor="w", pady=(2, 0))
 
         # Kept unmapped so Settings stays 100% clean without technical developer notes
         self._lang_note_lbl = tk.Label(
@@ -5067,6 +5154,7 @@ class PepHudManagerWindow:
                 opacity=opacity_val,
                 locale=self.language,
                 language=self.language,
+                game_language=self.game_language,
                 close_to_tray=close_tray,
                 start_with_windows=start_win,
                 auto_check_updates=auto_check,
@@ -5084,6 +5172,7 @@ class PepHudManagerWindow:
                 opacity=opacity_val,
                 locale=self.language,
                 language=self.language,
+                game_language=self.game_language,
                 close_to_tray=close_tray,
                 start_with_windows=start_win,
                 auto_check_updates=auto_check,
@@ -5125,6 +5214,15 @@ class PepHudManagerWindow:
         self._persist_overlay_and_status_settings()
         self._rebuild_preserving_state()
         self._sync_lang_note_visibility()
+
+    def _on_game_language_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        code = self._game_lang_display_to_code.get(self._game_lang_choice_var.get())
+        if not code:
+            return
+        self.game_language = normalize_game_language(code, default=DEFAULT_GAME_LANGUAGE)
+        self._persist_overlay_and_status_settings()
 
     def _on_appearance_changed(self) -> None:
         self.theme = normalize_theme(self._theme_var.get())

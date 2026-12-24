@@ -1051,6 +1051,22 @@
     "error_log_count": {
       "value": "Menampilkan {count} baris kesalahan/peringatan terbaru (disamarkan).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Bahasa Aplikasi",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Bahasa Game",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Deteksi Otomatis (Disarankan)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Membaca banner sesuai bahasa game dan selalu menampilkannya dalam Bahasa Aplikasi.",
+      "origin": "app_ui"
     }
   },
   "tray": {

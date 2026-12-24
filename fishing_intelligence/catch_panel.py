@@ -19,7 +19,16 @@ from enum import Enum
 from typing import Any, Mapping, Protocol
 
 from .database import CHANGE_CATEGORIES, LocalDatabase
+from .i18n import (
+    DEFAULT_GAME_LANGUAGE,
+    SUPPORTED_LANGUAGES,
+    allowed_game_languages,
+    normalize_game_language,
+    normalize_language,
+)
 from .ocr_corrections import normalize_banner_ocr_variants
+
+_LOCALE_PRIORITY: dict[str, int] = {code: idx for idx, code in enumerate(SUPPORTED_LANGUAGES)}
 
 
 def normalize_ocr_text(value: str | None) -> str:
@@ -303,13 +312,32 @@ class CatchPanelEvent:
 class CatchPanelRecognizer:
     """Resolve one debounced catch-result panel event against local catalog data."""
 
-    def __init__(self, database: LocalDatabase, *, debounce_seconds: float = 1.5) -> None:
+    def __init__(
+        self,
+        database: LocalDatabase,
+        *,
+        debounce_seconds: float = 1.5,
+        game_language: str = DEFAULT_GAME_LANGUAGE,
+        edition: str | None = None,
+    ) -> None:
         if debounce_seconds < 0:
             raise ValueError("debounce_seconds must be non-negative")
         self.database = database
         self.debounce_seconds = debounce_seconds
+        self.game_language = normalize_game_language(game_language)
+        self.edition = edition
+        self.detected_game_language: str | None = None
         self._last_key: str | None = None
         self._last_at: str | datetime | None = None
+
+    def set_game_language(self, game_language: str = DEFAULT_GAME_LANGUAGE, *, edition: str | None = None) -> None:
+        """Update active in-game language filter and invalidate the cached lookup index."""
+        normalized = normalize_game_language(game_language)
+        if normalized != self.game_language or edition != self.edition:
+            self.game_language = normalized
+            self.edition = edition
+            self._catch_lookup_version = None
+            self._lookup_version = None
 
     def recognize(self, panel: CatchPanelFrame, *, debounce: bool = True, visual_only: bool = False) -> CatchPanelEvent | None:
         """Return one event, suppressing duplicate panel frames in the debounce window."""
@@ -441,6 +469,12 @@ class CatchPanelRecognizer:
             if missing_metrics else None
         )
         disputed = self.database.catalog_disputed_fields(row["canonical_id"])
+        if row is not None:
+            matched_lang = row.get("_matched_locale")
+            if isinstance(matched_lang, str) and matched_lang:
+                self.detected_game_language = matched_lang
+            elif self.game_language != DEFAULT_GAME_LANGUAGE:
+                self.detected_game_language = self.game_language
         return CatchPanelEvent(
             captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
             display_name=panel.ocr_text.strip() if panel.ocr_text else row["canonical_name"],
@@ -580,11 +614,33 @@ class CatchPanelRecognizer:
 
     def _rows_for_name(self, normalized_name: str, *, allow_vowel_repair: bool = True) -> list[dict[str, Any]]:
         connection = self.database.connection
-        version = connection.total_changes, connection.execute("PRAGMA data_version").fetchone()[0]
+        allowed_langs = allowed_game_languages(self.game_language, edition=self.edition)
+        allowed_set = set(allowed_langs)
+        version = (
+            connection.total_changes,
+            connection.execute("PRAGMA data_version").fetchone()[0],
+            self.game_language,
+            self.edition,
+        )
         if getattr(self, "_catch_lookup_version", None) != version:
-            lookup = {}
-            by_id = {}
+            lookup: dict[str, dict[str, dict[str, Any]]] = {}
+            by_id: dict[str, dict[str, Any]] = {}
+            catalog_id_map: dict[int, dict[str, Any]] = {}
             self._invalid_catch_ids = self.database.ambiguous_catalog_ids()
+
+            def _put_lookup(key: str, cid: str, entry: dict[str, Any]) -> None:
+                bucket = lookup.setdefault(key, {})
+                existing = bucket.get(cid)
+                if existing is None:
+                    bucket[cid] = entry
+                    return
+                old_loc = existing.get("_matched_locale")
+                new_loc = entry.get("_matched_locale")
+                old_pri = _LOCALE_PRIORITY.get(old_loc, 999) if isinstance(old_loc, str) else 999
+                new_pri = _LOCALE_PRIORITY.get(new_loc, 999) if isinstance(new_loc, str) else 999
+                if new_pri < old_pri:
+                    bucket[cid] = entry
+
             for table, alias_table, foreign_key, predicate in (
                 ("catch_entities", "catch_entity_aliases", "catch_entity_id",
                  "active=1 AND verification_status NOT IN ('conflict','stale')"),
@@ -609,16 +665,62 @@ class CatchPanelRecognizer:
                     # Project aliases from either table onto one canonical receipt.
                     preferred = by_id.setdefault(item["canonical_id"], item)
                     indexed[item["id"]] = preferred
-                    for key in _comparison_keys(item["canonical_name"]):
-                        lookup.setdefault(key, {})[item["canonical_id"]] = preferred
-                for entity_id, alias in connection.execute(
-                    f"SELECT {foreign_key}, alias FROM {alias_table} "
+                    if table == "catalog_entities":
+                        catalog_id_map[int(item["id"])] = preferred
+                    canonical_lang = "vi"
+                    if self.game_language == DEFAULT_GAME_LANGUAGE or canonical_lang in allowed_set:
+                        for key in _comparison_keys(item["canonical_name"]):
+                            _put_lookup(key, item["canonical_id"], {**preferred, "_matched_locale": canonical_lang})
+                alias_cols = {row[1] for row in connection.execute(f"PRAGMA table_info({alias_table})")}
+                has_locale_col = "locale" in alias_cols
+                alias_sql = (
+                    f"SELECT {foreign_key}, alias, locale FROM {alias_table} "
                     "WHERE verification_status NOT IN ('stale','conflict') ORDER BY alias"
-                ):
+                    if has_locale_col else
+                    f"SELECT {foreign_key}, alias, NULL FROM {alias_table} "
+                    "WHERE verification_status NOT IN ('stale','conflict') ORDER BY alias"
+                )
+                for entity_id, alias, raw_loc in connection.execute(alias_sql):
                     item = indexed.get(entity_id)
-                    if item is not None:
-                        for key in _comparison_keys(alias):
-                            lookup.setdefault(key, {}).setdefault(item["canonical_id"], {**item, "matched_alias": alias})
+                    if item is None:
+                        continue
+                    alias_lang = normalize_language(raw_loc, default="") if raw_loc else ""
+                    if alias_lang and alias_lang not in allowed_set:
+                        continue
+                    effective_lang = alias_lang or (allowed_langs[0] if len(allowed_langs) == 1 else "vi")
+                    for key in _comparison_keys(alias):
+                        _put_lookup(
+                            key,
+                            item["canonical_id"],
+                            {**item, "matched_alias": alias, "_matched_locale": effective_lang},
+                        )
+
+            # Index verified multi-language names from entity_i18n across allowed game languages
+            has_i18n = bool(
+                connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entity_i18n'"
+                ).fetchone()
+            )
+            if has_i18n and catalog_id_map:
+                i18n_cols = {row[1] for row in connection.execute("PRAGMA table_info(entity_i18n)")}
+                if {"entity_id", "lang", "name"} <= i18n_cols:
+                    for entity_id, raw_lang, i18n_name in connection.execute(
+                        "SELECT entity_id, lang, name FROM entity_i18n "
+                        "WHERE name IS NOT NULL AND trim(name) != ''"
+                    ):
+                        item = catalog_id_map.get(int(entity_id))
+                        if item is None:
+                            continue
+                        norm_lang = normalize_language(raw_lang, default="")
+                        if not norm_lang or norm_lang not in allowed_set:
+                            continue
+                        for key in _comparison_keys(i18n_name):
+                            _put_lookup(
+                                key,
+                                item["canonical_id"],
+                                {**item, "matched_alias": str(i18n_name).strip(), "_matched_locale": norm_lang},
+                            )
+
             self._catch_lookup = lookup
             self._catch_vowel_index = tuple(
                 (cid, item, tuple(_folded_words(item.get("canonical_name"))))
@@ -631,7 +733,14 @@ class CatchPanelRecognizer:
             matches.update(self._catch_lookup.get(key, {}))
         matches.update(self._catch_lookup.get(normalized_name, {}))
         if matches:
-            return [] if matches.keys() & self._invalid_catch_ids else list(matches.values())
+            if matches.keys() & self._invalid_catch_ids:
+                return []
+            values = list(matches.values())
+            if len(values) == 1:
+                detected = values[0].get("_matched_locale")
+                if isinstance(detected, str) and detected:
+                    self.detected_game_language = detected
+            return values
         if not allow_vowel_repair:
             return []
         # Curated fail-closed OCR glyph/word repair (requires unique verified
@@ -642,6 +751,9 @@ class CatchPanelRecognizer:
                 corrected_hits.update(self._catch_lookup.get(key, {}))
         if len(corrected_hits) == 1 and not (corrected_hits.keys() & self._invalid_catch_ids):
             row = next(iter(corrected_hits.values()))
+            detected = row.get("_matched_locale")
+            if isinstance(detected, str) and detected:
+                self.detected_game_language = detected
             return [{**row, "_vowel_repaired": True, "_ocr_corrected": True}]
         return _unique_vowel_drop_match(
             normalized_name,

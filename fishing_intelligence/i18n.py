@@ -25,6 +25,8 @@ from typing import Any, Mapping
 
 APP_VERSION = "1.0.2"
 DEFAULT_LANGUAGE = "vi"
+GAME_LANGUAGE_AUTO = "auto"
+DEFAULT_GAME_LANGUAGE = GAME_LANGUAGE_AUTO
 DEFAULT_EDITION = "latin"
 SUPPORTED_EDITIONS: tuple[str, ...] = ("latin", "cjk")
 LOCALES_DIR = Path(__file__).resolve().with_name("locales")
@@ -342,6 +344,45 @@ def normalize_language(value: object, *, default: str = DEFAULT_LANGUAGE) -> str
     return default
 
 
+def normalize_game_language(value: object, *, default: str = DEFAULT_GAME_LANGUAGE) -> str:
+    """Normalize in-game OCR/catalog language into ``'auto'`` or one of the 15 official codes."""
+    if value is None:
+        return default
+    raw = str(value).strip().replace("_", "-")
+    if not raw:
+        return default
+    if raw.casefold() in {"auto", "auto-detect", "autodetect", "default"}:
+        return GAME_LANGUAGE_AUTO
+    fallback = default if default == GAME_LANGUAGE_AUTO else normalize_language(default)
+    normalized = normalize_language(raw, default="")
+    return normalized if normalized else fallback
+
+
+def allowed_game_languages(
+    game_language: object = DEFAULT_GAME_LANGUAGE,
+    *,
+    edition: str | None = None,
+) -> tuple[str, ...]:
+    """Return the ordered tuple of catalog/OCR languages enabled for banner matching.
+
+    - When ``game_language == 'auto'``:
+      * ``edition == 'latin'`` -> 9 Latin languages (``vi, en, es, id, fr, de, pt, tr, it``)
+      * ``edition == 'cjk'`` -> 6 CJK/Non-Latin languages + ``en``
+      * ``edition is None`` -> all 15 official languages
+    - When ``game_language`` is an explicit official language code:
+      * Returns that exact language (single-element tuple).
+    """
+    normalized = normalize_game_language(game_language)
+    if normalized != GAME_LANGUAGE_AUTO:
+        return (normalized,)
+    if edition is None:
+        return SUPPORTED_LANGUAGES
+    ed = normalize_edition(edition)
+    if ed == "latin":
+        return LATIN_LANGUAGES
+    return (*CJK_LANGUAGES, "en")
+
+
 _CONDITION_TERM_TO_KEY: dict[str, str] = {
     "quanh năm": "conditions.all_year",
     "mùa xuân": "conditions.spring",
@@ -381,6 +422,57 @@ _CONDITION_TERM_TO_KEY: dict[str, str] = {
     "vách đá": "conditions.cliff",
     "cây trồng": "conditions.crops",
     "gần cây trồng": "conditions.crops",
+    # Verified English condition aliases so EN terms normalize back to any app_language (including VI).
+    "all year": "conditions.all_year",
+    "year-round": "conditions.all_year",
+    "spring": "conditions.spring",
+    "spr": "conditions.spr",
+    "summer": "conditions.summer",
+    "sum": "conditions.sum",
+    "autumn": "conditions.autumn",
+    "aut": "conditions.aut",
+    "fall": "conditions.autumn",
+    "winter": "conditions.winter",
+    "win": "conditions.win",
+    "any weather": "conditions.any_weather",
+    "rain": "conditions.rain",
+    "rainy": "conditions.rain",
+    "snow": "conditions.snow",
+    "snowy": "conditions.snow",
+    "all day": "conditions.all_day",
+    "day": "conditions.day",
+    "daytime": "conditions.day",
+    "night": "conditions.night",
+    "nighttime": "conditions.night",
+    "ocean": "conditions.ocean",
+    "sea": "conditions.ocean",
+    "coast": "conditions.ocean",
+    "river": "conditions.river",
+    "rivers": "conditions.river",
+    "mountain lake": "conditions.mountain_lake",
+    "highland lake": "conditions.mountain_lake",
+    "plains lake": "conditions.plains_lake",
+    "lowland lake": "conditions.plains_lake",
+    "tidal zone": "conditions.tidal_zone",
+    "intertidal zone": "conditions.tidal_zone",
+    "shore": "conditions.tidal_zone",
+    "air": "conditions.air",
+    "airborne": "conditions.air",
+    "trees": "conditions.trees",
+    "tree branch": "conditions.trees",
+    "ground": "conditions.ground",
+    "grass": "conditions.ground",
+    "rock": "conditions.rock",
+    "flowers": "conditions.flowers",
+    "flower beds": "conditions.flowers",
+    "near flowers": "conditions.flowers",
+    "bushes": "conditions.bushes",
+    "shrubs": "conditions.bushes",
+    "near bushes": "conditions.bushes",
+    "cliff": "conditions.cliff",
+    "cliffs": "conditions.cliff",
+    "crops": "conditions.crops",
+    "near crops": "conditions.crops",
 }
 
 
@@ -607,13 +699,20 @@ def localize_condition_term(
     if not raw:
         return ""
     lang = normalize_language(locale)
-    if lang == "vi":
-        return raw
     base = str((Path(locales_dir) if locales_dir is not None else LOCALES_DIR).resolve())
 
     def _translate_single(token: str) -> str:
         folded = " ".join(token.casefold().split())
         cond_key = _CONDITION_TERM_TO_KEY.get(folded)
+        if lang == "vi":
+            # Preserve already-Vietnamese verified terms directly; translate EN condition aliases into VI.
+            if folded in _VERIFIED_CONDITION_EN:
+                return token.strip()
+            if cond_key is not None:
+                vi_val = _load_locale_strings_cached("vi", base).get(cond_key)
+                if vi_val:
+                    return vi_val
+            return token.strip()
         if lang == "en":
             direct_en = _VERIFIED_CONDITION_EN.get(folded)
             if direct_en is not None:
@@ -676,7 +775,9 @@ __all__ = [
     "APP_VERSION",
     "CJK_LANGUAGES",
     "DEFAULT_EDITION",
+    "DEFAULT_GAME_LANGUAGE",
     "DEFAULT_LANGUAGE",
+    "GAME_LANGUAGE_AUTO",
     "LATIN_LANGUAGES",
     "LOCALES_DIR",
     "LOCALE_REGISTRY",
@@ -685,6 +786,7 @@ __all__ = [
     "STATUS_VERIFIED",
     "SUPPORTED_EDITIONS",
     "SUPPORTED_LANGUAGES",
+    "allowed_game_languages",
     "clear_locale_cache",
     "get_active_edition",
     "get_locale_info",
@@ -695,6 +797,7 @@ __all__ = [
     "load_locale_strings",
     "localize_condition_term",
     "normalize_edition",
+    "normalize_game_language",
     "normalize_language",
     "pending_locales",
     "resolve_localized_entity_name",

@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "최근 경고/오류 {count}줄 표시 중 (마스킹됨).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "앱 언어",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "게임 내 언어",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "자동 감지 (권장)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "게임 내 언어로 배너를 인식하고 항상 앱 언어로 표시합니다.",
+      "origin": "app_ui"
     }
   },
   "tray": {

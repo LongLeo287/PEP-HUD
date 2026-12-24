@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "正在显示最近 {count} 行警告/错误日志（已脱敏）。",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "应用语言",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "游戏内语言",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "自动识别（推荐）",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "按游戏语言识别横幅，并始终按所选应用语言显示界面与记录。",
+      "origin": "app_ui"
     }
   },
   "tray": {

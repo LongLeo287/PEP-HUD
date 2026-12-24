@@ -1000,6 +1000,22 @@
     "error_log_count": {
       "value": "Đang hiển thị {count} dòng lỗi/cảnh báo gần nhất (đã che riêng tư).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Ngôn ngữ ứng dụng",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Ngôn ngữ trong game",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Tự động nhận diện (Khuyên dùng)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Ứng dụng tự đọc banner theo ngôn ngữ game và luôn hiển thị theo Ngôn ngữ ứng dụng.",
+      "origin": "app_ui"
     }
   },
   "tray": {

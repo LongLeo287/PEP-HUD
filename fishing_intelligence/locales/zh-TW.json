@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "正在顯示最近 {count} 行警告/錯誤日誌（已遮蔽）。",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "應用程式語言",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "遊戲內語言",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "自動偵測（推薦）",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "依遊戲語言辨識橫幅，並始終以應用程式語言顯示介面與紀錄。",
+      "origin": "app_ui"
     }
   },
   "tray": {

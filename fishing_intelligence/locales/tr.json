@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "Son {count} hata/uyarı satırı gösteriliyor (gizlenmiş).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Uygulama Dili",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Oyun Dili",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Otomatik Algıla (Önerilen)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Oyun bildirimlerini oyun dilinde okur ve her şeyi Uygulama Dilinde gösterir.",
+      "origin": "app_ui"
     }
   },
   "tray": {

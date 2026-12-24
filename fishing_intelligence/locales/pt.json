@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "Exibindo {count} linhas recentes de erro/aviso (ocultadas).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Idioma do aplicativo",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Idioma do jogo",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Detecção automática (Recomendado)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Lê os avisos no idioma do jogo e exibe tudo no idioma do aplicativo.",
+      "origin": "app_ui"
     }
   },
   "tray": {

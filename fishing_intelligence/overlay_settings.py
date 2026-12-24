@@ -23,7 +23,14 @@ from .app_paths import (
     default_overlay_settings_path,
     default_status_bar_settings_path,
 )
-from .i18n import DEFAULT_EDITION, DEFAULT_LANGUAGE, normalize_edition, normalize_language
+from .i18n import (
+    DEFAULT_EDITION,
+    DEFAULT_GAME_LANGUAGE,
+    DEFAULT_LANGUAGE,
+    normalize_edition,
+    normalize_game_language,
+    normalize_language,
+)
 from .ui_theme import SUPPORTED_THEMES, normalize_locale, normalize_theme, resolve_theme
 
 
@@ -194,6 +201,7 @@ class OverlaySettings:
     theme: str = "system"
     locale: str = DEFAULT_LANGUAGE
     language: str = DEFAULT_LANGUAGE
+    game_language: str = DEFAULT_GAME_LANGUAGE
     close_to_tray: bool = True
     start_with_windows: bool = False
     auto_check_updates: bool = True
@@ -202,6 +210,11 @@ class OverlaySettings:
     edition: str = DEFAULT_EDITION
     show_status_gather_row: bool = True
     status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
+
+    @property
+    def app_language(self) -> str:
+        """Canonical display language for ManagerWindow, Status Bar, History, and Activity Overlay."""
+        return normalize_language(self.language or self.locale, default=DEFAULT_LANGUAGE)
 
     def clamped(self, *, screen_width: int | None = None, screen_height: int | None = None) -> "OverlaySettings":
         defaults = type(self)()
@@ -213,8 +226,9 @@ class OverlaySettings:
             height = min(height, max(self.min_height, screen_height))
         max_x = max(0, (screen_width - width) if screen_width and screen_width > 0 else MAX_WIDTH)
         max_y = max(0, (screen_height - height) if screen_height and screen_height > 0 else MAX_HEIGHT)
-        raw_lang = self.language if self.language != DEFAULT_LANGUAGE else self.locale
+        raw_lang = self.language if (self.language and str(self.language).strip()) else self.locale
         normalized_lang = normalize_language(raw_lang, default=DEFAULT_LANGUAGE)
+        normalized_game_lang = normalize_game_language(self.game_language, default=DEFAULT_GAME_LANGUAGE)
         return replace(
             self,
             x=max(0, min(max_x, _int_value(self.x, 24))),
@@ -228,6 +242,7 @@ class OverlaySettings:
             theme=normalize_theme(self.theme),
             locale=normalized_lang,
             language=normalized_lang,
+            game_language=normalized_game_lang,
             close_to_tray=bool(self.close_to_tray),
             start_with_windows=bool(self.start_with_windows),
             auto_check_updates=bool(self.auto_check_updates),
@@ -243,8 +258,9 @@ class OverlaySettings:
         if not isinstance(value, dict):
             return cls()
         default = cls()
-        raw_lang = value.get("language", value.get("locale", default.language))
+        raw_lang = value.get("app_language", value.get("language", value.get("locale", default.language)))
         normalized_lang = normalize_language(raw_lang, default=default.language)
+        normalized_game_lang = normalize_game_language(value.get("game_language", default.game_language), default=default.game_language)
         settings = cls(
             x=_int_value(value.get("x"), default.x),
             y=_int_value(value.get("y"), default.y),
@@ -259,6 +275,7 @@ class OverlaySettings:
             theme=normalize_theme(value.get("theme", default.theme)),
             locale=normalized_lang,
             language=normalized_lang,
+            game_language=normalized_game_lang,
             close_to_tray=value.get("close_to_tray", default.close_to_tray) is not False,
             start_with_windows=value.get("start_with_windows", default.start_with_windows) is True,
             auto_check_updates=value.get("auto_check_updates", default.auto_check_updates) is not False,
@@ -290,6 +307,8 @@ class OverlaySettings:
             "theme": settings.theme,
             "locale": settings.language,
             "language": settings.language,
+            "app_language": settings.language,
+            "game_language": settings.game_language,
             "close_to_tray": settings.close_to_tray,
             "start_with_windows": settings.start_with_windows,
             "auto_check_updates": settings.auto_check_updates,
@@ -650,6 +669,7 @@ class OverlaySettingsWindow:
             theme=normalize_theme(self._theme_var.get()),
             locale=normalize_language(self._locale_var.get()),
             language=normalize_language(self._locale_var.get()),
+            game_language=self.settings.game_language,
             close_to_tray=self.settings.close_to_tray,
             start_with_windows=self.settings.start_with_windows,
             auto_check_updates=self.settings.auto_check_updates,

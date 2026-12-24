@@ -1029,6 +1029,22 @@
     "error_log_count": {
       "value": "Showing {count} recent error/warning lines (redacted).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "App Language",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "In-Game Language",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Auto-detect (Recommended)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Reads game banners in the active game language and displays everything in your App Language.",
+      "origin": "app_ui"
     }
   },
   "tray": {

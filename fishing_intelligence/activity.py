@@ -23,7 +23,16 @@ from .catch_panel import (
     _unique_vowel_drop_match,
 )
 from .database import CHANGE_CATEGORIES
+from .i18n import (
+    DEFAULT_GAME_LANGUAGE,
+    SUPPORTED_LANGUAGES,
+    allowed_game_languages,
+    normalize_game_language,
+    normalize_language,
+)
 from .ocr_corrections import normalize_banner_ocr_variants
+
+_ACTIVITY_LOCALE_PRIORITY: dict[str, int] = {code: idx for idx, code in enumerate(SUPPORTED_LANGUAGES)}
 
 
 ACTIVITY_LABELS = {
@@ -636,45 +645,124 @@ class ActivityEvent:
 class ActivityBannerRecognizer:
     """Resolve an explicit action and an exact, unambiguous catalog identity."""
 
-    def __init__(self, database) -> None:
+    def __init__(
+        self,
+        database,
+        *,
+        game_language: str = DEFAULT_GAME_LANGUAGE,
+        edition: str | None = None,
+    ) -> None:
         self.database = database
+        self.game_language = normalize_game_language(game_language)
+        self.edition = edition
+        self.detected_game_language: str | None = None
         self._version = None
         self._refresh_index()
 
+    def set_game_language(self, game_language: str = DEFAULT_GAME_LANGUAGE, *, edition: str | None = None) -> None:
+        """Update active in-game language filter and rebuild the index lazily."""
+        normalized = normalize_game_language(game_language)
+        if normalized != self.game_language or edition != self.edition:
+            self.game_language = normalized
+            self.edition = edition
+            self._version = None
+
     def _refresh_index(self) -> None:
         connection = self.database.connection
-        version = connection.total_changes, connection.execute("PRAGMA data_version").fetchone()[0]
+        version = (
+            connection.total_changes,
+            connection.execute("PRAGMA data_version").fetchone()[0],
+            self.game_language,
+            self.edition,
+        )
         if version == self._version:
             return
+        allowed_langs = allowed_game_languages(self.game_language, edition=self.edition)
+        allowed_set = set(allowed_langs)
         allowed = _GATHER_DOMAINS.union(*_ACTION_DOMAINS.values())
         rows = {row["id"]: dict(row) for row in connection.execute(
             """SELECT id, canonical_id, canonical_name, domain, entity_kind, category, verification_status
                FROM catalog_entities WHERE active=1 AND verification_status NOT IN ('stale','conflict')"""
         ) if row["domain"] in allowed}
-        aliases = defaultdict(list)
-        for row in connection.execute(
-            """SELECT catalog_entity_id, alias FROM catalog_entity_aliases
+        all_aliases = defaultdict(list)
+        indexed_aliases: dict[int, list[tuple[str, str]]] = defaultdict(list)
+        alias_cols = {r[1] for r in connection.execute("PRAGMA table_info(catalog_entity_aliases)")}
+        has_locale_col = "locale" in alias_cols
+        alias_sql = (
+            """SELECT catalog_entity_id, alias, locale FROM catalog_entity_aliases
                WHERE verification_status NOT IN ('stale','conflict') ORDER BY alias"""
-        ):
-            entity = rows.get(row["catalog_entity_id"])
+            if has_locale_col else
+            """SELECT catalog_entity_id, alias, NULL FROM catalog_entity_aliases
+               WHERE verification_status NOT IN ('stale','conflict') ORDER BY alias"""
+        )
+        for row in connection.execute(alias_sql):
+            entity = rows.get(row[0])
             if entity is None:
                 continue
+            alias_text = row[1]
             if entity["domain"] in _GATHER_DOMAINS and _non_reward(
-                _tokens(row["alias"]), allow_weed_prefix=(entity["domain"] == "weeds")
+                _tokens(alias_text), allow_weed_prefix=(entity["domain"] == "weeds")
             ):
                 continue
-            aliases[row["catalog_entity_id"]].append(row["alias"])
+            all_aliases[row[0]].append(alias_text)
+            alias_lang = normalize_language(row[2], default="") if row[2] else ""
+            if not alias_lang or alias_lang in allowed_set:
+                effective_lang = alias_lang or (allowed_langs[0] if len(allowed_langs) == 1 else "vi")
+                indexed_aliases[row[0]].append((alias_text, effective_lang))
+
+        has_i18n = bool(
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entity_i18n'"
+            ).fetchone()
+        )
+        if has_i18n:
+            i18n_cols = {r[1] for r in connection.execute("PRAGMA table_info(entity_i18n)")}
+            if {"entity_id", "lang", "name"} <= i18n_cols:
+                for entity_id, raw_lang, i18n_name in connection.execute(
+                    "SELECT entity_id, lang, name FROM entity_i18n "
+                    "WHERE name IS NOT NULL AND trim(name) != ''"
+                ):
+                    entity = rows.get(int(entity_id))
+                    if entity is None:
+                        continue
+                    norm_lang = normalize_language(raw_lang, default="")
+                    if not norm_lang or norm_lang not in allowed_set:
+                        continue
+                    text = str(i18n_name).strip()
+                    if entity["domain"] in _GATHER_DOMAINS and _non_reward(
+                        _tokens(text), allow_weed_prefix=(entity["domain"] == "weeds")
+                    ):
+                        continue
+                    indexed_aliases[int(entity_id)].append((text, norm_lang))
+
         self._names: dict[str, dict[str, dict]] = defaultdict(dict)
         vowel_entries: list[tuple[str, dict, tuple[str, ...]]] = []
+
+        def _put_name(key: str, cid: str, entry: dict) -> None:
+            bucket = self._names[key]
+            existing = bucket.get(cid)
+            if existing is None:
+                bucket[cid] = entry
+                return
+            old_loc = existing.get("_matched_locale")
+            new_loc = entry.get("_matched_locale")
+            old_pri = _ACTIVITY_LOCALE_PRIORITY.get(old_loc, 999) if isinstance(old_loc, str) else 999
+            new_pri = _ACTIVITY_LOCALE_PRIORITY.get(new_loc, 999) if isinstance(new_loc, str) else 999
+            if new_pri < old_pri:
+                bucket[cid] = entry
+
         for row in rows.values():
-            names = (row["canonical_name"], *aliases[row["id"]])
-            row["groups"] = self._gather_categories(row, names)
+            all_names = (row["canonical_name"], *all_aliases[row["id"]])
+            row["groups"] = self._gather_categories(row, all_names)
             if not row["groups"] and not any(row["domain"] in _ACTION_DOMAINS[action]
                                              for action in ("insect_catch", "shellfish_pickup")):
                 continue
-            for label in names:
+            if self.game_language == DEFAULT_GAME_LANGUAGE or "vi" in allowed_set:
+                for key in _tokens(row["canonical_name"]):
+                    _put_name(key, row["canonical_id"], {**row, "_matched_locale": "vi"})
+            for label, label_lang in indexed_aliases.get(row["id"], ()):
                 for key in _tokens(label):
-                    self._names[key][row["canonical_id"]] = row
+                    _put_name(key, row["canonical_id"], {**row, "_matched_locale": label_lang})
             c_words = tuple(_folded_words(row["canonical_name"]))
             if len(c_words) >= 2:
                 vowel_entries.append((row["canonical_id"], row, c_words))
@@ -687,7 +775,13 @@ class ActivityBannerRecognizer:
         keys = _tokens(label)
         matches = {cid: row for key in keys for cid, row in self._names.get(key, {}).items()}
         if matches:
-            return {} if matches.keys() & self._ambiguous else matches
+            if matches.keys() & self._ambiguous:
+                return {}
+            if len(matches) == 1:
+                detected = next(iter(matches.values())).get("_matched_locale")
+                if isinstance(detected, str) and detected:
+                    self.detected_game_language = detected
+            return matches
         if keys and keys <= _VERIFIED_COIN_TOKENS:
             return {COIN_PICKUP_CANONICAL_ID: dict(_VERIFIED_COIN_ROW)}
         if not allow_vowel_repair or not label:
@@ -701,6 +795,9 @@ class ActivityBannerRecognizer:
                     corrected_hits[cid] = row
         if len(corrected_hits) == 1 and not (corrected_hits.keys() & self._ambiguous):
             cid, row = next(iter(corrected_hits.items()))
+            detected = row.get("_matched_locale")
+            if isinstance(detected, str) and detected:
+                self.detected_game_language = detected
             return {cid: {**row, "_vowel_repaired": True, "_ocr_corrected": True}}
         repaired = _unique_vowel_drop_match(label, self._vowel_index, self._ambiguous)
         if len(repaired) == 1:

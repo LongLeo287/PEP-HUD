@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "Показано {count} недавних строк предупреждений/ошибок (обезличено).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Язык приложения",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Язык игры",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Автоопределение (Рекомендуется)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Распознаёт баннеры на языке игры и всегда отображает данные на языке приложения.",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "{count} aktuelle Fehler-/Warnzeilen angezeigt (geschwärzt).",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "App-Sprache",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Spielsprache",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Automatisch erkennen (Empfohlen)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Liest Spielbanner in der Spielsprache und zeigt alles in deiner App-Sprache an.",
+      "origin": "app_ui"
     }
   },
   "tray": {

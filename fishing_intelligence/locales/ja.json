@@ -1050,6 +1050,22 @@
     "error_log_count": {
       "value": "最近の警告/エラー {count} 行を表示中（マスク済み）。",
       "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "アプリ言語",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "ゲーム内言語",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "自動検出（推奨）",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "ゲーム内言語でバナーを読み取り、常にアプリ言語で表示します。",
+      "origin": "app_ui"
     }
   },
   "tray": {
