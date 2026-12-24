@@ -1,0 +1,1031 @@
+{
+  "_meta": {
+    "locale": "tr",
+    "native_name": "Türkçe",
+    "edition": "latin",
+    "status": "community_pending",
+    "ocr_model": "latin_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/tr/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/tr/messages.json",
+    "gameta_i18n_sha256": "98ae98427dd869fd325b0a37248ba09b32d185c984fae1befd3c653d9e13569a",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/tr/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "Standard",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "Extended",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "Salt Okunur · Güvenli",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Petit Planet'e bağlı",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "Oyun bekleniyor",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "Katman çalışıyor",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "Katman durdu",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "Kilitli UID: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "Otomatik UID algılaması bekleniyor",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "Connected · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "Overlay Paused",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "Connecting",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "Game Not Found",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "Connection Error",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "Saat",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "Oyun",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "Dayanıklılık",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "Harcanan Dayanıklılık",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "Sistem",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "kullanılamıyor",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "Jeton",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "Etkinlik",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "Bilinmeyen oyuncu",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "Başka oyuncunun yakalaması",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "Sinyal kayboldu · Yeniden bağlanıyor",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "Yetersiz tanıma kanıtı",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "Yıl boyunca",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "Tüm Gün",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "Herhangi",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "Balıklar",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "Kıyı canlıları",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "Böcekler",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "Odun",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "Reçine",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "Madencilik",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "Meyve",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "Çiçek",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "Deniz Kabuğu",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "Mercan Dalı",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "Mantar",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "Yabani Ot",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "Mahsul",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "Nadir",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "Altın",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "Normal",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "Gri",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "Yıl boyunca",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "İlkbahar",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "Yaz",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "Sonbahar",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "Kış",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "İlk",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "Yaz",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "Son",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "Kış",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "Tüm Gün",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "Gündüz",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "Gece",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "Herhangi",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "Yağmurlu",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "Karlı",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "Okyanus",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "Nehir",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "Dağ Gölü",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "Ova Gölü",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "Kıyı Şeridi",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "Hava",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "Ağaç",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "Yüzey",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "Taş",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "Çiçek Kümesi",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "Çalı",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "Uçurumlar",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "Mahsul",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8 · Sıfırlama 06:00)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5 · Sıfırlama 06:00)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1 · Sıfırlama 06:00)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8 · Sıfırlama 06:00)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "Günlük sıfırlama {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} local",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "Daily reset at {local_hhmm} local ({hour:02d}:00 {timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "Profiller",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "Geçmiş",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "Ayarlar",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "Oyun ve UID Durumu",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "Algılanan UID Profilleri",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "Seçili Profili Düzenle",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID'yi Yeniden Tara",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "UID yeniden tarama sinyali katmana gönderildi.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "Katman çalışmıyor — UID taramak için katmanı başlatın.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "Görünen Ad",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "Sunucu",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "Görünen Ad",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "Sunucu",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "Kopyala",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "Kod panoya kopyalandı.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "Bu profilde henüz kod yok.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "Profili Kaydet",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "UID {uid} profili kaydedildi.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "Henüz UID profili yok — otomatik algılama için oyunu açın.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "Düzenlemek için bir UID profili seçin.",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "Yıldız Kodu",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "Yıldız Kodu",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "Delete Profile",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "Delete Profile",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "Delete profile for UID {uid}? Recorded events will be preserved safely.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "Deleted profile for UID {uid}.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "Cannot delete UID {uid} while it is locked in-game.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "Current Account",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID Not Detected",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "UID Profili",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "Sunucu Tarihi",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "Tüm UID'ler",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "Tüm Tarihler",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "Zaman Aralığı",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "Süre",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "Dayanıklılık",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "Canlılar",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "Toplama",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "Seçili Oturum Ayrıntıları",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "Canlılar",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "Toplama (10 Kategori)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "Kaydedilen Öğeler",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "Öğe Adı",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "Kategori",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "Derece",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "Adet",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "Henüz oturum kaydedilmedi.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "Bu oturumda öğe yok.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "Aktif",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "Jeton",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "Search items...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "Group",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "Tier",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "All",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "Shore",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "No activity recorded in this session.",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "section_appearance": {
+      "value": "Dil ve Görünüm",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "Satır 3 — Toplama Kategorileri",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "Veri Klasörü",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "Uygulama Davranışı",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "Güncellemeler",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "Dil",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "Topluluk Bekleniyor",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "Bazı oyun terimleri doğrulama bekliyor; eksik alanlarda güvenli yedek kullanılır.",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "Tema",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "Koyu",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "Açık",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "Sistem",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "Opaklık",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "Satır 3'ü Göster (Toplama)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "Etkin Klasör",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "Klasör Seç...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "Klasörü Aç",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "Veri klasörü taşındı: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "Veri klasörü değiştirilemedi: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "Kapatma Düğmesi (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "Sistem Tepsisine Gizle",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "PEP HUD'dan tamamen çık",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Windows ile başlat",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Windows başlangıç ayarı güncellendi.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "Geçerli Sürüm",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Güncellemeleri Denetle",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "Son sürüm denetleniyor...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "En güncel sürümü kullanıyorsunuz (v{version}).",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "Yeni sürüm v{latest} mevcut ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "Güncellemeler denetlenemedi (çevrimdışı veya ağ hatası).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "Şimdi Güncelle",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "Downloading and verifying v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "Applying update and restarting PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "Update failed: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "Cannot apply update here (folder is read-only or running from source).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "Ayarlar anında uygulandı.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "General & Theme",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "Row 3 (10 Groups)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "Data & System",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "Updates",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "Recommended",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "Choose which gather categories appear on Row 3 of the status bar.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "Update Available",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "Automatically check for updates on startup",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "Automatically download & install updates",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "Verifies SHA256SUMS.txt and preserves your ./data/ folder.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "About",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "About & Legal",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · Free & Open Source",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "Official Links",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "Report Issue",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "Support (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "Free · Privacy · Security & DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% Free & Open Source (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "Completely free with no fees, no ads, and no paywalled features.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "Safe Read-Only (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "Never reads/writes game memory, injects DLLs, modifies game files, or sends synthetic input.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "Privacy & Local Data",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "History, UIDs, and Star Codes stay 100% local in ./data/ on your PC; zero telemetry and zero personal data uploads.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "Copyright & DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Independent non-commercial fan-made project for Petit Planet, not affiliated with HoYoverse / Cognosphere; original assets belong to their respective owners, with transparent copyright / DMCA takedown handling via GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "Support PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD is 100% free and open-source (AGPL-3.0). Any support is completely voluntary — thank you for being part of the community!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "Open GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "Close",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD v{version} · Waiting for game",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "PEP HUD'u Aç",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "Koyu / Açık Değiştir",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID'yi Yeniden Tara",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "Veri Klasörünü Aç",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "PEP HUD'dan Çık",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD v{version} · Connection Error",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "Toggle Overlay",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Check for Updates",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "Katmanı Başlat",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "Katmanı Durdur",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "Salt okunur katman başlatıldı (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "Katman zaten çalışıyor.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "Katmana durdurma sinyali gönderildi.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "Katman şu anda çalışmıyor.",
+      "origin": "app_ui"
+    }
+  }
+}

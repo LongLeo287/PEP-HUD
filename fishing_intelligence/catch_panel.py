@@ -1,0 +1,709 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Read-only catch-result panel recognizer contract.
+
+The recognizer consumes panel metadata supplied by an observer/ROI adapter. It
+does not capture windows, run OCR, classify silhouettes, or guess missing
+identity. OCR and icon adapters remain replaceable; this module only normalizes
+their explicit outputs and resolves them against the local catalog.
+"""
+
+from __future__ import annotations
+
+import re
+import json
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+from typing import Any, Mapping, Protocol
+
+from .database import CHANGE_CATEGORIES, LocalDatabase
+
+
+def normalize_ocr_text(value: str | None) -> str:
+    """Normalize OCR whitespace/casing while preserving Vietnamese accents."""
+    if not value:
+        return ""
+    normalized = unicodedata.normalize("NFKC", value)
+    normalized = re.sub(r"\s+", " ", normalized).strip()
+    # OCR commonly leaves a trailing result-banner separator or punctuation;
+    # remove only boundary punctuation so catalog names remain provenance-safe.
+    normalized = re.sub(r"^[\s\-–—:|]+|[\s\-–—:|.,;!?]+$", "", normalized)
+    return normalized.casefold()
+
+
+def _comparison_keys(value: str | None) -> set[str]:
+    """Return conservative Vietnamese/legacy-encoding lookup keys.
+
+    Inputs may arrive with a legacy encoding mismatch. OCR may return either
+    repaired text or
+    an accentless form, so lookup accepts those equivalent representations while
+    the event keeps the exact normalized OCR text for provenance.
+    """
+    normalized = normalize_ocr_text(value)
+    if not normalized:
+        return set()
+    keys = {normalized}
+    try:
+        repaired = normalized.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        repaired = ""
+    if repaired:
+        keys.add(repaired)
+    for item in tuple(keys):
+        decomposed = unicodedata.normalize("NFKD", item)
+        keys.add("".join(char for char in decomposed if not unicodedata.combining(char)).replace("đ", "d"))
+    keys.update(
+        item.replace("đ", "d").replace("Đ", "d")
+        for item in tuple(keys)
+    )
+    return keys
+
+
+_VIETNAMESE_FOLDED_VOWELS = frozenset("aeiouy")
+
+
+def _folded_words(value: str | None) -> list[str]:
+    if not value:
+        return []
+    folded = unicodedata.normalize("NFKD", normalize_ocr_text(value))
+    folded = "".join(char for char in folded if not unicodedata.combining(char)).replace("đ", "d")
+    tokens = re.findall(r"[^\W_]+", folded, flags=re.UNICODE)
+    # Reject non-Latin/non-ASCII alphabetic corruption (e.g. Greek "Bρ") rather
+    # than silently stripping the foreign glyph into a false 1-letter match.
+    if not tokens or any(not tok.isascii() or not tok.isalnum() for tok in tokens):
+        return []
+    return tokens
+
+
+def _token_vowel_drop_match(observed: str, canonical: str, *, allow_single_char: bool = False) -> bool:
+    """Return True iff ``observed`` equals ``canonical`` or drops one Vietnamese vowel."""
+    if observed == canonical:
+        return True
+    if not observed or len(canonical) != len(observed) + 1:
+        return False
+    if len(observed) < (1 if allow_single_char else 2):
+        return False
+    return any(
+        ch in _VIETNAMESE_FOLDED_VOWELS and canonical[:i] + canonical[i + 1:] == observed
+        for i, ch in enumerate(canonical)
+    )
+
+
+def _unique_vowel_drop_match(
+    normalized_name: str,
+    entities: Iterable[tuple[str, dict[str, Any], tuple[str, ...]]],
+    invalid_ids: set[str] | frozenset[str],
+) -> list[dict[str, Any]]:
+    """Conservative, fail-closed unique 1-vowel-drop repair for multi-word Vietnamese names.
+
+    Only runs when exact ``_comparison_keys`` lookup returned zero matches.
+    Requires ``>= 2`` words, identical word count, at most 1 dropped Vietnamese
+    vowel per token, and strictly 1 unique non-ambiguous ``canonical_id``.
+    """
+    observed_words = _folded_words(normalized_name)
+    if len(observed_words) < 2:
+        return []
+    allow_single_char = len(observed_words) >= 3
+    fuzzy: dict[str, dict[str, Any]] = {}
+    for canonical_id, row, canonical_words in entities:
+        if len(canonical_words) != len(observed_words):
+            continue
+        if all(
+            _token_vowel_drop_match(obs, can, allow_single_char=allow_single_char)
+            for obs, can in zip(observed_words, canonical_words)
+        ):
+            fuzzy[canonical_id] = row
+            if len(fuzzy) > 1:
+                return []
+    if len(fuzzy) != 1 or fuzzy.keys() & invalid_ids:
+        return []
+    row = next(iter(fuzzy.values()))
+    return [{**row, "_vowel_repaired": True}]
+
+
+class PanelOwnership(str, Enum):
+    """Actor ownership for one result banner.
+
+    ``local_player`` is intentionally not inferred from OCR text, position, or
+    a shared HUD lane.  A producer must supply explicit ownership evidence.
+    """
+
+    LOCAL_PLAYER = "local_player"
+    FOREIGN_PLAYER = "foreign_player"
+    UNKNOWN = "unknown"
+
+
+def _panel_ownership(value: PanelOwnership | str | None, evidence: str | None = None) -> PanelOwnership:
+    """Normalize ownership and require evidence for the local-player value."""
+
+    try:
+        ownership = value if isinstance(value, PanelOwnership) else PanelOwnership(str(value or "unknown"))
+    except ValueError:
+        ownership = PanelOwnership.UNKNOWN
+    if ownership is PanelOwnership.LOCAL_PLAYER and not isinstance(evidence, str):
+        return PanelOwnership.UNKNOWN
+    if ownership is PanelOwnership.LOCAL_PLAYER and not evidence.strip():
+        return PanelOwnership.UNKNOWN
+    return ownership
+
+
+@dataclass(frozen=True, slots=True)
+class CatchPanelFrame:
+    frame_id: str
+    captured_at: datetime | str
+    roi: tuple[int, int, int, int]
+    panel_visible: bool
+    ocr_text: str | None = None
+    ocr_confidence: float | None = None
+    icon_key: str | None = None
+    icon_hash: str | None = None
+    icon_confidence: float | None = None
+    color: str | None = None
+    panel_changed: bool = True
+    diagnostic: str | None = None
+    stamina_before: float | None = None
+    stamina_after: float | None = None
+    food_item: str | None = None
+    food_count: float | None = None
+    catch_count: int | None = None
+    ocr_diagnostic: str | None = None
+    ownership: PanelOwnership | str = PanelOwnership.UNKNOWN
+    ownership_evidence: str | None = None
+    signal_evidence: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    activity_action: str | None = None
+    activity_action_confidence: float | None = None
+    activity_quantity: int | None = None
+    banner_id: str | None = None
+    captured_monotonic: float | None = None
+    result_presence: str | None = None
+    shaped_rois: tuple[tuple[int, int, int, int], ...] = ()
+    anchor_name: str | None = None
+    shaped_anchors: tuple[str, ...] = ()
+    stamina_evidence: Mapping[str, Any] | None = None
+
+
+class IconProvider(Protocol):
+    """Optional explicit icon extractor; implementations must not guess."""
+
+    def extract(self, frame: Any, roi: tuple[int, int, int, int]) -> tuple[str | None, str | None, float | None]:
+        ...
+
+
+class UnavailableIconProvider:
+    def __init__(self, diagnostic: str = "icon extractor unavailable") -> None:
+        self.diagnostic = diagnostic
+
+    def extract(self, frame: Any, roi: tuple[int, int, int, int]) -> tuple[str | None, str | None, float | None]:
+        del frame, roi
+        return None, None, 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class CatchPanelEvent:
+    captured_at: datetime | str
+    frame_id: str
+    roi: tuple[int, int, int, int]
+    display_name: str | None
+    normalized_name: str
+    canonical_id: str | None
+    category: str | None
+    rank: str | None
+    rarity: str | None
+    type: str | None
+    icon_key: str | None
+    icon_hash: str | None
+    color: str | None
+    confidence: float
+    observation_status: str
+    # Exact nullable catalog value; never derived from category/name/region.
+    habitat: str | None = None
+    catalog_status: str | None = None
+    diagnostics: str | None = None
+    stamina_before: float | None = None
+    stamina_after: float | None = None
+    food_item: str | None = None
+    food_count: float | None = None
+    catch_count: int | None = None
+    ocr_confidence: float | None = None
+    icon_confidence: float | None = None
+    canonical_name: str | None = None
+    matched_alias: str | None = None
+    ocr_diagnostic: str | None = None
+    ownership: PanelOwnership | str = PanelOwnership.UNKNOWN
+    ownership_evidence: str | None = None
+    signal_evidence: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # Catalog-backed result domain; insects and sea creatures do not need to
+    # be projected into the fish-only catch_entities table.
+    activity_type: str | None = None
+
+    @property
+    def status(self) -> str:
+        return self.observation_status
+
+    @property
+    def diagnostic(self) -> str | None:
+        return self.diagnostics
+
+    @property
+    def stamina_delta(self) -> float | None:
+        if self.stamina_before is None or self.stamina_after is None:
+            return None
+        return self.stamina_after - self.stamina_before
+
+
+class CatchPanelRecognizer:
+    """Resolve one debounced catch-result panel event against local catalog data."""
+
+    def __init__(self, database: LocalDatabase, *, debounce_seconds: float = 1.5) -> None:
+        if debounce_seconds < 0:
+            raise ValueError("debounce_seconds must be non-negative")
+        self.database = database
+        self.debounce_seconds = debounce_seconds
+        self._last_key: str | None = None
+        self._last_at: str | datetime | None = None
+
+    def recognize(self, panel: CatchPanelFrame, *, debounce: bool = True, visual_only: bool = False) -> CatchPanelEvent | None:
+        """Return one event, suppressing duplicate panel frames in the debounce window."""
+        ownership = _panel_ownership(panel.ownership, panel.ownership_evidence)
+        if ownership is not PanelOwnership.LOCAL_PLAYER and panel.panel_visible and not visual_only:
+            return CatchPanelEvent(
+                captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
+                display_name=None, normalized_name="", canonical_id=None, category=None, rank=None, rarity=None,
+                habitat=None, type=None, icon_key=None, icon_hash=None, color=None, confidence=0.0,
+                observation_status="not_observed",
+                diagnostics=(
+                    f"banner ownership={ownership.value}; explicit local-player evidence required"
+                ),
+                ownership=ownership, ownership_evidence=panel.ownership_evidence,
+                signal_evidence=panel.signal_evidence,
+            )
+        if not panel.panel_visible:
+            return CatchPanelEvent(
+                captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
+                display_name=None, normalized_name="", canonical_id=None, category=None, rank=None, rarity=None,
+                habitat=None,
+                type=None, icon_key=None, icon_hash=None, color=None, confidence=0.0,
+                observation_status="not_observed", diagnostics=panel.diagnostic or "catch-result panel not visible",
+                stamina_before=panel.stamina_before, stamina_after=panel.stamina_after,
+                food_item=panel.food_item, food_count=panel.food_count, catch_count=panel.catch_count,
+                ocr_confidence=panel.ocr_confidence, icon_confidence=panel.icon_confidence,
+                ocr_diagnostic=panel.ocr_diagnostic,
+                ownership=ownership, ownership_evidence=panel.ownership_evidence,
+                signal_evidence=panel.signal_evidence,
+            )
+        if not panel.panel_changed:
+            return CatchPanelEvent(
+                captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
+                display_name=None, normalized_name="", canonical_id=None, category=None, rank=None, rarity=None,
+                habitat=None,
+                type=None, icon_key=None, icon_hash=None, color=None, confidence=0.0,
+                observation_status="not_observed", diagnostics="catch-result panel unchanged",
+                stamina_before=panel.stamina_before, stamina_after=panel.stamina_after,
+                food_item=panel.food_item, food_count=panel.food_count, catch_count=panel.catch_count,
+                ocr_confidence=panel.ocr_confidence, icon_confidence=panel.icon_confidence,
+                ocr_diagnostic=panel.ocr_diagnostic,
+                ownership=ownership, ownership_evidence=panel.ownership_evidence,
+                signal_evidence=panel.signal_evidence,
+            )
+        normalized_name = normalize_ocr_text(panel.ocr_text)
+        name_rows = self._rows_for_name(normalized_name) if normalized_name else []
+        icon_rows = self._rows_for_icon(panel.icon_key, panel.icon_hash)
+        row = None
+        reason = None
+        observation_status = "recognized"
+        if name_rows and icon_rows:
+            name_ids = {item["canonical_id"] for item in name_rows}
+            icon_ids = {item["canonical_id"] for item in icon_rows}
+            if name_ids != icon_ids:
+                reason = "OCR and icon identify different catalog entities"
+                observation_status = "catalog_mismatch"
+            elif len(name_rows) == 1:
+                row = name_rows[0]
+        elif len(name_rows) == 1 and not (panel.icon_key or panel.icon_hash):
+            row = name_rows[0]
+        elif len(name_rows) == 1:
+            reason = "icon identity does not match the catalog entity"
+            observation_status = "catalog_mismatch"
+        elif len(icon_rows) == 1:
+            row = icon_rows[0]
+        elif name_rows or icon_rows:
+            reason = "identity is ambiguous in the local catalog"
+            observation_status = "catalog_mismatch"
+        if row is not None:
+            color_signal = panel.signal_evidence.get("color", {})
+            comparable_color = panel.color and (not color_signal or color_signal.get("confidence", 0) >= .5)
+            colors = self._catalog_colors(row["id"]) if comparable_color and not row.get("generic_shore") else set()
+            if colors and panel.color.casefold() not in colors:
+                row = None
+                reason = "color evidence does not match the catalog entity"
+                observation_status = "catalog_mismatch"
+        elif reason is None and not normalized_name and not (panel.icon_key or panel.icon_hash):
+            reason = panel.diagnostic or "panel has no OCR text or icon identity"
+            observation_status = "low_confidence" if panel.diagnostic else "unreadable_panel"
+        elif reason is None:
+            reason = "OCR/icon identity is not in the local catalog"
+            observation_status = "catalog_mismatch"
+
+        confidence_values = [value for value in (panel.ocr_confidence if normalized_name else None, panel.icon_confidence if (panel.icon_key or panel.icon_hash) else None) if value is not None]
+        if row is not None and not confidence_values:
+            observation_status = "low_confidence"
+            reason = "missing identity confidence"
+        min_conf = 0.85 if (row is not None and row.get("_vowel_repaired")) else 0.5
+        if confidence_values and min(confidence_values) < min_conf:
+            observation_status = "low_confidence"
+            reason = (
+                "vowel-drop repaired banner identity requires >= 85% OCR confidence"
+                if min_conf > 0.5
+                else "panel identity confidence is below the safe threshold"
+            )
+
+        key = f"{row['canonical_id'] if row else normalized_name}:{panel.icon_key or ''}:{panel.icon_hash or ''}"
+        if debounce and observation_status == "recognized" and self._is_duplicate(key, panel.captured_at):
+            return None
+        if debounce and observation_status == "recognized":
+            self._last_key, self._last_at = key, panel.captured_at
+        if row is None:
+            return CatchPanelEvent(
+                captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
+                display_name=panel.ocr_text.strip() if panel.ocr_text and panel.ocr_text.strip() else None,
+                normalized_name=normalized_name, canonical_id=None, category=None, rank=None, rarity=None,
+                habitat=None,
+                type=None, icon_key=panel.icon_key, icon_hash=panel.icon_hash, color=panel.color,
+                confidence=min(confidence_values) if confidence_values else 0.0,
+                observation_status=observation_status, diagnostics=reason,
+                stamina_before=panel.stamina_before, stamina_after=panel.stamina_after,
+                food_item=panel.food_item, food_count=panel.food_count, catch_count=panel.catch_count,
+                ocr_confidence=panel.ocr_confidence, icon_confidence=panel.icon_confidence,
+                ocr_diagnostic=panel.ocr_diagnostic,
+                ownership=ownership, ownership_evidence=panel.ownership_evidence,
+                signal_evidence=panel.signal_evidence,
+            )
+        confidence = min(confidence_values) if confidence_values else 0.0
+        confidence = max(0.0, min(1.0, confidence))
+        missing_metrics = tuple(
+            key for key, value in (
+                ("stamina", panel.stamina_before if panel.stamina_before is not None and panel.stamina_after is not None else None),
+                ("food", panel.food_item if panel.food_item and panel.food_count is not None else None),
+                ("catch_count", panel.catch_count),
+            ) if value is None
+        )
+        metric_diagnostic = (
+            "optional metrics unavailable: " + ", ".join(missing_metrics)
+            if missing_metrics else None
+        )
+        disputed = self.database.catalog_disputed_fields(row["canonical_id"])
+        return CatchPanelEvent(
+            captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
+            display_name=panel.ocr_text.strip() if panel.ocr_text else row["canonical_name"],
+            normalized_name=normalized_name or normalize_ocr_text(row["canonical_name"]),
+            canonical_id=row["canonical_id"], category=row["category"],
+            rank=row["rank"] if "rank" not in disputed else None,
+            rarity=row["rarity"] if not disputed & {"rarity", "quality_label", "tier_color", "rarity_color"} else None,
+            habitat=row.get("habitat") if "habitat" not in disputed else None,
+            type=row["type"], icon_key=panel.icon_key or row["icon_key"], icon_hash=panel.icon_hash or row["icon_hash"],
+            color=panel.color, confidence=confidence, observation_status=observation_status,
+            catalog_status=row["verification_status"],
+            diagnostics=reason or panel.diagnostic or metric_diagnostic,
+            stamina_before=panel.stamina_before, stamina_after=panel.stamina_after,
+            food_item=panel.food_item, food_count=panel.food_count, catch_count=panel.catch_count,
+            ocr_confidence=panel.ocr_confidence, icon_confidence=panel.icon_confidence,
+            canonical_name=row["canonical_name"],
+            matched_alias=next((item.get("matched_alias") for item in name_rows if item["id"] == row["id"]), None),
+            ocr_diagnostic=panel.ocr_diagnostic,
+            ownership=ownership, ownership_evidence=panel.ownership_evidence,
+            signal_evidence=panel.signal_evidence,
+            activity_type=row.get("activity_type"),
+        )
+
+    process = recognize
+
+    def has_catalog_identity(self, value: str | None) -> bool:
+        """Return whether OCR text resolves to an owner catalog entity."""
+        return self.resolve_catalog_id(value) is not None
+
+    def is_exact_catalog_match(self, value: str | None) -> bool:
+        """Return True only when ``value`` resolves without vowel-drop repair."""
+        normalized = normalize_ocr_text(value)
+        rows = self._rows_for_name(normalized, allow_vowel_repair=False) if normalized else []
+        return len(rows) == 1
+
+    def resolve_catalog_id(self, value: str | None) -> str | None:
+        """Resolve a result label with the exact catch index, never the HUD matcher."""
+        normalized = normalize_ocr_text(value)
+        rows = self._rows_for_name(normalized) if normalized else []
+        return rows[0]["canonical_id"] if len(rows) == 1 else None
+
+    def resolve_catalog_name(self, value: str | None) -> str | None:
+        """Resolve a read-only observed label to one canonical catalog name.
+
+        This helper is intentionally separate from :meth:`recognize`: HUD
+        target text may be catalog-normalized for display, but it must never
+        become a catch event or persistence record.
+        """
+        normalized = normalize_ocr_text(value)
+        rows = self._rows_for_current_fish(normalized) if normalized else []
+        if len(rows) != 1:
+            return None
+        name = rows[0].get("canonical_name")
+        return str(name).strip() if name and str(name).strip() else None
+
+    def persist(self, session_id: int, event: CatchPanelEvent, *, observer_id: int | None = None) -> int | None:
+        """Persist recognized events; diagnostics are not recorded as false catches."""
+        ownership = _panel_ownership(event.ownership, event.ownership_evidence)
+        # Foreign/unknown banners are deliberately not even diagnostic rows:
+        # they must not affect panel history, catch counts, habitat, or session
+        # totals, and must not overwrite a previously recognized local event.
+        if ownership is not PanelOwnership.LOCAL_PLAYER:
+            return None
+        payload = {
+            "roi": event.roi, "icon_key": event.icon_key, "icon_hash": event.icon_hash,
+            "color": event.color, "diagnostics": event.diagnostics,
+            "display_name": event.display_name, "normalized_name": event.normalized_name,
+            "canonical_name": event.canonical_name, "matched_alias": event.matched_alias,
+            "ocr_diagnostic": event.ocr_diagnostic,
+            "ocr_confidence": event.ocr_confidence, "icon_confidence": event.icon_confidence,
+            "catalog_status": event.catalog_status,
+            "habitat": event.habitat,
+            "observation_status": event.observation_status, "stamina_delta": event.stamina_delta,
+            "panel_evidence": "raw-capture-roi",
+            "ownership": ownership.value,
+            "ownership_evidence": event.ownership_evidence,
+            "signal_evidence": event.signal_evidence,
+        }
+        if event.observation_status == "recognized":
+            if not event.frame_id or not event.canonical_id or not .5 <= event.confidence <= 1:
+                return None
+            row = self.database.connection.execute(
+                "SELECT category, canonical_name FROM catch_entities WHERE canonical_id=?", (event.canonical_id,)
+            ).fetchone()
+            if (row is None or event.category not in CHANGE_CATEGORIES or row["category"] != event.category
+                    or row["canonical_name"] != event.canonical_name):
+                return None
+        if event.observation_status == "recognized" and event.category in CHANGE_CATEGORIES:
+            # A capture frame is the idempotency boundary.  The overlay can be
+            # refreshed or a caller can retry persistence after a provider
+            # hiccup; neither path may count the same recognized result twice.
+            existing = self.database.catch_observation_for_frame(session_id, event.frame_id)
+            if existing is not None:
+                return int(existing["id"])
+            self.database.record_catch_panel_event(session_id, event, raw_observation=payload)
+            return self.database.record_catch(
+                session_id, observer_id=observer_id, fish_id=None, catch_entity_id=self._entity_id(event.canonical_id),
+                catch_name=event.canonical_name or event.display_name or event.normalized_name,
+                category=event.category or "aquatic_other",
+                # A recognized event is counted as an event, but a missing
+                # item count must remain unavailable rather than becoming 1.
+                catch_count=event.catch_count, observed_at=event.captured_at, confidence=event.confidence,
+                verification_status="observed", frame_id=event.frame_id, raw_observation=payload,
+                stamina_before=event.stamina_before, stamina_after=event.stamina_after,
+                food_name=event.food_item, food_count=event.food_count, habitat=event.habitat,
+                ownership=ownership.value, ownership_evidence=event.ownership_evidence,
+            )
+        self.database.record_catch_panel_event(session_id, event, raw_observation=payload)
+        # Diagnostics are not catches; do not create a false catch record.
+        return None
+
+    def _entity_id(self, canonical_id: str | None) -> int | None:
+        if not canonical_id:
+            return None
+        row = self.database.connection.execute("SELECT id FROM catch_entities WHERE canonical_id=?", (canonical_id,)).fetchone()
+        return int(row[0]) if row else None
+
+    def _rows_for_name(self, normalized_name: str, *, allow_vowel_repair: bool = True) -> list[dict[str, Any]]:
+        connection = self.database.connection
+        version = connection.total_changes, connection.execute("PRAGMA data_version").fetchone()[0]
+        if getattr(self, "_catch_lookup_version", None) != version:
+            lookup = {}
+            by_id = {}
+            self._invalid_catch_ids = self.database.ambiguous_catalog_ids()
+            for table, alias_table, foreign_key, predicate in (
+                ("catch_entities", "catch_entity_aliases", "catch_entity_id",
+                 "active=1 AND verification_status NOT IN ('conflict','stale')"),
+                ("catalog_entities", "catalog_entity_aliases", "catalog_entity_id",
+                 "active=1 AND domain IN ('fish','shore','shore_creatures','sea_creatures','insects') "
+                 "AND source_reference_id IS NOT NULL "
+                 "AND verification_status IN ('observed','verified','community')"),
+            ):
+                indexed = {}
+                for record in connection.execute(f"SELECT * FROM {table} WHERE {predicate}"):
+                    item = dict(record)
+                    if table == "catalog_entities" and item["domain"] == "fish" and item["canonical_id"] not in by_id:
+                        # Generic fish without a catch projection are context only.
+                        continue
+                    if table == "catalog_entities" and item["canonical_id"] not in by_id:
+                        item["generic_shore"] = True
+                        item["activity_type"] = (
+                            "insect_catch" if item["domain"] == "insects" else "shellfish_pickup"
+                        )
+                        if item["category"] not in CHANGE_CATEGORIES - {"fish"}:
+                            item["category"] = "shore_other"
+                    # Project aliases from either table onto one canonical receipt.
+                    preferred = by_id.setdefault(item["canonical_id"], item)
+                    indexed[item["id"]] = preferred
+                    for key in _comparison_keys(item["canonical_name"]):
+                        lookup.setdefault(key, {})[item["canonical_id"]] = preferred
+                for entity_id, alias in connection.execute(
+                    f"SELECT {foreign_key}, alias FROM {alias_table} "
+                    "WHERE verification_status NOT IN ('stale','conflict') ORDER BY alias"
+                ):
+                    item = indexed.get(entity_id)
+                    if item is not None:
+                        for key in _comparison_keys(alias):
+                            lookup.setdefault(key, {}).setdefault(item["canonical_id"], {**item, "matched_alias": alias})
+            self._catch_lookup = lookup
+            self._catch_vowel_index = tuple(
+                (cid, item, tuple(_folded_words(item.get("canonical_name"))))
+                for cid, item in by_id.items()
+                if len(_folded_words(item.get("canonical_name"))) >= 2
+            )
+            self._catch_lookup_version = version
+        matches = {}
+        for key in sorted(_comparison_keys(normalized_name)):
+            matches.update(self._catch_lookup.get(key, {}))
+        matches.update(self._catch_lookup.get(normalized_name, {}))
+        if matches:
+            return [] if matches.keys() & self._invalid_catch_ids else list(matches.values())
+        if not allow_vowel_repair:
+            return []
+        return _unique_vowel_drop_match(
+            normalized_name,
+            getattr(self, "_catch_vowel_index", ()),
+            self._invalid_catch_ids,
+        )
+
+    def _rows_for_current_fish(self, normalized_name: str) -> list[dict[str, Any]]:
+        """Return exact current-HUD matches across supported catalog domains.
+
+        The HUD lane is a context lane, not a catch receipt.  It uses a strict
+        identity gate, but it must not be limited to the legacy ``fish`` table:
+        Petit Planet uses the same HUD pattern for shore creatures and other
+        catalog-backed activities.  Canonical names are accepted only from the
+        local catalog with provenance; aliases still require explicit
+        verification.  Comparison keys normalize casing, Unicode/legacy
+        encoding, and accents; they never accept a substring.
+        """
+        keys = _comparison_keys(normalized_name)
+        if not keys:
+            return []
+        connection = self.database.connection
+        # One index per recognizer. Include writes on this connection and
+        # external commits so a catalog refresh invalidates the exact matches.
+        version = connection.total_changes, connection.execute("PRAGMA data_version").fetchone()[0]
+        if getattr(self, "_lookup_version", None) != version:
+            lookup = {}
+            entities: dict[tuple[str, int], dict[str, Any]] = {}
+            for table, predicate in (
+                ("catch_entities", "active=1 AND category='fish' AND verification_status NOT IN ('stale','conflict')"),
+                ("catalog_entities", "active=1 AND source_reference_id IS NOT NULL "
+                 "AND verification_status IN ('observed','verified','community')"),
+            ):
+                for row in connection.execute(f"SELECT * FROM {table} WHERE {predicate}"):
+                    entity = dict(row)
+                    key = (table, int(entity["id"]))
+                    entities[key] = entity
+            for _entity_key, entity in entities.items():
+                for lookup_key in _comparison_keys(entity["canonical_name"]):
+                    lookup.setdefault(lookup_key, {})[entity["canonical_id"]] = entity
+            for table, alias_table, foreign_key in (
+                ("catch_entities", "catch_entity_aliases", "catch_entity_id"),
+                ("catalog_entities", "catalog_entity_aliases", "catalog_entity_id"),
+            ):
+                aliases = connection.execute(
+                    f"SELECT {foreign_key}, alias FROM {alias_table} WHERE verification_status='verified'"
+                )
+                for entity_id, alias in aliases:
+                    entity = entities.get((table, int(entity_id)))
+                    if entity is not None:
+                        for alias_key in _comparison_keys(alias):
+                            lookup.setdefault(alias_key, {})[entity["canonical_id"]] = entity
+            self._lookup = lookup
+            self._current_entities = tuple(entities.values())
+            self._invalid_hud_ids = self.database.ambiguous_catalog_ids()
+            self._lookup_version = version
+        matches = {}
+        for key in keys:
+            matches.update(self._lookup.get(key, {}))
+        if matches:
+            return [] if matches.keys() & self._invalid_hud_ids else list(matches.values())
+
+        # PP-OCRv5 can drop Vietnamese vowel glyphs while retaining the word
+        # shape (for example ``Cua Mt Trng`` for ``Cua Mặt Trăng``).  Permit a
+        # unique, conservative token-subsequence repair for HUD context only.
+        # This path never feeds ``recognize`` or persistence and rejects
+        # single-token/substring guesses such as ``Blue`` for ``Blue Minnow``.
+        def folded_words(value: str) -> list[str]:
+            folded = unicodedata.normalize("NFKD", value.casefold())
+            folded = "".join(char for char in folded if not unicodedata.combining(char))
+            folded = folded.replace("đ", "d")
+            return re.findall(r"[a-z0-9]+", folded)
+
+        observed_words = folded_words(normalized_name)
+        if len(observed_words) < 2:
+            return []
+
+        def token_is_safe_subsequence(observed: str, canonical: str) -> bool:
+            if not observed or len(canonical) < len(observed):
+                return False
+            if len(canonical) - len(observed) > 1:
+                return False
+            cursor = 0
+            for char in observed:
+                cursor = canonical.find(char, cursor)
+                if cursor < 0:
+                    return False
+                cursor += 1
+            return True
+
+        fuzzy = {}
+        for entity in getattr(self, "_current_entities", ()):
+            canonical_words = folded_words(str(entity.get("canonical_name") or ""))
+            if len(canonical_words) != len(observed_words):
+                continue
+            if all(token_is_safe_subsequence(observed, canonical)
+                   for observed, canonical in zip(observed_words, canonical_words)):
+                fuzzy[entity["canonical_id"]] = entity
+        return list(fuzzy.values()) if len(fuzzy) == 1 and not fuzzy.keys() & self._invalid_hud_ids else []
+
+    def _rows_for_icon(self, icon_key: str | None, icon_hash: str | None) -> list[dict[str, Any]]:
+        if not icon_key and not icon_hash:
+            return []
+        conditions, params = [], []
+        if icon_key:
+            conditions.append("icon_key=?")
+            params.append(icon_key)
+        if icon_hash:
+            conditions.append("icon_hash=?")
+            params.append(icon_hash)
+        rows = [dict(row) for row in self.database.connection.execute(
+            f"SELECT * FROM catch_entities WHERE active=1 AND verification_status NOT IN ('conflict','stale') "
+            f"AND ({' OR '.join(conditions)}) ORDER BY id", params
+        )]
+        invalid = self.database.ambiguous_catalog_ids()
+        return [] if any(row["canonical_id"] in invalid for row in rows) else rows
+
+    def _catalog_colors(self, entity_id: int) -> set[str]:
+        colors = set()
+        for row in self.database.connection.execute(
+            "SELECT evidence_json FROM visual_evidence WHERE catch_entity_id=? AND evidence_json IS NOT NULL", (entity_id,),
+        ):
+            try:
+                evidence = json.loads(row["evidence_json"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(evidence, dict) and evidence.get("color"):
+                colors.add(str(evidence["color"]).casefold())
+        return colors
+
+    def _is_duplicate(self, key: str, current: datetime | str) -> bool:
+        if self._last_key != key or self.debounce_seconds == 0 or self._last_at is None:
+            return False
+        def as_seconds(value: datetime | str) -> float:
+            if isinstance(value, datetime):
+                return value.timestamp()
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        return 0 <= as_seconds(current) - as_seconds(self._last_at) <= self.debounce_seconds
+
+
+__all__ = ["CatchPanelFrame", "CatchPanelEvent", "CatchPanelRecognizer", "IconProvider", "UnavailableIconProvider", "normalize_ocr_text"]

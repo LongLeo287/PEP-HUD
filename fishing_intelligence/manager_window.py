@@ -1,0 +1,5287 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Pure-Native Tk/PIL/Win32 Management Window for PEP HUD v1.0.0.
+
+Single lightweight entry point for ``PEP-HUD.exe`` (ZERO WebView2, ZERO
+Electron, 0% GPU bloat):
+- Warm cozy Petit Planet colors & bundled game PNG icons blended with
+  HoYoPlay's modern rounded-card layout, pill toggle switches, gold-ring
+  radios, capsule CTAs, left sub-navigation, and custom floating tray menu.
+- Live Dark & Light mode switching with zero white-box hover glare.
+- Win32 single-instance mutex + wake event: launching a second instance brings
+  the existing Management Window (even when hidden to System Tray) to the
+  foreground instead of spawning a duplicate process.
+- 3 focused tabs: ``Profiles`` (active account pill, UIDs, 06:00 server reset
+  region, Star Code, rescan, delete), ``History`` (session list + compact KPI
+  pill strip + interactive search/group/tier filter & sortable 100%-localized
+  item table, zero CSV), ``Settings`` (HoYoPlay left sub-nav: General & Theme,
+  Row 3 10-icon pills, Data & System, SemVer GitHub Releases 1-click updater).
+- Native Win32 ``Shell_NotifyIconW`` System Tray with custom rounded popup.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+from ctypes import wintypes
+from dataclasses import dataclass, replace
+from datetime import datetime
+from hashlib import sha256
+import logging
+import os
+from pathlib import Path
+import queue
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+from typing import Any, Callable, Mapping, Sequence
+import webbrowser
+
+from .activity import (
+    DEFAULT_SERVER_REGION,
+    GATHER_CATEGORIES,
+    SERVER_REGION_SPECS,
+    SUPPORTED_SERVER_REGIONS,
+    activity_tier_token,
+    local_reset_hhmm_for_region,
+    server_reset_day_key,
+    valid_coin_value,
+)
+from .app_paths import (
+    HISTORY_DB_NAME,
+    OVERLAY_SETTINGS_NAME,
+    PROFILES_DB_NAME,
+    STATUS_BAR_SETTINGS_NAME,
+    USER_STATE_DB_NAME,
+    _copy_file_atomic,
+    _copy_sqlite_safe,
+    bootstrap_config_path,
+    is_directory_writable,
+    resolve_app_root,
+    resolve_data_dir,
+    write_data_dir_override,
+)
+from .assets import (
+    resolve_asset_root,
+    resolve_branding_icon,
+    resolve_branding_logo,
+    resolve_donate_qr,
+    resolve_entity_icon,
+)
+from .hud_render import (
+    _draw_cozy_sprite,
+    _load_cached_pil_icon,
+    pil_available,
+    resolve_status_category_icon,
+)
+from .i18n import (
+    APP_VERSION,
+    DEFAULT_EDITION,
+    DEFAULT_LANGUAGE,
+    LocaleInfo,
+    get_active_edition,
+    get_locale_info,
+    list_selectable_locales,
+    normalize_edition,
+    normalize_language,
+    t,
+)
+from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code
+from .overlay_control import (
+    is_game_running,
+    is_overlay_running,
+    request_overlay_stop,
+    request_overlay_uid_rescan,
+)
+from .overlay_history import OverlayHistory, os_local_time
+from .overlay_settings import (
+    OverlaySettings,
+    OverlaySettingsStore,
+    STATUS_GATHER_CATEGORY_KEYS,
+    StatusBarSettingsStore,
+)
+from .tray import (
+    CMD_CHECK_UPDATES,
+    CMD_EXIT_APP,
+    CMD_OPEN_DATA_FOLDER,
+    CMD_OPEN_MANAGER,
+    CMD_RESCAN_UID,
+    CMD_TOGGLE_OVERLAY,
+    CMD_TOGGLE_THEME,
+    TrayFloatingMenu,
+    Win32SystemTray,
+)
+from .ui_theme import (
+    ManagerPalette,
+    normalize_theme,
+    resolve_live_status,
+    resolve_manager_palette,
+)
+from .updater import (
+    UpdateCheckResult,
+    check_for_update,
+    download_and_verify_update,
+    sha256_file,
+    stage_portable_update,
+)
+
+
+_LOG = logging.getLogger(__name__)
+_RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_RUN_REG_VALUE = "PEPHUD"
+_ERROR_ALREADY_EXISTS = 183
+_EVENT_MODIFY_STATE = 0x0002
+_SYNCHRONIZE = 0x00100000
+_DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+_DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
+_SPI_GETWORKAREA = 0x0030
+
+# Official project & support links (clickable from Settings -> About & Legal)
+GITHUB_REPO_URL = "https://github.com/LongLeo287/PEP-HUD"
+GITHUB_RELEASES_URL = f"{GITHUB_REPO_URL}/releases"
+GITHUB_ISSUES_URL = f"{GITHUB_REPO_URL}/issues"
+DONATE_URL = f"{GITHUB_REPO_URL}#support"
+
+_SERVER_REGION_SHORT_LABELS: dict[str, tuple[str, str]] = {
+    "asia": ("Asia", "UTC+8"),
+    "america": ("America", "UTC-5"),
+    "europe": ("Europe", "UTC+1"),
+    "tw_hk_mo": ("TW, HK, MO", "UTC+8"),
+}
+
+# Ordered canonical item group keys for History filter dropdown
+HISTORY_ITEM_GROUP_KEYS: tuple[str, ...] = (
+    "fish",
+    "shellfish",
+    "insect",
+    "coin",
+    *GATHER_CATEGORIES,
+)
+
+
+# ---------------------------------------------------------------------------
+# Single-Instance Win32 Mutex + Wake Event Guard
+# ---------------------------------------------------------------------------
+
+
+class SingleInstanceGuard:
+    """Named Win32 mutex + auto-reset wake event for single-instance PEP HUD."""
+
+    def __init__(self, scope_id: str | None = None) -> None:
+        raw = scope_id or os.path.normcase(str(resolve_app_root().resolve()))
+        digest = sha256(raw.encode("utf-8")).hexdigest()[:24]
+        self.mutex_name = f"Local\\PEPHUD.ManagerInstance.{digest}"
+        self.wake_event_name = f"Local\\PEPHUD.ManagerWake.{digest}"
+        self._mutex_handle: int = 0
+        self._wake_handle: int = 0
+        self._kernel32 = None
+        self.acquired: bool = False
+
+    def _k32(self):
+        if self._kernel32 is None:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+            k32.CreateMutexW.restype = wintypes.HANDLE
+            k32.CreateEventW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
+            k32.CreateEventW.restype = wintypes.HANDLE
+            k32.OpenEventW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
+            k32.OpenEventW.restype = wintypes.HANDLE
+            k32.SetEvent.argtypes = (wintypes.HANDLE,)
+            k32.SetEvent.restype = wintypes.BOOL
+            k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            k32.WaitForSingleObject.restype = wintypes.DWORD
+            k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            k32.CloseHandle.restype = wintypes.BOOL
+            self._kernel32 = k32
+        return self._kernel32
+
+    def acquire(self) -> bool:
+        """Acquire primary instance lock; returns False if another instance owns it."""
+        if sys.platform != "win32":
+            self.acquired = True
+            return True
+        k32 = self._k32()
+        ctypes.set_last_error(0)
+        handle = k32.CreateMutexW(None, False, self.mutex_name)
+        err = ctypes.get_last_error()
+        if not handle:
+            return False
+        if err == _ERROR_ALREADY_EXISTS:
+            k32.CloseHandle(handle)
+            self.acquired = False
+            return False
+        self._mutex_handle = int(handle)
+        wake = k32.CreateEventW(None, False, False, self.wake_event_name)
+        self._wake_handle = int(wake or 0)
+        self.acquired = True
+        return True
+
+    def signal_existing(self) -> bool:
+        """Wake the already-running Management Window and ask it to come to foreground."""
+        if sys.platform != "win32":
+            return False
+        k32 = self._k32()
+        handle = k32.OpenEventW(_EVENT_MODIFY_STATE | _SYNCHRONIZE, False, self.wake_event_name)
+        if handle:
+            try:
+                return bool(k32.SetEvent(handle))
+            finally:
+                k32.CloseHandle(handle)
+        return False
+
+    def poll_wake_requested(self) -> bool:
+        """Consume a pending wake signal from a second launch attempt."""
+        if sys.platform != "win32" or not self._wake_handle:
+            return False
+        return self._k32().WaitForSingleObject(wintypes.HANDLE(self._wake_handle), 0) == 0
+
+    def release(self) -> None:
+        """Release mutex and wake event handles (idempotent)."""
+        if sys.platform == "win32" and self._kernel32 is not None:
+            for attr in ("_wake_handle", "_mutex_handle"):
+                h = getattr(self, attr, 0)
+                if h:
+                    try:
+                        self._kernel32.CloseHandle(wintypes.HANDLE(h))
+                    except Exception:
+                        pass
+                    setattr(self, attr, 0)
+        self.acquired = False
+
+
+# ---------------------------------------------------------------------------
+# HKCU Windows Startup Helper (Zero Admin Required)
+# ---------------------------------------------------------------------------
+
+
+def default_startup_command() -> str:
+    """Return the command line registered under HKCU Run when enabled."""
+    if getattr(sys, "frozen", False):
+        return f'"{Path(sys.executable).resolve()}" --minimized'
+    pythonw = Path(sys.executable).resolve().with_name("pythonw.exe")
+    exe = pythonw if pythonw.is_file() else Path(sys.executable).resolve()
+    return f'"{exe}" -X utf8 -m fishing_intelligence.manager_window --minimized'
+
+
+def get_start_with_windows(*, value_name: str = _RUN_REG_VALUE, winreg_mod=None) -> bool:
+    """Read-only check whether ``PEPHUD`` is registered under HKCU Run."""
+    if sys.platform != "win32" and winreg_mod is None:
+        return False
+    if winreg_mod is None:
+        try:
+            import winreg as winreg_mod  # type: ignore[no-redef]
+        except ImportError:
+            return False
+    try:
+        with winreg_mod.OpenKey(winreg_mod.HKEY_CURRENT_USER, _RUN_REG_PATH, 0, winreg_mod.KEY_READ) as key:
+            val, _kind = winreg_mod.QueryValueEx(key, value_name)
+            return bool(isinstance(val, str) and val.strip())
+    except OSError:
+        return False
+
+
+def set_start_with_windows(
+    enabled: bool,
+    *,
+    command: str | None = None,
+    value_name: str = _RUN_REG_VALUE,
+    winreg_mod=None,
+) -> bool:
+    """Enable or disable ``HKCU\\...\\Run\\PEPHUD`` cleanly without admin privileges."""
+    if sys.platform != "win32" and winreg_mod is None:
+        return False
+    if winreg_mod is None:
+        try:
+            import winreg as winreg_mod  # type: ignore[no-redef]
+        except ImportError:
+            return False
+    try:
+        with winreg_mod.CreateKeyEx(
+            winreg_mod.HKEY_CURRENT_USER, _RUN_REG_PATH, 0, winreg_mod.KEY_SET_VALUE,
+        ) as key:
+            if enabled:
+                cmd = command or default_startup_command()
+                winreg_mod.SetValueEx(key, value_name, 0, winreg_mod.REG_SZ, cmd)
+            else:
+                try:
+                    winreg_mod.DeleteValue(key, value_name)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError as exc:
+        _LOG.warning("Unable to update HKCU Run key: %s", exc)
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Portable Data Folder Migration Helper
+# ---------------------------------------------------------------------------
+
+
+def relocate_data_folder(
+    current_dir: Path,
+    target_dir: Path,
+    *,
+    bootstrap_path: Path | None = None,
+) -> Path:
+    """Safely copy active portable DBs & settings to ``target_dir`` and persist override."""
+    src = Path(current_dir).resolve()
+    dst = Path(target_dir).expanduser().resolve()
+    if not is_directory_writable(dst):
+        raise PermissionError(f"Thư mục không có quyền ghi: {dst}")
+    dst.mkdir(parents=True, exist_ok=True)
+    if src != dst and src.is_dir():
+        for db_name in (HISTORY_DB_NAME, PROFILES_DB_NAME, USER_STATE_DB_NAME):
+            src_db = src / db_name
+            dst_db = dst / db_name
+            if src_db.is_file() and not dst_db.exists():
+                _copy_sqlite_safe(src_db, dst_db)
+        for cfg_name in (OVERLAY_SETTINGS_NAME, STATUS_BAR_SETTINGS_NAME):
+            src_cfg = src / cfg_name
+            dst_cfg = dst / cfg_name
+            if src_cfg.is_file() and not dst_cfg.exists():
+                _copy_file_atomic(src_cfg, dst_cfg)
+    write_data_dir_override(dst, bootstrap_path=bootstrap_path)
+    return dst
+
+
+# ---------------------------------------------------------------------------
+# Session History Projection, Localization, Filtering & Sorting Helpers
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SessionSummaryRow:
+    """Aggregated view of one recorded session for the History tab."""
+
+    session_id: str
+    uid: str | None
+    server_day_key: str
+    time_range: str
+    duration_text: str
+    stamina_spent: int | None
+    coins_total: int
+    fauna_counts: Mapping[str, int]
+    fauna_purple: int
+    fauna_gold: int
+    gather_counts: Mapping[str, int]
+    items: tuple[dict[str, Any], ...]
+    ended_at: str | None = None
+
+
+_GROUP_ALIAS_MAP: dict[str, str] = {
+    "catch": "fish",
+    "fish": "fish",
+    "shellfish_pickup": "shellfish",
+    "shellfish": "shellfish",
+    "shore": "shellfish",
+    "shore_creatures": "shellfish",
+    "insect_catch": "insect",
+    "insect": "insect",
+    "insects": "insect",
+    "coin_pickup": "coin",
+    "coin": "coin",
+    "coins": "coin",
+    "dough": "coin",
+    "wood": "wood",
+    "gather_wood": "wood",
+    "sap": "sap",
+    "gather_sap": "sap",
+    "ore": "ore",
+    "gather_ore": "ore",
+    "fruit": "fruit",
+    "fruits": "fruit",
+    "fruit_harvest": "fruit",
+    "gather_fruit": "fruit",
+    "flower": "flower",
+    "flowers": "flower",
+    "flower_harvest": "flower",
+    "gather_flower": "flower",
+    "shell": "shell",
+    "shells": "shell",
+    "gather_shell": "shell",
+    "coral": "coral",
+    "coral_branch": "coral",
+    "gather_coral": "coral",
+    "gather_coral_branch": "coral",
+    "mushroom": "mushroom",
+    "mushrooms": "mushroom",
+    "gather_mushroom": "mushroom",
+    "weed": "weed",
+    "weeds": "weed",
+    "gather_weed": "weed",
+    "crop": "crop",
+    "crops": "crop",
+    "crop_harvest": "crop",
+    "gather_crop": "crop",
+}
+
+
+def normalize_item_group_key(raw_category: str | None) -> str:
+    """Normalize a raw DB event/category token into a canonical History group key."""
+    token = str(raw_category or "").strip().casefold()
+    if not token:
+        return ""
+    return _GROUP_ALIAS_MAP.get(token, token)
+
+
+def localize_item_group(raw_category: str | None, locale: str = DEFAULT_LANGUAGE) -> str:
+    """Return the 100% localized display label for a session item group."""
+    lang = normalize_language(locale)
+    key = normalize_item_group_key(raw_category)
+    if key in ("fish", "shellfish", "insect"):
+        return t(f"fauna.{key}", lang)
+    if key == "coin":
+        return t("status_bar.coins", lang)
+    if key in GATHER_CATEGORIES:
+        return t(f"gather.{key}", lang)
+    return "—" if not key else key
+
+
+def localize_item_tier(raw_tier: str | None, locale: str = DEFAULT_LANGUAGE) -> str:
+    """Return the 100% localized display label for an item quality/rarity tier."""
+    lang = normalize_language(locale)
+    token = str(raw_tier or "").strip().casefold()
+    if not token:
+        return "—"
+    if token == "gold":
+        return t("tiers.gold", lang)
+    if token == "purple":
+        return t("tiers.purple", lang)
+    if token in ("white", "grey", "gray", "common"):
+        return t("tiers.white", lang)
+    return "—"
+
+
+def _tier_sort_rank(raw_tier: str | None) -> int:
+    token = str(raw_tier or "").strip().casefold()
+    if token == "gold":
+        return 3
+    if token == "purple":
+        return 2
+    if token in ("white", "grey", "gray", "common"):
+        return 1
+    return 0
+
+
+def filter_and_sort_session_items(
+    items: Sequence[Mapping[str, Any]],
+    *,
+    query: str = "",
+    group_key: str = "all",
+    tier_key: str = "all",
+    sort_column: str = "qty",
+    sort_descending: bool = True,
+    locale: str = DEFAULT_LANGUAGE,
+) -> list[dict[str, Any]]:
+    """Filter session detail items by search text/group/tier and sort cleanly."""
+    q = str(query or "").strip().casefold()
+    gfilter = str(group_key or "all").strip().casefold()
+    tfilter = str(tier_key or "all").strip().casefold()
+
+    filtered: list[dict[str, Any]] = []
+    for raw in items:
+        item = dict(raw)
+        name = str(item.get("name") or "")
+        gkey = normalize_item_group_key(item.get("category"))
+        raw_tier = str(item.get("tier") or "").strip().casefold() or None
+        if q and q not in name.casefold():
+            continue
+        if gfilter and gfilter != "all" and gkey != gfilter:
+            continue
+        if tfilter == "gold" and raw_tier != "gold":
+            continue
+        elif tfilter == "purple" and raw_tier != "purple":
+            continue
+        elif tfilter == "common" and raw_tier in ("gold", "purple"):
+            continue
+        item["_group_key"] = gkey
+        item["_group_label"] = localize_item_group(gkey, locale)
+        item["_tier_label"] = localize_item_tier(raw_tier, locale)
+        filtered.append(item)
+
+    col = sort_column if sort_column in ("name", "category", "tier", "qty") else "qty"
+    # Stable two-pass sort so ties always order cleanly by name ascending
+    filtered.sort(key=lambda x: str(x.get("name") or "").casefold())
+    if col == "name":
+        filtered.sort(key=lambda x: str(x.get("name") or "").casefold(), reverse=sort_descending)
+    elif col == "category":
+        filtered.sort(key=lambda x: str(x.get("_group_label") or "").casefold(), reverse=sort_descending)
+    elif col == "tier":
+        filtered.sort(key=lambda x: _tier_sort_rank(x.get("tier")), reverse=sort_descending)
+    else:
+        filtered.sort(key=lambda x: int(x.get("quantity") or 0), reverse=sort_descending)
+    return filtered
+
+
+def _format_duration(seconds: float | None, *, ongoing_label: str = "Đang chạy") -> str:
+    if seconds is None:
+        return ongoing_label
+    total = max(0, int(round(seconds)))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def _format_time_range(started_iso: str, ended_iso: str | None, *, ongoing_label: str) -> str:
+    try:
+        start_dt = os_local_time(datetime.fromisoformat(started_iso))
+        start_text = start_dt.strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        start_text = str(started_iso)[:16]
+    if not ended_iso:
+        return f"{start_text} – {ongoing_label}"
+    try:
+        end_dt = os_local_time(datetime.fromisoformat(ended_iso))
+        end_text = end_dt.strftime("%H:%M")
+    except ValueError:
+        end_text = str(ended_iso)[11:16]
+    return f"{start_text} – {end_text}"
+
+
+def load_session_summaries(
+    history_path: Path,
+    *,
+    uid: str | None = None,
+    server_day: str | None = None,
+    locale: str = DEFAULT_LANGUAGE,
+    limit: int = 100,
+) -> tuple[list[SessionSummaryRow], list[str]]:
+    """Read recorded process sessions + breakdowns read-only from ``overlay-history.sqlite3``."""
+    path = Path(history_path)
+    if not path.is_file():
+        return [], []
+    ongoing_label = t("history.ongoing", locale)
+    summaries: list[SessionSummaryRow] = []
+    all_dates: set[str] = set()
+    try:
+        with OverlayHistory(path, read_only=True) as hist:
+            sessions = hist.sessions(recent_limit=limit, uid=uid)
+            status_by_proc: dict[str, list[dict[str, Any]]] = {}
+            for srow in hist.status_sessions():
+                pid_key = str(srow.get("process_session_id") or "")
+                status_by_proc.setdefault(pid_key, []).append(srow)
+            for row in sessions:
+                sid = str(row["session_id"])
+                row_uid = row.get("uid")
+                proc_statuses = status_by_proc.get(sid, [])
+                day_key = None
+                if proc_statuses:
+                    day_key = str(proc_statuses[-1].get("server_day_key") or "")
+                if not day_key:
+                    try:
+                        started_dt = datetime.fromisoformat(str(row["started_at"]))
+                        day_key = server_reset_day_key(started_dt, DEFAULT_SERVER_REGION)
+                    except ValueError:
+                        day_key = str(row["started_at"])[:10]
+                all_dates.add(day_key)
+                if server_day and day_key != server_day:
+                    continue
+                events = hist.history(sid, uid=uid)
+                fauna_counts = {"fish": 0, "shellfish": 0, "insect": 0}
+                fauna_purple = 0
+                fauna_gold = 0
+                gather_counts = {cat: 0 for cat in GATHER_CATEGORIES}
+                coins_total = 0
+                stamina_spent: int | None = None
+                for st_row in proc_statuses:
+                    st_metrics = hist.status_metrics(str(st_row["status_session_id"]))
+                    spent_val = st_metrics.get("stamina_spent_today", st_metrics.get("stamina_spent"))
+                    if isinstance(spent_val, int) and spent_val >= 0:
+                        stamina_spent = (stamina_spent or 0) + spent_val
+                if stamina_spent is None:
+                    sm = hist.session_metrics(sid)
+                    if isinstance(sm.get("stamina_spent"), int):
+                        stamina_spent = sm["stamina_spent"]
+
+                grouped_items: dict[tuple[str, str, str | None], dict[str, Any]] = {}
+                event_stamina_sum = 0
+                has_event_stamina = False
+                for ev in events:
+                    etype = str(ev.get("event_type") or "")
+                    cat = str(ev.get("category") or "").strip().casefold()
+                    if cat == "coral_branch":
+                        cat = "coral"
+                    qty = ev.get("quantity")
+                    qty_int = int(qty) if isinstance(qty, int) and qty > 0 else 1
+                    ev_stam = ev.get("stamina_spent")
+                    if isinstance(ev_stam, int) and ev_stam > 0:
+                        event_stamina_sum += ev_stam
+                        has_event_stamina = True
+                    if etype == "coin_pickup":
+                        coins_total += qty_int
+                    elif etype in {"catch", "shellfish_pickup", "insect_catch"}:
+                        fkey = "fish" if etype == "catch" else ("shellfish" if etype == "shellfish_pickup" else "insect")
+                        fauna_counts[fkey] += 1
+                        tier = activity_tier_token(ev.get("tier"))
+                        if tier == "purple":
+                            fauna_purple += 1
+                        elif tier == "gold":
+                            fauna_gold += 1
+                        sell = valid_coin_value(ev.get("sell_value"))
+                        if sell is not None:
+                            coins_total += sell * qty_int
+                    elif etype in {"gather", "flower_harvest", "fruit_harvest", "crop_harvest"}:
+                        gcat = cat
+                        if etype == "flower_harvest":
+                            gcat = "flower"
+                        elif etype == "fruit_harvest":
+                            gcat = "fruit"
+                        elif etype == "crop_harvest":
+                            gcat = "crop"
+                        if gcat in gather_counts:
+                            gather_counts[gcat] += qty_int
+
+                    item_name = str(ev.get("name") or ev.get("canonical_id") or "—")
+                    item_tier = activity_tier_token(ev.get("tier")) if etype in {"catch", "shellfish_pickup", "insect_catch"} else None
+                    item_cat = normalize_item_group_key(cat or etype)
+                    gkey = (item_name, item_cat, item_tier)
+                    bucket = grouped_items.setdefault(
+                        gkey,
+                        {"name": item_name, "category": item_cat, "tier": item_tier, "quantity": 0},
+                    )
+                    bucket["quantity"] += qty_int
+
+                if stamina_spent is None and has_event_stamina:
+                    stamina_spent = event_stamina_sum
+
+                summaries.append(
+                    SessionSummaryRow(
+                        session_id=sid,
+                        uid=str(row_uid) if row_uid else None,
+                        server_day_key=day_key,
+                        time_range=_format_time_range(str(row["started_at"]), row.get("ended_at"), ongoing_label=ongoing_label),
+                        duration_text=_format_duration(row.get("duration_seconds"), ongoing_label=ongoing_label),
+                        stamina_spent=stamina_spent,
+                        coins_total=coins_total,
+                        fauna_counts=fauna_counts,
+                        fauna_purple=fauna_purple,
+                        fauna_gold=fauna_gold,
+                        gather_counts=gather_counts,
+                        items=tuple(sorted(grouped_items.values(), key=lambda x: (-x["quantity"], x["name"]))),
+                        ended_at=str(row["ended_at"]) if row.get("ended_at") else None,
+                    )
+                )
+    except (OSError, sqlite3.Error) as exc:
+        _LOG.debug("load_session_summaries read failed: %s", exc)
+        return [], []
+    return summaries, sorted(all_dates, reverse=True)
+
+
+# ---------------------------------------------------------------------------
+# Pure-Native Cozy PIL / Canvas Widget Primitives (Zero Hover Glare)
+# ---------------------------------------------------------------------------
+
+
+def _apply_win32_dark_titlebar(window, is_dark: bool) -> None:
+    """Ask Windows 10/11 DWM to match the native titlebar with Dark/Light mode."""
+    if sys.platform != "win32":
+        return
+    try:
+        window.update_idletasks()
+        hwnd = int(window.wm_frame(), 16)
+        if not hwnd:
+            return
+        dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+        val = ctypes.c_int(1 if is_dark else 0)
+        for attr in (_DWMWA_USE_IMMERSIVE_DARK_MODE, _DWMWA_USE_IMMERSIVE_DARK_MODE_OLD):
+            res = dwmapi.DwmSetWindowAttribute(
+                wintypes.HWND(hwnd),
+                wintypes.DWORD(attr),
+                ctypes.byref(val),
+                ctypes.sizeof(val),
+            )
+            if res == 0:
+                break
+    except Exception:
+        pass
+
+
+def _render_rounded_photo(
+    master,
+    width: int,
+    height: int,
+    radius: int,
+    *,
+    fill: str,
+    outline: str | None,
+    bg_fill: str,
+    outline_width: int = 1,
+):
+    """Render an anti-aliased 2x-supersampled rounded rectangle onto ``bg_fill``."""
+    if not pil_available() or width <= 2 or height <= 2:
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+
+        s = 2
+        w2, h2 = width * s, height * s
+        r2 = min(radius * s, w2 // 2, h2 // 2)
+        base = Image.new("RGBA", (w2, h2), bg_fill)
+        draw = ImageDraw.Draw(base)
+        ow = max(1, outline_width * s) if outline else 0
+        draw.rounded_rectangle(
+            (0, 0, w2 - 1, h2 - 1),
+            radius=r2,
+            fill=fill,
+            outline=outline if outline else None,
+            width=ow,
+        )
+        out = base.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+        return ImageTk.PhotoImage(out, master=master)
+    except Exception:
+        return None
+
+
+def _draw_canvas_rounded_box(
+    canvas,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    radius: float,
+    *,
+    fill: str,
+    outline: str = "",
+    width: float = 1.0,
+) -> None:
+    """Fallback pure-Tk Canvas rounded rectangle when Pillow is absent."""
+    r = max(1.0, min(radius, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
+    pts = [
+        x1 + r, y1,
+        x2 - r, y1,
+        x2, y1,
+        x2, y1 + r,
+        x2, y2 - r,
+        x2, y2,
+        x2 - r, y2,
+        x1 + r, y2,
+        x1, y2,
+        x1, y2 - r,
+        x1, y1 + r,
+        x1, y1,
+    ]
+    canvas.create_polygon(pts, smooth=True, fill=fill, outline=outline, width=width if outline else 0)
+
+
+def _measure_text_px(widget, text: str, family: str, size: int, *, bold: bool = False) -> int:
+    """Measure exact pixel width of ``text`` at the active Windows DPI."""
+    if not text:
+        return 0
+    try:
+        import tkinter.font as tkfont
+
+        f = tkfont.Font(root=widget, family=family, size=size, weight="bold" if bold else "normal")
+        return int(f.measure(text))
+    except Exception:
+        return int(round(len(text) * (size * 0.95)))
+
+
+def _elide_text_px(
+    widget,
+    text: str,
+    family: str,
+    size: int,
+    max_px: int,
+    *,
+    bold: bool = False,
+) -> str:
+    """Truncate ``text`` cleanly with ``…`` so its rendered width stays ``<= max_px``."""
+    if not text or max_px <= 0:
+        return ""
+    if _measure_text_px(widget, text, family, size, bold=bold) <= max_px:
+        return text
+    ell = "…"
+    lo, hi = 0, len(text)
+    best = ell
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        cand = text[:mid].rstrip() + ell
+        if _measure_text_px(widget, cand, family, size, bold=bold) <= max_px:
+            best = cand
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
+def _primary_monitor_work_area(window) -> tuple[int, int, int, int]:
+    """Return ``(left, top, right, bottom)`` of the usable monitor work area."""
+    sw = max(800, int(window.winfo_screenwidth()))
+    sh = max(600, int(window.winfo_screenheight()))
+    if sys.platform == "win32":
+        try:
+            rect = wintypes.RECT()
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            if user32.SystemParametersInfoW(_SPI_GETWORKAREA, 0, ctypes.byref(rect), 0):
+                wa_w = int(rect.right - rect.left)
+                wa_h = int(rect.bottom - rect.top)
+                # Guard against coordinate-space mismatch when process is DPI-unaware vs physical work area
+                if 640 <= wa_w <= sw + 64 and 480 <= wa_h <= sh + 64:
+                    return (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))
+        except Exception:
+            pass
+    return (0, 0, sw, max(540, sh - 44))
+
+
+def _create_icon_photo(
+    master,
+    icon_key: str,
+    size_px: int,
+    *,
+    is_dark: bool,
+    asset_root: Path | None,
+):
+    """Load a crisp bundled Petit Planet PNG icon or render a matching mini-sprite."""
+    if not pil_available():
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+
+        if icon_key in ("stamina", "coins"):
+            s = 2
+            img = Image.new("RGBA", (size_px * s, size_px * s), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(img)
+            _draw_cozy_sprite(
+                img,
+                draw,
+                icon_key,
+                size_px * s / 2.0,
+                size_px * s / 2.0,
+                size_px * s * 0.86,
+                is_dark=is_dark,
+                asset_root=asset_root,
+            )
+            final = img.resize((size_px, size_px), Image.Resampling.LANCZOS)
+            return ImageTk.PhotoImage(final, master=master)
+
+        icon_path = resolve_status_category_icon(icon_key, asset_root)
+        if icon_path is None:
+            return None
+        sprite = _load_cached_pil_icon(icon_path, size_px, normalize_bbox=True)
+        if sprite is None:
+            return None
+        canvas_img = Image.new("RGBA", (size_px, size_px), (0, 0, 0, 0))
+        ox = (size_px - sprite.width) // 2
+        oy = (size_px - sprite.height) // 2
+        canvas_img.alpha_composite(sprite, (ox, oy))
+        return ImageTk.PhotoImage(canvas_img, master=master)
+    except Exception:
+        return None
+
+
+def _build_ui_primitives(tk_mod):
+    """Build pure-Tk custom widget classes bound cleanly to the active tkinter module."""
+
+    class RoundedCard(tk_mod.Frame):
+        """Elevated HoYoPlay x Petit Planet rounded container with crisp anti-aliased border."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            radius: int = 12,
+            padx: int = 14,
+            pady: int = 11,
+            use_alt: bool = False,
+        ) -> None:
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._radius = radius
+            self._use_alt = use_alt
+            self._bg_photo = None
+            self._last_size: tuple[int, int] = (0, 0)
+            outer_bg = parent_bg or palette.window_bg
+            super().__init__(master, bg=outer_bg, bd=0, highlightthickness=0)
+            self._bg_canvas = tk_mod.Canvas(self, bg=outer_bg, bd=0, highlightthickness=0)
+            self._bg_canvas.place(x=0, y=0, relwidth=1.0, relheight=1.0)
+            fill = palette.card_alt if use_alt else palette.card_bg
+            self.body = tk_mod.Frame(self, bg=fill, bd=0, highlightthickness=0)
+            self.body.pack(fill="both", expand=True, padx=padx, pady=pady)
+            tk_mod.Misc.lower(self._bg_canvas)
+            self.bind("<Configure>", self._on_resize)
+
+        def _on_resize(self, _event=None) -> None:
+            self._redraw(force=False)
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            outer_bg = self._parent_bg or palette.window_bg
+            fill = palette.card_alt if self._use_alt else palette.card_bg
+            self.configure(bg=outer_bg)
+            self._bg_canvas.configure(bg=outer_bg)
+            self.body.configure(bg=fill)
+            self._redraw(force=True)
+
+        def _redraw(self, *, force: bool = True) -> None:
+            w = max(int(self.winfo_width()), 20)
+            h = max(int(self.winfo_height()), 20)
+            if not force and (w, h) == self._last_size:
+                return
+            self._last_size = (w, h)
+            p = self._palette
+            outer_bg = self._parent_bg or p.window_bg
+            fill = p.card_alt if self._use_alt else p.card_bg
+            self._bg_canvas.delete("all")
+            self._bg_photo = _render_rounded_photo(
+                self, w, h, self._radius,
+                fill=fill, outline=p.card_border, bg_fill=outer_bg, outline_width=1,
+            )
+            if self._bg_photo is not None:
+                self._bg_canvas.create_image(0, 0, anchor="nw", image=self._bg_photo)
+            else:
+                _draw_canvas_rounded_box(
+                    self._bg_canvas, 1, 1, w - 1, h - 1, self._radius,
+                    fill=fill, outline=p.card_border, width=1.0,
+                )
+
+    class CozyCapsuleButton(tk_mod.Canvas):
+        """Rounded HoYoPlay capsule button with zero white-box hover glare."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            text: str,
+            command: Callable[[], None] | None = None,
+            palette: ManagerPalette,
+            variant: str = "secondary",
+            parent_bg: str | None = None,
+            height: int = 34,
+            min_width: int = 84,
+            padx: int = 16,
+            radius: int | None = None,
+            lead_icon: str | None = None,
+            state: str = "normal",
+            badge_dot: bool = False,
+            font_size: int = 9,
+            bold: bool | None = None,
+        ) -> None:
+            self._text = text
+            self._command = command
+            self._palette = palette
+            self._variant = variant
+            self._parent_bg = parent_bg
+            self._height = height
+            self._min_width = min_width
+            self._padx = padx
+            self._radius = radius if radius is not None else height // 2
+            self._lead_icon = lead_icon
+            self._state = "disabled" if str(state) == "disabled" else "normal"
+            self._badge_dot = bool(badge_dot)
+            self._font_size = font_size
+            self._bold = (variant == "primary") if bold is None else bool(bold)
+            self._hovered = False
+            self._pressed = False
+            self._photo = None
+            bg = parent_bg or palette.card_bg
+            w = self._compute_width(master)
+            super().__init__(
+                master, width=w, height=height, bg=bg, bd=0, highlightthickness=0,
+                cursor="hand2" if self._state == "normal" else "",
+            )
+            self.bind("<Enter>", self._on_enter)
+            self.bind("<Leave>", self._on_leave)
+            self.bind("<ButtonPress-1>", self._on_press)
+            self.bind("<ButtonRelease-1>", self._on_release)
+            self.bind("<Configure>", lambda _e: self._redraw())
+            self._redraw()
+
+        def _compute_width(self, host=None) -> int:
+            tw = _measure_text_px(
+                host or self.master,
+                self._text,
+                self._palette.font_family,
+                self._font_size,
+                bold=self._bold,
+            )
+            icon_extra = 28 if self._lead_icon == "play" else (18 if self._lead_icon else 0)
+            dot_extra = 12 if self._badge_dot else 0
+            est = tw + self._padx * 2 + icon_extra + dot_extra + 4
+            return max(self._min_width, est)
+
+        def cget(self, key: str):
+            if key == "state":
+                return self._state
+            if key == "text":
+                return self._text
+            return super().cget(key)
+
+        def configure(self, cnf=None, **kw):
+            changed = False
+            if "text" in kw:
+                self._text = str(kw.pop("text"))
+                changed = True
+            if "state" in kw:
+                self._state = "disabled" if str(kw.pop("state")) == "disabled" else "normal"
+                changed = True
+            if "variant" in kw:
+                self._variant = str(kw.pop("variant"))
+                changed = True
+            if "lead_icon" in kw:
+                self._lead_icon = kw.pop("lead_icon")
+                changed = True
+            if "bold" in kw:
+                self._bold = bool(kw.pop("bold"))
+                changed = True
+            if "style" in kw:
+                # Backward-compatible mapping from ttk style names if ever called
+                st = str(kw.pop("style"))
+                self._variant = "primary" if "Accent" in st else "secondary"
+                changed = True
+            if "badge_dot" in kw:
+                self._badge_dot = bool(kw.pop("badge_dot"))
+                changed = True
+            if "command" in kw:
+                self._command = kw.pop("command")
+            if kw or cnf:
+                super().configure(cnf, **kw)
+            if changed:
+                super().configure(
+                    width=self._compute_width(),
+                    cursor="hand2" if self._state == "normal" else "",
+                )
+                self._redraw()
+
+        config = configure
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.card_bg)
+            self._redraw()
+
+        def _colors(self) -> tuple[str, str | None, str]:
+            p = self._palette
+            disabled = self._state == "disabled"
+            if self._variant == "primary":
+                if disabled:
+                    return (p.pill_bg, p.card_border, p.muted)
+                if self._pressed:
+                    return (p.accent_gold_pressed, p.accent_gold_pressed, p.accent_gold_fg)
+                if self._hovered:
+                    return (p.accent_gold_hover, p.accent_gold_hover, p.accent_gold_fg)
+                return (p.accent_gold, p.accent_gold, p.accent_gold_fg)
+            if self._variant == "danger":
+                if disabled:
+                    return (p.pill_bg, p.card_border, p.muted)
+                if self._hovered:
+                    return (p.danger_hover, p.danger_border, p.danger_fg)
+                return (p.danger_bg, p.danger_border, p.danger_fg)
+            # secondary / default
+            if disabled:
+                return (p.input_readonly_bg, p.card_border, p.muted)
+            if self._hovered:
+                return (p.pill_hover, p.input_focus if not p.is_dark else p.pill_border, p.fg)
+            return (p.pill_bg, p.pill_border, p.fg)
+
+        def _redraw(self) -> None:
+            w = self._compute_width()
+            h = self._height
+            p = self._palette
+            parent_bg = self._parent_bg or p.card_bg
+            fill, outline, fg = self._colors()
+            self.delete("all")
+            self._photo = _render_rounded_photo(
+                self, w, h, self._radius,
+                fill=fill, outline=outline, bg_fill=parent_bg, outline_width=1,
+            )
+            if self._photo is not None:
+                self.create_image(0, 0, anchor="nw", image=self._photo)
+            else:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, self._radius, fill=fill, outline=outline or "")
+
+            cy = h / 2.0
+            font_spec = (p.font_family, self._font_size, "bold") if self._bold else (p.font_family, self._font_size)
+            tw = _measure_text_px(self, self._text, p.font_family, self._font_size, bold=self._bold)
+            if self._lead_icon == "play":
+                # HoYoPlay-inspired dark circle play emblem centered cleanly with label
+                r = 10.5
+                gap = 8.0
+                content_w = (2.0 * r) + gap + tw
+                x0 = max(10.0, (w - content_w) / 2.0)
+                cx = x0 + r
+                circle_bg = p.accent_gold_fg if self._state != "disabled" else p.muted
+                tri_fg = p.accent_gold if self._state != "disabled" else p.pill_bg
+                self.create_oval(cx - r, cy - r, cx + r, cy + r, fill=circle_bg, outline="")
+                self.create_polygon(cx - 2.6, cy - 4.4, cx - 2.6, cy + 4.4, cx + 4.8, cy, fill=tri_fg, outline="")
+                self.create_text(cx + r + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
+            elif self._lead_icon == "stop":
+                sq = 4.2
+                gap = 8.0
+                content_w = (2.0 * sq) + gap + tw
+                x0 = max(12.0, (w - content_w) / 2.0)
+                cx = x0 + sq
+                self.create_rectangle(cx - sq, cy - sq, cx + sq, cy + sq, fill=fg, outline="")
+                self.create_text(cx + sq + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
+            else:
+                tx = (w / 2.0) - (4 if self._badge_dot else 0)
+                self.create_text(tx, cy, text=self._text, anchor="center", fill=fg, font=font_spec)
+
+            if self._badge_dot and self._state != "disabled":
+                dx, dy = w - 11, 10
+                self.create_oval(dx - 4, dy - 4, dx + 4, dy + 4, fill=p.status_red_dot, outline=fill, width=1.2)
+
+        def _on_enter(self, _e) -> None:
+            if self._state == "normal":
+                self._hovered = True
+                self._redraw()
+
+        def _on_leave(self, _e) -> None:
+            self._hovered = False
+            self._pressed = False
+            self._redraw()
+
+        def _on_press(self, _e) -> None:
+            if self._state == "normal":
+                self._pressed = True
+                self._redraw()
+
+        def _on_release(self, event) -> None:
+            was_pressed = self._pressed
+            self._pressed = False
+            self._redraw()
+            if was_pressed and self._state == "normal" and self._command is not None:
+                if 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height():
+                    self._command()
+
+    class CozyToggleSwitch(tk_mod.Canvas):
+        """HoYoPlay-style smooth pill toggle switch bound to a ``tk.BooleanVar``."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            variable,
+            command: Callable[[], None] | None = None,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+        ) -> None:
+            self._var = variable
+            self._command = command
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._hovered = False
+            self._photo = None
+            self._box_w, self._box_h = 46, 24
+            bg = parent_bg or palette.card_bg
+            super().__init__(
+                master, width=self._box_w, height=self._box_h, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+            )
+            self.bind("<Enter>", lambda _e: self._set_hover(True))
+            self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonRelease-1>", self._toggle)
+            self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
+            self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def _on_destroy(self, _e) -> None:
+            try:
+                self._var.trace_remove("write", self._trace_id)
+            except Exception:
+                pass
+
+        def _safe_redraw(self) -> None:
+            try:
+                if self.winfo_exists():
+                    self._redraw()
+            except Exception:
+                pass
+
+        def _set_hover(self, val: bool) -> None:
+            self._hovered = val
+            self._redraw()
+
+        def _toggle(self, _e=None) -> None:
+            self._var.set(not bool(self._var.get()))
+            if self._command is not None:
+                self._command()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.card_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            on = bool(self._var.get())
+            parent_bg = self._parent_bg or p.card_bg
+            track_col = (p.toggle_on_hover if self._hovered else p.toggle_on_bg) if on else (
+                p.toggle_off_hover if self._hovered else p.toggle_off_bg
+            )
+            thumb_col = p.toggle_thumb_on if on else p.toggle_thumb_off
+            self.delete("all")
+            if pil_available():
+                from PIL import Image, ImageDraw, ImageTk
+
+                s = 2
+                w2, h2 = self._box_w * s, self._box_h * s
+                img = Image.new("RGBA", (w2, h2), parent_bg)
+                draw = ImageDraw.Draw(img)
+                draw.rounded_rectangle((0, 0, w2 - 1, h2 - 1), radius=h2 // 2, fill=track_col)
+                pad = 3 * s
+                d = h2 - 2 * pad
+                tx = (w2 - pad - d) if on else pad
+                draw.ellipse((tx, pad, tx + d, pad + d), fill=thumb_col)
+                out = img.convert("RGB").resize((self._box_w, self._box_h), Image.Resampling.LANCZOS)
+                self._photo = ImageTk.PhotoImage(out, master=self)
+                self.create_image(0, 0, anchor="nw", image=self._photo)
+            else:
+                _draw_canvas_rounded_box(self, 1, 1, self._box_w - 1, self._box_h - 1, self._box_h / 2, fill=track_col)
+                tx1 = (self._box_w - 21) if on else 3
+                self.create_oval(tx1, 3, tx1 + 18, 21, fill=thumb_col, outline="")
+
+    class CozyRadioOption(tk_mod.Frame):
+        """HoYoPlay-style gold-ring radio control with optional ``Đề xuất`` pill badge."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            text: str,
+            value: str,
+            variable,
+            command: Callable[[], None] | None = None,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            badge_text: str | None = None,
+        ) -> None:
+            self._text = text
+            self._value = value
+            self._var = variable
+            self._command = command
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._badge_text = badge_text
+            self._hovered = False
+            bg = parent_bg or palette.card_bg
+            super().__init__(master, bg=bg, bd=0, highlightthickness=0, cursor="hand2")
+
+            self._ring = tk_mod.Canvas(self, width=20, height=20, bg=bg, bd=0, highlightthickness=0, cursor="hand2")
+            self._ring.pack(side="left", padx=(0, 7))
+            self._lbl = tk_mod.Label(
+                self, text=text, bg=bg, fg=palette.fg,
+                font=(palette.font_family, 10), cursor="hand2",
+            )
+            self._lbl.pack(side="left")
+            self._badge_lbl = None
+            if badge_text:
+                self._badge_lbl = tk_mod.Label(
+                    self,
+                    text=f" {badge_text} ",
+                    bg=palette.badge_bg,
+                    fg=palette.badge_fg,
+                    font=(palette.font_family, 8, "bold"),
+                    padx=5,
+                    pady=1,
+                    cursor="hand2",
+                )
+                self._badge_lbl.pack(side="left", padx=(8, 0))
+
+            for w in [self, self._ring, self._lbl] + ([self._badge_lbl] if self._badge_lbl else []):
+                w.bind("<Enter>", lambda _e: self._set_hover(True))
+                w.bind("<Leave>", lambda _e: self._set_hover(False))
+                w.bind("<ButtonRelease-1>", self._select)
+
+            self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
+            self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def cget(self, key: str):
+            if key == "text":
+                return self._text
+            return super().cget(key)
+
+        def _on_destroy(self, _e) -> None:
+            try:
+                self._var.trace_remove("write", self._trace_id)
+            except Exception:
+                pass
+
+        def _safe_redraw(self) -> None:
+            try:
+                if self.winfo_exists():
+                    self._redraw()
+            except Exception:
+                pass
+
+        def _set_hover(self, val: bool) -> None:
+            self._hovered = val
+            self._redraw()
+
+        def _select(self, _e=None) -> None:
+            if self._var.get() != self._value:
+                self._var.set(self._value)
+            if self._command is not None:
+                self._command()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            bg = self._parent_bg or palette.card_bg
+            self.configure(bg=bg)
+            self._ring.configure(bg=bg)
+            self._lbl.configure(bg=bg, fg=palette.fg, font=(palette.font_family, 10))
+            if self._badge_lbl is not None:
+                self._badge_lbl.configure(bg=palette.badge_bg, fg=palette.badge_fg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            selected = str(self._var.get()) == self._value
+            self._ring.delete("all")
+            if selected:
+                self._ring.create_oval(2, 2, 18, 18, outline=p.accent_gold, width=2.0)
+                self._ring.create_oval(6, 6, 14, 14, fill=p.accent_gold, outline="")
+                self._lbl.configure(fg=p.fg, font=(p.font_family, 10, "bold"))
+            else:
+                ring_col = p.accent_gold if self._hovered else p.input_border
+                self._ring.create_oval(2, 2, 18, 18, outline=ring_col, width=1.6)
+                self._lbl.configure(fg=p.fg if self._hovered else p.fg_secondary, font=(p.font_family, 10))
+
+    class CozyGatherPill(tk_mod.Canvas):
+        """Row-3 gather category pill with real bundled game PNG icon & toggle state."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            category: str,
+            text: str,
+            variable,
+            icon_photo=None,
+            command: Callable[[], None] | None = None,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+        ) -> None:
+            self._category = category
+            self._text = text
+            self._var = variable
+            self._icon_photo = icon_photo
+            self._command = command
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._hovered = False
+            self._bg_photo = None
+            self._box_w, self._box_h = 104, 40
+            bg = parent_bg or palette.card_bg
+            super().__init__(
+                master, width=self._box_w, height=self._box_h, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+            )
+            self.bind("<Enter>", lambda _e: self._set_hover(True))
+            self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonRelease-1>", self._toggle)
+            self.bind("<Configure>", lambda _e: self._redraw())
+            self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
+            self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def cget(self, key: str):
+            if key == "text":
+                return self._text
+            return super().cget(key)
+
+        def _on_destroy(self, _e) -> None:
+            try:
+                self._var.trace_remove("write", self._trace_id)
+            except Exception:
+                pass
+
+        def _safe_redraw(self) -> None:
+            try:
+                if self.winfo_exists():
+                    self._redraw()
+            except Exception:
+                pass
+
+        def _set_hover(self, val: bool) -> None:
+            self._hovered = val
+            self._redraw()
+
+        def _toggle(self, _e=None) -> None:
+            self._var.set(not bool(self._var.get()))
+            if self._command is not None:
+                self._command()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.card_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            actual_w = int(self.winfo_width())
+            w = actual_w if actual_w > 1 else self._box_w
+            h = self._box_h
+            on = bool(self._var.get())
+            parent_bg = self._parent_bg or p.card_bg
+            if on:
+                fill = p.card_hover if self._hovered else p.card_alt
+                outline = p.accent_gold
+                fg = p.fg
+            else:
+                fill = p.pill_bg if self._hovered else p.input_bg
+                outline = p.pill_border if self._hovered else p.card_border
+                fg = p.muted
+
+            self.delete("all")
+            self._bg_photo = _render_rounded_photo(
+                self, w, h, 10, fill=fill, outline=outline, bg_fill=parent_bg, outline_width=1,
+            )
+            if self._bg_photo is not None:
+                self.create_image(0, 0, anchor="nw", image=self._bg_photo)
+            else:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 10, fill=fill, outline=outline)
+
+            cy = h / 2.0
+            tx = 10
+            if self._icon_photo is not None:
+                self.create_image(16, cy, image=self._icon_photo, anchor="center")
+                tx = 28
+            font_spec = (p.font_family, 9, "bold") if on else (p.font_family, 9)
+            max_text_px = max(18, w - tx - 22)
+            shown = _elide_text_px(self, self._text, p.font_family, 9, max_text_px, bold=on)
+            self.create_text(tx, cy, text=shown, anchor="w", fill=fg, font=font_spec)
+
+            # Right check indicator dot (strictly inside allocated width)
+            cx = w - 12
+            if on:
+                self.create_oval(cx - 5, cy - 5, cx + 5, cy + 5, fill=p.accent_gold, outline="")
+                self.create_line(cx - 2.4, cy + 0.2, cx - 0.5, cy + 2.2, cx + 2.7, cy - 2.0, fill=p.accent_gold_fg, width=1.6)
+            else:
+                self.create_oval(cx - 5, cy - 5, cx + 5, cy + 5, outline=p.input_border, width=1.3)
+
+    class CozyEntry(tk_mod.Frame):
+        """Rounded border input field with optional placeholder and zero grey glare."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            textvariable,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            readonly: bool = False,
+            placeholder: str = "",
+            width: int = 20,
+            height: int = 34,
+        ) -> None:
+            self._var = textvariable
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._readonly = readonly
+            self._placeholder = placeholder
+            self._focused = False
+            self._showing_placeholder = False
+            self._height = height
+            self._bg_photo = None
+            outer_bg = parent_bg or palette.card_bg
+            super().__init__(master, bg=outer_bg, height=height, bd=0, highlightthickness=0)
+            self.pack_propagate(False)
+            self._canvas = tk_mod.Canvas(self, bg=outer_bg, height=height, bd=0, highlightthickness=0)
+            self._canvas.place(x=0, y=0, relwidth=1.0, relheight=1.0)
+            fill = palette.input_readonly_bg if readonly else palette.input_bg
+            self.entry = tk_mod.Entry(
+                self,
+                textvariable=None if placeholder else textvariable,
+                width=width,
+                bd=0,
+                highlightthickness=0,
+                bg=fill,
+                fg=palette.muted if readonly else palette.fg,
+                readonlybackground=fill,
+                disabledbackground=fill,
+                disabledforeground=palette.muted,
+                insertbackground=palette.accent_gold,
+                selectbackground=palette.tree_sel_bg,
+                selectforeground=palette.tree_sel_fg,
+                font=(palette.font_family, 9),
+                state="readonly" if readonly else "normal",
+            )
+            self.entry.pack(fill="both", expand=True, padx=10, pady=6)
+            tk_mod.Misc.lower(self._canvas)
+            self.bind("<Configure>", lambda _e: self._redraw())
+            self.entry.bind("<FocusIn>", self._on_focus_in)
+            self.entry.bind("<FocusOut>", self._on_focus_out)
+            if placeholder and not readonly:
+                self.entry.bind("<KeyRelease>", self._sync_var_from_entry)
+                self._sync_entry_from_var()
+            self._redraw()
+
+        def _sync_entry_from_var(self) -> None:
+            val = self._var.get()
+            self.entry.delete(0, "end")
+            if val:
+                self._showing_placeholder = False
+                self.entry.configure(fg=self._palette.fg)
+                self.entry.insert(0, val)
+            elif not self._focused and self._placeholder:
+                self._showing_placeholder = True
+                self.entry.configure(fg=self._palette.muted)
+                self.entry.insert(0, self._placeholder)
+
+        def _sync_var_from_entry(self, _e=None) -> None:
+            if not self._showing_placeholder:
+                self._var.set(self.entry.get())
+
+        def _on_focus_in(self, _e=None) -> None:
+            self._focused = True
+            if self._showing_placeholder:
+                self._showing_placeholder = False
+                self.entry.delete(0, "end")
+                self.entry.configure(fg=self._palette.fg)
+            self._redraw()
+
+        def _on_focus_out(self, _e=None) -> None:
+            self._focused = False
+            if self._placeholder and not self._readonly:
+                cur = self.entry.get()
+                self._var.set(cur)
+                if not cur:
+                    self._showing_placeholder = True
+                    self.entry.configure(fg=self._palette.muted)
+                    self.entry.insert(0, self._placeholder)
+            self._redraw()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            outer_bg = self._parent_bg or palette.card_bg
+            fill = palette.input_readonly_bg if self._readonly else palette.input_bg
+            fg = palette.muted if (self._readonly or self._showing_placeholder) else palette.fg
+            self.configure(bg=outer_bg)
+            self._canvas.configure(bg=outer_bg)
+            self.entry.configure(
+                bg=fill, fg=fg,
+                readonlybackground=fill, disabledbackground=fill,
+                insertbackground=palette.accent_gold,
+                selectbackground=palette.tree_sel_bg, selectforeground=palette.tree_sel_fg,
+            )
+            self._redraw()
+
+        def _redraw(self) -> None:
+            actual_w = int(self.winfo_width())
+            w = actual_w if actual_w > 1 else 40
+            h = max(int(self.winfo_height()), self._height)
+            p = self._palette
+            outer_bg = self._parent_bg or p.card_bg
+            fill = p.input_readonly_bg if self._readonly else p.input_bg
+            outline = p.input_focus if (self._focused and not self._readonly) else p.input_border
+            self._canvas.delete("all")
+            self._bg_photo = _render_rounded_photo(
+                self, w, h, 9, fill=fill, outline=outline, bg_fill=outer_bg, outline_width=1,
+            )
+            if self._bg_photo is not None:
+                self._canvas.create_image(0, 0, anchor="nw", image=self._bg_photo)
+            else:
+                _draw_canvas_rounded_box(self._canvas, 1, 1, w - 1, h - 1, 9, fill=fill, outline=outline)
+
+    class CozyDropdown(tk_mod.Canvas):
+        """Modern dark/light rounded dropdown replacing ugly grey Windows ttk.Combobox."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            textvariable,
+            values: Sequence[str] = (),
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            width: int = 210,
+            height: int = 34,
+            on_select: Callable[[], None] | None = None,
+        ) -> None:
+            self._var = textvariable
+            self._values: tuple[str, ...] = tuple(values)
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._width = width
+            self._height = height
+            self._on_select = on_select
+            self._callbacks: list[Callable[..., Any]] = []
+            self._hovered = False
+            self._open = False
+            self._popup = None
+            self._bg_photo = None
+            bg = parent_bg or palette.card_bg
+            super().__init__(
+                master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+            )
+            self.bind("<Enter>", lambda _e: self._set_hover(True))
+            self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonRelease-1>", self._toggle_popup)
+            self.bind("<Configure>", lambda _e: self._redraw())
+            self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
+            self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def _on_destroy(self, _e) -> None:
+            self._close_popup()
+            try:
+                self._var.trace_remove("write", self._trace_id)
+            except Exception:
+                pass
+
+        def _safe_redraw(self) -> None:
+            try:
+                if self.winfo_exists():
+                    self._redraw()
+            except Exception:
+                pass
+
+        def configure(self, cnf=None, **kw):
+            if "values" in kw:
+                self._values = tuple(kw.pop("values"))
+            if "width" in kw:
+                self._width = int(kw["width"])
+            if kw or cnf:
+                super().configure(cnf, **kw)
+            self._redraw()
+
+        config = configure
+
+        def cget(self, key: str):
+            if key == "values":
+                return self._values
+            if key == "text":
+                return str(self._var.get())
+            return super().cget(key)
+
+        def bind(self, sequence=None, func=None, add=None):
+            if sequence == "<<ComboboxSelected>>" and func is not None:
+                self._callbacks.append(func)
+                return ""
+            return super().bind(sequence, func, add)
+
+        def get(self) -> str:
+            return str(self._var.get())
+
+        def set(self, value: str) -> None:
+            self._var.set(value)
+
+        def _set_hover(self, val: bool) -> None:
+            self._hovered = val
+            self._redraw()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            self._close_popup()
+            super().configure(bg=self._parent_bg or palette.card_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            actual_w = int(self.winfo_width())
+            w = actual_w if actual_w > 1 else self._width
+            h = self._height
+            p = self._palette
+            parent_bg = self._parent_bg or p.card_bg
+            fill = p.pill_hover if self._hovered else p.input_bg
+            outline = p.input_focus if (self._open or self._hovered) else p.input_border
+            self.delete("all")
+            self._bg_photo = _render_rounded_photo(
+                self, w, h, 9, fill=fill, outline=outline, bg_fill=parent_bg, outline_width=1,
+            )
+            if self._bg_photo is not None:
+                self.create_image(0, 0, anchor="nw", image=self._bg_photo)
+            else:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 9, fill=fill, outline=outline)
+
+            val = str(self._var.get() or "")
+            shown = _elide_text_px(self, val, p.font_family, 9, max(24, w - 32))
+            cy = h / 2.0
+            self.create_text(11, cy, text=shown, anchor="w", fill=p.fg, font=(p.font_family, 9))
+            # Crisp chevron
+            cx = w - 14
+            self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=p.muted, width=1.6)
+
+        def _close_popup(self) -> None:
+            pop = self._popup
+            self._popup = None
+            self._open = False
+            if pop is not None:
+                try:
+                    pop.destroy()
+                except Exception:
+                    pass
+            self._safe_redraw()
+
+        def _choose(self, value: str) -> None:
+            self._close_popup()
+            self._var.set(value)
+            if self._on_select is not None:
+                self._on_select()
+            for cb in list(self._callbacks):
+                cb(None)
+
+        def _toggle_popup(self, _e=None) -> None:
+            if self._popup is not None:
+                self._close_popup()
+                return
+            if not self._values:
+                return
+            p = self._palette
+            self._open = True
+            self._redraw()
+
+            pop = tk_mod.Toplevel(self.winfo_toplevel())
+            self._popup = pop
+            pop.withdraw()
+            pop.overrideredirect(True)
+            pop.attributes("-topmost", True)
+            pop.configure(bg=p.popup_border)
+
+            inner = tk_mod.Frame(pop, bg=p.popup_bg, bd=0, highlightthickness=0)
+            inner.pack(fill="both", expand=True, padx=1, pady=1)
+
+            row_h = 30
+            visible = min(len(self._values), 9)
+            w = max(self.winfo_width(), self._width, 160)
+            max_val_w = max((len(v) * 7 + 30 for v in self._values), default=w)
+            w = min(max(w, max_val_w), 420)
+            list_h = visible * row_h + 8
+
+            scroll_canvas = tk_mod.Canvas(inner, width=w, height=list_h, bg=p.popup_bg, bd=0, highlightthickness=0)
+            scroll_canvas.pack(side="left", fill="both", expand=True)
+            items_frame = tk_mod.Frame(scroll_canvas, bg=p.popup_bg, bd=0, highlightthickness=0)
+            win_id = scroll_canvas.create_window((0, 0), window=items_frame, anchor="nw", width=w)
+
+            cur_val = str(self._var.get())
+            for val in self._values:
+                is_cur = val == cur_val
+                row = tk_mod.Label(
+                    items_frame,
+                    text=f"  {val}",
+                    anchor="w",
+                    bg=p.tree_sel_bg if is_cur else p.popup_bg,
+                    fg=p.accent_gold if (is_cur and p.is_dark) else (p.tree_sel_fg if is_cur else p.fg),
+                    font=(p.font_family, 9, "bold") if is_cur else (p.font_family, 9),
+                    pady=5,
+                    padx=6,
+                    cursor="hand2",
+                )
+                row.pack(fill="x", padx=4, pady=1)
+                row.bind("<Enter>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_hover))
+                row.bind("<Leave>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_bg))
+                row.bind("<ButtonRelease-1>", lambda _e, v=val: self._choose(v))
+
+            items_frame.update_idletasks()
+            scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
+            if len(self._values) > visible:
+                scroll_canvas.bind(
+                    "<MouseWheel>",
+                    lambda e: scroll_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+                )
+                items_frame.bind(
+                    "<MouseWheel>",
+                    lambda e: scroll_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+                )
+
+            rx = self.winfo_rootx()
+            ry = self.winfo_rooty() + self.winfo_height() + 3
+            sh = pop.winfo_screenheight()
+            sw = pop.winfo_screenwidth()
+            if ry + list_h + 12 > sh:
+                ry = max(8, self.winfo_rooty() - list_h - 6)
+            if rx + w + 12 > sw:
+                rx = max(8, sw - w - 12)
+            pop.geometry(f"{w + 2}x{list_h + 2}+{rx}+{ry}")
+            pop.deiconify()
+            pop.lift()
+            pop.focus_force()
+            pop.bind("<Escape>", lambda _e: self._close_popup())
+            pop.bind("<FocusOut>", lambda _e: self.after(20, self._check_focus_close))
+            scroll_canvas.itemconfigure(win_id, width=w)
+
+        def _check_focus_close(self) -> None:
+            pop = self._popup
+            if pop is None:
+                return
+            try:
+                focused = pop.focus_get()
+                if focused is None or focused.winfo_toplevel() != pop:
+                    self._close_popup()
+            except Exception:
+                self._close_popup()
+
+    class CozySlider(tk_mod.Canvas):
+        """HoYoPlay-style smooth honey-gold horizontal slider bound to ``tk.DoubleVar``."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            variable,
+            from_: float = 20.0,
+            to: float = 100.0,
+            command: Callable[[], None] | None = None,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            width: int = 260,
+            height: int = 26,
+        ) -> None:
+            self._var = variable
+            self._from = float(from_)
+            self._to = float(to)
+            self._command = command
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._width = width
+            self._height = height
+            self._hovered = False
+            self._dragging = False
+            bg = parent_bg or palette.card_bg
+            super().__init__(
+                master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+            )
+            self.bind("<Enter>", lambda _e: self._set_hover(True))
+            self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonPress-1>", self._on_press)
+            self.bind("<B1-Motion>", self._on_drag)
+            self.bind("<ButtonRelease-1>", self._on_release)
+            self.bind("<Configure>", lambda _e: self._redraw())
+            self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
+            self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def _on_destroy(self, _e) -> None:
+            try:
+                self._var.trace_remove("write", self._trace_id)
+            except Exception:
+                pass
+
+        def _safe_redraw(self) -> None:
+            try:
+                if self.winfo_exists():
+                    self._redraw()
+            except Exception:
+                pass
+
+        def _set_hover(self, val: bool) -> None:
+            self._hovered = val
+            self._redraw()
+
+        def _set_from_x(self, x: float) -> None:
+            actual_w = int(self.winfo_width())
+            w = actual_w if actual_w > 1 else self._width
+            pad = 12.0
+            span = max(1.0, w - 2 * pad)
+            ratio = max(0.0, min(1.0, (x - pad) / span))
+            val = round(self._from + ratio * (self._to - self._from))
+            self._var.set(float(val))
+            if self._command is not None:
+                self._command()
+
+        def _on_press(self, event) -> None:
+            self._dragging = True
+            self._set_from_x(event.x)
+
+        def _on_drag(self, event) -> None:
+            if self._dragging:
+                self._set_from_x(event.x)
+
+        def _on_release(self, _event) -> None:
+            self._dragging = False
+            self._redraw()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.card_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            actual_w = int(self.winfo_width())
+            w = actual_w if actual_w > 1 else self._width
+            h = self._height
+            cy = h / 2.0
+            pad = 12.0
+            span = max(1.0, w - 2 * pad)
+            val = max(self._from, min(self._to, float(self._var.get())))
+            ratio = (val - self._from) / max(1e-6, (self._to - self._from))
+            tx = pad + ratio * span
+
+            self.delete("all")
+            # Background track
+            self.create_line(pad, cy, w - pad, cy, fill=p.toggle_off_bg, width=6, capstyle="round")
+            # Active gold fill
+            if tx > pad + 1:
+                self.create_line(pad, cy, tx, cy, fill=p.accent_gold, width=6, capstyle="round")
+            # Hover halo
+            if self._hovered or self._dragging:
+                self.create_oval(tx - 11, cy - 11, tx + 11, cy + 11, fill=p.badge_bg, outline="")
+            # Thumb
+            self.create_oval(tx - 7.5, cy - 7.5, tx + 7.5, cy + 7.5, fill=p.accent_gold, outline=p.accent_gold_fg, width=1.6)
+            self.create_oval(tx - 3, cy - 3, tx + 3, cy + 3, fill=p.accent_gold_fg, outline="")
+
+    class LiveStatusPill(tk_mod.Canvas):
+        """Top-right rounded pill badge with green/amber/red live status dot."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+        ) -> None:
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._state_key = "not_found"
+            self._dot_hex = palette.status_red_dot
+            self._text = ""
+            self._photo = None
+            self._box_h = 30
+            self._box_w = 180
+            bg = parent_bg or palette.header_bg
+            super().__init__(master, width=self._box_w, height=self._box_h, bg=bg, bd=0, highlightthickness=0)
+
+        def set_status(self, state_key: str, dot_hex: str, text: str) -> None:
+            self._state_key = state_key
+            self._dot_hex = dot_hex
+            self._text = text
+            tw = _measure_text_px(self, text, self._palette.font_family, 9, bold=True)
+            self._box_w = max(144, tw + 44)
+            super().configure(width=self._box_w)
+            self._redraw()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.header_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            w, h = self._box_w, self._box_h
+            parent_bg = self._parent_bg or p.header_bg
+            if self._state_key == "connected":
+                fill, border, fg = p.status_green_bg, p.status_green_border, p.status_green_fg
+            elif self._state_key in ("waiting_overlay", "connecting"):
+                fill, border, fg = p.status_amber_bg, p.status_amber_border, p.status_amber_fg
+            else:
+                fill, border, fg = p.status_red_bg, p.status_red_border, p.status_red_fg
+
+            self.delete("all")
+            self._photo = _render_rounded_photo(
+                self, w, h, h // 2, fill=fill, outline=border, bg_fill=parent_bg, outline_width=1,
+            )
+            if self._photo is not None:
+                self.create_image(0, 0, anchor="nw", image=self._photo)
+            else:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, h / 2, fill=fill, outline=border)
+
+            cy = h / 2.0
+            self.create_oval(12, cy - 4.5, 21, cy + 4.5, fill=self._dot_hex, outline="")
+            self.create_text(28, cy, text=self._text, anchor="w", fill=fg, font=(p.font_family, 9, "bold"))
+
+    class SegmentedTabBar(tk_mod.Frame):
+        """Cozy segmented pill tab bar + stacked content container (ttk.Notebook-compatible API)."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            on_change: Callable[[int], None] | None = None,
+        ) -> None:
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._on_change = on_change
+            self._tabs: list[tuple[str, Any]] = []
+            self._labels: list[str] = []
+            self._tab_btns: list[tk_mod.Canvas] = []
+            self._tab_photos: list[object] = []
+            self._tab_badges: dict[int, bool] = {}
+            self._hovered_idx: int | None = None
+            self._active_idx: int = 0
+            bg = parent_bg or palette.window_bg
+            super().__init__(master, bg=bg, bd=0, highlightthickness=0)
+
+            self._bar_host = tk_mod.Frame(self, bg=bg, bd=0, highlightthickness=0)
+            self._bar_host.pack(fill="x", pady=(0, 10))
+            self._track = tk_mod.Canvas(self._bar_host, height=40, bg=bg, bd=0, highlightthickness=0)
+            self._track.pack(side="left")
+            self._track_photo = None
+            self._tab_rects: list[tuple[int, float, float, float, float]] = []
+            self._track.bind("<Motion>", self._on_motion)
+            self._track.bind("<Leave>", self._on_leave)
+            self._track.bind("<ButtonRelease-1>", self._on_click)
+
+            self._content = tk_mod.Frame(self, bg=bg, bd=0, highlightthickness=0)
+            self._content.pack(fill="both", expand=True)
+
+        @property
+        def content_parent(self):
+            return self._content
+
+        def add(self, frame, *, text: str) -> None:
+            idx = len(self._tabs)
+            tab_id = f"tab_{idx}"
+            self._tabs.append((tab_id, frame))
+            self._labels.append(text.strip())
+            if idx == self._active_idx:
+                frame.pack(in_=self._content, fill="both", expand=True)
+            self._redraw_track()
+
+        def tabs(self) -> tuple[str, ...]:
+            return tuple(tid for tid, _ in self._tabs)
+
+        def index(self, tab_id: str | int) -> int:
+            if isinstance(tab_id, int):
+                return tab_id
+            for idx, (tid, frame) in enumerate(self._tabs):
+                if tab_id == tid or tab_id == str(frame):
+                    return idx
+            return self._active_idx
+
+        def select(self, tab_id: str | int | None = None):
+            if tab_id is None:
+                return self._tabs[self._active_idx][0] if self._tabs else ""
+            target = self.index(tab_id)
+            if not (0 <= target < len(self._tabs)):
+                return self._tabs[self._active_idx][0] if self._tabs else ""
+            if target != self._active_idx:
+                for _tid, frame in self._tabs:
+                    frame.pack_forget()
+                self._active_idx = target
+                self._tabs[target][1].pack(in_=self._content, fill="both", expand=True)
+                self._redraw_track()
+                if self._on_change is not None:
+                    self._on_change(target)
+            else:
+                # Ensure visible
+                self._tabs[target][1].pack(in_=self._content, fill="both", expand=True)
+                self._redraw_track()
+            return self._tabs[self._active_idx][0]
+
+        def set_tab_badge(self, tab_index: int, show_dot: bool) -> None:
+            flag = bool(show_dot)
+            if self._tab_badges.get(tab_index, False) != flag:
+                self._tab_badges[tab_index] = flag
+                self._redraw_track()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            bg = self._parent_bg or palette.window_bg
+            self.configure(bg=bg)
+            self._bar_host.configure(bg=bg)
+            self._track.configure(bg=bg)
+            self._content.configure(bg=bg)
+            for _tid, frame in self._tabs:
+                frame.configure(bg=bg)
+            self._redraw_track()
+
+        def _redraw_track(self) -> None:
+            p = self._palette
+            parent_bg = self._parent_bg or p.window_bg
+            self._track.delete("all")
+            self._tab_rects.clear()
+            self._tab_photos.clear()
+            if not self._labels:
+                return
+
+            pad = 4
+            gap = 4
+            pill_h = 32
+            track_h = 40
+            widths = [
+                max(106, _measure_text_px(self._track, lbl, p.font_family, 10, bold=True) + 34)
+                for lbl in self._labels
+            ]
+            total_w = pad * 2 + sum(widths) + gap * max(0, len(widths) - 1)
+            self._track.configure(width=total_w, height=track_h)
+
+            self._track_photo = _render_rounded_photo(
+                self._track, total_w, track_h, 12,
+                fill=p.card_bg, outline=p.card_border, bg_fill=parent_bg, outline_width=1,
+            )
+            if self._track_photo is not None:
+                self._track.create_image(0, 0, anchor="nw", image=self._track_photo)
+            else:
+                _draw_canvas_rounded_box(self._track, 1, 1, total_w - 1, track_h - 1, 12, fill=p.card_bg, outline=p.card_border)
+
+            x = pad
+            for idx, (lbl, pw) in enumerate(zip(self._labels, widths)):
+                x1, y1, x2, y2 = x, pad, x + pw, pad + pill_h
+                active = idx == self._active_idx
+                hovered = idx == self._hovered_idx
+                if active:
+                    photo = _render_rounded_photo(
+                        self._track, pw, pill_h, 9,
+                        fill=p.pill_active_bg, outline=p.pill_active_bg, bg_fill=p.card_bg, outline_width=0,
+                    )
+                    if photo is not None:
+                        self._tab_photos.append(photo)
+                        self._track.create_image(x1, y1, anchor="nw", image=photo)
+                    else:
+                        _draw_canvas_rounded_box(self._track, x1, y1, x2, y2, 9, fill=p.pill_active_bg)
+                    fg = p.pill_active_fg
+                    font_spec = (p.font_family, 10, "bold")
+                elif hovered:
+                    photo = _render_rounded_photo(
+                        self._track, pw, pill_h, 9,
+                        fill=p.pill_hover, outline=p.pill_hover, bg_fill=p.card_bg, outline_width=0,
+                    )
+                    if photo is not None:
+                        self._tab_photos.append(photo)
+                        self._track.create_image(x1, y1, anchor="nw", image=photo)
+                    else:
+                        _draw_canvas_rounded_box(self._track, x1, y1, x2, y2, 9, fill=p.pill_hover)
+                    fg = p.fg
+                    font_spec = (p.font_family, 10, "bold")
+                else:
+                    fg = p.muted
+                    font_spec = (p.font_family, 10, "bold")
+                self._track.create_text((x1 + x2) / 2.0, (y1 + y2) / 2.0, text=lbl, fill=fg, font=font_spec)
+                if self._tab_badges.get(idx, False):
+                    dx, dy = x2 - 10, y1 + 9
+                    self._track.create_oval(dx - 4, dy - 4, dx + 4, dy + 4, fill=p.status_red_dot, outline=p.card_bg, width=1.2)
+                self._tab_rects.append((idx, x1, y1, x2, y2))
+                x += pw + gap
+
+        def _hit(self, mx: float, my: float) -> int | None:
+            for idx, x1, y1, x2, y2 in self._tab_rects:
+                if x1 <= mx <= x2 and y1 <= my <= y2:
+                    return idx
+            return None
+
+        def _on_motion(self, event) -> None:
+            hit = self._hit(event.x, event.y)
+            if hit != self._hovered_idx:
+                self._hovered_idx = hit
+                self._track.configure(cursor="hand2" if hit is not None else "")
+                self._redraw_track()
+
+        def _on_leave(self, _e) -> None:
+            if self._hovered_idx is not None:
+                self._hovered_idx = None
+                self._track.configure(cursor="")
+                self._redraw_track()
+
+        def _on_click(self, event) -> None:
+            hit = self._hit(event.x, event.y)
+            if hit is not None:
+                self.select(hit)
+
+    return {
+        "RoundedCard": RoundedCard,
+        "CozyCapsuleButton": CozyCapsuleButton,
+        "CozyToggleSwitch": CozyToggleSwitch,
+        "CozyRadioOption": CozyRadioOption,
+        "CozyGatherPill": CozyGatherPill,
+        "CozyEntry": CozyEntry,
+        "CozyDropdown": CozyDropdown,
+        "CozySlider": CozySlider,
+        "LiveStatusPill": LiveStatusPill,
+        "SegmentedTabBar": SegmentedTabBar,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Pure-Native Management Window (Petit Planet x HoYoPlay)
+# ---------------------------------------------------------------------------
+
+
+class PepHudManagerWindow:
+    """Cozy pure-Native Tk/PIL/Win32 Management Window for PEP HUD v1.0.0."""
+
+    def __init__(
+        self,
+        *,
+        data_dir: Path | None = None,
+        app_root: Path | None = None,
+        edition: str | None = None,
+        enable_tray: bool = True,
+        single_instance_guard: SingleInstanceGuard | None = None,
+        start_minimized: bool = False,
+        master=None,
+        check_updates_fn: Callable[..., UpdateCheckResult] | None = None,
+        download_update_fn: Callable[..., Path] | None = None,
+        apply_update_fn: Callable[..., tuple[Path, Path]] | None = None,
+        game_running_fn: Callable[[], bool] | None = None,
+        overlay_running_fn: Callable[[], bool] | None = None,
+        rescan_uid_fn: Callable[[], bool] | None = None,
+        stop_overlay_fn: Callable[[], bool] | None = None,
+        start_overlay_fn: Callable[[], int | None] | None = None,
+        startup_getter: Callable[[], bool] | None = None,
+        startup_setter: Callable[[bool], bool] | None = None,
+        auto_check_on_startup: bool | None = None,
+        open_url_fn: Callable[[str], bool] | None = None,
+    ) -> None:
+        import tkinter as tk
+        from tkinter import filedialog, messagebox, ttk
+
+        self._tk = tk
+        self._ttk = ttk
+        self._filedialog = filedialog
+        self._messagebox = messagebox
+        self._ui = _build_ui_primitives(tk)
+
+        self.app_root = Path(app_root).resolve() if app_root is not None else resolve_app_root()
+        self.data_dir = Path(data_dir).resolve() if data_dir is not None else resolve_data_dir(
+            app_root=self.app_root, create=True, migrate=True,
+        )
+        self._explicit_edition = edition is not None or bool(os.environ.get("PEP_HUD_EDITION", "").strip())
+        self.edition = normalize_edition(edition or get_active_edition(), default=DEFAULT_EDITION)
+        self._language_filter_edition: str | None = (
+            self.edition if (getattr(sys, "frozen", False) or self._explicit_edition) else None
+        )
+        self._guard = single_instance_guard
+        self._check_updates_fn = check_updates_fn or check_for_update
+        self._download_update_fn = download_update_fn or download_and_verify_update
+        self._apply_update_fn = apply_update_fn
+        self._game_running_fn = game_running_fn or is_game_running
+        self._overlay_running_fn = overlay_running_fn or is_overlay_running
+        self._rescan_uid_fn = rescan_uid_fn or request_overlay_uid_rescan
+        self._stop_overlay_fn = stop_overlay_fn or request_overlay_stop
+        self._start_overlay_fn = start_overlay_fn
+        self._startup_getter = startup_getter or get_start_with_windows
+        self._startup_setter = startup_setter or set_start_with_windows
+        self._auto_check_on_startup = (
+            bool(getattr(sys, "frozen", False)) if auto_check_on_startup is None else bool(auto_check_on_startup)
+        )
+        self._open_url_fn = open_url_fn or (lambda url: bool(webbrowser.open(url)))
+
+        self._bind_stores(self.data_dir)
+        self.overlay_settings = self._overlay_store.load()
+        self.status_settings = self._status_store.load()
+        self.language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
+        self.theme = normalize_theme(self.overlay_settings.theme)
+        self._palette: ManagerPalette = resolve_manager_palette(self.theme)
+        self.close_to_tray = bool(self.overlay_settings.close_to_tray)
+        self.start_with_windows = bool(self._startup_getter())
+
+        self._owns_root = master is None
+        self.root = master or tk.Tk()
+        self.window = self.root if self._owns_root else tk.Toplevel(self.root)
+        self.window.title(t("app.title", self.language, version=APP_VERSION))
+        wa_l, wa_t, wa_r, wa_b = _primary_monitor_work_area(self.window)
+        work_w = max(860, wa_r - wa_l)
+        work_h = max(600, wa_b - wa_t)
+        try:
+            dpi_scale = max(1.0, min(1.75, float(self.window.winfo_fpixels("1i")) / 96.0))
+        except Exception:
+            dpi_scale = 1.0
+        target_w = int(round(1020 * (1.0 + (dpi_scale - 1.0) * 0.45)))
+        target_h = int(round(750 * (1.0 + (dpi_scale - 1.0) * 0.55)))
+        init_w = min(work_w - 48, max(920, target_w))
+        init_h = min(work_h - 60, max(680, target_h))
+        self._work_area = (wa_l, wa_t, wa_r, wa_b)
+        self._init_w = init_w
+        self._init_h = init_h
+        self.window.geometry(f"{init_w}x{init_h}")
+        self.window.minsize(min(840, work_w - 40), min(600, work_h - 60))
+        self.window.protocol("WM_DELETE_WINDOW", self.handle_close_button)
+        self._asset_root = resolve_asset_root()
+        self._branding_ico = resolve_branding_icon(self._asset_root)
+        if sys.platform == "win32" and self._branding_ico is not None and self._branding_ico.is_file():
+            try:
+                self.window.iconbitmap(default=str(self._branding_ico))
+            except Exception:
+                try:
+                    self.window.iconbitmap(str(self._branding_ico))
+                except Exception:
+                    pass
+
+        self._closed = False
+        self._hidden_to_tray = False
+        self._poll_job: str | None = None
+        self._queue_job: str | None = None
+        self._startup_update_job: str | None = None
+        self._kpi_reflow_job: str | None = None
+        self._kpi_last_avail_w: int = 0
+        self._row3_grid_cols: int = 0
+        self._ui_queue: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
+        self.tray: Win32SystemTray | None = None
+        self._tray_popup = TrayFloatingMenu(self.window, on_command=self._handle_tray_command)
+        self._emblem_photo = None
+        self._donate_dialog = None
+        self._donate_qr_photos: list[object] = []
+        self._icon_photo_cache: dict[tuple[str, int, bool], object] = {}
+        self._profiles_cache: list[LauncherProfile] = []
+        self._sessions_cache: list[SessionSummaryRow] = []
+        self._selected_session: SessionSummaryRow | None = None
+        self._last_update_result: UpdateCheckResult | None = None
+        self._update_in_progress = False
+        self._selected_uid: str | None = None
+        self._active_live_uid: str | None = None
+        self._live_status_error: bool = False
+        self._live_status_state: str = "not_found"
+        self._live_status_dot: str = self._palette.status_red_dot
+        self._suppress_settings_events = False
+        self._active_settings_section: str = "general"
+
+        # History item filter & sort state
+        self._hist_sort_col: str = "qty"
+        self._hist_sort_desc: bool = True
+
+        # Observable state vars
+        self._status_bar_var = tk.StringVar(value="")
+        self._game_pill_var = tk.StringVar(value="")
+        self._overlay_pill_var = tk.StringVar(value="")
+        self._active_uid_var = tk.StringVar(value="")
+        self._account_pill_var = tk.StringVar(value="")
+
+        # Profile editor vars
+        self._prof_uid_var = tk.StringVar(value="")
+        self._prof_name_var = tk.StringVar(value="")
+        self._prof_server_var = tk.StringVar(value=DEFAULT_SERVER_REGION)
+        self._prof_reset_info_var = tk.StringVar(value="")
+        self._prof_star_code_var = tk.StringVar(value="")
+
+        # History filter vars
+        self._hist_uid_var = tk.StringVar(value="")
+        self._hist_date_var = tk.StringVar(value="")
+        self._hist_fauna_summary_var = tk.StringVar(value="—")
+        self._hist_gather_summary_var = tk.StringVar(value="—")
+        self._hist_search_var = tk.StringVar(value="")
+        self._hist_group_var = tk.StringVar(value="")
+        self._hist_tier_var = tk.StringVar(value="")
+        self._hist_items_count_var = tk.StringVar(value="")
+        self._hist_search_var.trace_add("write", lambda *_: self._apply_history_item_filters())
+
+        # Settings vars
+        self._lang_choice_var = tk.StringVar(value="")
+        self._lang_pending_note_var = tk.StringVar(value="")
+        self._theme_var = tk.StringVar(value=self.theme)
+        self._opacity_var = tk.DoubleVar(value=round(self.overlay_settings.opacity * 100))
+        self._opacity_label_var = tk.StringVar(value=f"{round(self.overlay_settings.opacity * 100)}%")
+        self._show_row3_var = tk.BooleanVar(value=bool(self.status_settings.show_status_gather_row))
+        self._gather_vars = {
+            cat: tk.BooleanVar(value=bool(self.status_settings.status_gather_categories.get(cat, True)))
+            for cat in STATUS_GATHER_CATEGORY_KEYS
+        }
+        self._data_dir_var = tk.StringVar(value=str(self.data_dir))
+        self._close_behavior_var = tk.StringVar(value="tray" if self.close_to_tray else "exit")
+        self._start_windows_var = tk.BooleanVar(value=self.start_with_windows)
+        self._auto_check_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_check_updates))
+        self._auto_install_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_install_updates))
+        self._update_status_var = tk.StringVar(value="")
+
+        self._style = ttk.Style(self.window)
+        try:
+            self._style.theme_use("clam")
+        except tk.TclError:
+            pass
+
+        self._build_ui()
+        self._apply_theme_styles()
+        self._refresh_status_indicators()
+        self.refresh_profiles()
+        self.refresh_history()
+        self._fit_initial_window_geometry()
+
+        # System Tray
+        if enable_tray and sys.platform == "win32":
+            icon_path = self._branding_ico or resolve_branding_icon(self._asset_root) or resolve_entity_icon(
+                self._asset_root, asset_key="icon:fish:41001"
+            )
+            self.tray = Win32SystemTray(
+                on_open_manager=self.show_window,
+                on_toggle_overlay=self.toggle_overlay,
+                on_toggle_theme=self.toggle_theme,
+                on_rescan_uid=self.trigger_uid_rescan,
+                on_open_data_folder=self.open_data_folder,
+                on_check_updates=self.open_updates_from_tray,
+                on_exit=self.exit_application,
+                on_show_popup=self.show_tray_popup,
+                dispatch=self._dispatch_to_ui,
+                icon_path=icon_path,
+                locale=self.language,
+                attached=bool(self._game_running_fn()),
+                overlay_running=bool(self._overlay_running_fn()),
+                status_error=self._live_status_error,
+                update_available=self._can_apply_update(self._last_update_result),
+                version=APP_VERSION,
+            )
+            self.tray.start()
+
+        if start_minimized and self.close_to_tray:
+            self.hide_to_tray()
+
+        self._schedule_poll()
+        self._schedule_ui_queue_pump()
+        if self._auto_check_on_startup and bool(self._auto_check_updates_var.get()):
+            try:
+                self._startup_update_job = self.root.after(400, self._run_startup_update_check)
+            except Exception:
+                pass
+
+    def _fit_initial_window_geometry(self) -> None:
+        """Ensure initial window height fits every card comfortably inside the monitor work area."""
+        try:
+            self.window.update_idletasks()
+            wa_l, wa_t, wa_r, wa_b = self._work_area
+            work_w = max(860, wa_r - wa_l)
+            work_h = max(600, wa_b - wa_t)
+            req_w = int(self.window.winfo_reqwidth())
+            req_h = int(self.window.winfo_reqheight())
+            final_w = min(work_w - 40, max(self._init_w, req_w + 16))
+            final_h = min(work_h - 48, max(self._init_h, req_h + 24))
+            pos_x = wa_l + max(0, (work_w - final_w) // 2)
+            pos_y = wa_t + max(0, (work_h - final_h) // 2)
+            self.window.geometry(f"{final_w}x{final_h}+{pos_x}+{pos_y}")
+        except Exception:
+            pass
+
+    def _run_startup_update_check(self) -> None:
+        self._startup_update_job = None
+        if self._closed or not bool(self._auto_check_updates_var.get()):
+            return
+        self.check_updates_async(silent_on_error=True, auto_apply_if_enabled=True)
+
+    def _bind_stores(self, data_dir: Path) -> None:
+        self.data_dir = Path(data_dir).resolve()
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.profiles_db_path = self.data_dir / PROFILES_DB_NAME
+        self.history_db_path = self.data_dir / HISTORY_DB_NAME
+        self.overlay_settings_path = self.data_dir / OVERLAY_SETTINGS_NAME
+        self.status_settings_path = self.data_dir / STATUS_BAR_SETTINGS_NAME
+        self.profile_store = ProfileStore(self.profiles_db_path)
+        self._overlay_store = OverlaySettingsStore(self.overlay_settings_path)
+        self._status_store = StatusBarSettingsStore(self.status_settings_path)
+
+    def _dispatch_to_ui(self, fn: Callable[[], None]) -> None:
+        if self._closed:
+            return
+        self._ui_queue.put(fn)
+
+    def _drain_ui_queue(self) -> None:
+        while not self._closed:
+            try:
+                fn = self._ui_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                fn()
+            except Exception:
+                _LOG.exception("UI callback failed")
+
+    def _schedule_ui_queue_pump(self) -> None:
+        if self._closed:
+            return
+        self._drain_ui_queue()
+        if self._closed:
+            return
+        try:
+            self._queue_job = self.root.after(50, self._schedule_ui_queue_pump)
+        except Exception:
+            pass
+
+    def _t(self, key: str, **kwargs: object) -> str:
+        return t(key, self.language, **kwargs)
+
+    def _get_icon_photo(self, icon_key: str, size_px: int = 18):
+        key = (icon_key, size_px, self._palette.is_dark)
+        if key not in self._icon_photo_cache:
+            self._icon_photo_cache[key] = _create_icon_photo(
+                self.window,
+                icon_key,
+                size_px,
+                is_dark=self._palette.is_dark,
+                asset_root=self._asset_root,
+            )
+        return self._icon_photo_cache[key]
+
+    # ------------------------------------------------------------------
+    # UI Construction & Live Theme / Language Refresh
+    # ------------------------------------------------------------------
+
+    def _build_ui(self) -> None:
+        tk = self._tk
+        p = self._palette = resolve_manager_palette(self.theme)
+
+        for child in list(self.window.winfo_children()):
+            # Keep floating tray popup alive only if destroyed/rebuilt cleanly
+            if self._tray_popup._top is not None and child == self._tray_popup._top:
+                continue
+            child.destroy()
+
+        self._themed_cards: list[Any] = []
+        self._themed_controls: list[Any] = []
+        self._settings_nav_rows: dict[str, tuple[Any, Any, Any, Any]] = {}
+        self._settings_panels: dict[str, Any] = {}
+        self._gather_pills: dict[str, Any] = {}
+        self._about_wrap_labels: list[Any] = []
+        self._row3_grid_cols = 0
+        self._kpi_last_avail_w = 0
+
+        self.window.title(self._t("app.title", version=APP_VERSION))
+        self.window.configure(bg=p.window_bg)
+
+        # Top header bar (subtle lifted surface)
+        self._header_bar = tk.Frame(self.window, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._header_bar.pack(fill="x")
+        header_inner = tk.Frame(self._header_bar, bg=p.header_bg, bd=0, highlightthickness=0)
+        header_inner.pack(fill="x", padx=20, pady=(12, 11))
+
+        # Brand left: Logo + "PEP HUD" + crisp "v1.0.0" pill (NO Latin/CJK, NO Read-Only subtitle)
+        brand_row = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
+        brand_row.pack(side="left")
+
+        emblem_path = resolve_branding_logo(self._asset_root) or resolve_entity_icon(
+            self._asset_root, asset_key="icon:fish:41001"
+        )
+        if emblem_path is not None and self._emblem_photo is None:
+            try:
+                from PIL import Image, ImageTk
+
+                with Image.open(emblem_path) as raw_logo:
+                    resized_logo = raw_logo.convert("RGBA").resize((38, 38), Image.Resampling.LANCZOS)
+                    self._emblem_photo = ImageTk.PhotoImage(resized_logo, master=self.window)
+            except Exception:
+                try:
+                    img = tk.PhotoImage(master=self.window, file=str(emblem_path))
+                    if max(img.width(), img.height()) > 38:
+                        img = img.subsample(max(1, (max(img.width(), img.height()) + 37) // 38))
+                    self._emblem_photo = img
+                except (tk.TclError, OSError):
+                    self._emblem_photo = None
+        if self._emblem_photo is not None:
+            tk.Label(brand_row, image=self._emblem_photo, bg=p.header_bg, bd=0).pack(side="left", padx=(0, 10))
+
+        self._brand_title_lbl = tk.Label(
+            brand_row,
+            text=self._t("app.name"),
+            bg=p.header_bg,
+            fg=p.fg,
+            font=(p.font_family, 15, "bold"),
+        )
+        self._brand_title_lbl.pack(side="left", padx=(0, 8))
+
+        self._version_pill_canvas = tk.Canvas(
+            brand_row, width=54, height=22, bg=p.header_bg, bd=0, highlightthickness=0,
+        )
+        self._version_pill_canvas.pack(side="left", pady=(2, 0))
+        self._version_pill_photo = None
+        self._draw_version_pill()
+
+        # Top-Right: Live Status Pill with colored dot + compact Overlay state directly beneath
+        status_col = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
+        status_col.pack(side="right")
+
+        self.live_status_pill = self._ui["LiveStatusPill"](
+            status_col, palette=p, parent_bg=p.header_bg,
+        )
+        self.live_status_pill.pack(anchor="e")
+        self._themed_controls.append(self.live_status_pill)
+
+        self._overlay_state_lbl = tk.Label(
+            status_col,
+            textvariable=self._overlay_pill_var,
+            bg=p.header_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+        )
+        self._overlay_state_lbl.pack(anchor="e", pady=(3, 0))
+
+        # Crisp 1px header divider
+        self._header_divider = tk.Frame(self.window, bg=p.divider, height=1, bd=0, highlightthickness=0)
+        self._header_divider.pack(fill="x")
+
+        # Footer CTA bar packed FIRST at side="bottom" so it is NEVER clipped by tables
+        self._footer = tk.Frame(self.window, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._footer.pack(side="bottom", fill="x")
+        self._footer_divider = tk.Frame(self.window, bg=p.divider, height=1, bd=0, highlightthickness=0)
+        self._footer_divider.pack(side="bottom", fill="x")
+        footer_inner = tk.Frame(self._footer, bg=p.header_bg, bd=0, highlightthickness=0)
+        footer_inner.pack(fill="x", padx=20, pady=10)
+
+        overlay_on = bool(self._overlay_running_fn())
+        self.overlay_toggle_btn = self._ui["CozyCapsuleButton"](
+            footer_inner,
+            text=self._t("controls.stop_overlay" if overlay_on else "controls.start_overlay"),
+            command=self.stop_overlay if overlay_on else self.start_overlay,
+            palette=p,
+            variant="danger" if overlay_on else "primary",
+            parent_bg=p.header_bg,
+            height=40,
+            min_width=192,
+            padx=18,
+            lead_icon="stop" if overlay_on else "play",
+            font_size=10,
+            bold=True,
+        )
+        self.overlay_toggle_btn.pack(side="left", padx=(0, 14))
+        self._themed_controls.append(self.overlay_toggle_btn)
+
+        self._footer_status_lbl = tk.Label(
+            footer_inner,
+            textvariable=self._status_bar_var,
+            bg=p.header_bg,
+            fg=p.muted,
+            anchor="w",
+            font=(p.font_family, 9),
+        )
+        self._footer_status_lbl.pack(side="left", fill="x", expand=True)
+
+        self._footer_watermark_lbl = tk.Label(
+            footer_inner,
+            text="© 2026 LongLeo",
+            bg=p.header_bg,
+            fg=p.muted,
+            anchor="e",
+            font=(p.font_family, 8),
+        )
+        self._footer_watermark_lbl.pack(side="right", padx=(12, 0))
+
+        # Main workspace area fills exact remaining height between header and footer
+        self._container = tk.Frame(self.window, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._container.pack(side="top", fill="both", expand=True, padx=20, pady=(12, 10))
+
+        # Segmented Pill Tab Bar (replaces boxy ttk.Notebook)
+        self.notebook = self._ui["SegmentedTabBar"](
+            self._container, palette=p, parent_bg=p.window_bg,
+        )
+        self.notebook.pack(fill="both", expand=True)
+        self._themed_controls.append(self.notebook)
+
+        self.tab_profiles = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
+        self.tab_history = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
+        self.tab_settings = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
+
+        self.notebook.add(self.tab_profiles, text=self._t("tabs.profiles"))
+        self.notebook.add(self.tab_history, text=self._t("tabs.history"))
+        self.notebook.add(self.tab_settings, text=self._t("tabs.settings"))
+
+        self._build_profiles_tab()
+        self._build_history_tab()
+        self._build_settings_tab()
+
+    def _draw_version_pill(self) -> None:
+        p = self._palette
+        c = self._version_pill_canvas
+        ver_txt = f"v{APP_VERSION}"
+        w = max(56, _measure_text_px(c, ver_txt, p.font_family, 8, bold=True) + 20)
+        h = 22
+        c.configure(width=w, height=h, bg=p.header_bg)
+        c.delete("all")
+        self._version_pill_photo = _render_rounded_photo(
+            c, w, h, h // 2, fill=p.badge_bg, outline=p.badge_border, bg_fill=p.header_bg, outline_width=1,
+        )
+        if self._version_pill_photo is not None:
+            c.create_image(0, 0, anchor="nw", image=self._version_pill_photo)
+        else:
+            _draw_canvas_rounded_box(c, 1, 1, w - 1, h - 1, h / 2, fill=p.badge_bg, outline=p.badge_border)
+        c.create_text(w / 2.0, h / 2.0, text=ver_txt, fill=p.badge_fg, font=(p.font_family, 8, "bold"))
+
+    # ------------------------------------------------------------------
+    # Tab 1 — Profiles
+    # ------------------------------------------------------------------
+
+    def _format_server_display(self, code: str) -> str:
+        region_name, utc_short = _SERVER_REGION_SHORT_LABELS.get(code, (code, ""))
+        local_hhmm = local_reset_hhmm_for_region(code)
+        return self._t(
+            "servers.option_local_reset",
+            region_name=region_name,
+            utc_short=utc_short,
+            local_hhmm=local_hhmm,
+        )
+
+    def _build_profiles_tab(self) -> None:
+        tk = self._tk
+        ttk = self._ttk
+        p = self._palette
+        root = self.tab_profiles
+
+        # Card 1: Current Active Account Pill + Refresh / Rescan UID (anchored top)
+        live_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=14, pady=10)
+        live_card.pack(side="top", fill="x", pady=(0, 10))
+        self._themed_cards.append(live_card)
+
+        live_left = tk.Frame(live_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        live_left.pack(side="left", fill="x", expand=True)
+
+        tk.Label(
+            live_left,
+            text=self._t("profiles.current_account"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 9, "bold"),
+        ).pack(side="left", padx=(0, 10))
+
+        self._account_pill_canvas = tk.Canvas(
+            live_left, width=220, height=30, bg=p.card_bg, bd=0, highlightthickness=0,
+        )
+        self._account_pill_canvas.pack(side="left")
+        self._account_pill_photo = None
+
+        live_right = tk.Frame(live_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        live_right.pack(side="right")
+
+        refresh_btn = self._ui["CozyCapsuleButton"](
+            live_right,
+            text=self._t("profiles.refresh"),
+            command=self.refresh_profiles,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=88,
+        )
+        refresh_btn.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(refresh_btn)
+
+        rescan_btn = self._ui["CozyCapsuleButton"](
+            live_right,
+            text=self._t("profiles.rescan_uid"),
+            command=self.trigger_uid_rescan,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=112,
+        )
+        rescan_btn.pack(side="left")
+        self._themed_controls.append(rescan_btn)
+
+        # Card 3: Edit Selected Profile packed side="bottom" BEFORE list_card so it NEVER clips!
+        edit_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=14, pady=12)
+        edit_card.pack(side="bottom", fill="x")
+        self._profiles_edit_card = edit_card
+        self._themed_cards.append(edit_card)
+
+        tk.Label(
+            edit_card.body,
+            text=self._t("profiles.section_editor"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(anchor="w", pady=(0, 8))
+
+        grid = tk.Frame(edit_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        grid.pack(fill="x")
+        grid.columnconfigure(1, weight=1)
+        grid.columnconfigure(3, weight=1)
+
+        tk.Label(grid, text=self._t("profiles.field_uid"), bg=p.card_bg, fg=p.fg_secondary, font=(p.font_family, 9)).grid(
+            row=0, column=0, sticky="w", padx=(0, 10), pady=4,
+        )
+        uid_entry = self._ui["CozyEntry"](
+            grid, textvariable=self._prof_uid_var, palette=p, parent_bg=p.card_bg, readonly=True, width=18,
+        )
+        uid_entry.grid(row=0, column=1, sticky="ew", padx=(0, 18), pady=4)
+        self._themed_controls.append(uid_entry)
+
+        tk.Label(grid, text=self._t("profiles.field_display_name"), bg=p.card_bg, fg=p.fg_secondary, font=(p.font_family, 9)).grid(
+            row=0, column=2, sticky="w", padx=(0, 10), pady=4,
+        )
+        name_entry = self._ui["CozyEntry"](
+            grid, textvariable=self._prof_name_var, palette=p, parent_bg=p.card_bg, width=20,
+        )
+        name_entry.grid(row=0, column=3, sticky="ew", pady=4)
+        self._themed_controls.append(name_entry)
+
+        tk.Label(grid, text=self._t("profiles.field_server"), bg=p.card_bg, fg=p.fg_secondary, font=(p.font_family, 9)).grid(
+            row=1, column=0, sticky="w", padx=(0, 10), pady=4,
+        )
+        self._server_display_to_code = {self._format_server_display(code): code for code in SUPPORTED_SERVER_REGIONS}
+        self._server_code_to_display = {v: k for k, v in self._server_display_to_code.items()}
+        self.prof_server_combo = self._ui["CozyDropdown"](
+            grid,
+            textvariable=self._prof_server_var,
+            values=tuple(self._server_display_to_code.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=260,
+            on_select=self._update_server_reset_hint,
+        )
+        self.prof_server_combo.grid(row=1, column=1, sticky="ew", padx=(0, 18), pady=4)
+        self._themed_controls.append(self.prof_server_combo)
+
+        tk.Label(grid, text=self._t("profiles.field_star_code"), bg=p.card_bg, fg=p.fg_secondary, font=(p.font_family, 9)).grid(
+            row=1, column=2, sticky="w", padx=(0, 10), pady=4,
+        )
+        star_row = tk.Frame(grid, bg=p.card_bg, bd=0, highlightthickness=0)
+        star_row.grid(row=1, column=3, sticky="ew", pady=4)
+        star_entry = self._ui["CozyEntry"](
+            star_row, textvariable=self._prof_star_code_var, palette=p, parent_bg=p.card_bg, width=14,
+        )
+        star_entry.pack(side="left", fill="x", expand=True)
+        self._themed_controls.append(star_entry)
+
+        copy_btn = self._ui["CozyCapsuleButton"](
+            star_row,
+            text=self._t("profiles.copy_star_code"),
+            command=self.copy_selected_star_code,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=78,
+            padx=12,
+        )
+        copy_btn.pack(side="left", padx=(8, 0))
+        self._themed_controls.append(copy_btn)
+
+        # Bottom editor action row
+        act_row = tk.Frame(edit_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        act_row.pack(fill="x", pady=(10, 0))
+
+        self._prof_reset_lbl = tk.Label(
+            act_row,
+            textvariable=self._prof_reset_info_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            anchor="w",
+            font=(p.font_family, 9),
+        )
+        self._prof_reset_lbl.pack(side="left", fill="x", expand=True, padx=(0, 10))
+
+        btn_group = tk.Frame(act_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        btn_group.pack(side="right")
+
+        self.delete_profile_btn = self._ui["CozyCapsuleButton"](
+            btn_group,
+            text=self._t("profiles.delete_profile"),
+            command=self.delete_selected_profile,
+            palette=p,
+            variant="danger",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=102,
+        )
+        self.delete_profile_btn.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.delete_profile_btn)
+
+        self.save_profile_btn = self._ui["CozyCapsuleButton"](
+            btn_group,
+            text=self._t("profiles.save_profile"),
+            command=self.save_selected_profile,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=108,
+        )
+        self.save_profile_btn.pack(side="left")
+        self._themed_controls.append(self.save_profile_btn)
+
+        # Card 2: Discovered UID Profiles Table packed LAST so it scales smoothly between live_card & edit_card
+        list_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=14, pady=11)
+        list_card.pack(side="top", fill="both", expand=True, pady=(0, 10))
+        self._profiles_list_card = list_card
+        self._themed_cards.append(list_card)
+
+        list_hdr = tk.Frame(list_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        list_hdr.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            list_hdr,
+            text=self._t("profiles.section_list"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(side="left")
+        self._prof_count_lbl = tk.Label(
+            list_hdr,
+            text="0",
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=7,
+            pady=1,
+        )
+        self._prof_count_lbl.pack(side="left", padx=(8, 0))
+
+        table_wrap = tk.Frame(list_card.body, bg=p.tree_bg, bd=0, highlightthickness=0)
+        table_wrap.pack(fill="both", expand=True)
+        cols = ("uid", "name", "server", "star_code")
+        self.profiles_tree = ttk.Treeview(table_wrap, columns=cols, show="headings", height=3, style="PEP.Treeview")
+        self.profiles_tree.heading("uid", text=self._t("profiles.col_uid"))
+        self.profiles_tree.heading("name", text=self._t("profiles.col_name"))
+        self.profiles_tree.heading("server", text=self._t("profiles.col_server"))
+        self.profiles_tree.heading("star_code", text=self._t("profiles.col_star_code"))
+        self.profiles_tree.column("uid", width=130, minwidth=95, anchor="w", stretch=False)
+        self.profiles_tree.column("name", width=170, minwidth=110, anchor="w", stretch=True)
+        self.profiles_tree.column("server", width=250, minwidth=165, anchor="w", stretch=True)
+        self.profiles_tree.column("star_code", width=155, minwidth=105, anchor="w", stretch=False)
+        self.profiles_tree.pack(side="left", fill="both", expand=True)
+        self.profiles_tree.bind("<<TreeviewSelect>>", self._on_profile_selected)
+        p_scroll = ttk.Scrollbar(table_wrap, orient="vertical", command=self.profiles_tree.yview, style="PEP.Vertical.TScrollbar")
+        p_scroll.pack(side="right", fill="y")
+        self.profiles_tree.configure(yscrollcommand=p_scroll.set)
+
+    def _draw_account_pill(self) -> None:
+        if not hasattr(self, "_account_pill_canvas"):
+            return
+        p = self._palette
+        c = self._account_pill_canvas
+        uid = self._active_live_uid
+        if uid:
+            prof = next((item for item in self._profiles_cache if item.uid == uid), None)
+            if prof is not None and prof.label and prof.label not in (uid, f"UID {uid}"):
+                text = f"{prof.label} · {uid}"
+            else:
+                text = f"UID · {uid}"
+            locked = True
+            dot_col = p.status_green_dot if self._live_status_state == "connected" else p.status_amber_dot
+            fill, border, fg = p.card_alt, p.accent_gold, p.fg
+        else:
+            text = self._t("profiles.uid_unidentified")
+            locked = False
+            dot_col = p.muted
+            fill, border, fg = p.input_readonly_bg, p.card_border, p.muted
+
+        self._account_pill_var.set(text)
+        tw = _measure_text_px(c, text, p.font_family, 9, bold=locked)
+        w = max(156, min(420, tw + 44))
+        h = 30
+        c.configure(width=w, height=h, bg=p.card_bg)
+        c.delete("all")
+        self._account_pill_photo = _render_rounded_photo(
+            c, w, h, h // 2, fill=fill, outline=border, bg_fill=p.card_bg, outline_width=1,
+        )
+        if self._account_pill_photo is not None:
+            c.create_image(0, 0, anchor="nw", image=self._account_pill_photo)
+        else:
+            _draw_canvas_rounded_box(c, 1, 1, w - 1, h - 1, h / 2, fill=fill, outline=border)
+        cy = h / 2.0
+        c.create_oval(12, cy - 4, 20, cy + 4, fill=dot_col, outline="")
+        c.create_text(
+            27, cy, text=text, anchor="w", fill=fg,
+            font=(p.font_family, 9, "bold") if locked else (p.font_family, 9),
+        )
+
+    # ------------------------------------------------------------------
+    # Tab 2 — Session History (Compact KPI Strip + Filter & Sort Table)
+    # ------------------------------------------------------------------
+
+    def _build_history_tab(self) -> None:
+        tk = self._tk
+        ttk = self._ttk
+        p = self._palette
+        root = self.tab_history
+
+        # Top compact filter bar (ZERO CSV / Excel buttons)
+        filters = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        filters.pack(fill="x", pady=(0, 8))
+
+        tk.Label(filters, text=self._t("history.filter_uid"), bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9, "bold")).pack(
+            side="left", padx=(0, 6),
+        )
+        self.hist_uid_combo = self._ui["CozyDropdown"](
+            filters, textvariable=self._hist_uid_var, values=(),
+            palette=p, parent_bg=p.window_bg, width=196, height=32,
+            on_select=self.refresh_history,
+        )
+        self.hist_uid_combo.pack(side="left", padx=(0, 12))
+        self._themed_controls.append(self.hist_uid_combo)
+
+        tk.Label(filters, text=self._t("history.filter_date"), bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9, "bold")).pack(
+            side="left", padx=(0, 6),
+        )
+        self.hist_date_combo = self._ui["CozyDropdown"](
+            filters, textvariable=self._hist_date_var, values=(),
+            palette=p, parent_bg=p.window_bg, width=146, height=32,
+            on_select=self.refresh_history,
+        )
+        self.hist_date_combo.pack(side="left", padx=(0, 12))
+        self._themed_controls.append(self.hist_date_combo)
+
+        hist_refresh = self._ui["CozyCapsuleButton"](
+            filters,
+            text=self._t("history.refresh"),
+            command=self.refresh_history,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=32,
+            min_width=88,
+        )
+        hist_refresh.pack(side="right")
+        self._themed_controls.append(hist_refresh)
+
+        # Card 1: Sessions Table (responsive minwidths so narrow & stretched widths never overflow)
+        sess_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=12, pady=9)
+        sess_card.pack(side="top", fill="x", pady=(0, 10))
+        self._themed_cards.append(sess_card)
+
+        sess_wrap = tk.Frame(sess_card.body, bg=p.tree_bg, bd=0, highlightthickness=0)
+        sess_wrap.pack(fill="both", expand=True)
+        cols = ("time", "duration", "stamina", "coins", "fauna", "gather")
+        self.history_tree = ttk.Treeview(sess_wrap, columns=cols, show="headings", height=3, style="PEP.Treeview")
+        col_specs = (
+            ("time", 212, 150, "w", True),
+            ("duration", 116, 106, "center", False),
+            ("stamina", 92, 84, "center", False),
+            ("coins", 82, 64, "center", False),
+            ("fauna", 250, 150, "w", True),
+            ("gather", 70, 58, "center", False),
+        )
+        for key, col_w, min_w, anchor, stretch in col_specs:
+            self.history_tree.heading(key, text=self._t(f"history.col_{key}"))
+            self.history_tree.column(key, width=col_w, minwidth=min_w, anchor=anchor, stretch=stretch)
+        self.history_tree.pack(side="left", fill="both", expand=True)
+        self.history_tree.bind("<<TreeviewSelect>>", self._on_session_selected)
+        h_scroll = ttk.Scrollbar(sess_wrap, orient="vertical", command=self.history_tree.yview, style="PEP.Vertical.TScrollbar")
+        h_scroll.pack(side="right", fill="y")
+        self.history_tree.configure(yscrollcommand=h_scroll.set)
+
+        # Card 2: Redesigned Selected Session Detail (KPI Strip + Filter/Sort Bar + Localized Table)
+        detail_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=12, pady=10)
+        detail_card.pack(side="top", fill="both", expand=True)
+        self._themed_cards.append(detail_card)
+
+        det_hdr = tk.Frame(detail_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        det_hdr.pack(fill="x", pady=(0, 6))
+        tk.Label(
+            det_hdr,
+            text=self._t("history.detail_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(side="left")
+        self._detail_session_meta_lbl = tk.Label(
+            det_hdr,
+            text="",
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+        )
+        self._detail_session_meta_lbl.pack(side="right")
+
+        # Compact KPI pill strip (non-zero metrics + bundled PNG icons; reflows live on resize!)
+        self._kpi_strip_host = tk.Frame(detail_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._kpi_strip_host.pack(fill="x", pady=(0, 8))
+        self._kpi_strip_host.bind("<Configure>", self._on_kpi_host_configure)
+        self._kpi_pill_photos: list[object] = []
+
+        # Interactive Search + Group Filter + Tier Filter bar
+        bar = tk.Frame(detail_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        bar.pack(fill="x", pady=(0, 7))
+
+        self.hist_search_entry = self._ui["CozyEntry"](
+            bar,
+            textvariable=self._hist_search_var,
+            palette=p,
+            parent_bg=p.card_bg,
+            placeholder=self._t("history.search_placeholder"),
+            width=18,
+            height=30,
+        )
+        self.hist_search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self._themed_controls.append(self.hist_search_entry)
+
+        all_lbl = self._t("history.filter_all")
+        self._group_display_to_key: dict[str, str] = {all_lbl: "all"}
+        for gkey in HISTORY_ITEM_GROUP_KEYS:
+            self._group_display_to_key[localize_item_group(gkey, self.language)] = gkey
+        if self._hist_group_var.get() not in self._group_display_to_key:
+            self._hist_group_var.set(all_lbl)
+
+        tk.Label(bar, text=self._t("history.filter_group"), bg=p.card_bg, fg=p.muted, font=(p.font_family, 8, "bold")).pack(
+            side="left", padx=(0, 4),
+        )
+        self.hist_group_combo = self._ui["CozyDropdown"](
+            bar,
+            textvariable=self._hist_group_var,
+            values=tuple(self._group_display_to_key.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=132,
+            height=30,
+            on_select=self._apply_history_item_filters,
+        )
+        self.hist_group_combo.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.hist_group_combo)
+
+        self._tier_display_to_key: dict[str, str] = {
+            all_lbl: "all",
+            self._t("tiers.gold"): "gold",
+            self._t("tiers.purple"): "purple",
+            self._t("tiers.white"): "common",
+        }
+        if self._hist_tier_var.get() not in self._tier_display_to_key:
+            self._hist_tier_var.set(all_lbl)
+
+        tk.Label(bar, text=self._t("history.filter_tier"), bg=p.card_bg, fg=p.muted, font=(p.font_family, 8, "bold")).pack(
+            side="left", padx=(0, 4),
+        )
+        self.hist_tier_combo = self._ui["CozyDropdown"](
+            bar,
+            textvariable=self._hist_tier_var,
+            values=tuple(self._tier_display_to_key.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=102,
+            height=30,
+            on_select=self._apply_history_item_filters,
+        )
+        self.hist_tier_combo.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.hist_tier_combo)
+
+        self._hist_count_lbl = tk.Label(
+            bar,
+            textvariable=self._hist_items_count_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8, "bold"),
+        )
+        self._hist_count_lbl.pack(side="right")
+
+        # Sortable, 100% localized item list table
+        items_wrap = tk.Frame(detail_card.body, bg=p.tree_bg, bd=0, highlightthickness=0)
+        items_wrap.pack(fill="both", expand=True)
+        icols = ("name", "category", "tier", "qty")
+        self.items_tree = ttk.Treeview(items_wrap, columns=icols, show="headings", height=4, style="PEP.Treeview")
+        self.items_tree.column("name", width=290, minwidth=140, anchor="w", stretch=True)
+        self.items_tree.column("category", width=150, minwidth=105, anchor="w", stretch=False)
+        self.items_tree.column("tier", width=116, minwidth=92, anchor="center", stretch=False)
+        self.items_tree.column("qty", width=112, minwidth=100, anchor="center", stretch=False)
+        for col_id in icols:
+            self.items_tree.heading(col_id, command=lambda c=col_id: self.toggle_history_sort(c))
+        self._update_items_tree_headings()
+        self.items_tree.pack(side="left", fill="both", expand=True)
+        i_scroll = ttk.Scrollbar(items_wrap, orient="vertical", command=self.items_tree.yview, style="PEP.Vertical.TScrollbar")
+        i_scroll.pack(side="right", fill="y")
+        self.items_tree.configure(yscrollcommand=i_scroll.set)
+
+    def _update_items_tree_headings(self) -> None:
+        if not hasattr(self, "items_tree"):
+            return
+        labels = {
+            "name": self._t("history.col_item_name"),
+            "category": self._t("history.col_item_category"),
+            "tier": self._t("history.col_item_tier"),
+            "qty": self._t("history.col_item_qty"),
+        }
+        arrow = " ▾" if self._hist_sort_desc else " ▴"
+        for col_id, base in labels.items():
+            suffix = arrow if col_id == self._hist_sort_col else ""
+            self.items_tree.heading(col_id, text=base + suffix)
+
+    def toggle_history_sort(self, column: str) -> None:
+        """Toggle ascending/descending sort on one of the session detail item columns."""
+        if column not in ("name", "category", "tier", "qty"):
+            return
+        if self._hist_sort_col == column:
+            self._hist_sort_desc = not self._hist_sort_desc
+        else:
+            self._hist_sort_col = column
+            self._hist_sort_desc = column in ("qty", "tier")
+        self._update_items_tree_headings()
+        self._apply_history_item_filters()
+
+    def _on_kpi_host_configure(self, event=None) -> None:
+        if self._closed or not hasattr(self, "_kpi_strip_host"):
+            return
+        w = int(getattr(event, "width", 0) or self._kpi_strip_host.winfo_width())
+        if w <= 1:
+            return
+        avail = max(220, w - 6)
+        if abs(avail - self._kpi_last_avail_w) < 4:
+            return
+        if self._kpi_reflow_job is not None:
+            try:
+                self.root.after_cancel(self._kpi_reflow_job)
+            except Exception:
+                pass
+        try:
+            self._kpi_reflow_job = self.root.after(25, self._reflow_kpi_pills_now)
+        except Exception:
+            self._reflow_kpi_pills_now()
+
+    def _reflow_kpi_pills_now(self) -> None:
+        self._kpi_reflow_job = None
+        if not self._closed and hasattr(self, "_kpi_strip_host"):
+            self._build_kpi_pills(self._selected_session)
+
+    def _build_kpi_pills(self, row: SessionSummaryRow | None) -> None:
+        tk = self._tk
+        p = self._palette
+        host = self._kpi_strip_host
+        for child in list(host.winfo_children()):
+            child.destroy()
+        self._kpi_pill_photos.clear()
+
+        if row is None:
+            tk.Label(
+                host,
+                text=self._t("history.empty_sessions"),
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 9),
+            ).pack(anchor="w")
+            return
+
+        # Build compact non-zero KPI pill specs: (kind, icon_key, text, accent_dot_hex)
+        specs: list[tuple[str, str | None, str, str | None]] = []
+        if row.stamina_spent is not None and row.stamina_spent > 0:
+            specs.append(("metric", "stamina", f"{self._t('history.col_stamina')} {row.stamina_spent}", None))
+        if row.coins_total > 0:
+            specs.append(("metric", "coins", f"{row.coins_total:,} {self._t('status_bar.coins')}", None))
+        for fkey in ("fish", "shellfish", "insect"):
+            cnt = int(row.fauna_counts.get(fkey, 0))
+            if cnt > 0:
+                specs.append(("fauna", fkey, f"{self._t(f'fauna.{fkey}')} {cnt}", None))
+        if row.fauna_gold > 0:
+            specs.append(("tier", None, f"◆ {self._t('tiers.gold')} {row.fauna_gold}", p.tier_gold_fg))
+        if row.fauna_purple > 0:
+            specs.append(("tier", None, f"◆ {self._t('tiers.purple')} {row.fauna_purple}", p.tier_purple_fg))
+        for gcat in GATHER_CATEGORIES:
+            cnt = int(row.gather_counts.get(gcat, 0))
+            if cnt > 0:
+                specs.append(("gather", f"gather_{gcat}", f"{self._t(f'gather.{gcat}')} {cnt}", None))
+
+        if not specs:
+            tk.Label(
+                host,
+                text=self._t("history.kpi_empty"),
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 9),
+            ).pack(anchor="w")
+            return
+
+        # Measure real visible host width (NEVER clamp upward past actual width!)
+        host_w = int(host.winfo_width())
+        if host_w <= 1:
+            win_w = int(self.window.winfo_width())
+            if win_w <= 1:
+                win_w = getattr(self, "_init_w", 920)
+            host_w = max(260, win_w - 72)
+        avail_w = max(220, host_w - 6)
+        self._kpi_last_avail_w = avail_w
+
+        # Wrap cleanly into horizontal rows strictly inside avail_w
+        row_frame = tk.Frame(host, bg=p.card_bg, bd=0, highlightthickness=0)
+        row_frame.pack(fill="x", pady=(0, 3))
+        used_w = 0
+        pill_gap = 6
+
+        for kind, icon_key, label_txt, special_fg in specs:
+            icon_photo = self._get_icon_photo(icon_key, 16) if icon_key else None
+            tw = _measure_text_px(host, label_txt, p.font_family, 8, bold=True)
+            pill_w = min(avail_w, max(60, tw + (36 if icon_photo is not None else 22)))
+            pill_h = 26
+            if used_w > 0 and used_w + pill_w > avail_w:
+                row_frame = tk.Frame(host, bg=p.card_bg, bd=0, highlightthickness=0)
+                row_frame.pack(fill="x", pady=(0, 3))
+                used_w = 0
+
+            c = tk.Canvas(row_frame, width=pill_w, height=pill_h, bg=p.card_bg, bd=0, highlightthickness=0)
+            c.pack(side="left", padx=(0, pill_gap))
+            fill = p.badge_bg if kind == "metric" else p.card_alt
+            border = p.badge_border if kind == "metric" else p.card_border
+            bg_photo = _render_rounded_photo(
+                c, pill_w, pill_h, pill_h // 2, fill=fill, outline=border, bg_fill=p.card_bg, outline_width=1,
+            )
+            if bg_photo is not None:
+                self._kpi_pill_photos.append(bg_photo)
+                c.create_image(0, 0, anchor="nw", image=bg_photo)
+            else:
+                _draw_canvas_rounded_box(c, 1, 1, pill_w - 1, pill_h - 1, pill_h / 2, fill=fill, outline=border)
+
+            cy = pill_h / 2.0
+            tx = 10
+            if icon_photo is not None:
+                c.create_image(14, cy, image=icon_photo, anchor="center")
+                tx = 25
+            fg = special_fg if special_fg else (p.badge_fg if kind == "metric" else p.fg)
+            shown_txt = _elide_text_px(c, label_txt, p.font_family, 8, max(20, pill_w - tx - 8), bold=True)
+            c.create_text(tx, cy, text=shown_txt, anchor="w", fill=fg, font=(p.font_family, 8, "bold"))
+            used_w += pill_w + pill_gap
+
+    # ------------------------------------------------------------------
+    # Tab 3 — Settings (HoYoPlay Left Sub-Nav + Zero Clipping / Dead Lines)
+    # ------------------------------------------------------------------
+
+    def _build_settings_tab(self) -> None:
+        tk = self._tk
+        p = self._palette
+        root = self.tab_settings
+
+        split = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        split.pack(fill="both", expand=True)
+
+        # Left HoYoPlay Sub-Nav Card (212px fixed)
+        nav_card = self._ui["RoundedCard"](split, palette=p, parent_bg=p.window_bg, padx=8, pady=10)
+        nav_card.pack(side="left", fill="y", padx=(0, 12))
+        nav_card.configure(width=212)
+        nav_card.pack_propagate(False)
+        self._themed_cards.append(nav_card)
+
+        nav_items = (
+            ("general", self._t("settings.nav_general")),
+            ("row3", self._t("settings.nav_row3")),
+            ("system", self._t("settings.nav_system")),
+            ("updates", self._t("settings.nav_updates")),
+            ("about", self._t("settings.nav_about")),
+        )
+        for sec_key, sec_title in nav_items:
+            row = tk.Frame(nav_card.body, bg=p.card_bg, height=38, bd=0, highlightthickness=0, cursor="hand2")
+            row.pack(fill="x", pady=2)
+            row.pack_propagate(False)
+            bar = tk.Frame(row, bg=p.card_bg, width=4, bd=0, highlightthickness=0)
+            bar.pack(side="left", fill="y", pady=6)
+            lbl = tk.Label(
+                row, text=sec_title, bg=p.card_bg, fg=p.fg_secondary,
+                anchor="w", padx=10, font=(p.font_family, 9, "bold"), cursor="hand2",
+            )
+            lbl.pack(side="left", fill="both", expand=True)
+            dot = tk.Canvas(row, width=14, height=14, bg=p.card_bg, bd=0, highlightthickness=0)
+            dot.pack(side="right", padx=(0, 8))
+            self._settings_nav_rows[sec_key] = (row, bar, lbl, dot)
+            for w in (row, bar, lbl, dot):
+                w.bind("<ButtonRelease-1>", lambda _e, k=sec_key: self.select_settings_section(k))
+                w.bind("<Enter>", lambda _e, k=sec_key: self._on_settings_nav_hover(k, True))
+                w.bind("<Leave>", lambda _e, k=sec_key: self._on_settings_nav_hover(k, False))
+
+        # Right panel host
+        self._settings_right_host = tk.Frame(split, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_right_host.pack(side="left", fill="both", expand=True)
+        self._settings_right_host.bind("<Configure>", self._on_settings_right_resize)
+
+        # Build all 5 panels upfront so programmatic vars/buttons always exist
+        self._build_settings_general_panel()
+        self._build_settings_row3_panel()
+        self._build_settings_system_panel()
+        self._build_settings_updates_panel()
+        self._build_settings_about_panel()
+
+        self.select_settings_section(self._active_settings_section)
+
+    def _on_settings_right_resize(self, event=None) -> None:
+        w = int(getattr(event, "width", 0) or (
+            self._settings_right_host.winfo_width() if hasattr(self, "_settings_right_host") else 0
+        ))
+        if w <= 1:
+            return
+        wrap_w = max(260, w - 52)
+        for lbl in list(getattr(self, "_about_wrap_labels", ())):
+            try:
+                if lbl.winfo_exists():
+                    lbl.configure(wraplength=wrap_w)
+            except Exception:
+                pass
+        for attr in ("_update_status_lbl", "_auto_install_hint_lbl", "_row3_hint_lbl", "_edition_note_lbl"):
+            lbl = getattr(self, attr, None)
+            if lbl is not None:
+                try:
+                    if lbl.winfo_exists():
+                        lbl.configure(wraplength=max(240, wrap_w - 60))
+                except Exception:
+                    pass
+
+    def _build_settings_general_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["general"] = panel
+
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        card.pack(fill="x")
+        self._themed_cards.append(card)
+
+        tk.Label(
+            card.body,
+            text=self._t("settings.section_appearance"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 12))
+
+        # Language Row (label left, dropdown right)
+        lang_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        lang_row.pack(fill="x", pady=4)
+        tk.Label(lang_row, text=self._t("settings.language"), bg=p.card_bg, fg=p.fg, font=(p.font_family, 10)).pack(
+            side="left",
+        )
+
+        self._lang_display_to_info: dict[str, LocaleInfo] = {}
+        self._lang_code_to_display: dict[str, str] = {}
+        selectable = list(list_selectable_locales(edition=self._language_filter_edition))
+        if not any(item.code == self.language for item in selectable):
+            selectable.insert(0, get_locale_info(self.language))
+        for info in selectable:
+            disp = f"{info.native_name} ({info.code})"
+            self._lang_display_to_info[disp] = info
+            self._lang_code_to_display[info.code] = disp
+        self._suppress_settings_events = True
+        try:
+            self._lang_choice_var.set(self._lang_code_to_display.get(self.language, next(iter(self._lang_display_to_info))))
+        finally:
+            self._suppress_settings_events = False
+        self._lang_pending_note_var.set("")
+
+        self.language_combo = self._ui["CozyDropdown"](
+            lang_row,
+            textvariable=self._lang_choice_var,
+            values=tuple(self._lang_display_to_info.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=250,
+            height=34,
+            on_select=self._on_language_changed,
+        )
+        self.language_combo.pack(side="right")
+        self._themed_controls.append(self.language_combo)
+
+        # Kept unmapped so Settings stays 100% clean without technical developer notes
+        self._lang_note_lbl = tk.Label(
+            card.body,
+            textvariable=self._lang_pending_note_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+        )
+        self._sync_lang_note_visibility()
+
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        # Theme Row (HoYoPlay gold-ring radios, ZERO hover white glare!)
+        theme_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        theme_row.pack(fill="x", pady=4)
+        tk.Label(theme_row, text=self._t("settings.theme"), bg=p.card_bg, fg=p.fg, font=(p.font_family, 10)).pack(
+            side="left",
+        )
+        radio_group = tk.Frame(theme_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        radio_group.pack(side="right")
+        for val, key in (("dark", "settings.theme_dark"), ("light", "settings.theme_light"), ("system", "settings.theme_system")):
+            rb = self._ui["CozyRadioOption"](
+                radio_group,
+                text=self._t(key),
+                value=val,
+                variable=self._theme_var,
+                command=self._on_appearance_changed,
+                palette=p,
+                parent_bg=p.card_bg,
+            )
+            rb.pack(side="left", padx=(14, 0))
+            self._themed_controls.append(rb)
+
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        # Opacity Slider Row
+        op_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        op_row.pack(fill="x", pady=4)
+        tk.Label(op_row, text=self._t("settings.opacity"), bg=p.card_bg, fg=p.fg, font=(p.font_family, 10)).pack(
+            side="left",
+        )
+        op_right = tk.Frame(op_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        op_right.pack(side="right")
+        self.opacity_scale = self._ui["CozySlider"](
+            op_right,
+            variable=self._opacity_var,
+            from_=20,
+            to=100,
+            command=self._on_opacity_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+            width=250,
+        )
+        self.opacity_scale.pack(side="left", padx=(0, 10))
+        self._themed_controls.append(self.opacity_scale)
+
+        self._opacity_badge = tk.Label(
+            op_right,
+            textvariable=self._opacity_label_var,
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 9, "bold"),
+            width=5,
+            pady=3,
+        )
+        self._opacity_badge.pack(side="left")
+
+    def _sync_lang_note_visibility(self) -> None:
+        if not hasattr(self, "_lang_note_lbl"):
+            return
+        if self._lang_pending_note_var.get().strip():
+            self._lang_note_lbl.pack(anchor="w", pady=(6, 0))
+        else:
+            self._lang_note_lbl.pack_forget()
+
+    def _build_settings_row3_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["row3"] = panel
+
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        card.pack(fill="x")
+        self._themed_cards.append(card)
+
+        hdr = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x")
+        hdr_left = tk.Frame(hdr, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr_left.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            hdr_left,
+            text=self._t("settings.show_row3"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w")
+        self._row3_hint_lbl = tk.Label(
+            hdr_left,
+            text=self._t("settings.row3_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            justify="left",
+        )
+        self._row3_hint_lbl.pack(anchor="w", pady=(2, 0))
+
+        self.row3_toggle = self._ui["CozyToggleSwitch"](
+            hdr,
+            variable=self._show_row3_var,
+            command=self._on_gather_toggles_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.row3_toggle.pack(side="right", pady=4)
+        self._themed_controls.append(self.row3_toggle)
+
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        # Responsive grid of 10 Row-3 gather pills with real bundled Petit Planet PNG icons
+        grid = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        grid.pack(fill="x")
+        self._row3_grid_host = grid
+        for cat in STATUS_GATHER_CATEGORY_KEYS:
+            icon_photo = self._get_icon_photo(f"gather_{cat}", 18)
+            pill = self._ui["CozyGatherPill"](
+                grid,
+                category=cat,
+                text=self._t(f"gather.{cat}"),
+                variable=self._gather_vars[cat],
+                icon_photo=icon_photo,
+                command=self._on_gather_toggles_changed,
+                palette=p,
+                parent_bg=p.card_bg,
+            )
+            self._gather_pills[cat] = pill
+            self._themed_controls.append(pill)
+        grid.bind("<Configure>", self._on_row3_grid_configure)
+        self._reflow_row3_grid()
+
+    def _on_row3_grid_configure(self, event=None) -> None:
+        w = int(getattr(event, "width", 0) or (
+            self._row3_grid_host.winfo_width() if hasattr(self, "_row3_grid_host") else 0
+        ))
+        if w > 1:
+            self._reflow_row3_grid(avail_w=w)
+
+    def _reflow_row3_grid(self, *, avail_w: int | None = None) -> None:
+        if not hasattr(self, "_row3_grid_host") or not self._gather_pills:
+            return
+        grid = self._row3_grid_host
+        if avail_w is None or avail_w <= 1:
+            actual = int(grid.winfo_width())
+            if actual > 1:
+                avail_w = actual
+            else:
+                win_w = int(self.window.winfo_width())
+                if win_w <= 1:
+                    win_w = getattr(self, "_init_w", 960)
+                avail_w = max(360, win_w - 300)
+        if avail_w >= 610:
+            cols = 5
+        elif avail_w >= 480:
+            cols = 4
+        elif avail_w >= 350:
+            cols = 3
+        else:
+            cols = 2
+        if cols == self._row3_grid_cols:
+            return
+        self._row3_grid_cols = cols
+        for c in range(5):
+            grid.columnconfigure(c, weight=1 if c < cols else 0, uniform="gcol" if c < cols else "")
+        for idx, cat in enumerate(STATUS_GATHER_CATEGORY_KEYS):
+            pill = self._gather_pills.get(cat)
+            if pill is not None:
+                pill.grid_forget()
+                pill.grid(row=idx // cols, column=idx % cols, sticky="ew", padx=4, pady=5)
+
+    def _build_settings_system_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["system"] = panel
+
+        # Card 1: Portable Data Folder
+        storage_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        storage_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(storage_card)
+
+        tk.Label(
+            storage_card.body,
+            text=self._t("settings.section_storage"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 8))
+
+        tk.Label(
+            storage_card.body,
+            text=self._t("settings.data_folder"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+
+        path_row = tk.Frame(storage_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        path_row.pack(fill="x")
+        dir_entry = self._ui["CozyEntry"](
+            path_row, textvariable=self._data_dir_var, palette=p, parent_bg=p.card_bg, readonly=True, width=32,
+        )
+        dir_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self._themed_controls.append(dir_entry)
+
+        choose_btn = self._ui["CozyCapsuleButton"](
+            path_row,
+            text=self._t("settings.choose_folder"),
+            command=self.choose_data_folder,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=116,
+        )
+        choose_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(choose_btn)
+
+        open_btn = self._ui["CozyCapsuleButton"](
+            path_row,
+            text=self._t("settings.open_folder"),
+            command=self.open_data_folder,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=96,
+        )
+        open_btn.pack(side="left")
+        self._themed_controls.append(open_btn)
+
+        # Card 2: App Behavior (Close-to-tray gold radios + Start with Windows pill toggle)
+        beh_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        beh_card.pack(fill="x")
+        self._themed_cards.append(beh_card)
+
+        tk.Label(
+            beh_card.body,
+            text=self._t("settings.section_behavior"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 10))
+
+        tk.Label(
+            beh_card.body,
+            text=self._t("settings.close_behavior"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
+
+        rb_tray = self._ui["CozyRadioOption"](
+            beh_card.body,
+            text=self._t("settings.close_to_tray"),
+            value="tray",
+            variable=self._close_behavior_var,
+            command=self._on_behavior_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+            badge_text=self._t("settings.recommended_badge"),
+        )
+        rb_tray.pack(anchor="w", pady=(0, 6))
+        self._themed_controls.append(rb_tray)
+
+        rb_exit = self._ui["CozyRadioOption"](
+            beh_card.body,
+            text=self._t("settings.close_exit"),
+            value="exit",
+            variable=self._close_behavior_var,
+            command=self._on_behavior_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        rb_exit.pack(anchor="w")
+        self._themed_controls.append(rb_exit)
+
+        tk.Frame(beh_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        win_row = tk.Frame(beh_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        win_row.pack(fill="x")
+        tk.Label(
+            win_row,
+            text=self._t("settings.start_with_windows"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(side="left")
+
+        self.start_windows_toggle = self._ui["CozyToggleSwitch"](
+            win_row,
+            variable=self._start_windows_var,
+            command=self._on_start_with_windows_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.start_windows_toggle.pack(side="right")
+        self._themed_controls.append(self.start_windows_toggle)
+
+    def _build_settings_updates_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["updates"] = panel
+
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        card.pack(fill="x")
+        self._themed_cards.append(card)
+
+        tk.Label(
+            card.body,
+            text=self._t("settings.section_updates"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 10))
+
+        ver_wrap = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        ver_wrap.pack(fill="x", pady=(0, 4))
+        tk.Label(
+            ver_wrap,
+            text=f"{self._t('settings.current_version')}: v{APP_VERSION}",
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(side="left")
+
+        can_apply = self._can_apply_update(self._last_update_result)
+        self._update_new_badge = tk.Label(
+            ver_wrap,
+            text=f"  ● {self._t('settings.update_badge_new')}  ",
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            pady=2,
+        )
+        if can_apply:
+            self._update_new_badge.pack(side="left", padx=(10, 0))
+
+        ed_key = "cjk" if self.edition == "cjk" else "latin"
+        ed_name = self._t(f"app.edition_{ed_key}")
+        ed_langs = self._t(f"app.edition_{ed_key}_langs")
+        self._edition_note_lbl = tk.Label(
+            card.body,
+            text=self._t("settings.edition_note", edition=ed_name, langs=ed_langs),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            justify="left",
+            anchor="w",
+            wraplength=540,
+        )
+        self._edition_note_lbl.pack(anchor="w", pady=(0, 12))
+
+        btn_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        btn_row.pack(fill="x")
+
+        self.check_updates_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.check_updates"),
+            command=self.check_updates_async,
+            palette=p,
+            variant="secondary" if can_apply else "primary",
+            parent_bg=p.card_bg,
+            height=36,
+            min_width=148,
+            state="disabled" if self._update_in_progress else "normal",
+        )
+        self.check_updates_btn.pack(side="left", padx=(0, 10))
+        self._themed_controls.append(self.check_updates_btn)
+
+        self.apply_update_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.apply_update"),
+            command=self.apply_update_async,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=36,
+            min_width=136,
+            state="normal" if (can_apply and not self._update_in_progress) else "disabled",
+            badge_dot=can_apply,
+        )
+        self.apply_update_btn.pack(side="left")
+        self._themed_controls.append(self.apply_update_btn)
+
+        # Collapsible update status row — hidden when empty (ZERO blank dead line!)
+        self._update_status_lbl = tk.Label(
+            card.body,
+            textvariable=self._update_status_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 9),
+            wraplength=540,
+            justify="left",
+        )
+        self._sync_update_status_visibility()
+
+        # Auto-check & auto-install HoYoPlay toggle switches
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=14)
+
+        auto_chk_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_chk_row.pack(fill="x", pady=(0, 10))
+        tk.Label(
+            auto_chk_row,
+            text=self._t("settings.auto_check_updates"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(side="left")
+        self.auto_check_updates_toggle = self._ui["CozyToggleSwitch"](
+            auto_chk_row,
+            variable=self._auto_check_updates_var,
+            command=self._on_auto_update_prefs_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.auto_check_updates_toggle.pack(side="right")
+        self._themed_controls.append(self.auto_check_updates_toggle)
+
+        auto_inst_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_inst_row.pack(fill="x")
+        auto_inst_left = tk.Frame(auto_inst_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_inst_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            auto_inst_left,
+            text=self._t("settings.auto_install_updates"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w")
+        self._auto_install_hint_lbl = tk.Label(
+            auto_inst_left,
+            text=self._t("settings.auto_install_updates_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=480,
+            justify="left",
+        )
+        self._auto_install_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self.auto_install_updates_toggle = self._ui["CozyToggleSwitch"](
+            auto_inst_row,
+            variable=self._auto_install_updates_var,
+            command=self._on_auto_update_prefs_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.auto_install_updates_toggle.pack(side="right", pady=4)
+        self._themed_controls.append(self.auto_install_updates_toggle)
+
+    def _build_settings_about_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["about"] = panel
+
+        # Card 1: Watermark, License Badge & Official Clickable Links
+        brand_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=13)
+        brand_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(brand_card)
+
+        hdr = tk.Frame(brand_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x", pady=(0, 10))
+        self._about_watermark_lbl = tk.Label(
+            hdr,
+            text=self._t("settings.about_watermark", version=APP_VERSION),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        )
+        self._about_watermark_lbl.pack(side="left")
+
+        tk.Label(
+            hdr,
+            text=f"  {self._t('settings.about_license_badge')}  ",
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            pady=2,
+        ).pack(side="right")
+
+        tk.Label(
+            brand_card.body,
+            text=self._t("settings.about_links_title"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
+
+        links_row = tk.Frame(brand_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        links_row.pack(fill="x")
+        self._about_link_buttons: dict[str, Any] = {}
+        link_specs = (
+            ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "secondary"),
+            ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary"),
+            ("issues", "settings.about_link_issues", lambda: self.open_external_url(GITHUB_ISSUES_URL), "secondary"),
+            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary"),
+        )
+        for key, label_key, cmd, variant in link_specs:
+            btn = self._ui["CozyCapsuleButton"](
+                links_row,
+                text=self._t(label_key),
+                command=cmd,
+                palette=p,
+                variant=variant,
+                parent_bg=p.card_bg,
+                height=32,
+                min_width=84,
+                padx=14,
+                font_size=9,
+                bold=(variant == "primary"),
+            )
+            btn.pack(side="left", padx=(0, 8))
+            self._about_link_buttons[key] = btn
+            self._themed_controls.append(btn)
+
+        # Card 2: Free · Read-Only · Privacy / Local Data · Copyright & DMCA
+        legal_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        legal_card.pack(fill="x")
+        self._themed_cards.append(legal_card)
+
+        tk.Label(
+            legal_card.body,
+            text=self._t("settings.about_commitments_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(anchor="w", pady=(0, 8))
+
+        commitments = (
+            ("settings.about_free_title", "settings.about_free_body"),
+            ("settings.about_readonly_title", "settings.about_readonly_body"),
+            ("settings.about_privacy_title", "settings.about_privacy_body"),
+            ("settings.about_dmca_title", "settings.about_dmca_body"),
+        )
+        for idx, (title_key, body_key) in enumerate(commitments):
+            if idx > 0:
+                tk.Frame(legal_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
+            item_box = tk.Frame(legal_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+            item_box.pack(fill="x")
+            tk.Label(
+                item_box,
+                text=f"✦  {self._t(title_key)}",
+                bg=p.card_bg,
+                fg=p.accent_gold if p.is_dark else p.badge_fg,
+                font=(p.font_family, 9, "bold"),
+                anchor="w",
+            ).pack(anchor="w")
+            body_lbl = tk.Label(
+                item_box,
+                text=self._t(body_key),
+                bg=p.card_bg,
+                fg=p.fg_secondary,
+                font=(p.font_family, 8),
+                justify="left",
+                anchor="w",
+                wraplength=560,
+            )
+            body_lbl.pack(anchor="w", fill="x", padx=(14, 0), pady=(2, 0))
+            self._about_wrap_labels.append(body_lbl)
+
+    def open_external_url(self, url: str) -> bool:
+        """Open a validated HTTPS project/support URL in the user's default browser."""
+        if not isinstance(url, str) or not url.startswith("https://"):
+            return False
+        try:
+            return bool(self._open_url_fn(url))
+        except Exception as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+
+    def _close_donate_dialog(self) -> None:
+        dlg = getattr(self, "_donate_dialog", None)
+        self._donate_dialog = None
+        self._donate_qr_photos.clear()
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    dlg.destroy()
+            except Exception:
+                pass
+
+    def open_donate_dialog(self):
+        """Open a cozy Petit Planet themed modal showing both scannable Donate QR codes only."""
+        tk = self._tk
+        p = self._palette
+        self._close_donate_dialog()
+
+        dlg = tk.Toplevel(self.window)
+        self._donate_dialog = dlg
+        dlg.title(self._t("settings.donate_title"))
+        dlg.configure(bg=p.window_bg)
+        dlg.transient(self.window)
+        dlg.resizable(False, False)
+        dlg.protocol("WM_DELETE_WINDOW", self._close_donate_dialog)
+        if sys.platform == "win32" and self._branding_ico is not None and self._branding_ico.is_file():
+            try:
+                dlg.iconbitmap(str(self._branding_ico))
+            except Exception:
+                pass
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=18, pady=16)
+
+        tk.Label(
+            outer,
+            text=f"✦  {self._t('settings.donate_title')}",
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 13, "bold"),
+        ).pack(anchor="w")
+
+        tk.Label(
+            outer,
+            text=self._t("settings.donate_note"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+            wraplength=510,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", pady=(5, 14))
+
+        qr_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        qr_row.pack(fill="x", pady=(0, 14))
+        qr_row.columnconfigure(0, weight=1, uniform="qrcol")
+        qr_row.columnconfigure(1, weight=1, uniform="qrcol")
+
+        self._donate_qr_photos.clear()
+        qr_target_w, qr_target_h = 216, 243
+        for col_i, (provider, title_key) in enumerate((
+            ("mbbank", "settings.donate_qr_mbbank"),
+            ("momo", "settings.donate_qr_momo"),
+        )):
+            card = self._ui["RoundedCard"](qr_row, palette=p, parent_bg=p.window_bg, padx=12, pady=12)
+            card.grid(row=0, column=col_i, sticky="nsew", padx=(0, 7) if col_i == 0 else (7, 0))
+            tk.Label(
+                card.body,
+                text=self._t(title_key),
+                bg=p.card_bg,
+                fg=p.accent_gold if p.is_dark else p.badge_fg,
+                font=(p.font_family, 10, "bold"),
+            ).pack(pady=(0, 8))
+
+            qr_path = resolve_donate_qr(provider, self._asset_root)
+            photo = None
+            if qr_path is not None and qr_path.is_file() and pil_available():
+                try:
+                    from PIL import Image, ImageTk
+
+                    with Image.open(qr_path) as raw_qr:
+                        fitted = raw_qr.convert("RGB").resize((qr_target_w, qr_target_h), Image.Resampling.LANCZOS)
+                        photo = ImageTk.PhotoImage(fitted, master=dlg)
+                except Exception:
+                    photo = None
+            frame_white = tk.Frame(card.body, bg="#FFFFFF", bd=0, highlightthickness=1, highlightbackground=p.card_border)
+            frame_white.pack()
+            if photo is not None:
+                self._donate_qr_photos.append(photo)
+                tk.Label(frame_white, image=photo, bg="#FFFFFF", bd=0).pack(padx=4, pady=4)
+            else:
+                tk.Label(
+                    frame_white,
+                    text=self._t(title_key),
+                    bg="#FFFFFF",
+                    fg="#2F2319",
+                    width=24,
+                    height=12,
+                    font=(p.font_family, 9),
+                ).pack(padx=8, pady=8)
+
+        footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x")
+
+        gh_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.donate_open_github"),
+            command=lambda: self.open_external_url(DONATE_URL),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=150,
+            padx=14,
+        )
+        gh_btn.pack(side="left")
+
+        close_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.donate_close"),
+            command=self._close_donate_dialog,
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=92,
+            padx=16,
+        )
+        close_btn.pack(side="right")
+
+        dlg.bind("<Escape>", lambda _e: self._close_donate_dialog())
+        _apply_win32_dark_titlebar(dlg, p.is_dark)
+        dlg.update_idletasks()
+        dw, dh = max(540, dlg.winfo_reqwidth()), max(410, dlg.winfo_reqheight())
+        try:
+            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
+            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
+            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
+        except Exception:
+            dlg.geometry(f"{dw}x{dh}")
+        dlg.deiconify()
+        dlg.lift()
+        return dlg
+
+    def _sync_update_status_visibility(self) -> None:
+        if not hasattr(self, "_update_status_lbl"):
+            return
+        if self._update_status_var.get().strip():
+            self._update_status_lbl.pack(anchor="w", pady=(10, 0))
+        else:
+            self._update_status_lbl.pack_forget()
+
+    def select_settings_section(self, section: str) -> None:
+        """Switch active panel inside the HoYoPlay Settings left sub-nav."""
+        if section not in self._settings_panels:
+            section = "general"
+        self._active_settings_section = section
+        for key, panel in self._settings_panels.items():
+            if key == section:
+                panel.pack(fill="both", expand=True)
+            else:
+                panel.pack_forget()
+        self._refresh_settings_nav_styles()
+
+    def _on_settings_nav_hover(self, key: str, entering: bool) -> None:
+        if key == self._active_settings_section or key not in self._settings_nav_rows:
+            return
+        p = self._palette
+        row, bar, lbl, dot = self._settings_nav_rows[key]
+        bg = p.card_hover if entering else p.card_bg
+        row.configure(bg=bg)
+        bar.configure(bg=bg)
+        lbl.configure(bg=bg, fg=p.fg if entering else p.fg_secondary)
+        dot.configure(bg=bg)
+
+    def _refresh_settings_nav_styles(self) -> None:
+        p = self._palette
+        has_upd = self._can_apply_update(self._last_update_result)
+        for key, (row, bar, lbl, dot) in self._settings_nav_rows.items():
+            active = key == self._active_settings_section
+            bg = p.card_alt if active else p.card_bg
+            fg = p.accent_gold if (active and p.is_dark) else (p.fg if active else p.fg_secondary)
+            row.configure(bg=bg)
+            bar.configure(bg=p.accent_gold if active else bg)
+            lbl.configure(bg=bg, fg=fg)
+            dot.configure(bg=bg)
+            dot.delete("all")
+            if key == "updates" and has_upd:
+                dot.create_oval(3, 3, 11, 11, fill=p.status_red_dot, outline="")
+
+    # ------------------------------------------------------------------
+    # Live Theme Styling (Zero White-Box Hover Glare)
+    # ------------------------------------------------------------------
+
+    def _apply_theme_styles(self) -> None:
+        p = self._palette = resolve_manager_palette(self.theme)
+        s = self._style
+        _apply_win32_dark_titlebar(self.window, p.is_dark)
+        self.window.configure(bg=p.window_bg)
+
+        # Configure ttk.Treeview + slim arrowless dark/light scrollbar
+        s.configure(
+            "PEP.Treeview",
+            background=p.tree_bg,
+            fieldbackground=p.tree_bg,
+            foreground=p.fg,
+            bordercolor=p.tree_bg,
+            lightcolor=p.tree_bg,
+            darkcolor=p.tree_bg,
+            borderwidth=0,
+            relief="flat",
+            rowheight=27,
+            font=(p.font_family, 9),
+        )
+        s.layout("PEP.Treeview", [("PEP.Treeview.treearea", {"sticky": "nswe"})])
+        s.configure(
+            "PEP.Treeview.Heading",
+            background=p.tree_head_bg,
+            foreground=p.tree_head_fg,
+            bordercolor=p.divider,
+            relief="flat",
+            padding=(8, 6),
+            font=(p.font_family, 9, "bold"),
+        )
+        s.map(
+            "PEP.Treeview.Heading",
+            background=[("active", p.card_hover)],
+            foreground=[("active", p.fg)],
+        )
+        s.map(
+            "PEP.Treeview",
+            background=[("selected", p.tree_sel_bg)],
+            foreground=[("selected", p.tree_sel_fg)],
+        )
+        s.configure(
+            "PEP.Vertical.TScrollbar",
+            background=p.scroll_thumb,
+            troughcolor=p.scroll_trough,
+            bordercolor=p.scroll_trough,
+            lightcolor=p.scroll_thumb,
+            darkcolor=p.scroll_thumb,
+            arrowcolor=p.scroll_trough,
+            gripcount=0,
+            borderwidth=0,
+            width=10,
+        )
+        s.map(
+            "PEP.Vertical.TScrollbar",
+            background=[("active", p.scroll_thumb_hover), ("pressed", p.accent_gold)],
+        )
+        try:
+            s.layout(
+                "PEP.Vertical.TScrollbar",
+                [
+                    (
+                        "Vertical.Scrollbar.trough",
+                        {
+                            "sticky": "ns",
+                            "children": [("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})],
+                        },
+                    )
+                ],
+            )
+        except Exception:
+            pass
+
+        # Apply zebra & tier tags on Treeviews
+        for tree in (getattr(self, "profiles_tree", None), getattr(self, "history_tree", None), getattr(self, "items_tree", None)):
+            if tree is not None:
+                tree.tag_configure("even", background=p.tree_bg, foreground=p.fg)
+                tree.tag_configure("odd", background=p.tree_alt, foreground=p.fg)
+        if hasattr(self, "items_tree"):
+            self.items_tree.tag_configure("tier_gold", foreground=p.tier_gold_fg)
+            self.items_tree.tag_configure("tier_purple", foreground=p.tier_purple_fg)
+
+        # Re-theme top-level chrome & custom widgets
+        if hasattr(self, "_header_bar"):
+            self._header_bar.configure(bg=p.header_bg)
+            self._header_divider.configure(bg=p.divider)
+            self._footer_divider.configure(bg=p.divider)
+            self._footer.configure(bg=p.header_bg)
+            self._container.configure(bg=p.window_bg)
+            self._brand_title_lbl.configure(bg=p.header_bg, fg=p.fg)
+            self._overlay_state_lbl.configure(bg=p.header_bg, fg=p.muted)
+            self._footer_status_lbl.configure(bg=p.header_bg, fg=p.muted)
+            if hasattr(self, "_footer_watermark_lbl"):
+                self._footer_watermark_lbl.configure(bg=p.header_bg, fg=p.muted)
+            self._draw_version_pill()
+
+        for card in getattr(self, "_themed_cards", ()):
+            try:
+                card.apply_palette(p)
+            except Exception:
+                pass
+        for ctrl in getattr(self, "_themed_controls", ()):
+            try:
+                ctrl.apply_palette(p)
+            except Exception:
+                pass
+
+        self._refresh_settings_nav_styles()
+        self._draw_account_pill()
+        if hasattr(self, "_kpi_strip_host"):
+            self._build_kpi_pills(self._selected_session)
+
+    # ------------------------------------------------------------------
+    # Tab 1 — Profiles Actions
+    # ------------------------------------------------------------------
+
+    def _sync_detected_uids_from_history(self) -> str | None:
+        if not self.history_db_path.is_file():
+            return None
+        try:
+            with OverlayHistory(self.history_db_path, read_only=True) as hist:
+                active_uid = hist.active_uid()
+                detected = hist.uid_profiles()
+        except (OSError, sqlite3.Error):
+            return None
+        for entry in detected:
+            uid = entry.get("uid")
+            if isinstance(uid, str) and uid:
+                raw_name = entry.get("display_name")
+                clean_name = (
+                    raw_name.strip()
+                    if isinstance(raw_name, str) and raw_name.strip() not in {"", uid, f"UID {uid}"}
+                    else None
+                )
+                try:
+                    self.profile_store.upsert_detected(
+                        uid,
+                        display_name=clean_name,
+                        server_region=entry.get("server_region"),
+                    )
+                except (ValueError, OSError, sqlite3.Error):
+                    continue
+        return active_uid
+
+    def refresh_profiles(self) -> list[LauncherProfile]:
+        active_uid = self._sync_detected_uids_from_history()
+        self._active_live_uid = active_uid
+        self._active_uid_var.set(
+            self._t("status.uid_locked", uid=active_uid) if active_uid else self._t("status.uid_waiting")
+        )
+        self._profiles_cache = self.profile_store.list()
+        if hasattr(self, "_prof_count_lbl"):
+            self._prof_count_lbl.configure(text=str(len(self._profiles_cache)))
+        self._draw_account_pill()
+
+        for iid in self.profiles_tree.get_children():
+            self.profiles_tree.delete(iid)
+        for idx, prof in enumerate(self._profiles_cache):
+            server_disp = self._server_code_to_display.get(prof.server_region, prof.server_region)
+            masked_code = prof.star_code or "—"
+            tag = "even" if idx % 2 == 0 else "odd"
+            self.profiles_tree.insert("", "end", iid=prof.uid, values=(prof.uid, prof.label, server_disp, masked_code), tags=(tag,))
+        if self._profiles_cache:
+            target_uid = self._selected_uid if any(p.uid == self._selected_uid for p in self._profiles_cache) else (
+                active_uid if any(p.uid == active_uid for p in self._profiles_cache) else self._profiles_cache[0].uid
+            )
+            self.profiles_tree.selection_set(target_uid)
+            self._load_profile_into_editor(target_uid)
+        else:
+            self._selected_uid = None
+            self._prof_uid_var.set("")
+            self._prof_name_var.set("")
+            self._prof_star_code_var.set("")
+            self._prof_server_var.set(self._server_code_to_display[DEFAULT_SERVER_REGION])
+            self._update_server_reset_hint()
+        return list(self._profiles_cache)
+
+    def _on_profile_selected(self, _event=None) -> None:
+        sel = self.profiles_tree.selection()
+        if sel:
+            self._load_profile_into_editor(sel[0])
+
+    def _load_profile_into_editor(self, uid: str) -> None:
+        prof = next((p for p in self._profiles_cache if p.uid == uid), None)
+        if prof is None:
+            return
+        self._selected_uid = prof.uid
+        self._prof_uid_var.set(prof.uid)
+        self._prof_name_var.set(prof.label)
+        self._prof_server_var.set(self._server_code_to_display.get(prof.server_region, self._server_code_to_display[DEFAULT_SERVER_REGION]))
+        self._prof_star_code_var.set(prof.star_code or "")
+        self._update_server_reset_hint()
+
+    def _update_server_reset_hint(self, _event=None) -> None:
+        code = self._server_display_to_code.get(self._prof_server_var.get(), DEFAULT_SERVER_REGION)
+        tz_label, _offset, reset_hour = SERVER_REGION_SPECS[code]
+        local_hhmm = local_reset_hhmm_for_region(code)
+        self._prof_reset_info_var.set(
+            self._t(
+                "servers.reset_info_local",
+                local_hhmm=local_hhmm,
+                hour=reset_hour,
+                timezone=tz_label,
+            )
+        )
+
+    def save_selected_profile(self) -> LauncherProfile | None:
+        uid = self._prof_uid_var.get().strip()
+        if not uid:
+            self._status_bar_var.set(self._t("profiles.select_prompt"))
+            return None
+        display_name = self._prof_name_var.get().strip()
+        server_code = self._server_display_to_code.get(self._prof_server_var.get(), DEFAULT_SERVER_REGION)
+        star_code_raw = self._prof_star_code_var.get().strip()
+        try:
+            clean_code = validate_star_code(star_code_raw)
+            updated = self.profile_store.update_profile_settings(
+                uid,
+                display_name=display_name or f"UID {uid}",
+                server_region=server_code,
+                star_code=clean_code,
+            )
+            if self.history_db_path.is_file():
+                try:
+                    with OverlayHistory(self.history_db_path) as hist:
+                        hist.update_uid_profile(
+                            uid,
+                            display_name=updated.label,
+                            server_region=updated.server_region,
+                            star_code=updated.star_code,
+                        )
+                except (OSError, sqlite3.Error):
+                    pass
+            self._status_bar_var.set(self._t("profiles.saved_profile", uid=uid))
+            self.refresh_profiles()
+            self.refresh_history()
+            return updated
+        except ValueError as exc:
+            self._status_bar_var.set(str(exc))
+            return None
+
+    def delete_selected_profile(self, *, confirm: bool = True) -> bool:
+        uid = self._prof_uid_var.get().strip()
+        if not uid:
+            self._status_bar_var.set(self._t("profiles.select_prompt"))
+            return False
+        live_uid = self._active_live_uid
+        if self._overlay_running_fn() and live_uid and uid == live_uid:
+            self._status_bar_var.set(self._t("profiles.delete_active_blocked", uid=uid))
+            return False
+        if confirm:
+            approved = self._messagebox.askyesno(
+                self._t("profiles.delete_confirm_title"),
+                self._t("profiles.delete_confirm_body", uid=uid),
+                parent=self.window,
+            )
+            if not approved:
+                return False
+        try:
+            self.profile_store.delete(uid)
+            if self.history_db_path.is_file():
+                try:
+                    with OverlayHistory(self.history_db_path) as hist:
+                        hist.delete_uid_profile(
+                            uid,
+                            active_uid=live_uid if self._overlay_running_fn() else None,
+                        )
+                except (OSError, sqlite3.Error) as exc:
+                    _LOG.debug("delete_uid_profile history cleanup failed: %s", exc)
+            if self._selected_uid == uid:
+                self._selected_uid = None
+            self._status_bar_var.set(self._t("profiles.deleted_profile", uid=uid))
+            self.refresh_profiles()
+            self.refresh_history()
+            return True
+        except ValueError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+
+    def copy_selected_star_code(self) -> bool:
+        code = self._prof_star_code_var.get().strip()
+        if not code:
+            self._status_bar_var.set(self._t("profiles.empty_star_code"))
+            return False
+        try:
+            self.window.clipboard_clear()
+            self.window.clipboard_append(code)
+            self.window.update_idletasks()
+            self._status_bar_var.set(self._t("profiles.copied_star_code"))
+            return True
+        except Exception:
+            return False
+
+    def trigger_uid_rescan(self) -> bool:
+        sent = False
+        try:
+            sent = bool(self._rescan_uid_fn())
+        except OSError:
+            sent = False
+        self._status_bar_var.set(self._t("profiles.rescan_sent" if sent else "profiles.rescan_not_running"))
+        return sent
+
+    # ------------------------------------------------------------------
+    # Tab 2 — Session History Actions
+    # ------------------------------------------------------------------
+
+    def refresh_history(self) -> list[SessionSummaryRow]:
+        all_uids_label = self._t("history.all_uids")
+        all_dates_label = self._t("history.all_dates")
+
+        uid_choices = [all_uids_label] + [f"{p.label} ({p.uid})" for p in self._profiles_cache]
+        uid_map = {f"{p.label} ({p.uid})": p.uid for p in self._profiles_cache}
+        self.hist_uid_combo.configure(values=tuple(uid_choices))
+        if self._hist_uid_var.get() not in uid_choices:
+            self._hist_uid_var.set(all_uids_label)
+        selected_uid = uid_map.get(self._hist_uid_var.get())
+
+        cur_date_sel = self._hist_date_var.get()
+        date_filter = None if cur_date_sel in ("", all_dates_label) else cur_date_sel
+        summaries, available_dates = load_session_summaries(
+            self.history_db_path, uid=selected_uid, server_day=date_filter, locale=self.language,
+        )
+        date_choices = [all_dates_label, *available_dates]
+        self.hist_date_combo.configure(values=tuple(date_choices))
+        if self._hist_date_var.get() not in date_choices:
+            self._hist_date_var.set(all_dates_label)
+
+        self._sessions_cache = summaries
+        for iid in self.history_tree.get_children():
+            self.history_tree.delete(iid)
+        shore_short = self._t("history.fauna_shore_short")
+        for idx, row in enumerate(summaries):
+            stamina_txt = str(row.stamina_spent) if row.stamina_spent is not None else "—"
+            fauna_txt = (
+                f"{self._t('fauna.fish')} {row.fauna_counts['fish']} · "
+                f"{shore_short} {row.fauna_counts['shellfish']} · "
+                f"{self._t('fauna.insect')} {row.fauna_counts['insect']}"
+            )
+            if row.fauna_purple or row.fauna_gold:
+                parts = []
+                if row.fauna_gold:
+                    parts.append(f"◆{row.fauna_gold}")
+                if row.fauna_purple:
+                    parts.append(f"◇{row.fauna_purple}")
+                fauna_txt += f"  ({' '.join(parts)})"
+            gather_total = sum(row.gather_counts.values())
+            tag = "even" if idx % 2 == 0 else "odd"
+            self.history_tree.insert(
+                "", "end", iid=str(idx),
+                values=(row.time_range, row.duration_text, stamina_txt, f"{row.coins_total:,}", fauna_txt, str(gather_total)),
+                tags=(tag,),
+            )
+        if summaries:
+            self.history_tree.selection_set("0")
+            self._show_session_detail(summaries[0])
+        else:
+            self._selected_session = None
+            self._hist_fauna_summary_var.set(self._t("history.empty_sessions"))
+            self._hist_gather_summary_var.set("—")
+            if hasattr(self, "_detail_session_meta_lbl"):
+                self._detail_session_meta_lbl.configure(text="")
+            self._build_kpi_pills(None)
+            self._apply_history_item_filters()
+        return summaries
+
+    def _on_session_selected(self, _event=None) -> None:
+        sel = self.history_tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(sel[0])
+            self._show_session_detail(self._sessions_cache[idx])
+        except (ValueError, IndexError):
+            pass
+
+    def _show_session_detail(self, row: SessionSummaryRow) -> None:
+        self._selected_session = row
+        fauna_str = (
+            f"{self._t('fauna.fish')}: {row.fauna_counts['fish']}  ·  "
+            f"{self._t('fauna.shellfish')}: {row.fauna_counts['shellfish']}  ·  "
+            f"{self._t('fauna.insect')}: {row.fauna_counts['insect']}  |  "
+            f"{self._t('tiers.purple')}: {row.fauna_purple}  ·  {self._t('tiers.gold')}: {row.fauna_gold}"
+        )
+        self._hist_fauna_summary_var.set(fauna_str)
+        gather_parts = [f"{self._t(f'gather.{cat}')}: {row.gather_counts.get(cat, 0)}" for cat in GATHER_CATEGORIES]
+        self._hist_gather_summary_var.set("  ·  ".join(gather_parts))
+        if hasattr(self, "_detail_session_meta_lbl"):
+            if (
+                not row.duration_text
+                or row.time_range == row.duration_text
+                or row.time_range.endswith(row.duration_text)
+            ):
+                meta_txt = row.time_range
+            else:
+                meta_txt = f"{row.time_range}  ·  {row.duration_text}"
+            self._detail_session_meta_lbl.configure(text=meta_txt)
+        self._build_kpi_pills(row)
+        self._apply_history_item_filters()
+
+    def _apply_history_item_filters(self) -> list[dict[str, Any]]:
+        if not hasattr(self, "items_tree"):
+            return []
+        for iid in self.items_tree.get_children():
+            self.items_tree.delete(iid)
+        row = self._selected_session
+        if row is None:
+            self._hist_items_count_var.set("")
+            return []
+
+        group_key = self._group_display_to_key.get(self._hist_group_var.get(), "all")
+        tier_key = self._tier_display_to_key.get(self._hist_tier_var.get(), "all")
+        filtered = filter_and_sort_session_items(
+            row.items,
+            query=self._hist_search_var.get(),
+            group_key=group_key,
+            tier_key=tier_key,
+            sort_column=self._hist_sort_col,
+            sort_descending=self._hist_sort_desc,
+            locale=self.language,
+        )
+        total_cnt = len(row.items)
+        shown_cnt = len(filtered)
+        self._hist_items_count_var.set(f"{shown_cnt}/{total_cnt}" if shown_cnt != total_cnt else f"{total_cnt}")
+
+        for idx, item in enumerate(filtered):
+            zebra = "even" if idx % 2 == 0 else "odd"
+            tags = [zebra]
+            tier_raw = str(item.get("tier") or "").strip().casefold()
+            if tier_raw == "gold":
+                tags.append("tier_gold")
+            elif tier_raw == "purple":
+                tags.append("tier_purple")
+            self.items_tree.insert(
+                "", "end",
+                values=(item["name"], item["_group_label"], item["_tier_label"], str(item["quantity"])),
+                tags=tuple(tags),
+            )
+        return filtered
+
+    # ------------------------------------------------------------------
+    # Tab 3 — Settings Actions (Live-Applied to Overlay & Status Bar)
+    # ------------------------------------------------------------------
+
+    def _persist_overlay_and_status_settings(self) -> None:
+        opacity_val = max(0.20, min(1.0, float(self._opacity_var.get()) / 100.0))
+        gather_map = {cat: bool(var.get()) for cat, var in self._gather_vars.items()}
+        show_row3 = bool(self._show_row3_var.get())
+        close_tray = self._close_behavior_var.get() != "exit"
+        start_win = bool(self._start_windows_var.get())
+        auto_check = bool(self._auto_check_updates_var.get())
+        auto_install = bool(self._auto_install_updates_var.get())
+
+        self.close_to_tray = close_tray
+        self.start_with_windows = start_win
+        self.overlay_settings = self._overlay_store.save(
+            replace(
+                self.overlay_settings,
+                theme=self.theme,
+                opacity=opacity_val,
+                locale=self.language,
+                language=self.language,
+                close_to_tray=close_tray,
+                start_with_windows=start_win,
+                auto_check_updates=auto_check,
+                auto_install_updates=auto_install,
+                edition=self.edition,
+                show_status_gather_row=show_row3,
+                status_gather_categories=gather_map,
+            )
+        )
+        self.status_settings = self._status_store.save(
+            replace(
+                self.status_settings,
+                theme=self.theme,
+                opacity=opacity_val,
+                locale=self.language,
+                language=self.language,
+                close_to_tray=close_tray,
+                start_with_windows=start_win,
+                auto_check_updates=auto_check,
+                auto_install_updates=auto_install,
+                edition=self.edition,
+                show_status_gather_row=show_row3,
+                status_gather_categories=gather_map,
+            )
+        )
+        if self.tray is not None:
+            self.tray.update_status(locale=self.language)
+        self._status_bar_var.set(self._t("settings.saved_live"))
+
+    def _rebuild_preserving_state(self) -> None:
+        selected_tab = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
+        self._build_ui()
+        self._apply_theme_styles()
+        self._refresh_status_indicators()
+        self._set_update_buttons_state(busy=self._update_in_progress)
+        self.refresh_profiles()
+        self.refresh_history()
+        try:
+            self.notebook.select(selected_tab)
+        except Exception:
+            pass
+
+    def _on_language_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        info = self._lang_display_to_info.get(self._lang_choice_var.get())
+        if info is None:
+            return
+        self.language = info.code
+        self._lang_pending_note_var.set("")
+        # Reset localized History dropdown display labels cleanly on language switch
+        self._hist_group_var.set("")
+        self._hist_tier_var.set("")
+        self._persist_overlay_and_status_settings()
+        self._rebuild_preserving_state()
+        self._sync_lang_note_visibility()
+
+    def _on_appearance_changed(self) -> None:
+        self.theme = normalize_theme(self._theme_var.get())
+        self._rebuild_preserving_state()
+        self._persist_overlay_and_status_settings()
+
+    def _on_opacity_changed(self) -> None:
+        pct = max(20, min(100, int(round(float(self._opacity_var.get())))))
+        self._opacity_label_var.set(f"{pct}%")
+        self._persist_overlay_and_status_settings()
+
+    def _on_gather_toggles_changed(self) -> None:
+        self._persist_overlay_and_status_settings()
+
+    def _on_behavior_changed(self) -> None:
+        self._persist_overlay_and_status_settings()
+
+    def _on_auto_update_prefs_changed(self) -> None:
+        self._persist_overlay_and_status_settings()
+
+    def _on_start_with_windows_changed(self) -> None:
+        enabled = bool(self._start_windows_var.get())
+        ok = self._startup_setter(enabled)
+        if not ok:
+            self._start_windows_var.set(not enabled)
+            return
+        self._persist_overlay_and_status_settings()
+        self._status_bar_var.set(self._t("settings.start_with_windows_saved"))
+
+    def toggle_theme(self) -> str:
+        """Toggle between Dark and Light mode live (used by System Tray too)."""
+        self.theme = "light" if self.theme == "dark" else "dark"
+        self._theme_var.set(self.theme)
+        self._rebuild_preserving_state()
+        self._persist_overlay_and_status_settings()
+        return self.theme
+
+    def choose_data_folder(self, selected_dir: str | Path | None = None) -> Path | None:
+        chosen = str(selected_dir) if selected_dir is not None else self._filedialog.askdirectory(
+            parent=self.window,
+            initialdir=str(self.data_dir),
+            title=self._t("settings.section_storage"),
+        )
+        if not chosen:
+            return None
+        try:
+            new_dir = relocate_data_folder(
+                self.data_dir,
+                Path(chosen),
+                bootstrap_path=bootstrap_config_path(self.app_root),
+            )
+            self._bind_stores(new_dir)
+            self._data_dir_var.set(str(new_dir))
+            self.refresh_profiles()
+            self.refresh_history()
+            self._status_bar_var.set(self._t("settings.folder_updated", path=str(new_dir)))
+            return new_dir
+        except OSError as exc:
+            self._status_bar_var.set(self._t("settings.folder_error", error=str(exc)))
+            return None
+
+    def open_data_folder(self) -> bool:
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            if hasattr(os, "startfile"):
+                os.startfile(str(self.data_dir))
+                return True
+        except OSError as exc:
+            self._status_bar_var.set(str(exc))
+        return False
+
+    @staticmethod
+    def _can_apply_update(result: UpdateCheckResult | None) -> bool:
+        return bool(
+            result is not None
+            and result.status == "update_available"
+            and result.update_available
+            and result.asset is not None
+            and result.checksum_asset is not None
+        )
+
+    def _set_update_buttons_state(self, *, busy: bool) -> None:
+        can_apply = self._can_apply_update(self._last_update_result)
+        if hasattr(self, "check_updates_btn"):
+            try:
+                self.check_updates_btn.configure(
+                    state="disabled" if busy else "normal",
+                    variant="secondary" if can_apply else "primary",
+                )
+            except Exception:
+                pass
+        if hasattr(self, "apply_update_btn"):
+            try:
+                self.apply_update_btn.configure(
+                    state="normal" if (can_apply and not busy) else "disabled",
+                    badge_dot=can_apply,
+                )
+            except Exception:
+                pass
+        if hasattr(self, "_update_new_badge"):
+            try:
+                if can_apply:
+                    self._update_new_badge.pack(side="left", padx=(10, 0))
+                else:
+                    self._update_new_badge.pack_forget()
+            except Exception:
+                pass
+        self._refresh_settings_nav_styles()
+        if hasattr(self, "notebook") and hasattr(self.notebook, "set_tab_badge"):
+            try:
+                self.notebook.set_tab_badge(2, can_apply)
+            except Exception:
+                pass
+        self._sync_update_status_visibility()
+        if self.tray is not None:
+            self.tray.update_status(update_available=can_apply)
+
+    def check_updates_async(
+        self,
+        *,
+        silent_on_error: bool = False,
+        auto_apply_if_enabled: bool = False,
+    ) -> None:
+        if self._update_in_progress:
+            return
+        self._update_in_progress = True
+        if not silent_on_error:
+            self._update_status_var.set(self._t("settings.checking_updates"))
+            self._set_update_buttons_state(busy=True)
+
+        def _worker():
+            try:
+                result = self._check_updates_fn(current_version=APP_VERSION, edition=self.edition)
+            except Exception as exc:
+                result = UpdateCheckResult(
+                    status="error",
+                    current_version=APP_VERSION,
+                    edition=self.edition,
+                    error=str(exc),
+                )
+            self._dispatch_to_ui(
+                lambda r=result: self._apply_update_result(
+                    r,
+                    silent_on_error=silent_on_error,
+                    auto_apply_if_enabled=auto_apply_if_enabled,
+                )
+            )
+
+        threading.Thread(target=_worker, name="pep-hud-update-check", daemon=True).start()
+
+    def _apply_update_result(
+        self,
+        result: UpdateCheckResult,
+        *,
+        silent_on_error: bool = False,
+        auto_apply_if_enabled: bool = False,
+    ) -> None:
+        self._update_in_progress = False
+        self._last_update_result = result
+        can_apply = self._can_apply_update(result)
+        if result.status == "up_to_date":
+            if not silent_on_error:
+                self._update_status_var.set(self._t("settings.up_to_date", version=result.current_version))
+        elif can_apply and result.asset is not None:
+            self._update_status_var.set(
+                self._t("settings.update_available", latest=result.latest_version, asset=result.asset.name)
+            )
+        else:
+            if not silent_on_error:
+                self._update_status_var.set(self._t("settings.update_error"))
+        self._set_update_buttons_state(busy=False)
+        if (
+            can_apply
+            and auto_apply_if_enabled
+            and bool(self._auto_install_updates_var.get())
+            and (getattr(sys, "frozen", False) or self._apply_update_fn is not None)
+            and is_directory_writable(self.app_root)
+        ):
+            self.apply_update_async()
+
+    def _on_update_failed(self, error: str) -> None:
+        self._update_in_progress = False
+        self._update_status_var.set(self._t("settings.update_apply_error", error=error))
+        self._set_update_buttons_state(busy=False)
+
+    def apply_update_async(self) -> bool:
+        """Download, SHA-256 verify, stop overlay, stage update, and restart cleanly."""
+        if self._update_in_progress:
+            return False
+        result = self._last_update_result
+        if not self._can_apply_update(result):
+            return False
+        assert result is not None and result.asset is not None
+
+        if self._apply_update_fn is None and not getattr(sys, "frozen", False):
+            self._update_status_var.set(self._t("settings.update_readonly_error"))
+            self._sync_update_status_visibility()
+            return False
+        if not is_directory_writable(self.app_root):
+            self._update_status_var.set(self._t("settings.update_readonly_error"))
+            self._sync_update_status_visibility()
+            return False
+
+        self._update_in_progress = True
+        self._update_status_var.set(
+            self._t("settings.downloading_update", latest=result.latest_version or "")
+        )
+        self._set_update_buttons_state(busy=True)
+
+        def _worker() -> None:
+            dl_dir = Path(tempfile.mkdtemp(prefix="pep-hud-dl-"))
+            try:
+                zip_path = Path(self._download_update_fn(result, dl_dir))
+                expected_sha = sha256_file(zip_path)
+            except Exception as exc:
+                shutil.rmtree(dl_dir, ignore_errors=True)
+                self._dispatch_to_ui(lambda err=str(exc): self._on_update_failed(err))
+                return
+            self._dispatch_to_ui(
+                lambda zp=zip_path, dd=dl_dir, sha=expected_sha: self._finalize_verified_update(result, zp, dd, sha)
+            )
+
+        threading.Thread(target=_worker, name="pep-hud-update-download", daemon=True).start()
+        return True
+
+    def _finalize_verified_update(
+        self,
+        result: UpdateCheckResult,
+        zip_path: Path,
+        download_dir: Path,
+        expected_sha: str,
+    ) -> None:
+        if self._closed:
+            shutil.rmtree(download_dir, ignore_errors=True)
+            return
+        try:
+            if not is_directory_writable(self.app_root):
+                self._on_update_failed(self._t("settings.update_readonly_error"))
+                return
+            was_overlay_running = bool(self._overlay_running_fn())
+            self._update_status_var.set(self._t("settings.applying_update"))
+            self._sync_update_status_visibility()
+            if was_overlay_running:
+                try:
+                    self._stop_overlay_fn()
+                except OSError:
+                    pass
+            relaunch_exe = Path(sys.executable).resolve() if getattr(sys, "frozen", False) else None
+            apply_fn = self._apply_update_fn or stage_portable_update
+            apply_fn(
+                zip_path,
+                self.app_root,
+                expected_sha256=expected_sha,
+                current_pid=os.getpid(),
+                relaunch_exe=relaunch_exe,
+                launch_helper=True,
+            )
+        except Exception as exc:
+            self._on_update_failed(str(exc))
+            return
+        finally:
+            shutil.rmtree(download_dir, ignore_errors=True)
+
+        self._update_in_progress = False
+        if self._guard is not None:
+            self._guard.release()
+        self.exit_application(stop_running_overlay=False)
+
+    # ------------------------------------------------------------------
+    # Overlay Process Lifecycle + Custom Tray Popup & Window Visibility
+    # ------------------------------------------------------------------
+
+    def start_overlay(self) -> int | None:
+        if self._overlay_running_fn():
+            self._status_bar_var.set(self._t("controls.overlay_already_running"))
+            return None
+        try:
+            if self._start_overlay_fn is not None:
+                pid = self._start_overlay_fn()
+                if pid is not None:
+                    self._live_status_error = False
+                    self._status_bar_var.set(self._t("controls.overlay_started", pid=pid))
+                self._refresh_status_indicators()
+                return pid
+            if getattr(sys, "frozen", False):
+                args = [
+                    str(Path(sys.executable).resolve()),
+                    "--overlay-only", "--record-session", "--log-level", "INFO",
+                    "--history-file", str(self.history_db_path),
+                    "--settings-file", str(self.overlay_settings_path),
+                    "--status-settings-file", str(self.status_settings_path),
+                ]
+            else:
+                args = [
+                    sys.executable, "-X", "utf8", "-m", "fishing_intelligence.overlay",
+                    "--run", "--record-session", "--log-level", "INFO",
+                    "--history-file", str(self.history_db_path),
+                    "--settings-file", str(self.overlay_settings_path),
+                    "--status-settings-file", str(self.status_settings_path),
+                ]
+            kwargs: dict[str, Any] = {"cwd": str(self.app_root), "stdin": subprocess.DEVNULL}
+            if os.name == "nt":
+                kwargs["creationflags"] = (
+                    getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                    | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
+                )
+            proc = subprocess.Popen(args, **kwargs)
+            self._live_status_error = False
+            self._status_bar_var.set(self._t("controls.overlay_started", pid=proc.pid))
+            self._refresh_status_indicators()
+            return int(proc.pid)
+        except OSError as exc:
+            self._live_status_error = True
+            self._status_bar_var.set(str(exc))
+            self._refresh_status_indicators()
+            return None
+
+    def stop_overlay(self) -> bool:
+        try:
+            stopped = bool(self._stop_overlay_fn())
+        except OSError:
+            stopped = False
+        self._status_bar_var.set(self._t("controls.overlay_stopped_ok" if stopped else "controls.overlay_not_running"))
+        self._refresh_status_indicators()
+        return stopped
+
+    def toggle_overlay(self) -> bool:
+        """Start overlay if stopped, or stop it if running (wired to System Tray)."""
+        if self._overlay_running_fn():
+            return self.stop_overlay()
+        return self.start_overlay() is not None
+
+    def open_updates_from_tray(self) -> None:
+        """Bring manager to front on Settings -> Updates and trigger update check."""
+        self.show_window()
+        try:
+            self.notebook.select(2)
+        except Exception:
+            pass
+        self.select_settings_section("updates")
+        self.check_updates_async()
+
+    def _handle_tray_command(self, command_id: int) -> None:
+        if self.tray is not None:
+            self.tray.handle_command(command_id)
+            return
+        dispatch_map: dict[int, Callable[[], Any]] = {
+            CMD_OPEN_MANAGER: self.show_window,
+            CMD_TOGGLE_OVERLAY: self.toggle_overlay,
+            CMD_TOGGLE_THEME: self.toggle_theme,
+            CMD_RESCAN_UID: self.trigger_uid_rescan,
+            CMD_OPEN_DATA_FOLDER: self.open_data_folder,
+            CMD_CHECK_UPDATES: self.open_updates_from_tray,
+            CMD_EXIT_APP: self.exit_application,
+        }
+        cb = dispatch_map.get(command_id)
+        if cb is not None:
+            cb()
+
+    def show_tray_popup(self, x: int, y: int) -> tuple[int, int, int, int]:
+        """Open the custom dark/light rounded floating tray popup near ``(x, y)``."""
+        from .tray import build_tray_menu_items
+
+        attached = bool(self._game_running_fn())
+        overlay_on = bool(self._overlay_running_fn())
+        items = build_tray_menu_items(
+            attached=attached,
+            overlay_running=overlay_on,
+            status_error=self._live_status_error,
+            locale=self.language,
+            version=APP_VERSION,
+            update_available=self._can_apply_update(self._last_update_result),
+        )
+        return self._tray_popup.show(x, y, items=items, theme=self.theme)
+
+    def _sync_overlay_toggle_button(self, overlay_on: bool) -> None:
+        if not hasattr(self, "overlay_toggle_btn"):
+            return
+        try:
+            self.overlay_toggle_btn.configure(
+                text=self._t("controls.stop_overlay" if overlay_on else "controls.start_overlay"),
+                command=self.stop_overlay if overlay_on else self.start_overlay,
+                variant="danger" if overlay_on else "primary",
+                lead_icon="stop" if overlay_on else "play",
+                bold=True,
+            )
+        except Exception:
+            pass
+
+    def _refresh_status_indicators(self) -> None:
+        attached = bool(self._game_running_fn())
+        overlay_on = bool(self._overlay_running_fn())
+        state_key, dot_hex, label_key = resolve_live_status(
+            game_running=attached,
+            overlay_running=overlay_on,
+            error=self._live_status_error,
+        )
+        self._live_status_state = state_key
+        self._live_status_dot = dot_hex
+        pill_text = self._t(label_key)
+        self._game_pill_var.set(pill_text)
+        self._overlay_pill_var.set(self._t("status.overlay_running" if overlay_on else "status.overlay_stopped"))
+        if hasattr(self, "live_status_pill"):
+            self.live_status_pill.set_status(state_key, dot_hex, pill_text)
+        self._sync_overlay_toggle_button(overlay_on)
+        self._draw_account_pill()
+        if self.tray is not None:
+            self.tray.update_status(
+                attached=attached,
+                overlay_running=overlay_on,
+                status_error=self._live_status_error,
+                locale=self.language,
+                update_available=self._can_apply_update(self._last_update_result),
+            )
+
+    def _schedule_poll(self) -> None:
+        if self._closed:
+            return
+        try:
+            if self._guard is not None and self._guard.poll_wake_requested():
+                self.show_window()
+            self._refresh_status_indicators()
+            self._poll_job = self.root.after(1500, self._schedule_poll)
+        except Exception:
+            pass
+
+    def hide_to_tray(self) -> None:
+        self._hidden_to_tray = True
+        self._tray_popup.close()
+        try:
+            self.window.withdraw()
+        except Exception:
+            pass
+
+    def show_window(self) -> None:
+        self._hidden_to_tray = False
+        self._tray_popup.close()
+        try:
+            self.window.deiconify()
+            self.window.state("normal")
+            self.window.lift()
+            self.window.focus_force()
+        except Exception:
+            pass
+
+    def handle_close_button(self) -> None:
+        """Honor user ``close_to_tray`` setting when clicking the window ``X`` button."""
+        if self.close_to_tray:
+            self.hide_to_tray()
+        else:
+            self.exit_application()
+
+    def exit_application(self, *, stop_running_overlay: bool = True) -> None:
+        """Cleanly shut down overlay, System Tray, single-instance guard, and Tk window."""
+        if self._closed:
+            return
+        self._closed = True
+        self._close_donate_dialog()
+        self._tray_popup.close()
+        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job"):
+            job = getattr(self, attr, None)
+            if job is not None:
+                try:
+                    self.root.after_cancel(job)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
+        if stop_running_overlay:
+            try:
+                self._stop_overlay_fn()
+            except OSError:
+                pass
+        if self.tray is not None:
+            try:
+                self.tray.stop()
+            except Exception:
+                pass
+            self.tray = None
+        if self._guard is not None:
+            self._guard.release()
+        try:
+            if self._owns_root:
+                self.root.destroy()
+            else:
+                self.window.destroy()
+        except Exception:
+            pass
+
+    def run(self) -> None:
+        self.root.mainloop()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pep-hud",
+        description=f"PEP HUD v{APP_VERSION} — Pure-Native Petit Planet Management Window & System Tray",
+    )
+    parser.add_argument("--data-dir", type=Path, help="override portable data directory")
+    parser.add_argument("--edition", choices=("latin", "cjk"), default=None, help="release edition badge (latin or cjk)")
+    parser.add_argument("--minimized", action="store_true", help="start minimized to System Tray")
+    parser.add_argument("--no-tray", action="store_true", help="disable Win32 System Tray icon")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+    args = build_parser().parse_args(argv)
+    guard = SingleInstanceGuard()
+    if not guard.acquire():
+        guard.signal_existing()
+        return 0
+    try:
+        app = PepHudManagerWindow(
+            data_dir=args.data_dir,
+            edition=args.edition,
+            enable_tray=not args.no_tray,
+            single_instance_guard=guard,
+            start_minimized=args.minimized,
+            auto_check_on_startup=True,
+        )
+        app.run()
+        return 0
+    finally:
+        guard.release()
+
+
+__all__ = [
+    "DONATE_URL",
+    "GITHUB_ISSUES_URL",
+    "GITHUB_RELEASES_URL",
+    "GITHUB_REPO_URL",
+    "HISTORY_ITEM_GROUP_KEYS",
+    "PepHudManagerWindow",
+    "SessionSummaryRow",
+    "SingleInstanceGuard",
+    "build_parser",
+    "default_startup_command",
+    "filter_and_sort_session_items",
+    "get_start_with_windows",
+    "load_session_summaries",
+    "localize_item_group",
+    "localize_item_tier",
+    "main",
+    "normalize_item_group_key",
+    "relocate_data_folder",
+    "set_start_with_windows",
+]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,1505 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Evidence-gated activity events shared by the two native overlay surfaces."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone, tzinfo
+import math
+import os
+import re
+from typing import Any, Callable, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .catch_panel import (
+    CatchPanelEvent,
+    CatchPanelFrame,
+    PanelOwnership,
+    _comparison_keys,
+    _folded_words,
+    _unique_vowel_drop_match,
+)
+from .database import CHANGE_CATEGORIES
+
+
+ACTIVITY_LABELS = {
+    "catch": ("Câu cá", "🎣"),
+    "shellfish_pickup": ("Gắp sinh vật biển", "🌊"),
+    "insect_catch": ("Bắt côn trùng", "🐞"),
+    "flower_water": ("Tưới hoa", "💧"),
+    "tree_water": ("Tưới cây", "💧"),
+    "tree_chop": ("Chặt cây", "🪓"),
+    "gather": ("Nhặt", "✋"),
+    "coin_pickup": ("Nhặt xu", "🪙"),
+    "flower_plant": ("Trồng hoa", "🌱"),
+    "flower_harvest": ("Thu hoạch hoa", "🌼"),
+    "fruit_harvest": ("Thu hoạch trái cây", "🍎"),
+    "crop_harvest": ("Thu hoạch cây trồng", "🌾"),
+    "tree_plant": ("Trồng cây", "🌱"),
+    "tree_harvest": ("Thu hoạch cây", "🌳"),
+}
+
+GATHER_CATEGORIES: tuple[str, ...] = (
+    "wood", "sap", "ore", "fruit", "flower", "shell", "coral", "mushroom", "weed", "crop",
+)
+GATHER_LABELS = {
+    "wood": ("Gỗ", "🪵"),
+    "sap": ("Nhựa cây", "🟠"),
+    "ore": ("Quặng", "⛏"),
+    "fruit": ("Trái cây", "🍎"),
+    "flower": ("Hoa", "🌼"),
+    "shell": ("Vỏ sò", "🐚"),
+    "coral": ("San hô", "🪸"),
+    "mushroom": ("Nấm", "🍄"),
+    "weed": ("Cỏ dại", "🌿"),
+    "crop": ("Cây trồng", "🌾"),
+}
+_LEGACY_GATHER_LABELS = {
+    "coral_branch": ("San hô", "🪸"),
+}
+_GATHER_CATEGORY_NORMALIZE = {
+    "coral_branch": "coral",
+}
+GATHER_ALLOWED_CATEGORIES = frozenset((*GATHER_LABELS, *_LEGACY_GATHER_LABELS))
+_HARVEST_GROUPS = {"flower_harvest": "flower", "fruit_harvest": "fruit", "crop_harvest": "crop"}
+GATHER_EVENT_TYPES = frozenset({"gather", *_HARVEST_GROUPS})
+FAUNA_COIN_EVENT_TYPES = frozenset({"catch", "shellfish_pickup", "insect_catch"})
+COIN_PICKUP_CANONICAL_ID = "currency:xu"
+COIN_PICKUP_CANONICAL_NAME = "Xu"
+_EXCLUDED_GATHER_MARKERS = re.compile(
+    r"\b(?:flower trees?|seeds?|seedlings?|saplings?|breeding|recipes?|hybrid|crop family|"
+    r"min(?:e|ing) points?|(?:ore|resource) nodes?|deposits?|cay hoa|hat giong|hat hoa|"
+    r"cay con|cay giong|lai tao|lai hoa|diem khai thac|mo (?:quang|thach anh|vang|da)|"
+    r"quang (?:sat|dong|thach anh) (?:kim luu|nguyen chat)|"
+    r"actions?|tools?|setup|preview|selection|planting|sowing|watering|digging|xem truoc|"
+    r"chi dao|dao dat|xeng|binh tuoi|tuoi nuoc|chat cay)\b|"
+    r"^cay\b|"
+    r"^(?:(?:chi|da|dang) )?(?:xuc|cuoc|gieo|trong|tuoi|chon|shovel|hoe|dig|sow|plant|select)\b"
+)
+_EXCLUDED_WEED_MARKERS = re.compile(
+    r"\b(?:flower trees?|seeds?|seedlings?|saplings?|breeding|recipes?|hybrid|crop family|"
+    r"cay hoa|hat giong|hat hoa|cay con|cay giong|lai tao|lai hoa|"
+    r"actions?|tools?|setup|preview|selection|planting|sowing|watering|digging|xem truoc|"
+    r"chi dao|dao dat|xeng|binh tuoi|tuoi nuoc|chat cay)\b"
+)
+_RESULT_ANCHOR = re.compile(r"activity_banner(?:_row_[1-9]\d*)?|catch_result_(?:panel|lower_left|top_right)")
+
+_ACTION_DOMAINS = {
+    "shellfish_pickup": {"shore", "shore_creatures", "sea_creatures", "sea_creature", "shellfish"},
+    "insect_catch": {"insects", "insect", "bugs", "bug"},
+    "flower_harvest": {"flowers", "flower"},
+    "fruit_harvest": {"fruit", "fruits", "crops", "trees", "tree", "foods"},
+    "crop_harvest": {"crops"},
+}
+
+_SUBTYPES = {
+    "shell": {"shell", "shells", "seashell", "seashells", "vỏ sò", "vỏ ốc", "gather_shell"},
+    "fruit": {"fruit", "fruits", "trái cây", "gather_fruit"},
+    "wood": {"wood", "logs", "log", "gỗ", "gather_wood"},
+    "sap": {"sap", "tree sap", "resin", "amber", "nhựa cây", "nhựa tổng hợp", "synthetic rubber", "gather_sap"},
+    "ore": {"ore", "ores", "quặng", "gather_ore"},
+    "coral": {"coral", "coral_branch", "coral branch", "coral_branches", "nhánh san hô", "san hô",
+              "gather_coral", "gather_coral_branch"},
+    "flower": {"flower", "flowers", "flower_harvest", "hoa", "gather_flower"},
+    "mushroom": {"mushroom", "mushrooms", "nấm", "gather_mushroom"},
+    "weed": {"weed", "weeds", "wildgrass", "cỏ dại", "gather_weed"},
+    "crop": {"crop", "crops", "crop_harvest", "cây trồng", "gather_crop"},
+}
+_FORAGE_TREE_MUSHROOM_IDS = frozenset({
+    "gameta::petit-planet:vi:trees:shiitake-mushroom",
+    "gameta::petit-planet:vi:trees:enoki-mushroom",
+    "gameta::petit-planet:vi:trees:oyster-mushroom",
+})
+_FORAGE_TREE_WEED_IDS = frozenset({
+    "gameta::petit-planet:vi:trees:wildgrass",
+})
+_FORAGE_TREE_IDS = _FORAGE_TREE_MUSHROOM_IDS | _FORAGE_TREE_WEED_IDS
+_GATHER_DOMAINS = {"gather", "gatherables", "materials", "resources", "foraging", "shore", "foods",
+                   "coral", "weeds", "trees", *set().union(*_SUBTYPES.values())}
+_GENERIC_TYPES = frozenset((*_ACTION_DOMAINS, "gather", "coin_pickup"))
+ACTIVE_ACTIVITY_TYPES = _GENERIC_TYPES | {"catch", "shellfish_pickup", "insect_catch"}
+_DEFERRED_ACTIONS = frozenset(ACTIVITY_LABELS) - ACTIVE_ACTIVITY_TYPES
+
+
+SUPPORTED_SERVER_REGIONS: tuple[str, ...] = ("asia", "america", "europe", "tw_hk_mo")
+DEFAULT_SERVER_REGION: str = "asia"
+SERVER_DAILY_RESET_HOUR: int = 6
+
+# Fixed UTC offsets (no DST shift) matching official Petit Planet
+# 06:00 server-time daily resets:
+#   asia     : UTC+08:00 @ 06:00  (= 22:00 UTC previous day = 05:00 VN UTC+7)
+#   tw_hk_mo : UTC+08:00 @ 06:00  (= 22:00 UTC previous day = 05:00 VN UTC+7)
+#   europe   : UTC+01:00 @ 06:00  (= 05:00 UTC = 12:00 VN UTC+7)
+#   america  : UTC-05:00 @ 06:00  (= 11:00 UTC = 18:00 VN UTC+7)
+SERVER_REGION_SPECS: dict[str, tuple[str, int, int]] = {
+    "asia": ("UTC+08:00", 8, SERVER_DAILY_RESET_HOUR),
+    "tw_hk_mo": ("UTC+08:00", 8, SERVER_DAILY_RESET_HOUR),
+    "europe": ("UTC+01:00", 1, SERVER_DAILY_RESET_HOUR),
+    "america": ("UTC-05:00", -5, SERVER_DAILY_RESET_HOUR),
+}
+
+_SERVER_REGION_ALIASES: dict[str, str] = {
+    "asia": "asia",
+    "america": "america",
+    "usa": "america",
+    "us": "america",
+    "na": "america",
+    "europe": "europe",
+    "eur": "europe",
+    "eu": "europe",
+    "tw_hk_mo": "tw_hk_mo",
+    "tw-hk-mo": "tw_hk_mo",
+    "thm": "tw_hk_mo",
+    "tw": "tw_hk_mo",
+    "hk": "tw_hk_mo",
+    "mo": "tw_hk_mo",
+    "sar": "tw_hk_mo",
+    "cht": "tw_hk_mo",
+}
+
+
+def normalize_server_region(value: str | None, *, default: str | None = DEFAULT_SERVER_REGION) -> str:
+    """Normalize a server region token into one of ``asia``, ``america``, ``europe``, ``tw_hk_mo``."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if default is not None:
+            return default
+        raise ValueError("server_region is required")
+    if not isinstance(value, str):
+        raise ValueError(f"unsupported server_region: {value!r}")
+    key = value.strip().casefold().replace(" ", "_")
+    normalized = _SERVER_REGION_ALIASES.get(key)
+    if normalized is None:
+        raise ValueError(
+            f"unsupported server_region {value!r}; expected one of {', '.join(SUPPORTED_SERVER_REGIONS)}"
+        )
+    return normalized
+
+
+def server_reset_day_key(now_utc: datetime, server_region: str | None = DEFAULT_SERVER_REGION) -> str:
+    """Return the exact ``YYYY-MM-DD`` server reset day key for a timezone-aware timestamp.
+
+    Uses official Petit Planet fixed-offset 06:00 server-time daily resets
+    (100% DST-invariant regardless of host OS timezone):
+    - ``asia``     : UTC+08:00 @ 06:00 (22:00 UTC prev day = 05:00 VN UTC+7)
+    - ``tw_hk_mo`` : UTC+08:00 @ 06:00 (22:00 UTC prev day = 05:00 VN UTC+7)
+    - ``europe``   : UTC+01:00 @ 06:00 (05:00 UTC = 12:00 VN UTC+7)
+    - ``america``  : UTC-05:00 @ 06:00 (11:00 UTC = 18:00 VN UTC+7)
+    """
+    if not isinstance(now_utc, datetime) or now_utc.tzinfo is None or now_utc.utcoffset() is None:
+        raise ValueError("now_utc must be a timezone-aware datetime")
+    region = normalize_server_region(server_region)
+    tz_label, offset_hours, reset_hour = SERVER_REGION_SPECS[region]
+    server_tz = timezone(timedelta(hours=offset_hours), tz_label)
+    server_local = now_utc.astimezone(timezone.utc).astimezone(server_tz)
+    if server_local.hour < reset_hour:
+        return (server_local.date() - timedelta(days=1)).isoformat()
+    return server_local.date().isoformat()
+
+
+def local_reset_hhmm_for_region(
+    server_region: str | None = DEFAULT_SERVER_REGION,
+    local_tz: tzinfo | None = None,
+) -> str:
+    """Convert the server's fixed 06:00 daily reset into the host OS local ``HH:MM`` clock.
+
+    Example on a Vietnam ``UTC+7`` PC:
+    - ``asia`` / ``tw_hk_mo`` (``06:00 UTC+8``) -> ``"05:00"``
+    - ``europe`` (``06:00 UTC+1``)              -> ``"12:00"``
+    - ``america`` (``06:00 UTC-5``)             -> ``"18:00"``
+    """
+    region = normalize_server_region(server_region)
+    tz_label, offset_hours, reset_hour = SERVER_REGION_SPECS[region]
+    server_tz = timezone(timedelta(hours=offset_hours), tz_label)
+    target_tz = local_tz if local_tz is not None else datetime.now().astimezone().tzinfo
+    if target_tz is None:
+        target_tz = timezone.utc
+    ref_day = datetime.now(target_tz).date()
+    server_reset = datetime(ref_day.year, ref_day.month, ref_day.day, reset_hour, 0, tzinfo=server_tz)
+    return server_reset.astimezone(target_tz).strftime("%H:%M")
+
+
+def server_profile_for_region(
+    server_region: str | None = DEFAULT_SERVER_REGION,
+    *,
+    reset_hour: int | None = None,
+) -> "StaminaServerProfile":
+    """Build a verified :class:`StaminaServerProfile` for a supported server region."""
+    region = normalize_server_region(server_region)
+    tz_label, _offset_hours, default_reset = SERVER_REGION_SPECS[region]
+    hour = default_reset if reset_hour is None else reset_hour
+    return StaminaServerProfile(region=region, timezone_name=tz_label, reset_hour=hour)
+
+
+@dataclass(frozen=True, slots=True)
+class StaminaServerProfile:
+    """Explicit server-day clock for the verified stamina tracker.
+
+    A process/overlay lifetime is not a day boundary.  ``region`` is kept as
+    provenance and must be one of the configured server families; callers must
+    provide the IANA or fixed UTC timezone instead of silently inheriting
+    Windows local time.  An incomplete/unknown profile is deliberately unverified.
+    """
+
+    region: str | None = None
+    timezone_name: str | None = None
+    reset_hour: int = 0
+
+    _KNOWN_REGIONS = frozenset({"ASIA", "USA", "EUR", "THM", "AMERICA", "EUROPE", "TW_HK_MO"})
+
+    @property
+    def normalized_region(self) -> str | None:
+        token = self.region.strip().upper() if isinstance(self.region, str) else ""
+        return token or None
+
+    @property
+    def configured(self) -> bool:
+        if self.normalized_region not in self._KNOWN_REGIONS:
+            return False
+        if not isinstance(self.timezone_name, str) or not self.timezone_name.strip():
+            return False
+        if type(self.reset_hour) is not int or not 0 <= self.reset_hour <= 23:
+            return False
+        try:
+            self._tzinfo()
+        except (ZoneInfoNotFoundError, ValueError):
+            return False
+        return True
+
+    def _tzinfo(self):
+        name = self.timezone_name.strip()
+        fixed = re.fullmatch(r"UTC([+-])(\d{2}):(\d{2})", name, re.IGNORECASE)
+        if fixed:
+            hours, minutes = int(fixed.group(2)), int(fixed.group(3))
+            if hours > 23 or minutes > 59:
+                raise ValueError("invalid fixed server timezone")
+            delta = timedelta(hours=hours, minutes=minutes)
+            if fixed.group(1) == "-":
+                delta = -delta
+            return timezone(delta, name.upper())
+        return ZoneInfo(name)
+
+    @property
+    def status(self) -> str:
+        return "verified_server_day" if self.configured else "unverified_server_timezone"
+
+    def server_day(self, stamp: datetime) -> date | None:
+        if not self.configured or stamp.tzinfo is None or stamp.utcoffset() is None:
+            return None
+        local = stamp.astimezone(self._tzinfo())
+        if local.hour < self.reset_hour:
+            return local.date() - timedelta(days=1)
+        return local.date()
+
+    def day_start(self, day: date) -> datetime:
+        """UTC instant of the configured local reset, independent of the PC's timezone."""
+        return datetime(day.year, day.month, day.day, self.reset_hour, tzinfo=self._tzinfo()).astimezone(timezone.utc)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "region": self.normalized_region,
+            "timezone": self.timezone_name,
+            "reset_hour": self.reset_hour,
+            "status": self.status,
+        }
+
+
+def stamina_server_profile(*, region: str | None = None, timezone_name: str | None = None,
+                           reset_hour: int = 0) -> StaminaServerProfile:
+    """Resolve explicit CLI/environment profile without using OS local time."""
+
+    region = region if region is not None else os.environ.get("PETIT_PLANET_SERVER_REGION")
+    timezone_name = timezone_name if timezone_name is not None else os.environ.get("PETIT_PLANET_SERVER_TIMEZONE")
+    return StaminaServerProfile(region=region, timezone_name=timezone_name, reset_hour=reset_hour)
+_ACTION_ALIASES = {
+    "shellfish_pickup": ("bắt sinh vật biển", "gắp sinh vật biển", "caught sea creature"),
+    "insect_catch": ("đã bắt côn trùng", "caught insect"),
+    "tree_chop": ("đã chặt cây", "chopped tree"),
+    "tree_water": ("đã tưới cây", "watered tree"),
+    "flower_water": ("đã tưới hoa", "watered flower"),
+    "flower_harvest": ("đã thu hoạch hoa", "harvested flowers"),
+    "fruit_harvest": ("đã thu hoạch trái cây", "thu hoạch quả", "hái quả", "harvested fruit"),
+    "crop_harvest": ("đã thu hoạch cây trồng", "harvested crops"),
+    "gather": ("đã nhặt", "picked up", "gathered"),
+    "coin_pickup": ("nhặt xu", "đã nhặt xu", "nhận xu", "đã nhận xu"),
+}
+
+
+def _tokens(value: str | None) -> set[str]:
+    return _comparison_keys(value)
+
+
+_SUBTYPE_TOKENS = {
+    group: set().union(*(_tokens(name) for name in names)) for group, names in _SUBTYPES.items()
+}
+_QUARTZ_NAMES = _tokens("Thạch Anh") | _tokens("Quartz")
+# Verified in-game Petit Planet currency labels (catalog guides: Dough -> Xu).
+_VERIFIED_COIN_TOKENS = _tokens("Xu") | _tokens("Dough")
+_VERIFIED_COIN_ROW = {
+    "canonical_id": COIN_PICKUP_CANONICAL_ID,
+    "canonical_name": COIN_PICKUP_CANONICAL_NAME,
+    "domain": "currency",
+    "entity_kind": "currency",
+    "category": "coin",
+    "verification_status": "verified",
+    "groups": {"coin"},
+}
+_WOOD_MATERIAL_NAMES = _tokens("Sợi Xương Rồng") | _tokens("Cactus Fiber")
+_FRUIT_MATERIAL_NAMES = _tokens("Măng Tre") | _tokens("Bamboo Shoot")
+_MUSHROOM_MATERIAL_NAMES = (
+    _tokens("Nấm Mối") | _tokens("Nấm Đùi Gà")
+    | _tokens("Nấm Hương") | _tokens("Nấm Kim Châm") | _tokens("Nấm Bào Ngư")
+    | _tokens("Termite Mushroom") | _tokens("King Oyster Mushroom")
+    | _tokens("Shiitake Mushroom") | _tokens("Enoki Mushroom") | _tokens("Oyster Mushroom")
+)
+_ORE_EXTRA_NAMES = (
+    _tokens("Khối Muối") | _tokens("Salt Ore")
+    | _tokens("Huỳnh Thạch Đặc Dụng") | _tokens("Special Fluorite")
+    | _tokens("Tinh Thể Tuyết") | _tokens("Snow Crystal")
+    | _tokens("Đá Vụn") | _tokens("Đá Chế Tác") | _tokens("Stone")
+    | _tokens("Khối Đá Chưa Biết") | _tokens("Unidentified Stone")
+    | _tokens("Đất Sét") | _tokens("Clay")
+)
+
+
+def _non_reward(keys: set[str], *, allow_weed_prefix: bool = False) -> bool:
+    pattern = _EXCLUDED_WEED_MARKERS if allow_weed_prefix else _EXCLUDED_GATHER_MARKERS
+    return bool(keys & _DEFERRED_ACTIONS) or any(
+        pattern.search(key.replace("_", " ").replace("-", " ")) for key in keys
+    )
+
+
+def _action_table() -> dict[str, str]:
+    table = {}
+    for event_type in _GENERIC_TYPES | _DEFERRED_ACTIONS:
+        names = (ACTIVITY_LABELS[event_type][0], *_ACTION_ALIASES.get(event_type, ()))
+        for name in names:
+            table.update(dict.fromkeys(_tokens(name), event_type))
+    return table
+
+
+_ACTIONS = _action_table()
+_GATHER_ACTIONS = {
+    key: group for group, (label, _) in GATHER_LABELS.items()
+    for phrase in (f"Nhặt {label}", f"Đã nhặt {label}") for key in _tokens(phrase)
+}
+_GATHER_ACTIONS.update(dict.fromkeys(_tokens("Nhặt vỏ ốc") | _tokens("Đã nhặt vỏ ốc"), "shell"))
+_GATHER_ACTIONS.update(dict.fromkeys(_tokens("Nhặt nhánh san hô") | _tokens("Đã nhặt nhánh san hô"), "coral"))
+_GATHER_ACTIONS.update(dict.fromkeys(_tokens("Nhặt nhựa cây") | _tokens("Đã nhặt nhựa cây"), "sap"))
+_ACTIONS.update(dict.fromkeys(_GATHER_ACTIONS, "gather"))
+
+
+def activity_action(value: str | None) -> str | None:
+    """Identify explicit actions, including deferred actions to reject their banners."""
+    keys = _tokens(value)
+    hits = {_ACTIONS[key] for key in keys if key in _ACTIONS}
+    # An unrecognized action is otherwise discarded by the OCR adapter and
+    # a selected item's name can be mistaken for an actionless reward.
+    if not hits and _non_reward(keys):
+        return "non_reward"
+    return next(iter(hits)) if len(hits) == 1 else None
+
+
+def _gather_result(panel: CatchPanelFrame) -> bool:
+    """Require a visible result detection in its own ROI, never a tool or preview surface."""
+    if panel.result_presence != "candidate" or not isinstance(panel.roi, tuple) or len(panel.roi) != 4:
+        return False
+    x, y, width, height = panel.roi
+    if any(type(v) is not int for v in panel.roi) or min(x, y) < 0 or min(width, height) <= 0:
+        return False
+    geometry = panel.signal_evidence.get("geometry", {})
+    if not isinstance(geometry, Mapping):
+        return False
+    if "frame_size" in geometry:
+        size = geometry["frame_size"]
+        if (not isinstance(size, (list, tuple)) or len(size) != 2 or any(type(v) is not int for v in size)
+                or x + width > size[0] or y + height > size[1]):
+            return False
+    anchor = panel.anchor_name or geometry.get("anchor")
+    return (
+        (anchor is None or (isinstance(anchor, str) and _RESULT_ANCHOR.fullmatch(anchor) is not None))
+        and (not panel.shaped_anchors or anchor in panel.shaped_anchors)
+        and (not panel.shaped_rois or panel.roi in panel.shaped_rois)
+        and geometry.get("anchor", anchor) == anchor
+        and geometry.get("roi", panel.roi) in (panel.roi, list(panel.roi))
+    )
+
+
+def event_time(value: datetime | str) -> datetime | None:
+    try:
+        stamp = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+        return stamp if stamp.utcoffset() is not None else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def observed_quantity(value: Any) -> int | None:
+    return value if type(value) is int and value >= 0 else None
+
+
+def valid_coin_value(value: Any) -> int | None:
+    """Return a verified positive integer coin value, or None when missing/invalid."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return int(round(value))
+
+
+_ACTIVITY_TIER_ALIASES = {
+    # Accounting has its own normalized vocabulary.  These mappings use only
+    # explicit quality/tier tokens; item colour is deliberately not accepted.
+    "grey": "grey", "gray": "grey", "xám": "grey", "xam": "grey",
+    "purple": "purple", "rare": "purple", "hiếm": "purple", "hiem": "purple",
+    "gold": "gold", "stellar": "gold", "cấp sao": "gold", "cap sao": "gold",
+    "vivid": "vivid", "radiant": "vivid", "rực rỡ": "vivid", "ruc ro": "vivid",
+    # quality_class values are explicit quality facts, not colour inference.
+    "gold exclusive": "gold", "gold radiant": "vivid",
+    "gold radiant exclusive": "vivid",
+}
+
+
+def activity_tier_token(value: str | None) -> str | None:
+    """Normalize an explicit activity tier for accounting and status display.
+
+    Unknown/NULL values remain ``None`` so the ledger and history can retain
+    them as an unresolved bucket.  This function never examines a colour
+    field, preventing a missing tier from being inferred from item colour.
+    """
+
+    if not isinstance(value, str):
+        return None
+    token = " ".join(value.casefold().strip().replace("_", " ").split())
+    if token.startswith("q-"):
+        token = token[2:]
+    return _ACTIVITY_TIER_ALIASES.get(token)
+
+
+def stamina_summary(spent: int, verified_events: int, event_count: int) -> dict[str, int | str | None]:
+    return {
+        "spent": spent if verified_events and verified_events == event_count else None,
+        "verified_events": verified_events,
+        "missing_events": event_count - verified_events,
+        "status": ("verified_events" if verified_events == event_count and event_count
+                   else "missing_delta_evidence" if event_count else "no_observed_events"),
+    }
+
+
+def activity_domain(event_type: str, category: str | None) -> str:
+    if event_type == "coin_pickup":
+        return "coins"
+    if event_type == "gather":
+        return {
+            "shell": "shells", "fruit": "fruits", "wood": "wood", "sap": "sap",
+            "ore": "ore", "coral": "coral", "coral_branch": "coral",
+            "flower": "flowers", "crop": "crops", "mushroom": "mushrooms", "weed": "weeds",
+        }.get(category, "gather")
+    return {
+        "catch": "fish", "shellfish_pickup": "sea_creatures", "insect_catch": "insects",
+        "flower_harvest": "flowers",
+        "fruit_harvest": "fruits", "crop_harvest": "crops",
+    }[event_type]
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityEvent:
+    event_type: str
+    category: str | None
+    canonical_id: str
+    name: str
+    occurred_at: datetime
+    frame_id: str
+    confidence: float
+    ownership: PanelOwnership | str
+    ownership_evidence: str
+    source: str
+    catalog_status: str | None = None
+    quantity: int | None = None
+    banner_id: str | None = None
+    catch: CatchPanelEvent | None = None
+    action_evidence: str | None = None
+    source_roi: tuple[int, int, int, int] | None = None
+    signal_evidence: Mapping[str, Any] = field(default_factory=dict)
+    habitat: str | None = None
+    tier: str | None = None
+    tier_color: str | None = None
+    tier_field: str | None = None
+    metadata_source_ids: tuple[int, ...] = ()
+    tier_source_value: str | None = None
+    banner_anchor: str | None = None
+    stamina_evidence: Mapping[str, Any] | None = None
+    # Catalog-backed exclusive zones.  This is intentionally separate from
+    # habitat: a fish can be in a river while its exclusive region is Taffeh.
+    exclusive_regions: tuple[str, ...] = ()
+    # Only restrictive catalog conditions are rendered on the live card.
+    # Defaults such as ``Quanh năm`` and ``Cả Ngày`` stay out of the overlay.
+    availability_constraints: tuple[str, ...] = ()
+    quality_class: str | None = None
+    sell_value: int | None = None
+
+    def __post_init__(self) -> None:
+        # Old receipts may carry catalogue rarity. Gather and coin pickups never use it.
+        if self.event_type in GATHER_EVENT_TYPES or self.event_type == "coin_pickup":
+            for key in ("tier", "tier_color", "tier_field", "tier_source_value", "quality_class", "sell_value"):
+                object.__setattr__(self, key, None)
+        elif self.sell_value is not None:
+            object.__setattr__(self, "sell_value", valid_coin_value(self.sell_value))
+
+    @property
+    def verified_local(self) -> bool:
+        if self.event_type in GATHER_EVENT_TYPES and any(
+            _non_reward(_tokens(label), allow_weed_prefix=(self.category == "weed"))
+            for label in (self.name, self.category, self.action_evidence, self.banner_anchor)
+        ):
+            return False
+        return (
+            self.event_type in ACTIVE_ACTIVITY_TYPES and self.ownership == PanelOwnership.LOCAL_PLAYER
+            and bool(self.ownership_evidence.strip()) and .5 <= self.confidence <= 1
+            and bool(self.canonical_id.strip() and self.name.strip() and self.frame_id)
+            and (self.event_type != "gather" or self.category in GATHER_ALLOWED_CATEGORIES)
+        )
+
+    @property
+    def identity(self) -> tuple[str, str | None, str]:
+        return self.event_type, self.category, self.canonical_id
+
+    @property
+    def stamina_cost(self) -> int | None:
+        evidence = self.stamina_evidence or {}
+        before, after = evidence.get("before"), evidence.get("after")
+        if (evidence.get("method") not in {"paired_result_fields", "adjacent_hud_frames"}
+                or evidence.get("after_frame") != self.frame_id or not evidence.get("before_frame")
+                or observed_quantity(before) is None or observed_quantity(after) is None):
+            return None
+        source_frame = evidence.get("source_frame", self.frame_id)
+        if evidence["method"] == "paired_result_fields":
+            if (evidence["before_frame"] != source_frame or not evidence.get("before_roi")
+                    or not evidence.get("after_roi") or evidence["before_roi"] == evidence["after_roi"]):
+                return None
+            for key in ("before_confidence", "after_confidence"):
+                score = evidence.get(key)
+                if type(score) not in (int, float) or not .90 <= score <= 1:
+                    return None
+        elif evidence["before_frame"] == source_frame:
+            return None
+        cost = before - after
+        return cost if cost in (1, 2) else None
+
+    @property
+    def label_icon(self) -> tuple[str, str]:
+        if self.event_type == "gather":
+            info = GATHER_LABELS.get(self.category) or _LEGACY_GATHER_LABELS.get(self.category)
+            if info is not None:
+                label, icon = info
+                return f"Nhặt {label.lower()}", icon
+        return ACTIVITY_LABELS[self.event_type]
+
+    @property
+    def counter_keys(self) -> tuple[str, ...]:
+        if self.event_type == "coin_pickup":
+            return ()
+        if self.event_type in GATHER_EVENT_TYPES:
+            raw_group = _HARVEST_GROUPS.get(self.event_type, self.category)
+            group = _GATHER_CATEGORY_NORMALIZE.get(raw_group, raw_group)
+            return (f"gather_{group}",) if group in GATHER_ALLOWED_CATEGORIES else ()
+        return ({
+            "catch": "fish", "shellfish_pickup": "shellfish", "insect_catch": "insect",
+            "tree_water": "flower_water",
+        }.get(self.event_type, self.event_type),)
+
+    @classmethod
+    def from_catch(cls, event: CatchPanelEvent | None, *, banner_id: str | None = None) -> ActivityEvent | None:
+        if not event or event.observation_status != "recognized":
+            return None
+        stamp = event_time(event.captured_at)
+        name = event.canonical_name or event.display_name
+        if not (event.canonical_id and name and stamp and event.category in CHANGE_CATEGORIES):
+            return None
+        signals = []
+        if (event.ocr_confidence or 0) >= .5:
+            signals.append("OCR")
+        if (event.icon_confidence or 0) >= .5:
+            signals.append("icon")
+        source = f"Banner · {' + '.join(signals)}" if signals else "Banner kết quả"
+        return cls(
+            event.activity_type or ("catch" if event.category == "fish" else "shellfish_pickup"), event.category,
+            event.canonical_id, name, stamp, event.frame_id, event.confidence, event.ownership,
+            event.ownership_evidence or "", source, event.catalog_status,
+            observed_quantity(event.catch_count), banner_id, event, source_roi=event.roi,
+        )
+
+
+class ActivityBannerRecognizer:
+    """Resolve an explicit action and an exact, unambiguous catalog identity."""
+
+    def __init__(self, database) -> None:
+        self.database = database
+        self._version = None
+        self._refresh_index()
+
+    def _refresh_index(self) -> None:
+        connection = self.database.connection
+        version = connection.total_changes, connection.execute("PRAGMA data_version").fetchone()[0]
+        if version == self._version:
+            return
+        allowed = _GATHER_DOMAINS.union(*_ACTION_DOMAINS.values())
+        rows = {row["id"]: dict(row) for row in connection.execute(
+            """SELECT id, canonical_id, canonical_name, domain, entity_kind, category, verification_status
+               FROM catalog_entities WHERE active=1 AND verification_status NOT IN ('stale','conflict')"""
+        ) if row["domain"] in allowed}
+        aliases = defaultdict(list)
+        for row in connection.execute(
+            """SELECT catalog_entity_id, alias FROM catalog_entity_aliases
+               WHERE verification_status NOT IN ('stale','conflict') ORDER BY alias"""
+        ):
+            entity = rows.get(row["catalog_entity_id"])
+            if entity is None:
+                continue
+            if entity["domain"] in _GATHER_DOMAINS and _non_reward(
+                _tokens(row["alias"]), allow_weed_prefix=(entity["domain"] == "weeds")
+            ):
+                continue
+            aliases[row["catalog_entity_id"]].append(row["alias"])
+        self._names: dict[str, dict[str, dict]] = defaultdict(dict)
+        vowel_entries: list[tuple[str, dict, tuple[str, ...]]] = []
+        for row in rows.values():
+            names = (row["canonical_name"], *aliases[row["id"]])
+            row["groups"] = self._gather_categories(row, names)
+            if not row["groups"] and not any(row["domain"] in _ACTION_DOMAINS[action]
+                                             for action in ("insect_catch", "shellfish_pickup")):
+                continue
+            for label in names:
+                for key in _tokens(label):
+                    self._names[key][row["canonical_id"]] = row
+            c_words = tuple(_folded_words(row["canonical_name"]))
+            if len(c_words) >= 2:
+                vowel_entries.append((row["canonical_id"], row, c_words))
+        self._vowel_index = tuple(vowel_entries)
+        self._ambiguous = self.database.ambiguous_catalog_ids()
+        self._version = version
+
+    def _matches(self, label: str, *, allow_vowel_repair: bool = True) -> dict[str, dict]:
+        self._refresh_index()
+        keys = _tokens(label)
+        matches = {cid: row for key in keys for cid, row in self._names.get(key, {}).items()}
+        if matches:
+            return {} if matches.keys() & self._ambiguous else matches
+        if keys and keys <= _VERIFIED_COIN_TOKENS:
+            return {COIN_PICKUP_CANONICAL_ID: dict(_VERIFIED_COIN_ROW)}
+        if not allow_vowel_repair or not label:
+            return {}
+        repaired = _unique_vowel_drop_match(label, self._vowel_index, self._ambiguous)
+        if len(repaired) == 1:
+            row = repaired[0]
+            return {row["canonical_id"]: row}
+        return {}
+
+    def is_exact_identity(self, label: str) -> bool:
+        return len(self._matches(label, allow_vowel_repair=False)) == 1
+
+    def has_identity(self, label: str) -> bool:
+        return self.resolve_catalog_id(label) is not None
+
+    def resolve_catalog_id(self, label: str) -> str | None:
+        rows = self._matches(label)
+        return next(iter(rows)) if len(rows) == 1 else None
+
+    @staticmethod
+    def _gather_categories(row: dict, names=()) -> set[str]:
+        if "groups" in row:
+            return row["groups"]
+        row = dict(row)
+        domain = row["domain"]
+        if domain not in _GATHER_DOMAINS:
+            return set()
+        # Only the 4 verified ground-forageable entries in domain='trees'
+        # (Wildgrass + 3 Mushrooms) are admitted; actual trees, saplings,
+        # flower trees, and the duplicate Bamboo tree stay strictly excluded.
+        if domain == "trees":
+            cid = row.get("canonical_id") or ""
+            if cid in _FORAGE_TREE_MUSHROOM_IDS:
+                return {"mushroom"}
+            if cid in _FORAGE_TREE_WEED_IDS:
+                return {"weed"}
+            return set()
+        labels = names or (row.get("canonical_name"),)
+        tokens = set().union(*(_tokens(value) for value in (
+            row.get("category"), row.get("entity_kind"), domain, row.get("canonical_name")
+        )))
+        if _non_reward(tokens, allow_weed_prefix=(domain == "weeds")):
+            return set()
+        if domain == "weeds":
+            return {"weed"}
+        groups = {group for group, keys in _SUBTYPE_TOKENS.items() if tokens & keys}
+        # Bundled wood/sap, ore/stone/clay, fruit, mushroom, and coral items
+        # use the generic materials/material type. Resource nodes share names
+        # and are never admitted here.
+        if domain in {"materials", "resources", "coral"}:
+            for label in labels:
+                keys = _tokens(label)
+                if (keys & _SUBTYPE_TOKENS["sap"]
+                        or any(key.startswith("nhua ") or key.endswith(" sap") or key.endswith(" resin") for key in keys)):
+                    groups.add("sap")
+                if keys & _WOOD_MATERIAL_NAMES or keys & _SUBTYPE_TOKENS["wood"]:
+                    groups.add("wood")
+                if keys & _FRUIT_MATERIAL_NAMES:
+                    groups.add("fruit")
+                if keys & _MUSHROOM_MATERIAL_NAMES:
+                    groups.add("mushroom")
+                if (keys & _QUARTZ_NAMES or keys & _ORE_EXTRA_NAMES
+                        or any(key.startswith("quang ") or key.endswith(" ore") for key in keys)):
+                    groups.add("ore")
+                if keys & _SUBTYPE_TOKENS["coral"]:
+                    groups.add("coral")
+        return groups
+
+    @classmethod
+    def _eligible(cls, row: dict, action: str) -> bool:
+        if row.get("canonical_id") == COIN_PICKUP_CANONICAL_ID:
+            return action in {"gather", "coin_pickup"}
+        if action == "coin_pickup":
+            return False
+        if action == "gather":
+            return len(cls._gather_categories(row)) == 1
+        if action == "fruit_harvest":
+            groups = cls._gather_categories(row)
+            return row["domain"] in _ACTION_DOMAINS[action] and bool(groups & {"fruit", "crop"}) and not (groups - {"fruit", "crop"})
+        if action == "flower_harvest":
+            groups = cls._gather_categories(row)
+            return row["domain"] in _ACTION_DOMAINS[action] and groups == {"flower"}
+        if action == "crop_harvest":
+            groups = cls._gather_categories(row)
+            return row["domain"] in _ACTION_DOMAINS[action] and groups == {"crop"}
+        return row["domain"] in _ACTION_DOMAINS[action]
+
+    def recognize(self, panel: CatchPanelFrame) -> ActivityEvent | None:
+        action = activity_action(panel.activity_action)
+        values = {observed_quantity(value) for value in (panel.activity_quantity, panel.catch_count)
+                  if value is not None}
+        quantity = values.pop() if len(values) == 1 else None
+        evidence = panel.signal_evidence.get("quantity", {})
+        if not quantity or evidence.get("status") in {"absent", "uncertain"}:
+            quantity = None
+        inferred_gather = (
+            not panel.activity_action
+            and panel.result_presence == "candidate"
+            and panel.panel_changed
+        )
+        if inferred_gather:
+            action = "gather"
+        stamp = event_time(panel.captured_at)
+        single_line_ribbon = bool(
+            inferred_gather
+            and isinstance(panel.anchor_name, str)
+            and panel.anchor_name.startswith("activity_banner_row_")
+            and "single-line local" in (panel.ownership_evidence or "")
+        )
+        min_name_conf = 0.72 if single_line_ribbon else 0.80
+        if (
+            action not in _GENERIC_TYPES or not stamp or not panel.panel_visible or panel.ownership != PanelOwnership.LOCAL_PLAYER
+            or ((action in GATHER_EVENT_TYPES or action == "coin_pickup") and not _gather_result(panel))
+            or panel.result_presence in {"uncertain", "absent"} or not (panel.ownership_evidence or "").strip()
+            or not min_name_conf <= (panel.ocr_confidence or 0) <= 1
+            or (not inferred_gather and not .8 <= (panel.activity_action_confidence or 0) <= 1)
+        ):
+            return None
+        rows = self._matches(panel.ocr_text)
+        if len(rows) != 1:
+            return None
+        row = next(iter(rows.values()))
+        if row.get("_vowel_repaired") and (panel.ocr_confidence or 0) < 0.85:
+            return None
+        if not self._eligible(row, action):
+            return None
+        is_coin_pickup = row.get("canonical_id") == COIN_PICKUP_CANONICAL_ID
+        if is_coin_pickup and (panel.ocr_confidence or 0) < 0.85:
+            return None
+        explicit = {_GATHER_ACTIONS[key] for key in _tokens(panel.activity_action) if key in _GATHER_ACTIONS}
+        if explicit and not is_coin_pickup and row["groups"] != explicit and not (explicit == {"fruit"} and row["groups"] == {"crop"}):
+            return None
+        action_confidence = panel.ocr_confidence if inferred_gather else panel.activity_action_confidence
+        if is_coin_pickup:
+            event_type = "coin_pickup"
+            category = "coin"
+        elif action == "gather":
+            event_type = "gather"
+            groups = self._gather_categories(row)
+            groups = explicit or groups
+            category = next(iter(groups)) if len(groups) == 1 else None
+        else:
+            event_type = action
+            category = row["category"]
+        return ActivityEvent(
+            event_type, category, row["canonical_id"], row["canonical_name"], stamp, panel.frame_id,
+            min(panel.ocr_confidence, action_confidence), panel.ownership,
+            panel.ownership_evidence,
+            "Banner · OCR tên vật phẩm" if inferred_gather else "Banner · OCR hành động",
+            row["verification_status"], quantity, panel.banner_id,
+            action_evidence=panel.activity_action or "tên vật phẩm trên banner",
+            source_roi=panel.roi,
+            signal_evidence={**panel.signal_evidence, "action_confidence": panel.activity_action_confidence,
+                             "name_confidence": panel.ocr_confidence, "ocr_provider": panel.ocr_diagnostic},
+        )
+
+
+class ActivityLedger:
+    """In-memory projection of the accepted, process-scoped event history."""
+
+    def __init__(self, started_at: datetime, *, stamina_profile: StaminaServerProfile | None = None,
+                 process_session_id: str | None = None,
+                 price_lookup: Callable[[str], int | float | None] | None = None) -> None:
+        self.started_at = started_at
+        self.process_session_id = process_session_id
+        self.status_session_id: str | None = None
+        self.stamina_profile = stamina_profile
+        self._price_lookup = price_lookup
+        self.server_day_key: date | None = (
+            stamina_profile.server_day(started_at) if stamina_profile is not None else None
+        )
+        self.counts: Counter[str] = Counter()
+        self.quantities: Counter[str] = Counter()
+        self.status_counts: Counter[str] = Counter()
+        self.item_tiers: Counter[tuple[str, str, str | None]] = Counter()
+        self.tier_counts: dict[str, Counter[str]] = defaultdict(Counter)
+        self.last_event: ActivityEvent | None = None
+        self.active: tuple[str, str | None, str] | None = None
+        self._latest_frame_at = started_at
+        self._latest_frame_ids: set[str] = set()
+        self._seen_frames: set[str] = set()
+        self._seen_banners: set[str] = set()
+        self._active_banner_id: str | None = None
+        self._last_monotonic = float("-inf")
+        self._clear_frames = 0
+        self.event_count = 0
+        self._session_coins = 0
+        self._pickup_coins = 0
+        self._priced_fauna_count = 0
+        self._unpriced_fauna_count = 0
+        self._stamina_spent = 0
+        self._verified_stamina_events = 0
+        self._hud_stamina_spent = 0
+        self._hud_stamina_current: int | None = None
+        self._hud_stamina_frames: dict[str, None] = {}
+        self._last_hud_at: datetime | None = None
+        self._last_stamina_at: datetime | None = None
+        self._rebase_hud = False
+        self._food_slots: dict[str, tuple[int, str]] = {}
+        self._food_current_total: int | None = None
+        self._food_used = 0
+        self._hud_metrics_observed = False
+
+    @property
+    def stamina(self) -> dict[str, int | str | None]:
+        summary = stamina_summary(self._stamina_spent, self._verified_stamina_events, self.event_count)
+        current = self._hud_stamina_current
+        if self.stamina_profile is not None:
+            if not self.stamina_profile.configured:
+                return {**summary, "spent": None, "spent_today": None,
+                        "stamina_current": current, "status": self.stamina_profile.status,
+                        "server_day_key": str(self.server_day_key) if self.server_day_key else None}
+            # Food observations alone never verify a stamina balance.
+            stamina_observed = self._hud_stamina_current is not None
+            spent = self._hud_stamina_spent if stamina_observed else None
+            return {**summary, "spent": spent, "spent_today": spent,
+                    "stamina_current": current,
+                    "status": ("verified_server_day" if stamina_observed
+                               else "awaiting_verified_hud"),
+                    "server_day_key": str(self.server_day_key) if self.server_day_key else None}
+        if self._hud_stamina_current is not None:
+            # The fixed gameplay HUD measures the whole monitored session,
+            # including watering/planting/chopping which have no result banner.
+            # Prefer it over partial banner deltas to avoid double counting.
+            return {**summary, "spent": self._hud_stamina_spent,
+                    "status": "verified_hud_snapshots"}
+        return summary
+
+    @property
+    def coins(self) -> dict[str, int]:
+        """Session coin total from verified fauna catches plus direct coin pickups."""
+        return {
+            "total": self._session_coins,
+            "priced_count": self._priced_fauna_count,
+            "unpriced_count": self._unpriced_fauna_count,
+            "pickup_coins": self._pickup_coins,
+        }
+
+    @property
+    def food_current_total(self) -> int | None:
+        return self._food_current_total
+
+    @property
+    def food_used(self) -> int | None:
+        return self._food_used if self._food_current_total is not None else None
+
+    def hud_metrics_snapshot(self) -> dict[str, Any]:
+        """Persist verified counters together with their exact process and status scope."""
+        spent = self._hud_stamina_spent if self._hud_stamina_current is not None else None
+        return {
+            "process_session_id": self.process_session_id,
+            "status_session_id": self.status_session_id,
+            "through_frame": self.last_event.frame_id if self.last_event else None,
+            "hud_frame_ids": list(self._hud_stamina_frames),
+            "last_hud_at": self._last_hud_at.isoformat() if self._last_hud_at else None,
+            "last_stamina_at": self._last_stamina_at.isoformat() if self._last_stamina_at else None,
+            "stamina_spent": spent,
+            "stamina_spent_today": spent if self.server_day_key is not None else None,
+            "stamina_current": self._hud_stamina_current,
+            "food_used": self.food_used,
+            "food_current_total": self._food_current_total,
+            "hud_metrics_observed": self._hud_metrics_observed,
+            "server_day_key": str(self.server_day_key) if self.server_day_key else None,
+        }
+
+    def restore_hud_metrics(self, snapshot: Mapping[str, Any] | None, *, at: datetime | None = None) -> None:
+        """Restore counters saved for the same game process session."""
+        if not snapshot:
+            return
+        values = snapshot
+        if self.status_session_id is not None and (
+            values.get("status_session_id") != self.status_session_id
+            or values.get("process_session_id") != self.process_session_id
+        ):
+            return
+        saved_day = values.get("server_day_key")
+        current_day = self.stamina_profile.server_day(at) if self.stamina_profile is not None and at else self.server_day_key
+        if self.stamina_profile is not None and (
+            not current_day or current_day != self.server_day_key or saved_day != str(current_day)
+        ):
+            return
+        for key, attribute in (
+            ("stamina_spent_today" if "stamina_spent_today" in values else "stamina_spent", "_hud_stamina_spent"),
+            ("food_used", "_food_used"),
+            ("food_current_total", "_food_current_total"),
+        ):
+            value = values.get(key)
+            if type(value) is int and value >= 0:
+                setattr(self, attribute, value)
+        current = values.get("stamina_current")
+        if type(current) is int and current >= 0:
+            self._hud_stamina_current = current
+        self._hud_metrics_observed = bool(values.get("hud_metrics_observed"))
+        recent = values.get("hud_frame_ids")
+        if isinstance(recent, list):
+            self._hud_stamina_frames = dict.fromkeys(key for key in recent[-32:] if isinstance(key, str))
+        self._last_hud_at = event_time(values.get("last_hud_at"))
+        self._last_stamina_at = event_time(values.get("last_stamina_at"))
+        # A monitor restart has no continuous observation of the gap.
+        self.invalidate_hud_continuity()
+
+    def accepts_server_time(self, stamp: datetime | str | None) -> bool:
+        """Admission never rotates the day. The owner commits the boundary first."""
+        if self.stamina_profile is None or not self.stamina_profile.configured:
+            return True
+        observed = event_time(stamp) if stamp is not None else None
+        return observed is not None and self.stamina_profile.server_day(observed) == self.server_day_key
+
+    def ensure_server_day(self, stamp: datetime) -> tuple[date | None, date | None]:
+        """Return ``(old, current)`` and reset current status at a boundary."""
+        if self.stamina_profile is None or not self.stamina_profile.configured:
+            return self.server_day_key, self.server_day_key
+        current = self.stamina_profile.server_day(stamp)
+        if current is None or (self.server_day_key is not None and current < self.server_day_key):
+            return self.server_day_key, self.server_day_key
+        previous = self.server_day_key
+        if previous is not None and previous != current:
+            self.rollover_server_day(current)
+        else:
+            self.server_day_key = current
+        return previous, current
+
+    def rollover_server_day(self, day: date, status_session_id: str | None = None) -> None:
+        """Discard only the active status projection; history remains intact."""
+        self.counts.clear()
+        self.quantities.clear()
+        self.status_counts.clear()
+        self.item_tiers.clear()
+        self.tier_counts.clear()
+        self.last_event = None
+        self.active = None
+        self._latest_frame_ids.clear()
+        self._seen_frames.clear()
+        self._seen_banners.clear()
+        self._active_banner_id = None
+        self._clear_frames = 0
+        self.event_count = 0
+        self._session_coins = 0
+        self._pickup_coins = 0
+        self._priced_fauna_count = 0
+        self._unpriced_fauna_count = 0
+        self._stamina_spent = 0
+        self._verified_stamina_events = 0
+        self._hud_stamina_spent = 0
+        self._hud_stamina_current = None
+        self._hud_stamina_frames.clear()
+        self._last_hud_at = self._last_stamina_at = None
+        self._rebase_hud = False
+        self._food_slots.clear()
+        self._food_current_total = None
+        self._food_used = 0
+        self._hud_metrics_observed = False
+        self.server_day_key = day
+        self.status_session_id = status_session_id
+
+    def invalidate_hud_continuity(self) -> None:
+        """Retain the verified day totals, but never charge an unobserved focus gap."""
+        self._rebase_hud = True
+        self._food_slots.clear()
+
+    def _apply_stamina(self, current: int, stamp: datetime | None, *, paired_before: int | None = None) -> bool:
+        """HUD and accepted result pairs advance the same balance, once per decrease."""
+        if stamp is not None and self._last_stamina_at is not None and stamp < self._last_stamina_at:
+            return False
+        previous = self._hud_stamina_current
+        if paired_before is not None:
+            # A HUD sample between the two readings may include part of this charge.
+            if previous is not None and current <= previous <= paired_before:
+                paired_before = previous
+            self._hud_stamina_spent += paired_before - current
+        elif previous is not None and not self._rebase_hud:
+            drop = previous - current
+            # Retain the existing HUD plausibility window. A truncated digit
+            # must not become the baseline for a second, fictitious deduction.
+            if drop > 10:
+                return False
+            if drop > 0:
+                self._hud_stamina_spent += drop
+        self._hud_stamina_current = current
+        self._last_stamina_at = stamp
+        self._rebase_hud = False
+        return True
+
+    def observe_hud_metrics(self, snapshot) -> bool:
+        """Only the adapter confirms numeric OCR across distinct frames."""
+        if snapshot is None:
+            return False
+        if not getattr(snapshot, "focused", True):
+            self.invalidate_hud_continuity()
+            return False
+        stamp = event_time(getattr(snapshot, "captured_at", None))
+        frame_id = getattr(snapshot, "frame_id", None)
+        if (not getattr(snapshot, "stable", False) or not self.accepts_server_time(stamp)
+                or not isinstance(frame_id, str) or not frame_id.strip() or frame_id in self._hud_stamina_frames
+                or (stamp is not None and self._last_hud_at is not None and stamp < self._last_hud_at)):
+            return False
+        current = observed_quantity(getattr(snapshot, "stamina_current", None))
+        evidence = getattr(snapshot, "evidence", {}) or {}
+        if self.stamina_profile is not None:
+            if not isinstance(evidence, Mapping):
+                return False
+            confirmations = evidence.get("stable_frames", 2)
+            if type(confirmations) is not int or confirmations < 2:
+                return False
+            scores = evidence.get("confidence")
+            score = scores.get("stamina_current") if isinstance(scores, Mapping) else None
+            if type(score) not in (int, float) or not .85 <= score <= 1:
+                current = None
+        slots = [(name, count, image) for name, count, image in getattr(snapshot, "food_slots", ())
+                 if name and image and observed_quantity(count) is not None]
+        accepted = current is not None and self._apply_stamina(current, stamp)
+        if not accepted and not slots:
+            return False
+        self._last_hud_at = stamp
+        self._hud_stamina_frames[frame_id] = None
+        if len(self._hud_stamina_frames) > 32:
+            del self._hud_stamina_frames[next(iter(self._hud_stamina_frames))]
+        for slot_name, count, image_hash in slots:
+            previous = self._food_slots.get(slot_name)
+            if previous is not None and previous[1] == image_hash:
+                drop = previous[0] - count
+                if 0 < drop <= 50:
+                    self._food_used += drop
+            self._food_slots[slot_name] = (count, image_hash)
+        if slots:
+            self._food_current_total = sum(count for _name, count, _hash in slots)
+        self._hud_metrics_observed = True
+        return True
+
+    def advance_frame(self, frame_id: str, stamp: datetime | str, monotonic: float | None = None) -> bool:
+        occurred = event_time(stamp)
+        if not frame_id or occurred is None or not self.accepts_server_time(occurred):
+            return False
+        if monotonic is not None:
+            if monotonic < self._last_monotonic:
+                return False
+            self._last_monotonic = monotonic
+        elif occurred < self._latest_frame_at:
+            return False
+        if occurred != self._latest_frame_at:
+            self._latest_frame_at = occurred
+            self._latest_frame_ids.clear()
+        if frame_id in self._latest_frame_ids or frame_id in self._seen_frames:
+            return False
+        self._latest_frame_ids.add(frame_id)
+        return True
+
+    def record(self, event: ActivityEvent, persist=None) -> bool:
+        if (
+            not event.verified_local
+            or event.occurred_at != self._latest_frame_at or event.frame_id not in self._latest_frame_ids
+            or event.frame_id in self._seen_frames
+            or (event.banner_id and event.banner_id in self._seen_banners)
+            or (not event.banner_id and event.identity == self.active)
+        ):
+            return False
+        if persist is not None and not persist(event):
+            return False
+        self.project(event)
+        return True
+
+    def project(self, event: ActivityEvent) -> None:
+        if not self.accepts_server_time(event.occurred_at):
+            return
+        if not event.verified_local or event.frame_id in self._seen_frames or (
+            event.banner_id and event.banner_id in self._seen_banners
+        ):
+            return
+        self._seen_frames.add(event.frame_id)
+        if event.banner_id:
+            # When a new item replaces the previous item on the same banner slot
+            # (e.g. activity_banner_row_1:fishA -> activity_banner_row_1:fishB),
+            # release the replaced item's slot dedupe key so a subsequent catch of
+            # fishA on that slot is never dropped if 2 empty frames were skipped.
+            if ":" in event.banner_id:
+                slot_prefix = event.banner_id.split(":", 1)[0] + ":"
+                if slot_prefix.startswith(("activity_banner_row_", "catch_result_")):
+                    self._seen_banners = {
+                        bid for bid in self._seen_banners
+                        if not bid.startswith(slot_prefix) or bid == event.banner_id
+                    }
+            self._seen_banners.add(event.banner_id)
+        self._active_banner_id = event.banner_id
+        self.active = event.identity
+        self.last_event = event
+        self.event_count += 1
+        cost = event.stamina_cost
+        if cost is not None:
+            self._stamina_spent += cost
+            self._verified_stamina_events += 1
+            if self.server_day_key is not None:
+                pair = event.stamina_evidence
+                self._apply_stamina(pair["after"], event.occurred_at, paired_before=pair["before"])
+        tier = activity_tier_token(event.quality_class) or activity_tier_token(event.tier)
+        item_quantity = event.quantity if event.quantity is not None else 1
+        if event.event_type in FAUNA_COIN_EVENT_TYPES:
+            unit_price = valid_coin_value(event.sell_value)
+            if unit_price is None and self._price_lookup is not None:
+                unit_price = valid_coin_value(self._price_lookup(event.canonical_id))
+            if unit_price is not None:
+                self._session_coins += unit_price * item_quantity
+                self._priced_fauna_count += item_quantity
+            else:
+                self._unpriced_fauna_count += item_quantity
+        elif event.event_type == "coin_pickup":
+            self._session_coins += item_quantity
+            self._pickup_coins += item_quantity
+        if event.event_type not in GATHER_EVENT_TYPES and event.event_type != "coin_pickup":
+            self.item_tiers[activity_domain(event.event_type, event.category), event.canonical_id, tier] += item_quantity
+        for key in event.counter_keys:
+            self.counts[key] += 1
+            # Increment Row 2 & Row 3 status counts by exact verified item quantity
+            # (defaults to 1 when no ×N / xN multiplier suffix is present).
+            self.status_counts[key] += item_quantity
+            if event.quantity is not None:
+                self.quantities[key] += event.quantity
+            if tier:
+                self.tier_counts[key][tier] += item_quantity
+
+    def restore_presence(self, active: bool, visible_ids: set[str]) -> None:
+        """Past receipts restore totals. Only still-visible occurrences block a new catch."""
+        self._seen_banners = set(visible_ids) if active and self.last_event else set()
+        if not active:
+            self.active = None
+            self._active_banner_id = None
+
+    def observe_presence(self, *, clear: bool, live: bool) -> bool:
+        self._clear_frames = self._clear_frames + 1 if clear else 0
+        if self.active is None:
+            # A ribbon can span reset. Its process-level occurrence remains
+            # fenced until two clear live samples, even with an empty day.
+            return self.server_day_key is not None and live and self._clear_frames == 2
+        if clear and self._clear_frames >= (2 if live else 1):
+            # A banner id identifies one visible occurrence, not every future
+            # catch of the same item. Release it after the result ribbon has
+            # actually disappeared so the next identical catch can count.
+            if live:
+                self._seen_banners.clear()
+                self._active_banner_id = None
+            self.active = None
+            return True
+        return False
+
+    def reset(self, at: datetime) -> None:
+        self.started_at = at
+        self._latest_frame_at = max(at, self._latest_frame_at)
+        self._latest_frame_ids.clear()
+        self.counts.clear()
+        self.quantities.clear()
+        self.status_counts.clear()
+        self.item_tiers.clear()
+        self.tier_counts.clear()
+        self.last_event = None
+        self.event_count = 0
+        self._session_coins = 0
+        self._pickup_coins = 0
+        self._priced_fauna_count = 0
+        self._unpriced_fauna_count = 0
+        self._stamina_spent = 0
+        self._verified_stamina_events = 0
+        self._hud_stamina_spent = 0
+        self._hud_stamina_current = None
+        self._hud_stamina_frames.clear()
+        self._last_hud_at = self._last_stamina_at = None
+        self._rebase_hud = False
+        self._food_slots.clear()
+        self._food_current_total = None
+        self._food_used = 0
+        self._hud_metrics_observed = False
+        # Keep the continuity and replay guards across reset. A banner already
+        # on-screen when reset was pressed does not create a second event.
+
+
+class BannerStackQueueTracker:
+    """Track ordered max-2-slot local banner stacks and emit exact new arrivals.
+
+    Petit Planet renders at most 2 simultaneous left-side reward banners
+    (Slot 1 & Slot 2). Handles rapid identical pickups (``[A] -> [A, A]`` =>
+    ``+1 A``), FIFO queue scrolling in either direction (``[A, B] -> [B, C]``
+    => ``+1 C``; ``[B, C] -> [D, B]`` => ``+1 D``), stationary frames (``+0``),
+    partial fade-outs (``[A, B] -> [B]`` => ``+0``), and single-frame OCR
+    dropouts without double-counting.
+    """
+
+    MAX_SLOTS = 2
+
+    def __init__(
+        self,
+        *,
+        clear_frames_required: int = 2,
+        max_slots: int = MAX_SLOTS,
+        saturated_coalesce_seconds: float = 0.35,
+        min_clear_seconds: float = 0.40,
+    ) -> None:
+        self.clear_frames_required = max(1, int(clear_frames_required))
+        self.max_slots = max(1, int(max_slots))
+        self.saturated_coalesce_seconds = max(0.0, float(saturated_coalesce_seconds))
+        self.min_clear_seconds = max(0.0, float(min_clear_seconds))
+        self._prev_stack: tuple[str, ...] = ()
+        self._prev_epochs: tuple[int | None, ...] = ()
+        self._prev_slot_epochs: dict[str, tuple[str, int]] = {}
+        self._last_saturated_pulse_at: float | None = None
+        self._empty_frames = 0
+        self._empty_since: float | None = None
+        self._seq = 0
+
+    @staticmethod
+    def _is_subsequence(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
+        if not needle:
+            return True
+        if len(needle) > len(haystack):
+            return False
+        it = iter(haystack)
+        return all(item in it for item in needle)
+
+    @classmethod
+    def diff_arrivals(cls, prev: tuple[str, ...], curr: tuple[str, ...]) -> tuple[int, ...]:
+        """Return indices in ``curr`` corresponding to newly arrived items."""
+        if not curr:
+            return ()
+        if not prev:
+            return tuple(range(len(curr)))
+        # Bottom-append FIFO: longest prefix of curr that is an ordered subsequence of prev.
+        k_pre = 0
+        for length in range(min(len(curr), len(prev)), 0, -1):
+            if cls._is_subsequence(curr[:length], prev):
+                k_pre = length
+                break
+        # Top-prepend FIFO: longest suffix of curr that is an ordered subsequence of prev.
+        k_suf = 0
+        for length in range(min(len(curr), len(prev)), 0, -1):
+            if cls._is_subsequence(curr[len(curr) - length:], prev):
+                k_suf = length
+                break
+        if k_pre >= k_suf:
+            return tuple(range(k_pre, len(curr)))
+        return tuple(range(0, len(curr) - k_suf))
+
+    def next_occurrence_id(self, canonical_id: str) -> str:
+        self._seq += 1
+        return f"queue:{self._seq}:{canonical_id}"
+
+    def observe_stack(
+        self,
+        items: tuple[str, ...] | list[str],
+        *,
+        slot_epochs: tuple[int | None, ...] | list[int | None] | None = None,
+        slot_names: tuple[str | None, ...] | list[str | None] | None = None,
+        now: float | None = None,
+    ) -> list[tuple[int, str]]:
+        """Compare visible local stack against previous state and return ``[(index, occurrence_id), ...]``.
+
+        When a slot shows the exact same item as before (either saturated
+        ``[Tre, Tre] -> [Tre, Tre]`` or a rapid single-slot re-entry
+        ``[A, A] -> [A]`` / ``[A] -> [A]`` after a brief fade gap shorter than
+        ``min_clear_seconds``), pure subsequence diffing yields ``+0``. Passing
+        per-slot foreground transition epochs (``slot_epochs``) and optional
+        ``slot_names`` allows a genuine slide-in, vertical scroll, or sustained
+        re-entry pulse to emit exact ``+1`` per pickup while keeping stationary
+        frames and brief snow-glare flickers strictly ``+0``.
+        """
+        raw_items = list(items)
+        filtered: list[tuple[str, int | None, str]] = []
+        for idx, item in enumerate(raw_items):
+            if isinstance(item, str) and item:
+                ep = (
+                    slot_epochs[idx]
+                    if (slot_epochs is not None and idx < len(slot_epochs)
+                        and isinstance(slot_epochs[idx], int) and not isinstance(slot_epochs[idx], bool))
+                    else None
+                )
+                sname = (
+                    str(slot_names[idx])
+                    if (slot_names is not None and idx < len(slot_names) and slot_names[idx])
+                    else f"pos:{len(filtered)}"
+                )
+                filtered.append((item, ep, sname))
+                if len(filtered) >= self.max_slots:
+                    break
+        curr = tuple(item for item, _, _ in filtered)
+        curr_epochs = tuple(ep for _, ep, _ in filtered)
+        if not curr:
+            self._empty_frames += 1
+            if now is not None and self._empty_since is None:
+                self._empty_since = float(now)
+            elapsed_ok = (
+                now is None
+                or self.min_clear_seconds <= 0.0
+                or (self._empty_since is not None and (float(now) - self._empty_since) >= self.min_clear_seconds)
+            )
+            if self._empty_frames >= self.clear_frames_required and elapsed_ok:
+                self._prev_stack = ()
+                self._prev_epochs = ()
+                self._prev_slot_epochs.clear()
+                self._last_saturated_pulse_at = None
+            return []
+        self._empty_frames = 0
+        self._empty_since = None
+        new_indices = self.diff_arrivals(self._prev_stack, curr)
+        if not new_indices and slot_epochs is not None:
+            pulsed_slots: list[int] = []
+            for i, (item, ce, skey) in enumerate(filtered):
+                if ce is None:
+                    continue
+                prev_entry = self._prev_slot_epochs.get(skey)
+                if prev_entry is not None and prev_entry[0] == item and ce > prev_entry[1]:
+                    pulsed_slots.append(i)
+                elif (
+                    slot_names is None
+                    and len(curr) == len(self._prev_stack)
+                    and i < len(self._prev_epochs)
+                    and self._prev_stack[i] == item
+                    and self._prev_epochs[i] is not None
+                    and ce > self._prev_epochs[i]
+                ):
+                    pulsed_slots.append(i)
+            if pulsed_slots:
+                coalesced = (
+                    now is not None
+                    and self._last_saturated_pulse_at is not None
+                    and 0.0 <= (float(now) - self._last_saturated_pulse_at) < self.saturated_coalesce_seconds
+                )
+                if not coalesced:
+                    # A synchronized shift or single-slot re-entry pulse emits
+                    # exactly +1 arrival (attributed to the newest pulsed slot),
+                    # never +2 when both Slot 1 and Slot 2 shift together.
+                    new_indices = (pulsed_slots[-1],)
+                    if now is not None:
+                        self._last_saturated_pulse_at = float(now)
+        self._prev_stack = curr
+        self._prev_epochs = curr_epochs
+        for item, ce, skey in filtered:
+            if ce is not None:
+                self._prev_slot_epochs[skey] = (item, ce)
+        return [(idx, self.next_occurrence_id(curr[idx])) for idx in new_indices]
+
+    def reset(self) -> None:
+        self._prev_stack = ()
+        self._prev_epochs = ()
+        self._prev_slot_epochs.clear()
+        self._last_saturated_pulse_at = None
+        self._empty_frames = 0
+        self._empty_since = None
+
+
+@dataclass(frozen=True, slots=True)
+class GatherBurstSummary:
+    """Rolling ~2.5s burst summary for rapid gather pickups on the Activity Overlay."""
+
+    latest_canonical_id: str
+    latest_name: str
+    latest_count: int
+    other_items: tuple[tuple[str, int], ...] = ()
+
+    @property
+    def summary_line(self) -> str | None:
+        if not self.other_items:
+            return None
+        parts = " · ".join(f"{name} ×{count}" for name, count in self.other_items)
+        return f"Vừa nhặt: {parts}"
+
+
+class GatherBurstTracker:
+    """Aggregate rapid gather pickups within a rolling window (default 2.5s).
+
+    Fauna catches (fish/insects/sea creatures) bypass and reset the gather
+    burst so they always display the full Petit Planet creature card.
+    """
+
+    def __init__(self, *, window_seconds: float = 2.5) -> None:
+        self.window_seconds = max(0.5, float(window_seconds))
+        self._entries: list[tuple[float, str, str, int]] = []
+        self._last_summary: GatherBurstSummary | None = None
+
+    def record(self, event: ActivityEvent, now: float) -> GatherBurstSummary | None:
+        if not event.verified_local or event.event_type not in GATHER_EVENT_TYPES:
+            self.clear()
+            return None
+        # Keep continuous rapid pickups (each consecutive gap <= window_seconds,
+        # e.g. 5x Tre picked up at 1.0-1.5s intervals) accumulating smoothly to
+        # Tre x5, while cleanly starting a fresh burst after >= window_seconds
+        # of silence between pickups.
+        if self._entries and (now - self._entries[-1][0]) > self.window_seconds:
+            self._entries.clear()
+        qty = event.quantity if event.quantity is not None and event.quantity > 0 else 1
+        self._entries.append((now, event.canonical_id, event.name, qty))
+        totals: dict[str, int] = {}
+        names: dict[str, str] = {}
+        order: list[str] = []
+        for _ts, cid, name, count in self._entries:
+            if cid not in totals:
+                order.append(cid)
+                totals[cid] = 0
+            totals[cid] += count
+            names[cid] = name
+        latest_cid = event.canonical_id
+        other_items = tuple(
+            (names[cid], totals[cid]) for cid in order if cid != latest_cid
+        )
+        self._last_summary = GatherBurstSummary(
+            latest_canonical_id=latest_cid,
+            latest_name=names[latest_cid],
+            latest_count=totals[latest_cid],
+            other_items=other_items,
+        )
+        return self._last_summary
+
+    def current(self, canonical_id: str | None = None) -> GatherBurstSummary | None:
+        if self._last_summary is None:
+            return None
+        if canonical_id is not None and self._last_summary.latest_canonical_id != canonical_id:
+            return None
+        return self._last_summary
+
+    def clear(self) -> None:
+        self._entries.clear()
+        self._last_summary = None

@@ -1,0 +1,344 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Single unified entry point for PEP HUD v1.0.0 (source & portable EXE).
+
+Supports:
+- Default mode: launches the pure-native Tk/Win32 Management Window + System
+  Tray (single-instance guarded) with background read-only Overlay controls.
+- ``--version``: prints ``PEP HUD 1.0.0 (<edition>)`` and exits ``0``.
+- ``--self-check``: runs a fast, 100% read-only headless verification of the
+  bundled catalog, OCR manifest & models, SIL OFL font, branding icon/logo,
+  edition locales, and portable ``./data/`` storage resolution (never touches
+  ``%LOCALAPPDATA%``), prints a JSON report, and exits ``0`` on success.
+- ``--overlay-only``: forwards remaining arguments directly to
+  ``fishing_intelligence.overlay:main`` (used by frozen portable EXEs to spawn
+  the detached BelowNormal read-only overlay subprocess).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+from typing import Sequence
+
+from .app_paths import (
+    OVERLAY_SETTINGS_NAME,
+    PORTABLE_DATA_DIR_NAME,
+    resolve_app_root,
+    resolve_data_dir,
+)
+from .assets import (
+    asset_icon_summary,
+    resolve_asset_root,
+    resolve_branding_icon,
+    resolve_branding_logo,
+    resolve_font_asset,
+)
+from .database import BUNDLED_CATALOG, LocalDatabase
+from .i18n import (
+    APP_VERSION,
+    get_active_edition,
+    list_selectable_locales,
+    normalize_edition,
+    t,
+)
+from .ocr import _resolve_model_dir, verified_ocr_summary
+from .overlay_settings import OverlaySettingsStore
+
+
+def _verify_runtime_stack(
+    *,
+    edition: str,
+    model_dir: Path,
+    font_path: Path | None,
+    ico_path: Path | None,
+    logo_path: Path | None,
+) -> dict[str, object]:
+    """Verify frozen/runtime DLLs with real cv2, Pillow, RapidOCR/OnnxOcrProvider, Tk, and SSL checks."""
+    checks: dict[str, dict[str, object]] = {}
+    synthetic_img = None
+
+    # 1. Pillow PNG / ICO / TrueType font rendering
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+
+        if logo_path is None or ico_path is None or font_path is None:
+            raise RuntimeError("required branding or font asset missing")
+        with Image.open(logo_path) as logo:
+            logo.load()
+            logo_size = list(logo.size)
+        with Image.open(ico_path) as ico:
+            ico.load()
+            ico_size = list(ico.size)
+        synthetic_img = Image.new("RGB", (440, 100), (255, 255, 255))
+        draw = ImageDraw.Draw(synthetic_img)
+        font = ImageFont.truetype(str(font_path), 40)
+        draw.text((28, 24), "PEP HUD 2026", fill=(20, 20, 20), font=font)
+        checks["pillow"] = {
+            "ok": True,
+            "logo_size": logo_size,
+            "ico_size": ico_size,
+            "font": font_path.name,
+        }
+    except Exception as exc:
+        checks["pillow"] = {"ok": False, "error": str(exc)}
+
+    # 2. OpenCV (cv2) image conversion without unused ffmpeg videoio DLL
+    try:
+        import cv2
+        import numpy as np
+
+        sample = np.asarray(synthetic_img) if synthetic_img is not None else np.zeros((32, 64, 3), dtype=np.uint8)
+        bgr = cv2.cvtColor(sample, cv2.COLOR_RGB2BGR)
+        checks["cv2"] = {
+            "ok": bgr.shape == sample.shape,
+            "version": str(getattr(cv2, "__version__", "")),
+        }
+    except Exception as exc:
+        checks["cv2"] = {"ok": False, "error": str(exc)}
+
+    # 3. RapidOCR + OnnxOcrProvider real detector + recognizer inference
+    try:
+        from rapidocr import RapidOCR  # noqa: F401
+        from .ocr import OnnxOcrProvider
+
+        if synthetic_img is None:
+            raise RuntimeError("synthetic image unavailable")
+        ocr_lang = "zh-CN" if edition == "cjk" else "vi-VN"
+        provider = OnnxOcrProvider(language=ocr_lang, model_dir=model_dir)
+        lines = provider._read_lines(synthetic_img)
+        joined = " ".join(text.strip() for text, _score in lines if text and text.strip())
+        normalized = joined.upper()
+        matched = provider.inferences >= 1 and "PEP" in normalized and "2026" in normalized
+        checks["ocr"] = {
+            "ok": bool(matched),
+            "language": ocr_lang,
+            "inferences": int(provider.inferences),
+            "recognized_text": joined,
+            "lines": [[text, score] for text, score in lines],
+        }
+    except Exception as exc:
+        checks["ocr"] = {"ok": False, "error": str(exc)}
+
+    # 4. Tkinter + PIL.ImageTk native GUI stack
+    try:
+        import tkinter as tk
+        from PIL import ImageTk
+
+        root = tk.Tk()
+        try:
+            root.withdraw()
+            photo = ImageTk.PhotoImage(synthetic_img, master=root) if synthetic_img is not None else None
+            root.update_idletasks()
+            photo_w = int(photo.width()) if photo is not None else 0
+        finally:
+            root.destroy()
+        checks["tkinter"] = {"ok": photo_w == 440, "photo_width": photo_w}
+    except Exception as exc:
+        checks["tkinter"] = {"ok": False, "error": str(exc)}
+
+    # 5. HTTPS / OpenSSL / Updater stack (offline check; zero network calls)
+    try:
+        import ssl
+        import urllib.request
+        from . import updater
+
+        ssl_ctx = ssl.create_default_context()
+        checks["https_updater"] = {
+            "ok": bool(
+                ssl_ctx is not None
+                and callable(urllib.request.urlopen)
+                and callable(updater.check_for_update)
+            ),
+            "openssl_version": str(getattr(ssl, "OPENSSL_VERSION", "")),
+        }
+    except Exception as exc:
+        checks["https_updater"] = {"ok": False, "error": str(exc)}
+
+    all_ok = all(bool(item.get("ok")) for item in checks.values())
+    return {"ok": all_ok, "checks": checks}
+
+
+def run_self_check(
+    *,
+    edition: str | None = None,
+    data_dir: Path | None = None,
+    verify_runtime: bool = False,
+) -> dict[str, object]:
+    """Perform a fast, read-only self-check of the PEP HUD runtime & portable storage."""
+    active_edition = normalize_edition(edition or get_active_edition())
+    app_root = resolve_app_root()
+    resolved_data = (
+        Path(data_dir).expanduser().resolve()
+        if data_dir is not None
+        else resolve_data_dir(app_root=app_root, create=True, migrate=False)
+    )
+    resolved_data.mkdir(parents=True, exist_ok=True)
+    # Verify portable data folder is writable and NOT inside %LOCALAPPDATA%
+    localappdata = os.environ.get("LOCALAPPDATA", "")
+    in_localappdata = False
+    if localappdata:
+        try:
+            in_localappdata = resolved_data.is_relative_to(Path(localappdata).resolve())
+        except (OSError, ValueError):
+            in_localappdata = False
+    settings_path = resolved_data / OVERLAY_SETTINGS_NAME
+    if not settings_path.exists():
+        OverlaySettingsStore(settings_path).save(OverlaySettingsStore(settings_path).load())
+
+    # Verify bundled read-only catalog integrity + entity_i18n locales
+    catalog_ok = False
+    entity_count = 0
+    i18n_locales: list[str] = []
+    with LocalDatabase.open_catalog() as db:
+        integrity = db.connection.execute("PRAGMA integrity_check").fetchone()[0]
+        catalog_ok = integrity == "ok"
+        entity_count = int(db.connection.execute("SELECT COUNT(*) FROM catalog_entities").fetchone()[0])
+        i18n_locales = [
+            str(row[0])
+            for row in db.connection.execute("SELECT DISTINCT lang FROM entity_i18n ORDER BY lang").fetchall()
+        ]
+
+    # Verify assets (bundled SIL OFL font, branding, icons)
+    asset_root = resolve_asset_root()
+    font_path = resolve_font_asset()
+    ico_path = resolve_branding_icon(asset_root)
+    logo_path = resolve_branding_logo(asset_root)
+    icons = asset_icon_summary(asset_root)
+
+    # Verify OCR models manifest & SHA-256 hashes
+    model_dir = _resolve_model_dir()
+    ocr_info = verified_ocr_summary(model_dir)
+
+    # Verify selectable locales & English fallback
+    locales = [info.code for info in list_selectable_locales(edition=active_edition)]
+    sample_en = t("tabs.profiles", "en")
+
+    runtime_checks: dict[str, object] | None = None
+    if verify_runtime:
+        runtime_checks = _verify_runtime_stack(
+            edition=active_edition,
+            model_dir=model_dir,
+            font_path=font_path,
+            ico_path=ico_path,
+            logo_path=logo_path,
+        )
+
+    report = {
+        "ok": bool(
+            catalog_ok
+            and not in_localappdata
+            and resolved_data.is_dir()
+            and font_path is not None
+            and ico_path is not None
+            and logo_path is not None
+            and icons.get("available")
+            and ocr_info.get("ok")
+            and len(locales) in (6, 9, 15)
+            and bool(sample_en)
+            and (runtime_checks is None or bool(runtime_checks.get("ok")))
+        ),
+        "app": "PEP HUD",
+        "author": "LongLeo",
+        "license": "AGPL-3.0-or-later",
+        "version": APP_VERSION,
+        "edition": active_edition,
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "app_root": str(app_root),
+        "data_dir": str(resolved_data),
+        "portable_beside_root": resolved_data == (app_root / PORTABLE_DATA_DIR_NAME),
+        "uses_localappdata": in_localappdata,
+        "catalog": {
+            "path": str(BUNDLED_CATALOG),
+            "integrity_ok": catalog_ok,
+            "entities": entity_count,
+            "i18n_locales": len(i18n_locales),
+        },
+        "assets": {
+            "font": font_path.name if font_path is not None else None,
+            "ico": ico_path.name if ico_path is not None else None,
+            "logo": logo_path.name if logo_path is not None else None,
+            "icons": int(icons.get("unique_icon_files") or 0),
+        },
+        "ocr": ocr_info,
+        "selectable_locales": locales,
+    }
+    if runtime_checks is not None:
+        report["runtime_checks"] = runtime_checks
+    return report
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pep-hud",
+        description=f"PEP HUD v{APP_VERSION} — Pure-Native Read-Only Overlay & Manager for Petit Planet",
+    )
+    parser.add_argument("--version", action="store_true", help="print PEP HUD version and edition, then exit")
+    parser.add_argument("--self-check", action="store_true", help="run read-only runtime & portable storage self-check")
+    parser.add_argument(
+        "--verify-runtime",
+        action="store_true",
+        help="with --self-check, also execute cv2, Pillow, RapidOCR/OnnxOcrProvider inference, Tkinter, and SSL checks",
+    )
+    parser.add_argument("--overlay-only", action="store_true", help="run only the read-only overlay subprocess")
+    parser.add_argument("--data-dir", type=Path, help="override portable data directory")
+    parser.add_argument("--edition", choices=("latin", "cjk"), default=None, help="override edition (latin or cjk)")
+    parser.add_argument("--minimized", action="store_true", help="start minimized to System Tray")
+    parser.add_argument("--no-tray", action="store_true", help="disable Win32 System Tray icon")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if "--overlay-only" in raw_argv:
+        overlay_args = [arg for arg in raw_argv if arg != "--overlay-only"]
+        if "--run" not in overlay_args and "--help" not in overlay_args and "-h" not in overlay_args:
+            overlay_args.insert(0, "--run")
+        from .overlay import main as overlay_main
+        return int(overlay_main(overlay_args))
+
+    args = build_parser().parse_args(raw_argv)
+    active_edition = normalize_edition(args.edition or get_active_edition())
+
+    if args.version:
+        print(f"PEP HUD {APP_VERSION} ({active_edition})")
+        return 0
+
+    if args.self_check:
+        report = run_self_check(
+            edition=args.edition,
+            data_dir=args.data_dir,
+            verify_runtime=bool(args.verify_runtime),
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["ok"] else 1
+
+    from .manager_window import main as manager_main
+
+    mgr_argv: list[str] = []
+    if args.data_dir is not None:
+        mgr_argv.extend(["--data-dir", str(args.data_dir)])
+    if args.edition is not None:
+        mgr_argv.extend(["--edition", args.edition])
+    if args.minimized:
+        mgr_argv.append("--minimized")
+    if args.no_tray:
+        mgr_argv.append("--no-tray")
+    return int(manager_main(mgr_argv))
+
+
+__all__ = ["build_parser", "main", "run_self_check"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

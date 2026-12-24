@@ -1,0 +1,58 @@
+# Local portable runtime data (SQLite DBs, settings JSON, logs)
+data/
+pep-hud-bootstrap.json
+petit_planet.sqlite3
+petit_planet.sqlite3.*
+*.sqlite3
+!fishing_intelligence/catalog_data/catalog.sqlite3
+petit_planet_overlay_settings.json
+petit_planet_status_bar_settings.json
+*.log
+*.log.*
+
+# Non-redistributable game font (never loaded, committed, or packaged)
+assets/fonts/vi-vn.ttf
+
+# Local tests (kept locally for development; not pushed to GitHub)
+tests/
+
+# AI / agent instruction files & folders
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+COPILOT.md
+.agents/
+.claude/
+.gemini/
+.orca/
+.cursor/
+.codex/
+
+# Local evidence, screenshots, and verification receipts
+receipts/
+.catalog-evidence/
+ITEM-*.md
+LIVE-E2E-*.md
+DATABASE-INVENTORY-*.md
+DEBUG-AUDIT-*.md
+LIGHT-MODE-*.md
+MAAPETIT-*.md
+POST-RELEASE-*.md
+RAM-*.md
+RELEASE-RECEIPT-*.md
+UX-REDESIGN-*.md
+
+# Python, PyInstaller, temp & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.build-check/
+.ocr-venv/
+tmp/
+*.tmp
+*.bak
+*.partial

@@ -1,0 +1,69 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[build-system]
+requires = ["setuptools>=68,<81", "wheel>=0.42,<1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "petit-planet-tools"
+version = "1.0.0"
+description = "PEP HUD — Read-only native Petit Planet overlay, 15-language catalog, and session tracker"
+readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+authors = [{ name = "LongLeo" }]
+requires-python = ">=3.11"
+
+[project.urls]
+Homepage = "https://github.com/LongLeo287/PEP-HUD"
+Repository = "https://github.com/LongLeo287/PEP-HUD"
+
+[project.scripts]
+pep-hud = "fishing_intelligence.app_main:main"
+petit-planet-catalog = "fishing_intelligence.catalog:main"
+petit-planet-live = "fishing_intelligence.live:main"
+petit-planet-overlay = "fishing_intelligence.overlay:main"
+petit-planet-gameta-live = "fishing_intelligence.gameta_live:main"
+petit-planet-catalog-audit = "fishing_intelligence.catalog_audit:main"
+
+[tool.setuptools.packages.find]
+include = ["fishing_intelligence*"]
+
+[tool.setuptools.package-data]
+fishing_intelligence = ["catalog_data/catalog.sqlite3", "catalog_data/source-manifest.json", "locales/*.json"]
+
+[tool.setuptools.data-files]
+"models/ocr" = [
+    "models/ocr/manifest.json",
+    "models/ocr/LICENSE.txt",
+    "models/ocr/NOTICE.md",
+    "models/ocr/ch_PP-OCRv5_det_mobile.onnx",
+    "models/ocr/latin_PP-OCRv5_rec_mobile.onnx",
+]
+
+"assets" = ["assets/manifest.json"]
+"assets/branding" = [
+    "assets/branding/pep-hud-logo.png",
+    "assets/branding/pep-hud.ico",
+    "assets/branding/donate-mb-bank-qr.png",
+    "assets/branding/donate-momo-qr.png",
+]
+"assets/fonts" = [
+    "assets/fonts/BeVietnamPro-Regular.ttf",
+    "assets/fonts/BeVietnamPro-Medium.ttf",
+    "assets/fonts/OFL.txt",
+]
+"assets/icons/crops" = ["assets/icons/crops/*.png"]
+"assets/icons/fish" = ["assets/icons/fish/*.png"]
+"assets/icons/flowers" = ["assets/icons/flowers/*.png"]
+"assets/icons/fruits" = ["assets/icons/fruits/*.png"]
+"assets/icons/furniture" = ["assets/icons/furniture/*.png"]
+"assets/icons/insects" = ["assets/icons/insects/*.png"]
+"assets/icons/materials" = ["assets/icons/materials/*.png"]
+"assets/icons/neighbors" = ["assets/icons/neighbors/*.png"]
+"assets/icons/recipes" = ["assets/icons/recipes/*.png"]
+"assets/icons/shells" = ["assets/icons/shells/*.png"]
+"assets/icons/shore_creatures" = ["assets/icons/shore_creatures/*.png"]
+"assets/icons/trees" = ["assets/icons/trees/*.png"]
+"assets/icons/wood" = ["assets/icons/wood/*.png"]
+

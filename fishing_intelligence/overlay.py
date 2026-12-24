@@ -1,0 +1,6789 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Pure-data and desktop overlay rendering for a read-only fishing panel.
+
+The pure-data renderer remains suitable for tests and other hosts. The
+optional :class:`DesktopOverlay` uses only standard-library Tkinter and the
+existing read-only observer; it never activates the game or sends input to it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import ctypes.wintypes as wintypes
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field, replace
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
+from functools import lru_cache
+import logging
+import logging.handlers
+import json
+import math
+import os
+import re
+import sqlite3
+import sys
+import time
+import textwrap
+from pathlib import Path
+from typing import Any, Callable, Mapping, Protocol
+from uuid import uuid4
+
+from .activity import (
+    DEFAULT_SERVER_REGION, FAUNA_COIN_EVENT_TYPES, GATHER_CATEGORIES, GATHER_EVENT_TYPES, GATHER_LABELS,
+    SERVER_DAILY_RESET_HOUR, ActivityBannerRecognizer, ActivityEvent, ActivityLedger, BannerStackQueueTracker,
+    GatherBurstSummary, GatherBurstTracker, StaminaServerProfile, activity_tier_token, normalize_server_region,
+    server_profile_for_region, stamina_server_profile, valid_coin_value,
+)
+from .app_paths import (
+    default_overlay_log_path as _app_default_overlay_log_path,
+    default_overlay_settings_path,
+    default_status_bar_settings_path,
+    migrate_legacy_data,
+)
+from .assets import resolve_asset_root, resolve_entity_icon
+from .hud_render import (
+    ActivityChromeLayout,
+    StatusPillSpec,
+    StatusTextRun,
+    Win32LayeredSurface,
+    apply_rounded_window_region,
+    is_purple_hex,
+    is_tk_widget,
+    load_crisp_icon_photo,
+    measure_activity_text_width,
+    measure_status_text_width,
+    pil_available,
+    pil_to_photoimage,
+    register_private_font,
+    render_activity_card_image,
+    render_activity_layered_image,
+    render_status_bar_image,
+    resolve_tk_font_family,
+)
+from .telemetry import read_telemetry
+from .ui_theme import normalize_activity_tier, resolve_activity_tier_style, resolve_theme
+from .catalog_audit import (
+    entity_visual,
+    quality_badge_visual,
+    quality_class_key,
+    rarity_label,
+    rarity_token,
+    visual_hex,
+)
+from .catalog_terms import ANY_LABELS, CONDITION_FIELDS, CREATURE_DOMAINS, condition_display, term_label, term_labels
+from .catch_panel import CatchPanelFrame, CatchPanelRecognizer, PanelOwnership, normalize_ocr_text
+from .live import (
+    DEFAULT_CATCH_PANEL_ROI,
+    DEFAULT_CURRENT_FISH_ROI,
+    DEFAULT_REFERENCE_SIZE,
+    GameplayHudMetricsAdapter,
+    GameplaySurfaceGate,
+    LiveCurrentFishAdapter,
+    LiveUidAdapter,
+    STATUS_DOCK_ABOVE_FARM,
+    STATUS_DOCK_ABOVE_SHARE,
+    STATUS_DOCK_DEFAULT,
+    STATUS_DOCK_TIERS,
+    StatusDockTierTracker,
+    _uid_watermark_present,
+    detect_status_dock_tier,
+)
+from .launcher_profiles import ProfileStore
+from .gameta_refresh import GametaRefreshManager
+from .i18n import (
+    DEFAULT_LANGUAGE,
+    localize_condition_term,
+    normalize_language,
+    resolve_localized_entity_name,
+    t as i18n_t,
+)
+from .observer import FishingObservation, ObserverStatus
+from .overlay_history import LocalClock, OverlayHistory, ProcessSession, default_history_path, os_local_time, utcnow
+from .overlay_control import overlay_stop_listener, overlay_uid_rescan_listener
+from .process_session import WindowsProcess
+from .status_notification import (
+    StatusNotification,
+    StatusNotificationGate,
+    notification_from_event,
+    notification_from_snapshot_entry,
+)
+from .overlay_settings import (
+    DEFAULT_PANEL_HEIGHT,
+    DEFAULT_PANEL_WIDTH,
+    DEFAULT_SETTINGS_PATH,
+    DEFAULT_STATUS_BAR_HEIGHT,
+    DEFAULT_STATUS_BAR_SETTINGS_PATH,
+    DEFAULT_STATUS_BAR_WIDTH,
+    OverlaySettings,
+    OverlaySettingsStore,
+    StatusBarSettingsStore,
+    OverlaySettingsWindow,
+    clamp_overlay_settings,
+    default_status_bar_settings,
+    safe_overlay_rect,
+    safe_status_bar_rect,
+    run_settings,
+)
+
+OVERLAY_LOG_MAX_BYTES = 2_000_000
+OVERLAY_LOG_BACKUP_COUNT = 2
+
+# Standard uniform Activity Overlay template dimensions per content tier (at scale=1.0).
+# Every standard 1-line, 2-line, or 3-line card shares an identical base width &
+# height (W_n, H_n) and proportional circular medallion diameter. Long titles or
+# metadata auto-expand cleanly beyond W_n so text is NEVER truncated with '...'.
+ACTIVITY_CARD_FIXED_WIDTH = 242
+ACTIVITY_CARD_BASE_WIDTHS: Mapping[int, int] = {
+    1: 224,
+    2: 242,
+    3: 256,
+}
+ACTIVITY_CARD_FIXED_HEIGHTS: Mapping[int, int] = {
+    1: 50,
+    2: 58,
+    3: 68,
+}
+# Vertical inset of the translucent ribbon body relative to the circular icon
+# medallion diameter (disc stands proud of the ribbon body top & bottom).
+ACTIVITY_RIBBON_INSETS: Mapping[int, int] = {
+    1: 4,
+    2: 3,
+    3: 2,
+}
+
+
+def default_overlay_log_path() -> Path:
+    """Return the default rotating log path under ``<data_dir>/logs/fishing-overlay.log``."""
+    return _app_default_overlay_log_path()
+
+
+def configure_overlay_logging(
+    *,
+    level: int | str = logging.INFO,
+    log_path: Path | None = None,
+    max_bytes: int = OVERLAY_LOG_MAX_BYTES,
+    backup_count: int = OVERLAY_LOG_BACKUP_COUNT,
+    logger: logging.Logger | None = None,
+    include_console: bool = False,
+) -> logging.handlers.RotatingFileHandler:
+    """Configure UTF-8 rotating file logging for the desktop overlay (<= 2 MB)."""
+    target_path = Path(log_path) if log_path is not None else default_overlay_log_path()
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    if target_path.exists():
+        try:
+            if target_path.stat().st_size > max_bytes:
+                target_path.write_text("", encoding="utf-8")
+        except OSError:
+            pass
+    handler = logging.handlers.RotatingFileHandler(
+        str(target_path),
+        maxBytes=max_bytes,
+        backupCount=backup_count,
+        encoding="utf-8",
+    )
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    handler.setFormatter(formatter)
+    target_logger = logger if logger is not None else logging.getLogger()
+    for existing in list(target_logger.handlers):
+        target_logger.removeHandler(existing)
+        try:
+            existing.close()
+        except Exception:
+            pass
+    target_logger.setLevel(level)
+    target_logger.addHandler(handler)
+    if include_console:
+        console = logging.StreamHandler()
+        console.setFormatter(formatter)
+        target_logger.addHandler(console)
+    return handler
+
+
+_LOG = logging.getLogger(__name__)
+_WINDOW_TITLE = "Petit Planet Fishing Intelligence"
+_INSTANCE_MUTEX = r"Local\PetitPlanetFishingIntelligenceOverlay"
+_GWL_EXSTYLE = -20
+_EX_TOPMOST = 0x00000008
+_EX_TRANSPARENT = 0x00000020
+_EX_TOOLWINDOW = 0x00000080
+_EX_LAYERED = 0x00080000
+_EX_NOACTIVATE = 0x08000000
+# Layered/no-activate tool windows stay above the game without taking focus.
+# WS_EX_TRANSPARENT makes GDI/DirectX composition defer painting this surface
+# behind the game on this fullscreen configuration, so it is intentionally not
+# used here; the overlay has no interactive bindings and remains non-activating.
+_INPUT_PASSTHROUGH = _EX_TOOLWINDOW | _EX_LAYERED | _EX_NOACTIVATE
+_REQUIRED_EXSTYLE = _INPUT_PASSTHROUGH | _EX_TOPMOST
+
+@dataclass(frozen=True, slots=True)
+class Rect:
+    x: int
+    y: int
+    width: int
+    height: int
+
+    @property
+    def right(self) -> int:
+        return self.x + self.width
+
+    @property
+    def bottom(self) -> int:
+        return self.y + self.height
+
+    def intersects(self, other: "Rect") -> bool:
+        return (
+            self.width > 0 and self.height > 0 and other.width > 0 and other.height > 0
+            and self.x < other.right
+            and other.x < self.right
+            and self.y < other.bottom
+            and other.y < self.bottom
+        )
+
+    def intersection(self, other: "Rect") -> "Rect | None":
+        x, y = max(self.x, other.x), max(self.y, other.y)
+        width, height = min(self.right, other.right) - x, min(self.bottom, other.bottom) - y
+        if width > 0 and height > 0:
+            return Rect(x, y, width, height)
+        # Preserve zero-sized layout sentinels when their anchor lies inside
+        # the other rectangle; this keeps clipped-window bounds auditable.
+        if self.width == 0 and self.height == 0 and other.x <= self.x <= other.right and other.y <= self.y <= other.bottom:
+            return self
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class OverlayLayout:
+    """Independent fishing-panel and bottom-status-bar placement."""
+
+    screen_width: int
+    screen_height: int
+    panel: Rect
+    reserved: Mapping[str, Rect]
+    status_bar: Rect | None = None
+    scale: float = 1.0
+    origin: tuple[int, int] = (0, 0)
+    status_dock_tier: str = STATUS_DOCK_DEFAULT
+
+    @classmethod
+    def compact_default(
+        cls,
+        screen_width: int,
+        screen_height: int,
+        *,
+        panel_width: int = 320,
+        panel_height: int = 212,
+        margin: int = 24,
+        status_bar_width: int = DEFAULT_STATUS_BAR_WIDTH,
+        status_bar_height: int = DEFAULT_STATUS_BAR_HEIGHT,
+    ) -> "OverlayLayout":
+        if screen_width <= 0 or screen_height <= 0:
+            raise ValueError("screen dimensions must be positive")
+        panel_width = min(panel_width, max(160, screen_width - (2 * margin)))
+        panel_height = min(panel_height, max(120, screen_height - (2 * margin)))
+        reserved = {
+            "top_left_menu": Rect(0, 0, min(360, screen_width // 3), min(160, screen_height // 4)),
+            "top_center_icons": Rect(
+                max(0, (screen_width - min(420, screen_width)) // 2),
+                0,
+                min(420, screen_width),
+                min(140, screen_height // 4),
+            ),
+            "bottom_left_fish_result": Rect(
+                0,
+                max(0, screen_height - min(220, screen_height)),
+                min(620, round(screen_width * 0.25)),
+                min(220, screen_height),
+            ),
+            "bottom_right_stamina_food": Rect(
+                max(0, screen_width - min(440, round(screen_width * 0.18))),
+                max(0, screen_height - min(260, screen_height)),
+                min(440, round(screen_width * 0.18)),
+                min(260, screen_height),
+            ),
+            # Farming/watering uses a bottom-center toolbar.  Keep both the
+            # activity card and the status strip above this adaptive obstacle.
+            "bottom_center_farm_toolbar": Rect(
+                max(0, (screen_width - round(screen_width * 0.34)) // 2),
+                max(0, screen_height - round(screen_height * 0.20)),
+                round(screen_width * 0.34),
+                round(screen_height * 0.20),
+            ),
+        }
+        safe_x, safe_y, safe_width, safe_height = safe_overlay_rect(
+            screen_width, screen_height, panel_width=panel_width, panel_height=panel_height, margin=margin,
+        )
+        panel = Rect(safe_x, safe_y, safe_width, safe_height)
+        bar_x, bar_y, bar_width, bar_height = safe_status_bar_rect(
+            screen_width, screen_height, bar_width=status_bar_width,
+            bar_height=status_bar_height, margin=margin,
+        )
+        toolbar = reserved["bottom_center_farm_toolbar"]
+        bar_y = max(0, toolbar.y - margin - bar_height)
+        status_bar = Rect(bar_x, bar_y, bar_width, bar_height)
+        return cls(screen_width, screen_height, panel, reserved, status_bar)
+
+    def panel_overlaps_reserved(self) -> bool:
+        return any(self.panel.intersects(region) for region in self.reserved.values())
+
+    def status_bar_overlaps_reserved(self) -> bool:
+        return self.status_bar is not None and any(self.status_bar.intersects(region) for region in self.reserved.values())
+
+    @classmethod
+    def fit_window(cls, client: Rect, work: Rect | None, dpi: float,
+                   panel_settings: OverlaySettings, status_settings: OverlaySettings,
+                   *, avoid_farm_toolbar: bool = False,
+                   status_dock_tier: str | None = None) -> "OverlayLayout":
+        """Lay out the two surfaces in physical client pixels on the current monitor."""
+        if avoid_farm_toolbar:
+            tier = STATUS_DOCK_ABOVE_FARM
+        elif status_dock_tier is None:
+            tier = STATUS_DOCK_DEFAULT
+        elif status_dock_tier in STATUS_DOCK_TIERS:
+            tier = status_dock_tier
+        else:
+            raise ValueError(f"unsupported status_dock_tier: {status_dock_tier!r}")
+        width, height = client.width, client.height
+        scale = max(.75, dpi / 96) if math.isfinite(dpi) else 1
+        margin = max(1, min(round(16 * scale), width // 10, height // 10))
+        visible = client.intersection(work) if work else client
+        origin = (client.x, client.y)
+        if visible is None:
+            empty = Rect(0, 0, 0, 0)
+            return cls(width, height, empty, {}, empty, scale, origin, tier)
+        empty = Rect(visible.x - client.x, visible.y - client.y, 0, 0)
+        inset = min(margin, (visible.width - 1) // 2, (visible.height - 1) // 2)
+        safe = Rect(visible.x - client.x + inset, visible.y - client.y + inset,
+                    visible.width - 2 * inset, visible.height - 2 * inset)
+        visible_bottom = visible.bottom - client.y
+        # Crisp close-to-bottom-edge margin (~10-14px across 96..192 DPI) for
+        # Tier 1 (`bottom_default`), while preserving tight clear gaps above
+        # Tier 2 (`[T] Chia Sẻ`) and Tier 3 (Precision Farming hotbar).
+        bar_bottom_margin = min(inset, max(4, min(14, round(4 * scale + 6))))
+        share_gap = min(inset, max(6, min(14, round(6 * scale + 3))))
+        farm_gap = min(inset, 16)
+        status_bottom_limit = max(safe.y + 1, visible_bottom - bar_bottom_margin)
+
+        reserved = dict(cls.compact_default(width, height).reserved)
+        if tier != STATUS_DOCK_ABOVE_FARM:
+            reserved.pop("bottom_center_farm_toolbar", None)
+        if tier == STATUS_DOCK_ABOVE_SHARE:
+            share_width = round(width * 0.20)
+            share_top = round(height * 0.953)
+            reserved["bottom_center_share_prompt"] = Rect(
+                max(0, (width - share_width) // 2),
+                max(0, share_top),
+                max(1, share_width),
+                max(1, height - share_top),
+            )
+        for name in ("bottom_left_fish_result", "bottom_right_stamina_food"):
+            box = reserved[name]
+            hud_height = max(1, min(box.height, round(height * .34)))
+            reserved[name] = replace(box, y=height - hud_height, height=hud_height)
+        reserved["gauge"] = Rect(round(width * .78), round(height * .76),
+                                 round(width * .22), round(height * .12))
+        top = max(safe.y, reserved["top_center_icons"].bottom + inset, reserved["top_left_menu"].bottom + inset)
+        bottom_names = ["bottom_left_fish_result", "bottom_right_stamina_food", "gauge"]
+        if "bottom_center_farm_toolbar" in reserved:
+            bottom_names.append("bottom_center_farm_toolbar")
+        bottom = min(safe.bottom, *(reserved[name].y - inset for name in bottom_names))
+
+        def custom(settings: OverlaySettings, obstacles, *, bottom_limit: int | None = None) -> Rect | None:
+            if settings.position_mode != "custom":
+                return None
+            max_bottom = safe.bottom if bottom_limit is None else bottom_limit
+            avail_h = max(1, max_bottom - safe.y)
+            w, h = min(settings.width, safe.width), min(settings.height, avail_h)
+            candidate = Rect(min(max(settings.x, safe.x), safe.right - w),
+                             min(max(settings.y, safe.y), max_bottom - h), w, h)
+            return candidate if not any(candidate.intersects(box) for box in obstacles) else None
+
+        panel = custom(panel_settings, reserved.values()) if panel_settings.visible else empty
+        if panel is None:
+            visible_right = visible.right - client.x
+            right_margin = max(0, min(round(2 * scale), max(0, visible.width // 20)))
+            panel_max_w = max(1, visible_right - right_margin - safe.x)
+            panel_width = min(panel_max_w, round(max(panel_settings.width, 460) * scale))
+            panel_height = min(bottom - top, round(panel_settings.height * scale), round(180 * scale))
+            if panel_height > 0:
+                desired_y = max(top, min(bottom - panel_height, round(height * 0.47)))
+                panel_x = max(safe.x, visible_right - right_margin - panel_width)
+                panel = Rect(panel_x, desired_y, panel_width, panel_height)
+            else:
+                panel = empty
+
+        obstacles = (*reserved.values(), panel) if panel.width else tuple(reserved.values())
+        bar = custom(status_settings, obstacles, bottom_limit=status_bottom_limit) if status_settings.visible else empty
+        if bar is None:
+            left = max(safe.x, reserved["bottom_left_fish_result"].right + inset)
+            right = min(safe.right, reserved["bottom_right_stamina_food"].x - inset, reserved["gauge"].x - inset)
+            toolbar = reserved.get("bottom_center_farm_toolbar")
+            share_prompt = reserved.get("bottom_center_share_prompt")
+            if toolbar is not None:
+                bar_bottom = min(status_bottom_limit, toolbar.y - farm_gap)
+            elif share_prompt is not None:
+                bar_bottom = min(status_bottom_limit, share_prompt.y - share_gap)
+            else:
+                bar_bottom = status_bottom_limit
+            # The lane is the maximum available space. The canvas uses only
+            # the measured height of the rows, anchored at its lower edge.
+            bar_top = top
+            if panel.width and panel.x < right and left < panel.right:
+                bar_top = max(bar_top, panel.bottom + inset)
+            central = Rect(left, bar_top, right - left, max(0, bar_bottom - bar_top))
+            # A window clipped at the side of the work area can lose its bottom lane.
+            # Use the free band below the top HUD in that case.
+            below_panel = max(top, panel.bottom + inset) if panel.width else top
+            above_hud = Rect(safe.x, below_panel, safe.width, bottom - below_panel)
+            bar = next((lane for lane in (central, above_hud)
+                        if lane.width >= round(72 * scale) and lane.height >= round(32 * scale)), empty)
+            # A visible toolbar can leave too little space below the card for
+            # four rows. Share the clear band between top and bottom HUDs.
+            if (toolbar and panel.width and panel_settings.position_mode == "safe"
+                    and bar.height < min(round(135 * scale), bottom - top)
+                    and safe.width >= round(400 * scale)):
+                card_width = min(panel.width, round((safe.width - inset) * .40))
+                panel = replace(panel, x=max(safe.x, panel.right - card_width), width=card_width)
+                bar = Rect(safe.x, top, panel.x - inset - safe.x, bottom - top)
+        if not bar.width or not bar.height:
+            # Keep an empty layout sentinel inside the visible client/work
+            # intersection so bounds checks remain meaningful on a clipped or
+            # unusually small monitor.  The status surface stays withdrawn.
+            bar = Rect(max(0, visible.x - client.x), max(0, visible.y - client.y), 0, 0)
+        return cls(width, height, panel, reserved, bar, scale, origin, tier)
+
+
+@dataclass(frozen=True, slots=True)
+class StatusSections:
+    """Typed status-bar contract; each section has an independent source.
+
+    Gather keys are deliberately an allowlist so planting, flower trees, seeds
+    and mine points cannot appear as harvests.
+    """
+
+    clock: str = "not_observed"
+    playtime: str = "not_observed"
+    playtime_today: str = "not_observed"
+    stamina_spent: int | None = None
+    stamina_current: int | None = None
+    stamina_spent_today: int | None = None
+    coins_total: int | None = None
+    coins_unpriced_count: int = 0
+    server_day_key: str | None = None
+    fauna_counts: Mapping[str, Any] = field(default_factory=dict)
+    gather_counts: Mapping[str, Any] = field(default_factory=dict)
+    catch_notification: StatusNotification | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OverlayViewModel:
+    """Text and values displayed by the compact panel."""
+
+    session_state: str
+    current_fish: str
+    catch_count: str
+    stamina_before: str
+    stamina_after: str
+    stamina_delta: str
+    food_item: str
+    food_count: str
+    confidence: str
+    status: str
+    frame_id: str = ""
+    regions: Mapping[str, tuple[int, int, int, int]] = field(default_factory=dict)
+    frame_width: int | None = None
+    frame_height: int | None = None
+    catch_name: str = "—"
+    catch_icon: str = "—"
+    catch_category: str = "—"
+    catch_habitat: str = "—"
+    catch_confidence: str = "—"
+    catch_status: str = "not_observed"
+    catch_ownership: str = "unknown"
+    catch_display_state: str = "current"
+    catch_diagnostic: str = ""
+    result_evidence: bool | None = None
+    catch_stamina: str = "—"
+    catch_food: str = "—"
+    session_total_events: str = "—"
+    session_total_items: str = "—"
+    session_total_stamina_delta: str = "—"
+    session_total_food: str = "—"
+    intelligence_state: str = ""
+    state_since: str = ""
+    context: str = ""
+    evidence_lines: tuple[str, ...] = ()
+    candidate_names: tuple[str, ...] = ()
+    advice_lines: tuple[str, ...] = ()
+    degraded_reasons: tuple[str, ...] = ()
+    raw_evidence: Any = None
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+    # Independent HUD target text.  This is never derived from catch_event.
+    current_fish_target: str | None = None
+    # ``recognized`` is catalog-canonical; ``catalog_unresolved`` is raw OCR
+    # context only and must never affect activity counts or persistence.
+    current_fish_target_status: str = "not_observed"
+    # The OS process lifetime and the game HUD playtime have separate sources.
+    scene_state: str = "not_observed"
+    shadow_quality: str = "unknown"
+    shadow_confidence: float = 0
+    hud_confidence: float = 0
+    activity_monitor_elapsed: str = "not_observed"
+    activity_playtime: str = "not_observed"
+    activity_playtime_today: str = "not_observed"
+    activity_clock: str = "not_observed"
+    activity_lifetime: str = "unavailable"
+    activity_counts: Mapping[str, str] = field(default_factory=dict)
+    activity_tiers: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
+    activity_stamina_spent: int | None = None
+    activity_stamina_current: int | None = None
+    activity_stamina_spent_today: int | None = None
+    activity_coins_total: int | None = None
+    activity_coins_unpriced_count: int = 0
+    activity_provenance: Mapping[str, str] = field(default_factory=dict)
+    activity_counters_hidden: bool = False
+    activity_notification: StatusNotification | None = None
+    status_sections: StatusSections | None = None
+    telemetry: Mapping[str, Any] = field(default_factory=dict)
+    telemetry_enabled: bool = False
+
+    @property
+    def current_target(self) -> str | None:
+        """Compatibility alias for callers that call the field a target."""
+        return self.current_fish_target
+
+    @classmethod
+    def from_observation(
+        cls,
+        observation: FishingObservation,
+        catch_event=None,
+        session_totals=None,
+        *,
+        catch_held: bool = False,
+        result_evidence: bool | None = None,
+        current_fish_target: str | None = None,
+        current_fish_target_status: str = "not_observed",
+        dashboard: Mapping[str, Any] | None = None,
+    ) -> "OverlayViewModel":
+        def value(number: int | None, missing: str = "—") -> str:
+            return missing if number is None else str(number)
+
+        unavailable = "unavailable (no result-panel evidence)"
+
+        if observation.status is ObserverStatus.WAITING:
+            state = "WAITING"
+        elif observation.status is ObserverStatus.DEGRADED:
+            state = "DEGRADED"
+        else:
+            state = "ACTIVE"
+        status = observation.status.value
+        if observation.message:
+            status = f"{status}: {observation.message}"
+        recognized_event = catch_event if catch_event and catch_event.observation_status == "recognized" else None
+        catch_name = "—"
+        if catch_event and catch_event.observation_status == "recognized":
+            catch_name = catch_event.canonical_name or catch_event.display_name or "—"
+        catch_icon = (catch_event.icon_key or catch_event.icon_hash or "—") if catch_event else "—"
+        catch_category = catch_event.category or "—" if catch_event else "—"
+        catch_habitat = (
+            catch_event.habitat
+            if recognized_event and isinstance(getattr(catch_event, "habitat", None), str)
+            and catch_event.habitat.strip()
+            else "—"
+        )
+        catch_confidence = f"{catch_event.confidence:.2%}" if catch_event else "—"
+        catch_status = catch_event.observation_status if catch_event else "not_observed"
+        catch_stamina = "—"
+        catch_food = "—"
+        if catch_event:
+            if catch_event.stamina_before is not None or catch_event.stamina_after is not None:
+                before = "—" if catch_event.stamina_before is None else str(catch_event.stamina_before)
+                after = "—" if catch_event.stamina_after is None else str(catch_event.stamina_after)
+                catch_stamina = f"{before} -> {after}"
+            if catch_event.food_item or catch_event.food_count is not None:
+                catch_food = f"{catch_event.food_item or '—'} x{catch_event.food_count if catch_event.food_count is not None else '—'}"
+        totals = session_totals or {}
+        dashboard = dashboard or {}
+        coins_data = dashboard.get("coins")
+        if isinstance(coins_data, Mapping):
+            raw_coins_total = coins_data.get("total")
+            raw_coins_unpriced = coins_data.get("unpriced_count", 0)
+        else:
+            raw_coins_total = coins_data
+            raw_coins_unpriced = 0
+        coins_total = raw_coins_total if type(raw_coins_total) is int and raw_coins_total >= 0 else None
+        coins_unpriced_count = raw_coins_unpriced if type(raw_coins_unpriced) is int and raw_coins_unpriced >= 0 else 0
+        total_delta = totals.get("stamina_delta")
+        current_fish = (
+            recognized_event.display_name or recognized_event.canonical_name
+            if recognized_event else observation.current_fish
+        ) or "—"
+        catch_count = (
+            recognized_event.catch_count
+            if recognized_event and recognized_event.catch_count is not None
+            else observation.catch_count
+        )
+        stamina_before = observation.stamina_before
+        stamina_after = observation.stamina_after
+        if recognized_event:
+            stamina_before = stamina_before if stamina_before is not None else recognized_event.stamina_before
+            stamina_after = stamina_after if stamina_after is not None else recognized_event.stamina_after
+        observed_food_item = observation.food_item
+        observed_food_count = observation.food_count
+        if recognized_event:
+            observed_food_item = observed_food_item or recognized_event.food_item
+            observed_food_count = observed_food_count if observed_food_count is not None else recognized_event.food_count
+        observed_delta = (
+            stamina_after - stamina_before
+            if stamina_before is not None and stamina_after is not None else None
+        )
+        def total_text(key: str) -> str:
+            value_ = totals.get(key)
+            if value_ is None:
+                return "unavailable (no persisted event evidence)" if result_evidence is not None else "—"
+            return str(value_)
+
+        if result_evidence is False:
+            # General HUD OCR is not a catch receipt. Keep the live overlay
+            # truthful while preserving the diagnostic/status below.
+            current_fish = unavailable
+            catch_count_text = unavailable
+            stamina_before_text = unavailable
+            stamina_after_text = unavailable
+            stamina_delta_text = unavailable
+            food_item_text = unavailable
+            food_count_text = unavailable
+        else:
+            catch_count_text = value(
+                catch_count,
+                "unavailable (no count evidence)" if result_evidence is True else "—",
+            )
+            stamina_before_text = value(
+                stamina_before,
+                "unavailable (no stamina ROI evidence)" if result_evidence is True else "—",
+            )
+            stamina_after_text = value(
+                stamina_after,
+                "unavailable (no stamina ROI evidence)" if result_evidence is True else "—",
+            )
+            stamina_delta_text = (
+                "unavailable (no stamina ROI evidence)"
+                if observed_delta is None and result_evidence is True
+                else ("—" if observed_delta is None else f"{observed_delta:+g}")
+            )
+            food_item_text = observed_food_item or (
+                "unavailable (no food ROI evidence)" if result_evidence is True else "—"
+            )
+            food_count_text = value(
+                observed_food_count,
+                "unavailable (no food ROI evidence)" if result_evidence is True else "—",
+            )
+
+        return cls(
+            session_state=state,
+            current_fish=current_fish or "—",
+            catch_count=catch_count_text,
+            stamina_before=stamina_before_text,
+            stamina_after=stamina_after_text,
+            stamina_delta=stamina_delta_text,
+            food_item=food_item_text,
+            food_count=food_count_text,
+            confidence=f"{observation.confidence:.0%}",
+            status=status,
+            frame_id=observation.frame_id or "",
+            regions=observation.regions,
+            frame_width=observation.frame_width,
+            frame_height=observation.frame_height,
+            catch_name=catch_name,
+            catch_icon=catch_icon,
+            catch_category=catch_category,
+            catch_habitat=catch_habitat,
+            catch_confidence=catch_confidence,
+            catch_status=catch_status,
+            catch_ownership=getattr(catch_event, "ownership", "unknown") if catch_event else "unknown",
+            catch_display_state="held" if catch_held else "current",
+            catch_diagnostic=(catch_event.diagnostics or "") if catch_event else "",
+            result_evidence=result_evidence,
+            catch_stamina=catch_stamina,
+            catch_food=catch_food,
+            session_total_events=total_text("catch_count"),
+            session_total_items=total_text("total_items"),
+            session_total_stamina_delta=(
+                "unavailable (no persisted event evidence)"
+                if total_delta is None and result_evidence is not None
+                else ("—" if total_delta is None else f"{total_delta:+g}")
+            ),
+            session_total_food=total_text("food_count"),
+            current_fish_target=(
+                current_fish_target.strip()
+                if isinstance(current_fish_target, str) and current_fish_target.strip()
+                else None
+            ),
+            current_fish_target_status=(
+                current_fish_target_status if current_fish_target_status in
+                {"not_observed", "recognized", "catalog_unresolved"} else "not_observed"
+            ),
+            activity_monitor_elapsed=str(dashboard.get("monitor_session_elapsed", dashboard.get("elapsed", "not_observed"))),
+            activity_playtime=str(dashboard.get("playtime", "not_observed")),
+            activity_playtime_today=str(dashboard.get("playtime_today", "not_observed")),
+            activity_clock=str(dashboard.get("clock", "not_observed")),
+            activity_lifetime=str(dashboard.get("lifetime", "unavailable")),
+            activity_counts=dict(dashboard.get("counts", {})),
+            activity_tiers=dashboard.get("tiers", {}),
+            activity_stamina_spent=dashboard.get("stamina", {}).get(
+                "spent_today", dashboard.get("stamina", {}).get("spent")
+            ),
+            activity_stamina_current=dashboard.get("stamina", {}).get("stamina_current"),
+            activity_stamina_spent_today=dashboard.get("stamina", {}).get("spent_today"),
+            activity_coins_total=coins_total,
+            activity_coins_unpriced_count=coins_unpriced_count,
+            activity_provenance=dict(dashboard.get("provenance", {})),
+            activity_counters_hidden=bool(dashboard.get("counters_hidden")),
+            activity_notification=dashboard.get("notification"),
+            status_sections=StatusSections(
+                clock=str(dashboard.get("clock", "not_observed")),
+                playtime=str(dashboard.get("playtime", "not_observed")),
+                playtime_today=str(dashboard.get("playtime_today", "not_observed")),
+                stamina_spent=(dashboard.get("stamina", {}) or {}).get(
+                    "spent_today", (dashboard.get("stamina", {}) or {}).get("spent")
+                ),
+                stamina_current=(dashboard.get("stamina", {}) or {}).get("stamina_current"),
+                stamina_spent_today=(dashboard.get("stamina", {}) or {}).get("spent_today"),
+                coins_total=coins_total,
+                coins_unpriced_count=coins_unpriced_count,
+                server_day_key=(dashboard.get("stamina", {}) or {}).get("server_day_key"),
+                fauna_counts={key: value for key, value in dict(dashboard.get("counts", {})).items()
+                              if key in {"fish", "shellfish", "sea_creatures", "insect", "insects"}},
+                gather_counts={key: value for key, value in dict(dashboard.get("counts", {})).items()
+                               if key in {"flower_harvest", "fruit_harvest", "crop_harvest", "gather_flower",
+                                          "gather_fruit", "gather_crop", "gather_wood", "gather_sap",
+                                          "gather_ore", "gather_shell", "gather_coral", "gather_coral_branch",
+                                          "gather_mushroom", "gather_weed"}},
+                catch_notification=dashboard.get("notification"),
+            ),
+            telemetry=dict(dashboard.get("telemetry", {})),
+            telemetry_enabled=bool(dashboard.get("telemetry_enabled", False)),
+        )
+
+    @classmethod
+    def from_intelligence(cls, snapshot) -> "OverlayViewModel":
+        """Create a display-only model from a read-only intelligence snapshot."""
+        state = snapshot.state
+        context = snapshot.context
+        detections = snapshot.detections
+        plan = snapshot.plan
+        evidence = tuple(
+            f"{item.kind}: {'detected' if item.detected else 'not_observed'} "
+            f"({item.confidence:.0%})" + (" [stable]" if item.stable else "")
+            for item in detections
+        )
+        return cls(
+            session_state=state.state.value.upper(), current_fish="—", catch_count="—",
+            stamina_before="—", stamina_after="—", stamina_delta="—", food_item="—", food_count="—",
+            confidence=f"{context.confidence:.0%}", status="degraded" if snapshot.degraded_reasons else "advisory",
+            intelligence_state=state.state.value, state_since=state.state_since.isoformat(),
+            context=context.context.value, evidence_lines=evidence,
+            candidate_names=tuple(item.name for item in plan.candidates), advice_lines=plan.next_best_advice,
+            degraded_reasons=snapshot.degraded_reasons,
+            raw_evidence=snapshot.raw_evidence, provenance=snapshot.provenance,
+            current_fish_target=None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class OverlayRender:
+    """Renderer output that a host UI can draw without game integration."""
+
+    panel: Rect
+    reserved_regions: Mapping[str, Rect]
+    lines: tuple[str, ...]
+    logical_lines: tuple[str, ...] = ()
+    surface: str = "fishing"
+    # Optional visual metadata for hosts that can render richer surfaces than
+    # deterministic text.  Keeping this separate from ``logical_lines`` lets
+    # receipts/tests inspect the same values without exposing provenance.
+    status_chips: tuple[tuple[str, str, str, str], ...] = ()
+    accent: str | None = None
+    asset_path: str | None = None
+    scale: float = 1.0
+    accent_line: int | None = None
+    compact_activity: bool = False
+    # Optional compact activity decoration.  These are rendered as visual
+    # badges, while logical_lines keeps a short text representation for tests
+    # and non-Tk hosts.
+    activity_badge: object | None = None
+    activity_icon: str | None = None
+    activity_category: str | None = None
+    activity_meta_chips: tuple[tuple[str, str], ...] = ()
+    activity_tier: str | None = None
+    activity_sprite_key: str | None = None
+    status_notification: StatusNotification | None = None
+    # Canonical status-bar rows.  Each row is an ordered sequence of chips;
+    # hosts must not reflow chips between these sections.  The flat
+    # ``status_chips`` tuple above remains for older non-Tk consumers.
+    status_rows: tuple[tuple[tuple[str, str, str, str], ...], ...] = ()
+
+    def to_text(self) -> str:
+        return "\n".join(self.logical_lines or self.lines)
+
+
+class OverlayRenderer:
+    """Render an :class:`OverlayViewModel` into deterministic text lines."""
+
+    def __init__(self, layout: OverlayLayout) -> None:
+        self.layout = layout
+
+    @property
+    def _line_width(self) -> int:
+        """Pixel-safe character budget for the fixed-size Tk text font.
+
+        Tk's proportional Segoe UI glyphs are wider than the old six-pixel
+        estimate for long mixed-case diagnostics. Keep a deliberate margin so
+        wrapped lines never reach the canvas edge and get clipped.
+        """
+        return max(32, (self.layout.panel.width - 32) // 8)
+
+    def _wrap_lines(self, lines: tuple[str, ...]) -> tuple[str, ...]:
+        """Wrap instead of truncating long diagnostics or aggregate lines."""
+        wrapped: list[str] = []
+        for line in lines:
+            parts = textwrap.wrap(
+                line,
+                width=self._line_width,
+                break_long_words=True,
+                break_on_hyphens=False,
+                replace_whitespace=False,
+                drop_whitespace=True,
+            )
+            wrapped.extend(parts or [""])
+        return tuple(wrapped)
+
+    @staticmethod
+    def _short_value(value: str) -> str:
+        """Collapse verbose evidence reasons for the on-game surface."""
+        if not value or value.startswith("unavailable") or value == "—":
+            return "unavailable"
+        return value
+
+    def _compact_idle_lines(self, view_model: OverlayViewModel) -> tuple[str, ...]:
+        """Keep the game-facing idle surface quiet; diagnostics stay in logs."""
+        lines = [
+            *self._activity_dashboard_lines(view_model),
+            f"Phiên / Session: {view_model.session_state}",
+            f"Status: {view_model.status}",
+        ]
+        if view_model.current_fish_target:
+            lines.insert(1, f"Cá đang câu / Current fish: {view_model.current_fish_target}")
+        return tuple(lines)
+
+    def _activity_dashboard_lines(self, view_model: OverlayViewModel) -> tuple[str, ...]:
+        """Render evidence-gated activity counts in a compact horizontal band."""
+        counts = view_model.activity_counts
+
+        def count(key: str, label: str) -> str:
+            value = counts.get(key, "not_observed")
+            provenance = view_model.activity_provenance.get(key, "no ROI/OCR event evidence")
+            return f"{label}={value} [{provenance}]"
+
+        return (
+            f"Theo dõi={view_model.activity_monitor_elapsed} | Giờ={view_model.activity_clock} | Chơi={view_model.activity_playtime} | Tiêu hao thể lực={view_model.activity_stamina_spent if view_model.activity_stamina_spent is not None else 'not_observed'}",
+            " | ".join((
+                count("fish", "Cá"), count("shellfish", "Sinh vật biển"), count("insect", "Côn trùng"),
+            )),
+            " | ".join((
+                count("gather_wood", "Gỗ"), count("gather_sap", "Nhựa cây"), count("gather_ore", "Quặng"),
+                count("gather_fruit", "Trái cây"), count("flower_harvest", "Hoa thu hoạch"),
+                count("gather_shell", "Vỏ sò"), count("gather_coral", "San hô"),
+                count("gather_mushroom", "Nấm"), count("gather_weed", "Cỏ dại"),
+                count("gather_crop", "Cây trồng"),
+            )),
+        )
+
+    def _recognized_lines(self, view_model: OverlayViewModel) -> tuple[str, ...]:
+        """Render recognized data and concise markers for missing fields."""
+        lines = [
+            *self._activity_dashboard_lines(view_model),
+            f"Phiên / Session: {view_model.session_state}",
+            *(([f"Cá đang câu / Current fish: {view_model.current_fish_target}"] if view_model.current_fish_target else [])),
+            f"Cá / Fish: {self._short_value(view_model.current_fish)}",
+            f"Độ tin cậy / Confidence: {view_model.confidence}",
+            f"Trạng thái / Status: {view_model.status}",
+            f"Bắt được / Catch: {self._short_value(view_model.catch_name)}",
+            f"Nhóm / Catch Category: {self._short_value(view_model.catch_category)}",
+            f"Nơi sinh sống / Habitat: {self._short_value(view_model.catch_habitat)}",
+            f"Tin cậy kết quả / Catch Confidence: {self._short_value(view_model.catch_confidence)}",
+            f"Trạng thái bắt / Catch Status: {view_model.catch_status}",
+        ]
+        if view_model.catch_display_state == "held":
+            lines.append("Catch Display: held from last recognized event")
+        # Metrics without validated ROI evidence are omitted from the compact
+        # game-facing surface.  The full diagnostic remains available in logs
+        # and the view model, without turning absence into a guessed zero.
+        if not (view_model.catch_diagnostic or "").startswith("optional metrics unavailable"):
+            lines[3:3] = [
+                f"Lượt bắt / Catches: {self._short_value(view_model.catch_count)}",
+                f"Thể lực / Stamina: {self._short_value(view_model.stamina_before)} -> {self._short_value(view_model.stamina_after)} (delta {self._short_value(view_model.stamina_delta)})",
+                f"Mồi / Food: {self._short_value(view_model.food_item)} x{self._short_value(view_model.food_count)}",
+            ]
+            lines.append(
+                "Tổng phiên / Session totals: "
+                f"events={self._short_value(view_model.session_total_events)} "
+                f"items={self._short_value(view_model.session_total_items)} "
+                f"stamina delta={self._short_value(view_model.session_total_stamina_delta)} "
+                f"food={self._short_value(view_model.session_total_food)}"
+            )
+        if view_model.catch_icon and view_model.catch_icon != "—":
+            lines.insert(8, f"Biểu tượng / Catch Icon: {view_model.catch_icon}")
+        return tuple(lines)
+
+    def render(self, view_model: OverlayViewModel) -> OverlayRender:
+        if view_model.result_evidence is False:
+            compact = self._compact_idle_lines(view_model)
+            return OverlayRender(self.layout.panel, self.layout.reserved, self._wrap_lines(compact), compact)
+        if view_model.result_evidence is True:
+            recognized = self._recognized_lines(view_model)
+            return OverlayRender(self.layout.panel, self.layout.reserved, self._wrap_lines(recognized), recognized)
+        base_lines = (
+            *self._activity_dashboard_lines(view_model),
+            f"Phiên / Session: {view_model.session_state}",
+            *(([f"Cá đang câu / Current fish: {view_model.current_fish_target}"] if view_model.current_fish_target else [])),
+            f"Cá / Fish: {view_model.current_fish}",
+            f"Lượt bắt / Catches: {view_model.catch_count}",
+            (
+                "Thể lực / Stamina: "
+                f"{view_model.stamina_before} -> {view_model.stamina_after} "
+                f"(delta {view_model.stamina_delta})"
+            ),
+            f"Mồi / Food: {view_model.food_item} x{view_model.food_count}",
+            f"Độ tin cậy / Confidence: {view_model.confidence}",
+            f"Trạng thái / Status: {view_model.status}",
+            f"Bảng kết quả / Catch Panel: {view_model.catch_name}",
+            f"Biểu tượng / Catch Icon: {view_model.catch_icon}",
+            f"Nhóm / Catch Category: {view_model.catch_category}",
+            f"Nơi sinh sống / Habitat: {view_model.catch_habitat}",
+            f"Tin cậy kết quả / Catch Confidence: {view_model.catch_confidence}",
+            f"Trạng thái bắt / Catch Status: {view_model.catch_status}",
+            *((["Catch Display: held from last recognized event"] if view_model.catch_display_state == "held" else [])),
+            f"Catch Stamina: {view_model.catch_stamina}",
+            f"Catch Food: {view_model.catch_food}",
+            (
+                "Tổng phiên / Session totals: "
+                f"events={view_model.session_total_events} "
+                f"items={view_model.session_total_items} "
+                f"stamina delta={view_model.session_total_stamina_delta} "
+                f"food={view_model.session_total_food}"
+            ),
+        )
+        if view_model.catch_diagnostic:
+            base_lines += (f"Catch diagnostic: {view_model.catch_diagnostic}",)
+        intelligence_lines: tuple[str, ...] = ()
+        if view_model.intelligence_state:
+            intelligence_lines = (
+                f"Fishing state: {view_model.intelligence_state}",
+                f"State since: {view_model.state_since}",
+                f"Context: {view_model.context}",
+                "Evidence: " + ("; ".join(view_model.evidence_lines) if view_model.evidence_lines else "—"),
+                "Candidates: " + (", ".join(view_model.candidate_names) if view_model.candidate_names else "—"),
+                "Advice: " + ("; ".join(view_model.advice_lines) if view_model.advice_lines else "—"),
+            )
+            if view_model.degraded_reasons:
+                intelligence_lines += ("Degraded: " + "; ".join(view_model.degraded_reasons),)
+        lines = base_lines + intelligence_lines
+        return OverlayRender(self.layout.panel, self.layout.reserved, self._wrap_lines(lines), lines)
+
+    def render_intelligence(self, snapshot) -> OverlayRender:
+        return self.render(OverlayViewModel.from_intelligence(snapshot))
+
+
+class FishingOverlayRenderer:
+    """Render a compact, ownership-gated catch card."""
+
+    def __init__(self, layout: OverlayLayout) -> None:
+        self.layout = layout
+
+    @staticmethod
+    def _value(value: str | None) -> str:
+        if not value or value == "—" or str(value).startswith("unavailable"):
+            return "not_observed"
+        return value
+
+    @classmethod
+    def _field(cls, label: str, value: str | None) -> str | None:
+        value = cls._value(value)
+        return None if value == "not_observed" else f"{label}: {value}"
+
+    def render(self, view_model: OverlayViewModel) -> OverlayRender:
+        recognized = (
+            view_model.result_evidence is not False
+            and view_model.catch_status == "recognized"
+            and view_model.catch_ownership not in {"foreign", "foreign_player"}
+            and bool(view_model.catch_name and self._value(view_model.catch_name) != "not_observed")
+        )
+        if recognized:
+            heading = "VỪA BẮT" if view_model.catch_display_state == "held" else "ĐÃ XÁC NHẬN"
+            lines = [f"🎣 CÂU CÁ   ·   {heading}"]
+            identity = (
+                self._field("🐟 Fish", view_model.catch_name),
+                self._field("🗺 Habitat", view_model.catch_habitat),
+            )
+            lines.extend(item for item in identity if item)
+            category = self._field("Nhóm", view_model.catch_category)
+            if category:
+                lines.append(category)
+            evidence = (
+                self._field("Độ tin cậy", view_model.catch_confidence),
+            )
+            if any(evidence):
+                lines.append("  ·  ".join(item for item in evidence if item))
+            totals = (
+                self._field("# Catches", view_model.catch_count),
+                self._field("⏱ Session", view_model.session_total_events),
+            )
+            if any(totals):
+                lines.append("  ·  ".join(item for item in totals if item))
+            metrics = (
+                self._field("⚡ Stamina", view_model.catch_stamina),
+                self._field("🍎 Food", view_model.catch_food),
+            )
+            if any(metrics):
+                lines.append("  ·  ".join(item for item in metrics if item))
+            lines = tuple(lines)
+        else:
+            if view_model.scene_state in {"foreign", "unknown", "unavailable", "low_confidence"}:
+                detail = {
+                    "foreign": "Kết quả của người khác",
+                    "unknown": "Chưa xác định người bắt",
+                    "unavailable": "Mất tín hiệu · Đang kết nối lại",
+                    "low_confidence": "Chưa đủ bằng chứng nhận dạng",
+                }
+                lines = ("🎣 CÂU CÁ  ·  CHƯA XÁC NHẬN", detail[view_model.scene_state])
+            elif view_model.current_fish_target:
+                lines = ("🎣 CÂU CÁ  ·  MỤC TIÊU", view_model.current_fish_target,
+                         f"HUD  ·  {view_model.hud_confidence:.0%}  ·  Chưa xác nhận bắt")
+            elif view_model.shadow_quality in {"normal", "gold", "purple", "vivid"}:
+                shadow = {
+                    "normal": "Bóng cá",
+                    "gold": "Bóng cá viền vàng",
+                    "purple": "Bóng cá viền tím",
+                    "vivid": "Bóng cá màu nổi bật",
+                }[view_model.shadow_quality]
+                lines = ("🎣 CÂU CÁ  ·  QUAN SÁT", f"{shadow}  ·  {view_model.shadow_confidence:.0%}",
+                         "Chưa xác định loài")
+            elif view_model.scene_state == "idle":
+                lines = ("🎣 CÂU CÁ  ·  QUAN SÁT", "Chưa thấy bóng cá hoặc kết quả")
+            else:
+                lines = ("🎣 FISHING  ·  CHƯA QUAN SÁT", "Chưa có result banner local")
+        return OverlayRender(self.layout.panel, self.layout.reserved, lines, lines, "fishing")
+
+    def render_intelligence(self, snapshot) -> OverlayRender:
+        return self.render(OverlayViewModel.from_intelligence(snapshot))
+
+
+_COMPACT_SEASON_SHORT = {
+    "mùa xuân": "Xuân",
+    "xuân": "Xuân",
+    "mùa hè": "Hè",
+    "hè": "Hè",
+    "mùa hạ": "Hạ",
+    "hạ": "Hạ",
+    "mùa thu": "Thu",
+    "thu": "Thu",
+    "mùa đông": "Đông",
+    "đông": "Đông",
+    "mùa tuyết phủ": "Tuyết Phủ",
+}
+
+
+def _compact_season_text(value: str) -> str:
+    """Shorten Vietnamese season labels for a narrow Activity Overlay card.
+
+    Examples: ``'Mùa xuân · Mùa hè'`` -> ``'Xuân/Hè'``,
+    ``'Mùa xuân · Mùa hạ · Mùa thu'`` -> ``'Xuân/Hạ/Thu'``,
+    ``'Mùa đông'`` -> ``'Đông'``, all 4 seasons -> ``'Quanh năm'``.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if raw.casefold() in {"quanh năm", "cả năm", "toàn mùa"}:
+        return "Quanh năm"
+    parts = [part.strip() for part in re.split(r"\s*[·,/&]\s*", raw) if part.strip()]
+    shortened: list[str] = []
+    canonical_four: set[str] = set()
+    for part in parts:
+        key = " ".join(part.casefold().split())
+        short = _COMPACT_SEASON_SHORT.get(key)
+        if short is None:
+            if key.startswith("mùa "):
+                short = part[4:].strip()
+            else:
+                short = part
+        if short and short not in shortened:
+            shortened.append(short)
+        norm_season = {"Xuân": "spring", "Hè": "summer", "Hạ": "summer", "Thu": "autumn", "Đông": "winter"}.get(short)
+        if norm_season:
+            canonical_four.add(norm_season)
+    if len(canonical_four) == 4 and len(shortened) == 4:
+        return "Quanh năm"
+    return "/".join(shortened)
+
+
+def _compact_activity_metadata_lines(
+    habitat: str | None,
+    exclusive_regions: tuple[str, ...],
+    availability_constraints: tuple[str, ...],
+    *,
+    locale: str = DEFAULT_LANGUAGE,
+) -> tuple[str, ...]:
+    """Split Activity Overlay metadata into 2 concise semantic lines.
+
+    Line 1 (Where): ``Địa điểm · Khu vực`` (e.g. ``Đại dương · Hexia``).
+    Line 2 (When):  ``Mùa rút gọn · Giờ/Thời tiết`` (e.g. ``Xuân/Hè · Ban ngày``).
+    Empty lines are omitted so 1-detail creatures stay extra slim.
+    """
+    lang = normalize_language(locale)
+    where_parts: list[str] = []
+    if habitat:
+        base_habitat = term_label("habitat", habitat) or habitat
+        where_parts.append(localize_condition_term(base_habitat, lang))
+    if exclusive_regions:
+        where_parts.append(" / ".join(exclusive_regions))
+    where_line = " · ".join(where_parts)
+
+    when_parts: list[str] = []
+    for term in availability_constraints:
+        raw_term = str(term or "").strip()
+        if not raw_term:
+            continue
+        if term_labels("season", raw_term) is not None:
+            compact_season = _compact_season_text(raw_term)
+            if compact_season:
+                when_parts.append(localize_condition_term(compact_season, lang))
+        else:
+            display_term = condition_display(raw_term)
+            if display_term:
+                when_parts.append(localize_condition_term(display_term, lang))
+    when_line = " · ".join(when_parts)
+    return tuple(line for line in (where_line, when_line) if line)
+
+
+class ActivityPanelRenderer:
+    """Render the last accepted local activity, independent of the current HUD."""
+
+    def __init__(self, layout: OverlayLayout) -> None:
+        self.layout = layout
+
+    def render(
+        self,
+        view: OverlayViewModel,
+        event: ActivityEvent | None,
+        visual=None,
+        *,
+        burst: GatherBurstSummary | None = None,
+        locale: str = DEFAULT_LANGUAGE,
+        database=None,
+    ) -> OverlayRender:
+        scale = self.layout.scale
+        lang = normalize_language(locale)
+        if event is not None and not event.verified_local and event.ownership is PanelOwnership.UNKNOWN:
+            # Keep unknown-owner banners visible as presentation-only evidence.
+            # They never enter the ledger, counters, history, or persistence.
+            _activity_label, activity_icon = event.label_icon
+            localized_name = resolve_localized_entity_name(
+                database, event.canonical_id, lang, fallback=event.name
+            )
+            name = f"{activity_icon} {localized_name}" if localized_name else i18n_t("activity.title", lang)
+            header = (name, i18n_t("activity.unknown_owner", lang))
+            return OverlayRender(self.layout.panel, self.layout.reserved, header, header, "activity", scale=scale)
+        if event is None or not event.verified_local:
+            # The card is a banner ledger, not a raw OCR console.  Current HUD
+            # text is intentionally omitted here because its lane overlaps the
+            # game's stacked reward ribbons and cannot establish an activity.
+            header = (i18n_t("activity.title", lang),)
+            panel = replace(self.layout.panel, height=min(round(44 * scale), self.layout.panel.height))
+            return OverlayRender(panel, self.layout.reserved, header, header, "activity", scale=scale)
+
+        # Compact semantic 2-line metadata layout:
+        #   Line 1 (Title): Creature/item name (+ ×N)
+        #   Line 2 (Where): Habitat · Exclusive Zone (e.g. Đại dương · Hexia)
+        #   Line 3 (When):  Shortened Season · Time/Weather (e.g. Xuân/Hè · Ban ngày)
+        # For rapid gathering (~2.5s rolling burst), increment the title count
+        # smoothly and list other items in the burst on 1 compact summary line.
+        activity_label, activity_icon = event.label_icon
+        display_name = resolve_localized_entity_name(
+            database, event.canonical_id, lang, fallback=event.name
+        ) or event.name
+        active_burst = (
+            burst
+            if (burst is not None and event.event_type in GATHER_EVENT_TYPES
+                and burst.latest_canonical_id == event.canonical_id)
+            else None
+        )
+        if active_burst is not None and active_burst.latest_count > 1:
+            name = f"{activity_icon} {display_name} ×{active_burst.latest_count}"
+        elif event.quantity is not None:
+            name = f"{activity_icon} {display_name} ×{event.quantity}"
+        else:
+            name = f"{activity_icon} {display_name}"
+        lines = [name]
+        if active_burst is not None and active_burst.summary_line:
+            lines.append(active_burst.summary_line)
+        else:
+            catch = event.catch
+            habitat = event.habitat or (visual.habitat if visual else None)
+            if not habitat and catch and catch.catalog_status in {"verified", "observed", "community"}:
+                habitat = catch.habitat
+            lines.extend(_compact_activity_metadata_lines(
+                habitat, tuple(event.exclusive_regions), tuple(event.availability_constraints),
+                locale=lang,
+            ))
+
+        # Fauna Activity Overlay removes rarity pill badges ([Xám]/[Tím]/[Vàng]),
+        # shadow size (Bóng vừa), and activity label (Câu cá), coloring the card
+        # directly by verified creature quality tier (white / purple / gold).
+        is_gather = event.event_type in GATHER_EVENT_TYPES or event.event_type == "coin_pickup"
+        activity_tier = None if is_gather else (
+            normalize_activity_tier(event.quality_class) or normalize_activity_tier(event.tier)
+        )
+        sprite_keys = {
+            "fish": "fish",
+            "sea_creatures": "shellfish",
+            "shellfish": "shellfish",
+            "shore_other": "shellfish",
+            "crustacean": "shellfish",
+            "insects": "insect",
+            "insect": "insect",
+            "bugs": "insect",
+            "wood": "gather_wood",
+            "sap": "gather_sap",
+            "coin": "coins",
+            "flowers": "gather_flower",
+            "flower": "gather_flower",
+            "fruits": "gather_fruit",
+            "fruit": "gather_fruit",
+            "crops": "gather_crop",
+            "crop": "gather_crop",
+            "ore": "gather_ore",
+            "shells": "gather_shell",
+            "shell": "gather_shell",
+            "coral": "gather_coral",
+            "coral_branch": "gather_coral",
+            "mushroom": "gather_mushroom",
+            "mushrooms": "gather_mushroom",
+            "weed": "gather_weed",
+            "weeds": "gather_weed",
+        }
+        sprite_key = sprite_keys.get((event.category or "").strip().casefold())
+        if sprite_key is None:
+            sprite_key = {
+                "catch": "fish",
+                "shellfish_pickup": "shellfish",
+                "insect_catch": "insect",
+                "coin_pickup": "coins",
+                "flower_harvest": "gather_flower",
+                "fruit_harvest": "gather_fruit",
+                "crop_harvest": "gather_crop",
+            }.get(event.event_type)
+
+        badge_meta = None if is_gather else quality_badge_visual(event.quality_class)
+        accent = badge_meta.background if badge_meta else (visual_hex(event.tier_color) if event.tier_color else None)
+        content = tuple(lines)
+        return OverlayRender(
+            self.layout.panel, self.layout.reserved, content, content, "activity",
+            accent=accent, asset_path=visual.asset_path if visual else None,
+            activity_badge=None, activity_icon=activity_icon,
+            activity_category=None,
+            activity_meta_chips=(),
+            activity_tier=activity_tier,
+            activity_sprite_key=sprite_key,
+            scale=scale, compact_activity=True,
+        )
+
+
+class StatusBarRenderer:
+    """Render a low-profile evidence-gated status strip.
+
+    Provenance remains in the view model, logs and receipts rather than being
+    rendered over the game.
+    """
+
+    _CHIPS = (
+        ("fish", "Cá", "🐟"),
+        ("shellfish", "Sinh vật biển", "🌊"),
+        ("insect", "Côn trùng", "🦗"),
+        ("gather_wood", "Gỗ", "🪵"),
+        ("gather_sap", "Nhựa cây", "🟠"),
+        ("gather_ore", "Quặng", "⛏"),
+        ("gather_fruit", "Trái cây", "🍎"),
+        ("gather_flower", "Hoa", "🌼"),
+        ("gather_shell", "Vỏ sò", "🐚"),
+        ("gather_coral", "San hô", "🪸"),
+        ("gather_mushroom", "Nấm", "🍄"),
+        ("gather_weed", "Cỏ dại", "🌿"),
+        ("gather_crop", "Cây trồng", "🌾"),
+    )
+
+    _COUNTER_ALIASES = {
+        "fish": ("fish",),
+        "shellfish": ("shellfish", "sea_creatures"),
+        "insect": ("insect", "insects"),
+        "gather_wood": ("gather_wood",),
+        "gather_sap": ("gather_sap",),
+        "gather_ore": ("gather_ore",),
+        "gather_fruit": ("gather_fruit", "fruit_harvest"),
+        "gather_flower": ("gather_flower", "flower_harvest"),
+        "gather_shell": ("gather_shell",),
+        "gather_coral": ("gather_coral", "gather_coral_branch"),
+        "gather_mushroom": ("gather_mushroom",),
+        "gather_weed": ("gather_weed",),
+        "gather_crop": ("gather_crop", "crop_harvest"),
+    }
+
+    def __init__(self, layout: OverlayLayout) -> None:
+        self.layout = layout
+
+    @staticmethod
+    def _time_value(value: str, *, wall: bool = False) -> str:
+        if not isinstance(value, str):
+            return "—"
+        # Older dashboard snapshots include a timezone suffix on the wall clock.
+        value = value.split(maxsplit=1)[0] if wall and value.strip() else value
+        hours = r"(?:[01][0-9]|2[0-3])" if wall else r"[0-9]{2,}"
+        return value if re.fullmatch(hours + r":[0-5][0-9]:[0-5][0-9]", value) else "—"
+
+    _CHIP_I18N_KEYS = {
+        "fish": "fauna.fish",
+        "shellfish": "fauna.shellfish",
+        "insect": "fauna.insect",
+        "gather_wood": "gather.wood",
+        "gather_sap": "gather.sap",
+        "gather_ore": "gather.ore",
+        "gather_fruit": "gather.fruit",
+        "gather_flower": "gather.flower",
+        "gather_shell": "gather.shell",
+        "gather_coral": "gather.coral",
+        "gather_mushroom": "gather.mushroom",
+        "gather_weed": "gather.weed",
+        "gather_crop": "gather.crop",
+    }
+
+    def render(
+        self,
+        view_model: OverlayViewModel,
+        *,
+        show_gather_row: bool = True,
+        gather_categories: Mapping[str, bool] | None = None,
+        locale: str = DEFAULT_LANGUAGE,
+    ) -> OverlayRender:
+        bar = self.layout.status_bar or Rect(0, 0, 0, 0)
+        lang = normalize_language(locale)
+        sections = view_model.status_sections
+        clock_value = sections.clock if sections else view_model.activity_clock
+        playtime_value = sections.playtime if sections else view_model.activity_playtime
+        counts = dict(view_model.activity_counts)
+        if sections:
+            counts = {**dict(sections.fauna_counts), **dict(sections.gather_counts)}
+        system_row = [
+            ("clock", i18n_t("status_bar.clock", lang), "", self._time_value(clock_value, wall=True)),
+            ("playtime", i18n_t("status_bar.playtime", lang), "", self._time_value(playtime_value)),
+        ]
+        current = sections.stamina_current if sections else view_model.activity_stamina_current
+        spent = sections.stamina_spent_today if sections else view_model.activity_stamina_spent_today
+        if spent is None:
+            spent = sections.stamina_spent if sections else view_model.activity_stamina_spent
+        if type(current) is int and current >= 0:
+            system_row.append(("stamina_current", i18n_t("status_bar.stamina_current", lang), "", str(current)))
+        if type(spent) is int and spent >= 0 and (spent or type(current) is int):
+            system_row.append(("stamina", i18n_t("status_bar.stamina_spent", lang), "", str(spent)))
+        coins_total = sections.coins_total if sections else view_model.activity_coins_total
+        if type(coins_total) is int and coins_total > 0:
+            system_row.append(("coins", i18n_t("status_bar.coins", lang), "", _format_coin_total(coins_total)))
+
+        if view_model.telemetry_enabled:
+            telemetry = view_model.telemetry
+            telemetry_rendered = False
+            for metric, label_text, value in (
+                ("cpu_percent", "CPU", f"{telemetry.get('cpu_percent'):.0f}%" if isinstance(telemetry.get("cpu_percent"), (int, float)) else None),
+                ("gpu_percent", "GPU", f"{telemetry.get('gpu_percent'):.0f}%" if isinstance(telemetry.get("gpu_percent"), (int, float)) else None),
+                ("ram_bytes", "RAM", f"{telemetry.get('ram_bytes') / (1024 ** 3):.1f} GB" if isinstance(telemetry.get("ram_bytes"), (int, float)) else None),
+                ("network_bytes_per_sec", "Mạng", f"{telemetry.get('network_bytes_per_sec') / 1024:.1f} KB/s" if isinstance(telemetry.get("network_bytes_per_sec"), (int, float)) else None),
+            ):
+                if value is not None:
+                    system_row.append((metric, label_text, "", value))
+                    telemetry_rendered = True
+            if not telemetry_rendered:
+                system_row.append(("telemetry", i18n_t("status_bar.telemetry", lang), "", i18n_t("status_bar.telemetry_unavailable", lang)))
+
+        def counter_chip(key: str, default_label: str, icon: str):
+            i18n_key = self._CHIP_I18N_KEYS.get(key)
+            label = i18n_t(i18n_key, lang) if i18n_key else default_label
+            aliases = self._COUNTER_ALIASES.get(key, (key,))
+            numeric_total = 0
+            found_any = False
+            for alias in aliases:
+                raw = str(counts.get(alias, "")).strip()
+                if re.fullmatch(r"[0-9]+", raw):
+                    numeric_total += int(raw)
+                    found_any = True
+            if not found_any or numeric_total <= 0:
+                return None
+            # Activity accounting is independent of the narrower provider
+            # presentation filter. Normalize explicit aliases here so the
+            # status strip tracks verified fauna tiers while NULL/unknown
+            # remains in the ledger/history only.
+            breakdown_counts = {}
+            tier_maps = () if key.startswith("gather_") else tuple(
+                view_model.activity_tiers.get(alias, {}) for alias in aliases
+            )
+            for tier_map in tier_maps:
+                for raw_tier, count in (tier_map or {}).items():
+                    tier = activity_tier_token(raw_tier)
+                    if tier and type(count) is int and count > 0:
+                        breakdown_counts[tier] = breakdown_counts.get(tier, 0) + count
+            breakdown = sorted(f"{rarity_label(tier)} {count}" for tier, count in breakdown_counts.items())
+            return (key, label, icon, " · ".join((str(numeric_total), *breakdown)))
+
+        chip_by_key = {key: (label, icon) for key, label, icon in self._CHIPS}
+        # Strict Row 2 Fauna order: Cá -> Sinh vật biển (Biển) -> Côn trùng
+        fauna_keys = ("fish", "shellfish", "insect")
+        fauna_row = tuple(chip for key in fauna_keys
+                          for chip in (counter_chip(key, *chip_by_key[key]),)
+                          if chip is not None)
+        # Strict Row 3 Gather order (all 10 categories), respecting master & per-category toggles
+        gather_keys = tuple(f"gather_{cat}" for cat in GATHER_CATEGORIES)
+        if show_gather_row:
+            gather_row = tuple(
+                chip
+                for cat, key in zip(GATHER_CATEGORIES, gather_keys)
+                if (gather_categories is None or gather_categories.get(cat, True))
+                for chip in (counter_chip(key, *chip_by_key[key]),)
+                if chip is not None
+            )
+        else:
+            gather_row = ()
+
+        # Strictly 3 independent functional rows in fixed order; Row 2 and Row 3
+        # appear/disappear independently when non-empty and NEVER merge together.
+        rows = tuple(row for row in (tuple(system_row), fauna_row, gather_row) if row)
+        chips = tuple(chip for row in rows for chip in row)
+        summaries = tuple(f"{label} {value}" for _, label, _, value in chips)
+        return OverlayRender(bar, self.layout.reserved, summaries, summaries, "status_bar", chips,
+                             accent=None,
+                             status_notification=None,
+                             scale=self.layout.scale, status_rows=rows)
+
+
+# Keep the public renderer name focused on the compact fishing surface.  The
+# old implementation remains available for downstream migration and tests,
+# but its activity dashboard is no longer used by either desktop surface.
+LegacyOverlayRenderer = OverlayRenderer
+OverlayRenderer = FishingOverlayRenderer
+
+
+class OverlayUnavailable(RuntimeError):
+    """The optional desktop overlay cannot be created in this environment."""
+
+
+@dataclass(frozen=True, slots=True)
+class WindowIdentity:
+    """Read-only identity metadata for one candidate top-level window."""
+
+    hwnd: int
+    process_id: int
+    process_name: str
+    title: str
+    visible: bool = True
+    alive: bool = True
+
+
+class WindowTargetProvider(Protocol):
+    """Small injectable boundary for target/foreground Win32 observations."""
+
+    def resolve(self, *, title_contains: str, window_handle: int | None) -> WindowIdentity | None:
+        ...
+
+    def foreground_hwnd(self) -> int | None:
+        ...
+
+
+_WIN32_DLL_CACHE: dict[tuple[int, str], object] = {}
+
+
+def _private_win32_dll(name: str):
+    """Return a module-private ``ctypes.WinDLL`` instance isolated from ``ctypes.windll``."""
+    factory = getattr(ctypes, "WinDLL", None)
+    if factory is None:
+        raise OSError(f"ctypes.WinDLL is unavailable for {name}")
+    if isinstance(factory, type) and issubclass(factory, ctypes.CDLL):
+        key = (id(factory), name)
+        dll = _WIN32_DLL_CACHE.get(key)
+        if dll is None:
+            dll = factory(name, use_last_error=True)
+            _WIN32_DLL_CACHE[key] = dll
+        return dll
+    return factory(name, use_last_error=True)
+
+
+class _WindowsWindowTargetProvider:
+    """Resolve a window using title, process identity, and live HWND state."""
+
+    _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+    def __init__(self, user32=None, kernel32=None, *, expected_process_name: str | None = None) -> None:
+        self.user32 = user32 or _private_win32_dll("user32")
+        self.kernel32 = kernel32 or _private_win32_dll("kernel32")
+        self.expected_process_name = expected_process_name.casefold() if expected_process_name else None
+        self.kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        self.kernel32.OpenProcess.restype = wintypes.HANDLE
+        self.kernel32.QueryFullProcessImageNameW.argtypes = (
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+        )
+        self.kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        self.kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        self.kernel32.CloseHandle.restype = wintypes.BOOL
+        self.user32.GetForegroundWindow.argtypes = ()
+        self.user32.GetForegroundWindow.restype = wintypes.HWND
+        self.user32.IsWindow.argtypes = (wintypes.HWND,)
+        self.user32.IsWindow.restype = wintypes.BOOL
+        self.user32.IsIconic.argtypes = (wintypes.HWND,)
+        self.user32.IsIconic.restype = wintypes.BOOL
+        self.user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+        self.user32.IsWindowVisible.restype = wintypes.BOOL
+        self.user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+        self.user32.GetAncestor.restype = wintypes.HWND
+        self.user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
+        self.user32.GetWindow.restype = wintypes.HWND
+        self.user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+        self.user32.GetWindowLongW.restype = wintypes.LONG
+        self.user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+        self.user32.GetWindowTextLengthW.restype = ctypes.c_int
+        self.user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        self.user32.GetWindowTextW.restype = ctypes.c_int
+        self.user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+        self.user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        self.user32.EnumWindows.argtypes = (ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM), wintypes.LPARAM)
+        self.user32.EnumWindows.restype = wintypes.BOOL
+
+    def foreground_hwnd(self) -> int | None:
+        hwnd = self.user32.GetForegroundWindow()
+        return int(hwnd) if hwnd else None
+
+    def root_owner_hwnd(self, hwnd: int | None) -> int | None:
+        """Walk the ``GW_OWNER`` chain to find the top-level owner HWND (if any)."""
+        if not hwnd:
+            return None
+        current = int(hwnd)
+        seen = {current}
+        for _ in range(8):
+            owner = self.user32.GetWindow(wintypes.HWND(current), 4)  # GW_OWNER
+            owner_int = int(owner) if owner else 0
+            if not owner_int or owner_int in seen:
+                break
+            seen.add(owner_int)
+            current = owner_int
+        return current
+
+    def owns_foreground(self, foreground: int | None, target_hwnd: int) -> bool:
+        """Return True if ``foreground`` is ``target_hwnd`` or owned by it via ``GW_OWNER``."""
+        from .live import is_hwnd_owned_by
+
+        return is_hwnd_owned_by(self.user32, foreground, target_hwnd)
+
+    def _process_name(self, process_id: int) -> str | None:
+        handle = self.kernel32.OpenProcess(self._PROCESS_QUERY_LIMITED_INFORMATION, False, process_id)
+        if not handle:
+            return None
+        try:
+            size = wintypes.DWORD(32768)
+            path = ctypes.create_unicode_buffer(size.value)
+            if not self.kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                return None
+            return Path(path.value).name
+        finally:
+            self.kernel32.CloseHandle(handle)
+
+    def _read(self, hwnd: int) -> WindowIdentity | None:
+        if not hwnd or not self.user32.IsWindow(wintypes.HWND(hwnd)):
+            return None
+        if self.user32.IsIconic(wintypes.HWND(hwnd)) or not self.user32.IsWindowVisible(wintypes.HWND(hwnd)):
+            return None
+        # GA_ROOTOWNER excludes child and owned dialog HWNDs, even if they
+        # duplicate the game caption. Tool windows may be unowned.
+        if self.user32.GetAncestor(hwnd, 3) != hwnd or self.user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & 0x80:
+            return None
+        length = self.user32.GetWindowTextLengthW(wintypes.HWND(hwnd))
+        if length <= 0:
+            return None
+        title = ctypes.create_unicode_buffer(length + 1)
+        self.user32.GetWindowTextW(wintypes.HWND(hwnd), title, length + 1)
+        process_id = wintypes.DWORD()
+        if not self.user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(process_id)):
+            return None
+        process_name = self._process_name(int(process_id.value))
+        if not process_name:
+            return None
+        return WindowIdentity(int(hwnd), int(process_id.value), process_name, title.value)
+
+    def resolve(self, *, title_contains: str, window_handle: int | None) -> WindowIdentity | None:
+        if window_handle is not None:
+            return self._read(int(window_handle))
+        needle = title_contains.casefold()
+        matches: list[WindowIdentity] = []
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        @callback_type
+        def callback(hwnd: int, _lparam: int) -> bool:
+            identity = self._read(int(hwnd))
+            if identity is not None and needle in identity.title.casefold():
+                matches.append(identity)
+            return True
+
+        self.user32.EnumWindows(callback, 0)
+        if self.expected_process_name:
+            matches = [
+                item for item in matches
+                if item.process_name.casefold() == self.expected_process_name
+            ]
+        if len(matches) > 1:
+            exact = [item for item in matches if item.title.casefold() == needle]
+            if len(exact) == 1:
+                return exact[0]
+            raise OverlayUnavailable(f"multiple visible windows match {title_contains!r}; use --hwnd")
+        return matches[0] if matches else None
+
+
+class ForegroundTargetValidator:
+    """Accept only a live, identity-matched target that owns the foreground."""
+
+    def __init__(
+        self,
+        *,
+        title_contains: str = "PetitPlanet",
+        window_handle: int | None = None,
+        process_name: str = "PetitPlanet.exe",
+        provider: WindowTargetProvider | None = None,
+    ) -> None:
+        if window_handle is None and not title_contains.strip():
+            raise ValueError("title_contains or window_handle is required")
+        if not process_name.strip():
+            raise ValueError("process_name is required")
+        self.title_contains = title_contains
+        self.window_handle = window_handle
+        self.process_name = process_name.casefold()
+        self.provider = provider or _WindowsWindowTargetProvider(expected_process_name=process_name)
+        self._bound_process_id: int | None = None
+
+    def _matches_main_window(self, identity: WindowIdentity | None) -> bool:
+        if (identity is None or not identity.alive or not identity.visible
+                or identity.hwnd <= 0 or identity.process_id <= 0
+                or self.window_handle not in (None, identity.hwnd)
+                or self._bound_process_id not in (None, identity.process_id)
+                or identity.process_name.casefold() != self.process_name):
+            return False
+        title = identity.title.strip().casefold()
+        return (self.title_contains.casefold() in title
+                and (self.process_name != "petitplanet.exe" or title == "petitplanet"))
+
+    def validate(self) -> WindowIdentity | None:
+        """Return the target only while all identity and foreground checks pass."""
+        try:
+            foreground = self.provider.foreground_hwnd()
+            candidate_hwnd = self.window_handle
+            if candidate_hwnd is None and isinstance(self.provider, _WindowsWindowTargetProvider):
+                # If the foreground window is an owned popup/dialog of the game,
+                # walk GW_OWNER to resolve the game's main top-level window.
+                candidate_hwnd = self.provider.root_owner_hwnd(foreground) if foreground else None
+            identity = self.provider.resolve(
+                title_contains=self.title_contains,
+                window_handle=candidate_hwnd,
+            )
+        except (OSError, RuntimeError, OverlayUnavailable):
+            return None
+        if not self._matches_main_window(identity):
+            return None
+        owns_fn = getattr(self.provider, "owns_foreground", None)
+        foreground_ok = (
+            bool(owns_fn(foreground, identity.hwnd))
+            if callable(owns_fn)
+            else (foreground == identity.hwnd)
+        )
+        if not foreground_ok:
+            return None
+        # An explicit HWND is bound to the process that was validated first;
+        # if Windows reuses that HWND after exit, reject the stale handle.
+        if self.window_handle is not None:
+            self._bound_process_id = identity.process_id
+        return identity
+
+    def discover(self) -> WindowIdentity | None:
+        """Find the game for process metadata even when its window lacks focus."""
+        try:
+            target = self.provider.resolve(title_contains=self.title_contains, window_handle=self.window_handle)
+        except (OSError, RuntimeError, OverlayUnavailable):
+            return None
+        return target if self._matches_main_window(target) else None
+
+
+@contextmanager
+def _single_overlay(kernel32, user32):
+    """Reserve one overlay per Windows session and recognize pre-mutex windows."""
+    kernel32.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+    user32.FindWindowW.restype = wintypes.HWND
+    ctypes.set_last_error(0)
+    handle = kernel32.CreateMutexW(None, False, _INSTANCE_MUTEX)
+    error = ctypes.get_last_error()
+    if not handle:
+        raise OverlayUnavailable(f"Unable to reserve the overlay instance (Win32 error {error})")
+    try:
+        if error == 183 or user32.FindWindowW(None, _WINDOW_TITLE):  # ERROR_ALREADY_EXISTS
+            raise OverlayUnavailable("An overlay is already running. Stop it in its original terminal before relaunching.")
+        yield
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+_WM_MOUSEACTIVATE = 0x0021
+_MA_NOACTIVATE = 3
+_GWLP_WNDPROC = -4
+_WNDPROC_TYPE = ctypes.WINFUNCTYPE(
+    ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+)
+_NOACTIVATE_SUBCLASSES: dict[int, tuple[object, int]] = {}
+
+
+def _install_noactivate_wndproc(hwnd: int, user32=None) -> bool:
+    """Subclass an overlay HWND so ``WM_MOUSEACTIVATE`` always returns ``MA_NOACTIVATE``."""
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return False
+    if hwnd in _NOACTIVATE_SUBCLASSES:
+        return True
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        set_ptr = getattr(u32, "SetWindowLongPtrW", None) or getattr(u32, "SetWindowLongW", None)
+        call_prev = getattr(u32, "CallWindowProcW", None)
+        if set_ptr is None or call_prev is None:
+            return False
+        ptr_t = ctypes.c_ssize_t if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
+        set_ptr.argtypes = (wintypes.HWND, ctypes.c_int, ptr_t)
+        set_ptr.restype = ptr_t
+        call_prev.argtypes = (ptr_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        call_prev.restype = ctypes.c_ssize_t
+
+        holder: list[int] = [0]
+
+        @_WNDPROC_TYPE
+        def _wndproc(h, msg, wparam, lparam):
+            if msg == _WM_MOUSEACTIVATE:
+                return _MA_NOACTIVATE
+            return call_prev(holder[0], h, msg, wparam, lparam)
+
+        cb_addr = ctypes.cast(_wndproc, ctypes.c_void_p).value
+        prev = int(set_ptr(wintypes.HWND(hwnd), _GWLP_WNDPROC, int(cb_addr)))
+        if not prev:
+            return False
+        holder[0] = prev
+        _NOACTIVATE_SUBCLASSES[hwnd] = (_wndproc, prev)
+        return True
+    except Exception:
+        _LOG.debug("WM_MOUSEACTIVATE subclass skipped for hwnd=%s", hwnd, exc_info=True)
+        return False
+
+
+def _remove_noactivate_wndproc(hwnd: int | None, user32=None) -> bool:
+    """Restore the original ``WndProc`` for a previously subclassed overlay HWND."""
+    if not isinstance(hwnd, int) or hwnd not in _NOACTIVATE_SUBCLASSES:
+        return False
+    _cb, prev = _NOACTIVATE_SUBCLASSES.pop(hwnd)
+    if sys.platform != "win32":
+        return True
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        set_ptr = getattr(u32, "SetWindowLongPtrW", None) or getattr(u32, "SetWindowLongW", None)
+        u32.IsWindow.argtypes = (wintypes.HWND,)
+        u32.IsWindow.restype = wintypes.BOOL
+        if set_ptr is not None and u32.IsWindow(wintypes.HWND(hwnd)):
+            ptr_t = ctypes.c_ssize_t if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
+            set_ptr.argtypes = (wintypes.HWND, ctypes.c_int, ptr_t)
+            set_ptr.restype = ptr_t
+            set_ptr(wintypes.HWND(hwnd), _GWLP_WNDPROC, int(prev))
+        return True
+    except Exception:
+        return False
+
+
+def _show_windows_overlay(
+    root,
+    user32,
+    opacity=None,
+    *,
+    per_pixel_alpha: bool = False,
+    show_window: bool = True,
+) -> tuple[int, int]:
+    """Style Tk's outer HWND while hidden, then optionally show it without activation.
+
+    When ``per_pixel_alpha`` is True, ``SetLayeredWindowAttributes`` is skipped
+    so the layered HWND remains eligible for true 32-bit premultiplied BGRA
+    ``UpdateLayeredWindow(ULW_ALPHA)`` compositing.  When ``show_window`` is
+    False, styles are applied while hidden so the caller can paint the first
+    atomic ``UpdateLayeredWindow`` frame BEFORE calling ``_reveal_windows_overlay``
+    (zero first-frame blank/stale flash!).
+    """
+    root.update_idletasks()
+    child = root.winfo_id()
+    hwnd = int(root.wm_frame(), 0)
+    user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+    user32.GetAncestor.restype = wintypes.HWND
+    if not hwnd or hwnd == child or user32.GetAncestor(child, 2) != hwnd:  # GA_ROOT
+        raise OverlayUnavailable("The Tk top-level overlay HWND could not be resolved")
+
+    user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+    user32.GetWindowLongW.restype = wintypes.LONG
+    user32.SetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LONG)
+    user32.SetWindowLongW.restype = wintypes.LONG
+    current = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, _GWL_EXSTYLE, current | _INPUT_PASSTHROUGH)
+    if user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & _INPUT_PASSTHROUGH != _INPUT_PASSTHROUGH:
+        raise OverlayUnavailable("Windows did not apply the overlay input styles")
+    _install_noactivate_wndproc(hwnd, user32)
+
+    if opacity is not None and not per_pixel_alpha:
+        user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, ctypes.c_ubyte, wintypes.DWORD)
+        user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+        if not user32.SetLayeredWindowAttributes(wintypes.HWND(hwnd), 0, round(255*opacity), 2):
+            raise OverlayUnavailable("Windows could not apply the requested opacity")
+    if not show_window:
+        return hwnd, int(user32.GetWindowLongW(hwnd, _GWL_EXSTYLE))
+    return _reveal_windows_overlay(root, hwnd, user32)
+
+
+def _reveal_windows_overlay(root, hwnd: int, user32) -> tuple[int, int]:
+    """Reveal an already-styled (and pre-painted) overlay HWND without activation."""
+    user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+    user32.GetWindowLongW.restype = wintypes.LONG
+    user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, *([ctypes.c_int] * 4), wintypes.UINT)
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.ShowWindow(wintypes.HWND(hwnd), 4)  # SW_SHOWNOACTIVATE
+    if not user32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, 0x0073):
+        raise OverlayUnavailable("Windows could not show the overlay without activation")
+    style = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
+    if style & _REQUIRED_EXSTYLE != _REQUIRED_EXSTYLE:
+        if (style & _INPUT_PASSTHROUGH) == _INPUT_PASSTHROUGH and not (style & _EX_TOPMOST):
+            try:
+                root.attributes("-topmost", True)
+                root.update_idletasks()
+            except Exception:
+                pass
+            user32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, 0x0033)
+            style = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
+    if style & _REQUIRED_EXSTYLE != _REQUIRED_EXSTYLE:
+        raise OverlayUnavailable(
+            f"Windows did not retain the required overlay styles "
+            f"(got=0x{style & 0xFFFFFFFF:08X} required=0x{_REQUIRED_EXSTYLE:08X})"
+        )
+    return hwnd, style
+
+
+def _ease_out_cubic(t: float) -> float:
+    """Smooth cubic ease-out curve ``1 - (1 - t)^3`` clamped to ``[0, 1]``."""
+    clamped = max(0.0, min(1.0, float(t)))
+    inv = 1.0 - clamped
+    return 1.0 - (inv * inv * inv)
+
+
+def _set_process_below_normal_priority() -> bool:
+    """Lower the overlay process priority on Windows so PetitPlanet.exe always wins CPU."""
+    if sys.platform != "win32":
+        return False
+    try:
+        kernel32 = _private_win32_dll("kernel32")
+        kernel32.GetCurrentProcess.argtypes = ()
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        kernel32.SetPriorityClass.restype = wintypes.BOOL
+        return bool(kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x00004000))
+    except Exception:
+        _LOG.debug("below-normal process priority skipped", exc_info=True)
+        return False
+
+
+def _set_native_window_alpha(hwnd: int | None, opacity: float) -> bool:
+    """Update a layered Win32 overlay HWND's alpha cleanly without redrawing."""
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return False
+    try:
+        alpha = max(0, min(255, round(255.0 * float(opacity))))
+        user32 = _private_win32_dll("user32")
+        user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, ctypes.c_ubyte, wintypes.DWORD)
+        user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+        return bool(user32.SetLayeredWindowAttributes(wintypes.HWND(hwnd), 0, alpha, 2))
+    except Exception:
+        _LOG.debug("native window alpha update skipped", exc_info=True)
+        return False
+
+
+def _apply_native_window_bounds(hwnd: int | None, x: int, y: int, width: int, height: int) -> None:
+    """Atomically move and resize a Win32 overlay HWND without activation.
+
+    On Windows, Tk's ``geometry()`` on an ``overrideredirect(True)`` window
+    shown via ``ShowWindow(SW_SHOWNOACTIVATE)`` can resize the HWND in place
+    after ``canvas.configure()`` while keeping the previous ``(x, y)`` origin.
+    Calling ``SetWindowPos`` with ``SWP_NOZORDER | SWP_NOACTIVATE`` guarantees
+    0px right-edge drift on the Activity Card and 0px downward jump on the
+    bottom-anchored Status Bar when its row count or dock tier changes.
+    """
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return
+    if width <= 0 or height <= 0:
+        return
+    try:
+        user32 = _private_win32_dll("user32")
+        user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, *([ctypes.c_int] * 4), wintypes.UINT)
+        user32.SetWindowPos.restype = wintypes.BOOL
+        user32.SetWindowPos(
+            wintypes.HWND(hwnd),
+            wintypes.HWND(-1),  # HWND_TOPMOST keeps overlay above borderless DirectX game
+            int(x), int(y), int(width), int(height),
+            0x0010,  # SWP_NOACTIVATE
+        )
+    except Exception:
+        _LOG.debug("native window bounds update skipped", exc_info=True)
+
+
+class _Point(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT),
+                ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+
+def window_display_metrics(window_handle: int) -> tuple[Rect | None, int | None]:
+    """Read the work area and physical DPI for the target's monitor."""
+    if sys.platform != "win32":
+        return None, None
+    user32 = _private_win32_dll("user32")
+    hwnd = wintypes.HWND(window_handle)
+    # The overlay process is per-monitor DPI aware. A DPI-unaware target HWND
+    # can still report 96, so use the monitor's effective DPI when available.
+    user32.MonitorFromWindow.argtypes = (wintypes.HWND, wintypes.DWORD)
+    user32.MonitorFromWindow.restype = wintypes.HANDLE
+    user32.GetMonitorInfoW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
+    user32.GetMonitorInfoW.restype = wintypes.BOOL
+    monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+    info = _MonitorInfo(size=ctypes.sizeof(_MonitorInfo))
+    work = None
+    dpi = None
+    if monitor and user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)):
+        mon_region = info.monitor
+        work_region = info.work
+        monitor_rect = Rect(
+            mon_region.left, mon_region.top,
+            mon_region.right - mon_region.left, mon_region.bottom - mon_region.top,
+        )
+        work = Rect(
+            work_region.left, work_region.top,
+            work_region.right - work_region.left, work_region.bottom - work_region.top,
+        )
+        # Borderless/exclusive fullscreen games cover the taskbar across the
+        # entire monitor; use full monitor bounds so the Status Bar can sit
+        # cleanly near the true bottom edge while windowed mode keeps rcWork.
+        client_bounds = window_client_bounds(window_handle)
+        if client_bounds is not None:
+            cx, cy, cw, ch = client_bounds
+            if (cx <= monitor_rect.x and cy <= monitor_rect.y
+                    and cx + cw >= monitor_rect.right and cy + ch >= monitor_rect.bottom):
+                work = monitor_rect
+    if monitor:
+        try:
+            shcore = _private_win32_dll("shcore")
+            measure = getattr(shcore, "GetDpiForMonitor", None)
+        except OSError:
+            measure = None
+        if measure:
+            measure.argtypes = (
+                wintypes.HANDLE, ctypes.c_int, ctypes.POINTER(wintypes.UINT), ctypes.POINTER(wintypes.UINT),
+            )
+            measure.restype = ctypes.c_long
+            x_dpi, y_dpi = wintypes.UINT(), wintypes.UINT()
+            if measure(wintypes.HANDLE(monitor), 0, ctypes.byref(x_dpi), ctypes.byref(y_dpi)) == 0:
+                dpi = x_dpi.value or None
+    if dpi is None and (measure_window := getattr(user32, "GetDpiForWindow", None)):
+        measure_window.argtypes = (wintypes.HWND,)
+        measure_window.restype = wintypes.UINT
+        dpi = measure_window(hwnd) or None
+    return work, dpi
+
+
+def window_client_bounds(window_handle: int) -> tuple[int, int, int, int] | None:
+    """Return ``(screen_x, screen_y, width, height)`` for an HWND client area.
+
+    This is a read-only query used to align the overlay with the captured
+    client surface. It intentionally does not activate or otherwise interact
+    with the selected window.
+    """
+
+    if sys.platform != "win32":
+        return None
+    user32 = _private_win32_dll("user32")
+    user32.IsWindow.argtypes = (wintypes.HWND,)
+    user32.IsWindow.restype = wintypes.BOOL
+    user32.GetClientRect.argtypes = (wintypes.HWND, ctypes.c_void_p)
+    user32.GetClientRect.restype = wintypes.BOOL
+    user32.ClientToScreen.argtypes = (wintypes.HWND, ctypes.c_void_p)
+    user32.ClientToScreen.restype = wintypes.BOOL
+    hwnd = wintypes.HWND(window_handle)
+    if not user32.IsWindow(hwnd):
+        return None
+    rect = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
+        return None
+    point = _Point(0, 0)
+    if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
+        return None
+    width = rect.right - rect.left
+    height = rect.bottom - rect.top
+    if width <= 0 or height <= 0:
+        return None
+    return int(point.x), int(point.y), int(width), int(height)
+
+
+def _event_timestamp(value: datetime | str | None) -> float | None:
+    """Return a comparable timestamp for a catch event, when available."""
+    if isinstance(value, datetime):
+        return value.timestamp()
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def _fit_label(text: str, width: int, measure: Callable[[str], int], suffix: str = "") -> str:
+    """Elide only the visual label, leaving a verified quantity or quality visible."""
+    text = " ".join(text.split())
+    if measure(text) <= width:
+        return text
+    tail = "…" + suffix
+    if measure(tail) > width:
+        return ""
+    low, high = 0, len(text) - len(suffix)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if measure(text[:mid] + tail) <= width:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low].rstrip() + tail
+
+
+def _wrap_status_text(text: str, width: int, measure: Callable[[str], int]) -> list[str]:
+    """Wrap a chip by measured glyph width, including unbroken values."""
+    lines = [""]
+    for word in text.split():
+        candidate = f"{lines[-1]} {word}".strip()
+        if measure(candidate) <= width:
+            lines[-1] = candidate
+            continue
+        if lines[-1]:
+            lines.append("")
+        if measure(word) <= width:
+            lines[-1] = word
+            continue
+        for char in word:
+            if lines[-1] and measure(lines[-1] + char) > width:
+                lines.append("")
+            lines[-1] += char
+    return lines
+
+
+_COMPACT_COUNTER_LABELS = {
+    "fish": "Cá",
+    "shellfish": "Biển",
+    "insect": "Côn trùng",
+    "gather_wood": "Gỗ",
+    "gather_sap": "Nhựa cây",
+    "gather_ore": "Quặng",
+    "gather_fruit": "Trái cây",
+    "fruit_harvest": "Trái cây",
+    "gather_flower": "Hoa",
+    "flower_harvest": "Hoa",
+    "gather_shell": "Vỏ sò",
+    "gather_coral": "San hô",
+    "gather_coral_branch": "San hô",
+    "gather_mushroom": "Nấm",
+    "gather_weed": "Cỏ dại",
+    "gather_crop": "Cây trồng",
+    "crop_harvest": "Cây trồng",
+}
+
+_COMMON_TIER_PREFIXES = ("xám", "thường", "grey", "gray")
+_TIER_TOKEN_PREFIXES = (
+    ("vàng rực rỡ", "vivid"),
+    ("sặc sỡ", "vivid"),
+    ("rực rỡ", "vivid"),
+    ("vàng độc quyền", "gold"),
+    ("vàng", "gold"),
+    ("tím", "purple"),
+    ("hiếm", "purple"),
+)
+
+
+def _extract_fauna_tiers(value: str) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """Parse ``'267 · Tím 76 · Vàng 1 · Xám 190'`` into ``('267', (('purple','76'), ('gold','1')))``.
+
+    Common/Gray (``Xám``) is omitted from the tier breakdown. Order is fixed:
+    Purple (Tím) first, then Gold (Vàng), then Vivid (Sặc sỡ).
+    """
+    parts = [part.strip() for part in str(value).split(" · ") if part.strip()]
+    if len(parts) <= 1:
+        return (parts[0] if parts else str(value)), ()
+    head, rest = parts[0], parts[1:]
+    totals: dict[str, int] = {}
+    for item in rest:
+        match = re.match(r"^(.*?)\s+([0-9]+)$", item)
+        if not match:
+            continue
+        label_cf = match.group(1).strip().casefold()
+        if any(label_cf.startswith(prefix) for prefix in _COMMON_TIER_PREFIXES):
+            continue
+        tier_key = next((tk for prefix, tk in _TIER_TOKEN_PREFIXES if label_cf.startswith(prefix)), None)
+        if tier_key is None:
+            continue
+        totals[tier_key] = totals.get(tier_key, 0) + int(match.group(2))
+    ordered = tuple(
+        (tk, str(totals[tk]))
+        for tk in ("purple", "gold", "vivid")
+        if totals.get(tk, 0) > 0
+    )
+    return head, ordered
+
+
+def _compact_counter_value(value: str) -> str:
+    """Format fauna counter value cleanly using structured tier tokens (no 'T'/'V' letters)."""
+    head, tiers = _extract_fauna_tiers(value)
+    if not tiers:
+        return head
+    # Encoded with \x1f separator for zero-ambiguity icon gem rendering;
+    # plain text helpers strip \x1f cleanly.
+    tier_text = " ".join(f"\x1f{tk}:{cnt}" for tk, cnt in tiers)
+    return f"{head} {tier_text}"
+
+
+def _parse_fauna_display(content: str) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """Split a fauna chip content string into base text (e.g. ``'Cá 267'``) and tier gem badges."""
+    if "\x1f" not in content:
+        return content, ()
+    head_part, _, rest = content.partition("\x1f")
+    tiers: list[tuple[str, str]] = []
+    for token in (rest.split("\x1f")):
+        clean = token.strip()
+        if ":" in clean:
+            tk, cnt = clean.split(":", 1)
+            tk = tk.strip()
+            cnt = cnt.strip()
+            if tk in {"purple", "gold", "vivid"} and cnt:
+                tiers.append((tk, cnt))
+    return head_part.rstrip(), tuple(tiers)
+
+
+def _plain_fauna_display(content: str) -> str:
+    """Plain fallback text without control separators (for non-PIL Tk hosts)."""
+    base, tiers = _parse_fauna_display(content)
+    if not tiers:
+        return base
+    syms = {"purple": "◆", "gold": "★", "vivid": "✦"}
+    return f"{base} " + " ".join(f"{syms.get(tk, '◆')}{cnt}" for tk, cnt in tiers)
+
+
+def _format_coin_total(amount: int) -> str:
+    """Format a verified positive coin total in compact Vietnamese style (e.g. ``2.450 xu``)."""
+    return f"{int(amount):,}".replace(",", ".") + " xu"
+
+
+def _compact_status_rows(rows):
+    """Build strictly 3 independent functional HUD rows from canonical ``StatusBarRenderer`` rows.
+
+    - Row 1 (always visible): Time · Playtime · Stamina (lightning + pure int) · Coins
+    - Row 2 (fauna only, never merged with Row 3): Cá · Biển · Côn trùng
+    - Row 3 (gather only, never merged with Row 2): up to 10 gather categories
+    """
+    system_chips = []
+    fauna_chips = []
+    gather_chips = []
+    telemetry_chips = []
+
+    for row in rows:
+        for key, label, icon, value in row:
+            if key in {"clock", "playtime", "stamina_current", "stamina", "coins"}:
+                system_chips.append((key, value))
+            elif key in {"fish", "shellfish", "insect"}:
+                fauna_chips.append((key, _COMPACT_COUNTER_LABELS.get(key, label), icon, _compact_counter_value(value)))
+            elif key.startswith("gather_") or key.endswith("_harvest"):
+                gather_chips.append((key, _COMPACT_COUNTER_LABELS.get(key, label), icon, value))
+            else:
+                telemetry_chips.append((key, label, icon, value))
+
+    # Enforce strict Fauna Row 2 order: Cá -> Biển -> Côn trùng
+    fauna_rank = {"fish": 0, "shellfish": 1, "insect": 2}
+    fauna_chips.sort(key=lambda item: fauna_rank.get(item[0], 99))
+
+    system_row = []
+    if system_chips:
+        by_key = dict(system_chips)
+        parts: list[str] = []
+        clock_val = by_key.get("clock")
+        if clock_val is not None:
+            parts.append(clock_val[:5] if re.fullmatch(r"[0-2][0-9]:[0-5][0-9]:[0-5][0-9]", clock_val) else clock_val)
+        play_val = by_key.get("playtime")
+        if play_val is not None:
+            parts.append(play_val)
+        spent = by_key.get("stamina")
+        if spent is not None and str(spent).strip().isdigit() and int(str(spent).strip()) > 0:
+            # Strictly lightning icon + pure integer (NO 'TL - ', NO minus sign)
+            parts.append(f"⚡ {int(str(spent).strip())}")
+        coins_val = by_key.get("coins")
+        if coins_val is not None:
+            raw_coins = str(coins_val).strip()
+            if raw_coins.isdigit():
+                if int(raw_coins) > 0:
+                    parts.append(_format_coin_total(int(raw_coins)))
+            elif raw_coins:
+                parts.append(raw_coins)
+        if parts:
+            system_row.append(("system", "", "", " · ".join(parts)))
+    system_row.extend(telemetry_chips)
+
+    # Strictly 3 separate functional rows — Row 2 and Row 3 NEVER merge.
+    result = []
+    if system_row:
+        result.append(tuple(system_row))
+    if fauna_chips:
+        result.append(tuple(fauna_chips))
+    if gather_chips:
+        result.append(tuple(gather_chips))
+    return tuple(result)
+
+
+def _parse_system_segments(content: str) -> list[tuple[str, str]]:
+    """Split compact Row 1 system content into semantic charm-bearing segments.
+
+    Separates local clock (with clock charm) and process playtime (plain text)
+    so every ``·`` separator dot across Row 1 gets identical symmetrical spacing.
+    """
+    tokens = [part.strip() for part in str(content).split(" · ") if part.strip()]
+    segments: list[tuple[str, str]] = []
+    seen_clock = False
+    for tok in tokens:
+        if tok.startswith("⚡"):
+            stamina_num = tok.lstrip("⚡").strip()
+            if stamina_num:
+                segments.append(("stamina", stamina_num))
+        elif tok.endswith(" xu"):
+            segments.append(("coins", tok))
+        elif not seen_clock:
+            segments.append(("clock", tok))
+            seen_clock = True
+        else:
+            segments.append(("playtime", tok))
+    return segments
+
+
+def _stable_digit_sample(text: str, measure) -> str:
+    """Replace digits with the widest glyph in the active font to prevent horizontal jitter."""
+    if not any(ch.isdigit() for ch in text):
+        return text
+    widest = max("0123456789", key=measure)
+    return re.sub(r"[0-9]", widest, text)
+
+
+def _stable_text_width(text: str, measure) -> int:
+    """Measure text with fixed-digit width reservation so ticking digits never jitter."""
+    raw = measure(text)
+    sample = _stable_digit_sample(text, measure)
+    return raw if sample == text else max(raw, measure(sample))
+
+
+def _system_segments_width(
+    segments: list[tuple[str, str]],
+    measure,
+    charm_px: int,
+    charm_gap: int,
+    dot_gap: int,
+) -> int:
+    total = 0
+    for idx, (kind, text) in enumerate(segments):
+        if idx > 0:
+            total += dot_gap
+        if kind != "playtime":
+            total += charm_px + charm_gap
+        total += _stable_text_width(text, measure)
+    return total
+
+
+def _fauna_display_width(
+    content: str,
+    measure,
+    gem_px: int,
+    gem_gap: int,
+    tier_gap: int,
+    *,
+    total_tier_gap: int | None = None,
+) -> int:
+    """Measure Row 2 fauna chip text + miniature colored tier gem icons with tabular digits."""
+    base, tiers = _parse_fauna_display(content)
+    total = _stable_text_width(base, measure)
+    if tiers:
+        total += max(5, tier_gap) if total_tier_gap is None else max(4, total_tier_gap)
+        for idx, (_tk, cnt) in enumerate(tiers):
+            if idx > 0:
+                total += tier_gap
+            total += gem_px + gem_gap + _stable_text_width(cnt, measure)
+    return total
+
+
+def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon_height: int,
+                 padding: int, gap: int, compact: bool, *, pad_y: int | None = None,
+                 outer_pad: int | None = None, sprite_px: int = 0, charm_px: int = 0,
+                 row_gap: int | None = None, fauna_gap: int | None = None,
+                 gather_gap: int | None = None, icon_text_gap: int | None = None,
+                 charm_gap: int | None = None, dot_gap: int | None = None,
+                 total_tier_gap: int | None = None, gem_gap: int | None = None,
+                 tier_gap: int | None = None):
+    """Measure every row against its final chip widths before touching the canvas."""
+    py = padding if pad_y is None else pad_y
+    op = padding if outer_pad is None else outer_pad
+    rg = gap if row_gap is None else row_gap
+    budget = lane.width - 2 * op
+    if lane.height > lane.width:
+        # A tall custom lane can continue a section on the next line.
+        # Keep whole values together and never mix different sections.
+        wrapped = []
+        for row in rows:
+            longest = max(measure(word) for _, label, _, value in row
+                          for word in _plain_fauna_display(f"{label} {value}".strip()).split())
+            columns = max(1, (budget + gap) // (longest + 2 * padding + gap))
+            wrapped.extend(row[start:start + columns] for start in range(0, len(row), columns))
+        rows = wrapped
+    height = 2 * op + rg * max(0, len(rows) - 1)
+    if height + len(rows) * (line_height + 2 * py) > lane.height:
+        return None
+    short = {"gather_sap": "Nhựa", "gather_flower": "Hoa", "gather_fruit": "Quả", "gather_crop": "Cây",
+             "gather_shell": "Vỏ sò", "gather_coral": "San hô", "gather_coral_branch": "San hô",
+             "gather_mushroom": "Nấm", "gather_weed": "Cỏ", "stamina": "⚡"}
+    eff_charm_gap = (max(5, round(charm_px * 0.40)) if charm_px > 0 else 0) if charm_gap is None else charm_gap
+    eff_dot_gap = (max(16, round(charm_px * 1.32)) if charm_px > 0 else 0) if dot_gap is None else dot_gap
+    gem_px = max(9, round(charm_px * 0.80)) if charm_px > 0 else 0
+    eff_gem_gap = (max(2, round(gem_px * 0.26)) if gem_px > 0 else 0) if gem_gap is None else gem_gap
+    eff_tier_gap = (max(5, round(gem_px * 0.52)) if gem_px > 0 else 0) if tier_gap is None else tier_gap
+    eff_total_tier_gap = (max(6, round(gem_px * 0.65)) if gem_px > 0 else 0) if total_tier_gap is None else total_tier_gap
+    eff_icon_text_gap = max(5, gap) if icon_text_gap is None else icon_text_gap
+    width = 0
+    planned = []
+    for row in rows:
+        row_keys = {k for k, *_ in row}
+        if fauna_gap is not None and row_keys and row_keys <= {"fish", "shellfish", "insect"}:
+            item_gap = fauna_gap
+        elif gather_gap is not None and row_keys and all(k.startswith("gather_") or k.endswith("_harvest") for k in row_keys):
+            item_gap = gather_gap
+        else:
+            item_gap = gap
+        available = budget - item_gap * (len(row) - 1)
+        if available <= 2 * padding * len(row):
+            return None
+        cells = []
+        for key, label, icon, value in row:
+            if compact:
+                label = short.get(key, label)
+            content = f"{label} {value}".strip()
+            plain_content = _plain_fauna_display(content)
+            natural = _stable_text_width(plain_content, measure)
+            use_system_charms = False
+            use_fauna_gems = False
+            if key in {"clock", "playtime"}:
+                sample = "0" * max(2, len(value.partition(":")[0])) + ":00:00"
+                natural = max(natural, measure(f"{label} {sample}".strip()))
+            elif key == "system":
+                segs = _parse_system_segments(content) if (not compact and charm_px > 0) else []
+                if segs:
+                    charmed_w = _system_segments_width(segs, measure, charm_px, eff_charm_gap, eff_dot_gap) + 4
+                    if charmed_w + 2 * padding <= available:
+                        natural = charmed_w
+                        use_system_charms = True
+                    else:
+                        natural = _stable_text_width(content, measure) + 2
+                else:
+                    natural = _stable_text_width(content, measure) + 2
+            elif key in {"fish", "shellfish", "insect"} and "\x1f" in content and not compact and gem_px > 0:
+                gem_w = _fauna_display_width(
+                    content, measure, gem_px, eff_gem_gap, eff_tier_gap,
+                    total_tier_gap=eff_total_tier_gap,
+                ) + 2
+                natural = max(gem_w, _stable_text_width(_parse_fauna_display(content)[0], measure))
+                use_fauna_gems = True
+            if icon:
+                if not compact and sprite_px > 0:
+                    icon_width = sprite_px + eff_icon_text_gap
+                else:
+                    icon_width = measure_icon(icon) + max(2, gap - 1)
+            else:
+                icon_width = 0
+            cells.append((key, content, icon, natural + 2 * padding, icon_width, use_system_charms, use_fauna_gems))
+
+        show_icons = not compact and sum(cell[3] + cell[4] for cell in cells) <= available
+        slots = [cell[3] + (cell[4] if show_icons else 0) for cell in cells]
+        remaining = available
+        for index, pos in enumerate(sorted(range(len(row)), key=slots.__getitem__)):
+            slots[pos] = min(slots[pos], remaining // (len(row) - index))
+            remaining -= slots[pos]
+
+        items = []
+        row_height = 0
+        for (key, content, icon, _, icon_width, use_system_charms, use_fauna_gems), slot in zip(cells, slots):
+            if not show_icons:
+                icon, icon_width = "", 0
+            inner = slot - 2 * padding - icon_width
+            if not content:
+                return None
+            if use_system_charms and inner >= _system_segments_width(
+                _parse_system_segments(content), measure, charm_px, eff_charm_gap, eff_dot_gap
+            ):
+                lines = [content]
+            elif use_fauna_gems and inner >= _fauna_display_width(
+                content, measure, gem_px, eff_gem_gap, eff_tier_gap,
+                total_tier_gap=eff_total_tier_gap,
+            ):
+                lines = [content]
+            else:
+                plain = _plain_fauna_display(content)
+                lines = [plain]
+                if measure(plain) > inner:
+                    if any(measure(word) > inner for word in plain.split()):
+                        return None
+                    lines = _wrap_status_text(plain, inner, measure)
+            eff_icon_h = max(icon_height, sprite_px) if (icon and sprite_px > 0) else (
+                icon_height if icon else (charm_px if use_system_charms else 0)
+            )
+            row_height = max(row_height, line_height * len(lines), eff_icon_h)
+            items.append((key, "\n".join(lines), icon, slot, icon_width))
+        row_height += 2 * py
+        height += row_height
+        if height > lane.height:
+            return None
+        width = max(width, budget - remaining)
+        planned.append((items, row_height))
+    return width + 2 * op, height, planned
+
+
+class _CatchResultRetention:
+    """Keep the newest recognized result, optionally expiring after it disappears."""
+
+    def __init__(self, hold_ms: int | None, *, clock: Callable[[], float] | None = None) -> None:
+        if hold_ms is not None and hold_ms < 0:
+            raise ValueError("catch_hold_ms must be non-negative")
+        self.hold_ms = hold_ms
+        self._clock = clock or time.monotonic
+        self._event = None
+        self._event_timestamp: float | None = None
+        self._hold_started_at: float | None = None
+
+    def record(self, event) -> bool:
+        """Store only a strictly newer recognized event."""
+        if event is None or (not isinstance(event, ActivityEvent) and event.observation_status != "recognized"):
+            return False
+        timestamp = _event_timestamp(event.occurred_at if isinstance(event, ActivityEvent) else event.captured_at)
+        if self._event_timestamp is not None:
+            if timestamp is None or timestamp < self._event_timestamp or (
+                timestamp == self._event_timestamp and not isinstance(event, ActivityEvent)
+            ):
+                return False
+        self._event = event
+        self._event_timestamp = timestamp
+        # A recognized result is current while its panel remains visible. The
+        # bounded hold starts only when the panel disappears (or observation
+        # becomes unavailable), not when OCR first recognizes the result.
+        self._hold_started_at = None
+        return True
+
+    def start_hold(self) -> None:
+        if self._event is not None and self._hold_started_at is None:
+            self._hold_started_at = self._clock()
+
+    def current(self):
+        """Return ``(event, within_hold)`` and expire the event at the deadline."""
+        if self._event is None:
+            return None, False
+        if self._hold_started_at is None:
+            return self._event, False
+        if self.hold_ms is not None and self._clock() - self._hold_started_at >= self.hold_ms / 1000:
+            return None, False
+        return self._event, True
+
+    def reset(self) -> None:
+        self._event = None
+        self._event_timestamp = None
+        self._hold_started_at = None
+
+
+class DesktopOverlay:
+    """A topmost, non-interactive Tk overlay driven by a ``FishingObserver``.
+
+    Tkinter is imported only when this class is instantiated so pure observer
+    and renderer users do not need a display. On Windows, the top-level
+    wrapper is styled for click-through and shown without activation.
+    """
+
+    # Match the capture provider's 125 ms frame-copy throttle so a newly
+    # accepted result does not wait for the old 500 ms polling cadence.
+    _POLL_MS = 125
+    # Low-power deep-sleep intervals when game is backgrounded or in menus.
+    _BACKGROUND_SLEEP_MS = 1000
+    _MENU_IDLE_POLL_MS = 500
+    # Smooth, lightweight animation timings (zero PIL redraws during motion).
+    _ACTIVITY_HIDE_ANIM_S = 0.26
+    _ACTIVITY_SHOW_ANIM_S = 0.18
+    _ACTIVITY_UPDATE_ANIM_S = 0.12
+    _ACTIVITY_SHOW_SLIDE_PX = 14
+    _ACTIVITY_UPDATE_SLIDE_PX = 6
+    _ACTIVITY_HIDE_SLIDE_PX = 12
+    _STATUS_SLIDE_ANIM_S = 0.16
+    _STATUS_FADE_ANIM_S = 0.14
+    _ANIM_TICK_MS = 16
+    _STATUS_CLOCK_TICK_MS = 200
+    _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 30.0
+    _UID_RESCAN_AFTER_NON_GAMEPLAY_S = 15.0
+    # Once a local activity is accepted, keep its card until a newer activity
+    # replaces it.  The status bar is the persistent numeric surface; this
+    # card is the persistent latest-activity surface.
+    _DEFAULT_CATCH_HOLD_MS = None
+    _DEFAULT_FRAME_SIZE = (1280, 720)
+    _PANEL_WIDTH = DEFAULT_PANEL_WIDTH
+    _PANEL_HEIGHT = DEFAULT_PANEL_HEIGHT
+
+    def __init__(
+        self,
+        observer,
+        *,
+        window_handle: int | None = None,
+        refresh_ms: int = _POLL_MS,
+        catch_hold_ms: int | None = _DEFAULT_CATCH_HOLD_MS,
+        activity_idle_hide_seconds: float | None = _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS,
+        clock: Callable[[], float] | None = None,
+        root=None,
+        catch_panel_adapter=None,
+        catch_panel_recognizer=None,
+        activity_banner_recognizer: ActivityBannerRecognizer | None = None,
+        current_fish_adapter=None,
+        persist_session: bool = False,
+        target_validator: ForegroundTargetValidator | None = None,
+        settings_path: str | Path | None = DEFAULT_SETTINGS_PATH,
+        status_settings_path: str | Path | None = DEFAULT_STATUS_BAR_SETTINGS_PATH,
+        history: OverlayHistory | None = None,
+        asset_root: Path | None = None,
+        gameplay_gate: GameplaySurfaceGate | None = None,
+        hud_metrics_adapter=None,
+        gameta_refresh: GametaRefreshManager | None = None,
+        stamina_profile: StaminaServerProfile | None = None,
+        telemetry_provider=None,
+        uid_adapter: LiveUidAdapter | None = None,
+        profile_store: ProfileStore | None = None,
+    ) -> None:
+        if refresh_ms < 50:
+            raise ValueError("refresh_ms must be at least 50 milliseconds")
+        if catch_hold_ms is not None and catch_hold_ms < 0:
+            raise ValueError("catch_hold_ms must be non-negative")
+        try:
+            if root is None:
+                import tkinter as tk
+
+                root = tk.Tk()
+        except Exception as exc:
+            raise OverlayUnavailable(f"Tkinter overlay unavailable: {exc}") from exc
+        self.observer = observer
+        self.window_handle = window_handle
+        self.refresh_ms = refresh_ms
+        self.catch_hold_ms = catch_hold_ms
+        self.activity_idle_hide_seconds = activity_idle_hide_seconds
+        self._last_banner_at: float | None = None
+        self._activity_idle_hidden = False
+        self._activity_anim: dict[str, Any] | None = None
+        self._activity_anim_after_id = None
+        self._activity_layered_surface = Win32LayeredSurface()
+        self._activity_layered_image = None
+        self._activity_layered_pad = 0
+        self._activity_layered_key: object = None
+        self._activity_per_pixel_active = False
+        self._activity_event_seq = 0
+        self._activity_consumed_seq = 0
+        self._activity_shown_seq = 0
+        self._activity_current_alpha = 0.0
+        self._activity_current_dx = 0
+        self._activity_recover_from: tuple[float, int] | None = None
+        self._status_anim_bottom_y: float | None = None
+        self._status_slide_anim: dict[str, Any] | None = None
+        self._status_slide_after_id = None
+        self._status_fade_anim: dict[str, Any] | None = None
+        self._status_fade_after_id = None
+        self._status_layered_surface = Win32LayeredSurface()
+        self._status_layered_image = None
+        self._status_layered_key: object = None
+        self._status_per_pixel_active = False
+        self._status_current_alpha = 0.0
+        self._status_clock_after_id = None
+        self._last_status_tick_key: tuple[int | None, str | None] | None = None
+        self.root = root
+        self._stopped = False
+        self._native_hwnd: int | None = None
+        self._visible = self._status_visible = False
+        self._card_available = False
+        self._validated_target: WindowIdentity | None = None
+        self._last_frame_size = self._DEFAULT_FRAME_SIZE
+        self.catch_panel_adapter = catch_panel_adapter
+        self.catch_panel_recognizer = catch_panel_recognizer
+        self.activity_banner_recognizer = activity_banner_recognizer
+        self.current_fish_adapter = current_fish_adapter
+        self.persist_session = persist_session
+        self.target_validator = target_validator
+        self._settings_store = OverlaySettingsStore(settings_path) if settings_path is not None else None
+        self.settings = (self._settings_store.load() if self._settings_store is not None else OverlaySettings())
+        self._status_settings_store = StatusBarSettingsStore(status_settings_path) if status_settings_path is not None else None
+        self.status_settings = (self._status_settings_store.load() if self._status_settings_store is not None
+                                else default_status_bar_settings())
+        self._session_id: int | None = None
+        self.stamina_profile = stamina_profile
+        self._fauna_price_cache: dict[str, int | None] = {}
+        self._ledger = ActivityLedger(
+            datetime.now(timezone.utc),
+            stamina_profile=stamina_profile,
+            price_lookup=self._lookup_fauna_sell_value,
+        )
+        self._clock = clock or time.monotonic
+        self._local_clock = LocalClock(self._clock)
+        self._history = history
+        self._asset_root = asset_root
+        self._icon_cache: dict[tuple[str, int], Any] = {}
+        self._activity_bg_image = None
+        self._status_bg_images: dict[str, Any] = {}
+        init_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
+            getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
+        )
+        private_family, _ = register_private_font(self._asset_root, locale=init_locale)
+        self._ui_font_family = resolve_tk_font_family(self.root, private_family, fallback="Segoe UI")
+        # ``None`` keeps pure-data/unit hosts backwards compatible.  The live
+        # desktop wiring supplies the fail-closed gate below.
+        self.gameplay_gate = gameplay_gate
+        self.hud_metrics_adapter = hud_metrics_adapter
+        self.gameta_refresh = gameta_refresh
+        self.telemetry_provider = telemetry_provider
+        self.uid_adapter = uid_adapter
+        self.profile_store = profile_store
+        self._active_uid: str | None = None
+        self._active_player_name: str | None = None
+        self._last_uid_process_pid: int | None = None
+        self._non_gameplay_since: float | None = None
+        self._uid_absent_non_gameplay_frames: int = 0
+        self._sampled_uid_obs = None
+        self._sampled_player_name: str | None = None
+        self._hud_metrics = None
+        self._capture_server_day = None
+        self._farm_toolbar_visible = False
+        self._status_dock_tier = STATUS_DOCK_DEFAULT
+        self._status_dock_tier_tracker = StatusDockTierTracker(confirm_frames=2)
+        self._last_fast_dock_monotonic: float | None = None
+        self._status_applied_region: tuple[int, int, int] | None = None
+        self._gameplay_active = gameplay_gate is None
+        self._last_gameplay_reason: str | None = None
+        self._last_tool_kind = "unknown"
+        self._last_logged_gate_state: tuple[bool, str, str] | None = None
+        self._event_visual = (None, None)
+        self._process = None
+        self._process_session = None
+        self._status_session_id: str | None = None
+        self._status_session_started_monotonic: float | None = None
+        self._next_discovery = 0.0
+        self._lifetime = history.event_count() if history and history.path != ":memory:" else None
+        self._last_view = None
+        self._published_snapshot = None
+        self._focus_cutoff = None
+        self._activity_updated_at: float | None = None
+        self._notification_gate = StatusNotificationGate()
+        self._active_panel_key: tuple | None = None
+        self._catch_retention = _CatchResultRetention(catch_hold_ms, clock=clock)
+        self._gather_queue = BannerStackQueueTracker(clear_frames_required=3, min_clear_seconds=0.40)
+        self._fauna_queue = BannerStackQueueTracker(clear_frames_required=3, min_clear_seconds=0.40)
+        self._gather_burst = GatherBurstTracker(window_seconds=2.5)
+        self._canvas = self._build_canvas()
+        self._executor = None
+        self._pending = None
+        self._next_poll = 0.0
+        self._next_settings_check = 0.0
+        self._last_settings_stamp = {}
+        self._last_state = None
+        if sys.platform == "win32":
+            self.root.update_idletasks()
+            user32 = _private_win32_dll("user32")
+            user32.GetForegroundWindow.argtypes = ()
+            user32.GetForegroundWindow.restype = wintypes.HWND
+            _LOG.info("initial hidden wrappers card=%s bar=%s foreground=%s", self.root.wm_frame(),
+                      self.status_root.wm_frame(), hex(int(user32.GetForegroundWindow() or 0)))
+        self._status_settings_changed(self.status_settings)
+        self._settings_changed(self.settings)
+
+    def _build_canvas(self):
+        self._theme_tokens = resolve_theme(getattr(self.settings, "theme", "system"))
+        self.root.withdraw()
+        self.root.title(_WINDOW_TITLE)
+        self.root.overrideredirect(True)
+        self.root.resizable(False, False)
+        if sys.platform != "win32":
+            self.root.attributes("-topmost", True)
+        import tkinter as tk
+
+        canvas = tk.Canvas(
+            self.root,
+            width=self.settings.width,
+            height=self.settings.height,
+            background=self._theme_tokens.surface,
+            highlightthickness=1,
+            highlightbackground=self._theme_tokens.accent,
+            borderwidth=0,
+        )
+        canvas.pack(fill="both", expand=True)
+        # The status bar is a separate top-level surface so its geometry,
+        # opacity and visibility can be changed without moving the fishing
+        # panel.  Tk imports remain lazy for headless pure-data callers.
+        self.status_root = tk.Toplevel(self.root)
+        self.status_root.withdraw()
+        self.root.protocol("WM_DELETE_WINDOW", self.stop)
+        self.status_root.protocol("WM_DELETE_WINDOW", self.stop)
+        self.status_root.title("Petit Planet Status Bar")
+        self.status_root.overrideredirect(True)
+        self.status_root.resizable(False, False)
+        if sys.platform != "win32":
+            self.status_root.attributes("-topmost", True)
+        self._status_canvas = tk.Canvas(
+            self.status_root,
+            # Start tiny; the status renderer sizes this canvas to the actual
+            # occupied chips.  The 1600px preview width otherwise becomes a
+            # Tk minimum request and prevents the fixed bar from shrinking to
+            # the geometry calculated for the current game viewport.
+            width=1,
+            height=1,
+            background=self._theme_tokens.surface,
+            highlightthickness=1,
+            highlightbackground=self._theme_tokens.accent,
+            borderwidth=0,
+        )
+        self._status_canvas.pack(fill="both", expand=True)
+        return canvas
+
+    def _show(self) -> None:
+        if getattr(self, "_stopped", False):
+            return
+        if getattr(self, "gameplay_gate", None) is not None:
+            if self._scene_expired():
+                self._suppress_scene(draw=True)
+                return
+            if getattr(self, "_published_snapshot", None) is None:
+                return
+        validator = getattr(self, "target_validator", None)
+        if validator and (self._validated_target is None or validator.validate() != self._validated_target):
+            self._hide()
+            self._reset_capture()
+            return
+        last = getattr(self, "_last_view", None)
+        card_space = last is None or bool(last[0].panel.width and last[0].panel.height)
+        card_idle_hidden = bool(getattr(self, "_activity_idle_hidden", False))
+        card_hiding = bool(
+            isinstance(getattr(self, "_activity_anim", None), dict)
+            and self._activity_anim.get("mode") == "hide"
+        )
+        if (getattr(self, "settings", OverlaySettings()).visible and card_space
+                and getattr(self, "_card_available", False)
+                and not card_idle_hidden and not card_hiding):
+            target_opacity = float(getattr(self, "settings", OverlaySettings()).opacity)
+            event_seq = int(getattr(self, "_activity_event_seq", 0))
+            shown_seq = int(getattr(self, "_activity_shown_seq", 0))
+            recover_from = getattr(self, "_activity_recover_from", None)
+            self._activity_recover_from = None
+            has_layered = getattr(self, "_activity_layered_image", None) is not None
+            if not self._visible:
+                _LOG.info("show target=%s", self._target_handle() if hasattr(self, "_validated_target") else None)
+                if sys.platform == "win32":
+                    user32 = _private_win32_dll("user32")
+                    use_per_pixel = has_layered
+                    card_rect = getattr(self, "_card_native_rect", None)
+                    scale = float(getattr(self, "_card_scale", 1.0))
+                    offset_px = max(4, round(self._ACTIVITY_SHOW_SLIDE_PX * scale))
+                    if use_per_pixel:
+                        # Style hidden HWND -> atomically upload first premultiplied frame
+                        # (position + size + 0% alpha) via UpdateLayeredWindow BEFORE revealing
+                        # with ShowWindow(SW_SHOWNOACTIVATE) so there is ZERO blank/stale flash!
+                        hwnd, _ = _show_windows_overlay(
+                            self.root, user32, None, per_pixel_alpha=True, show_window=False,
+                        )
+                        first_init = self._native_hwnd is None
+                        if first_init:
+                            self._native_hwnd = hwnd
+                        self._activity_per_pixel_active = True
+                        if card_rect is not None:
+                            cx, cy, _cw, _ch = card_rect
+                            self._commit_activity_surface(cx + offset_px, cy, 0.0, upload=True)
+                        hwnd, style = _reveal_windows_overlay(self.root, hwnd, user32)
+                        if first_init:
+                            _LOG.info("overlay_hwnd=0x%X exstyle=0x%08X", self._native_hwnd, style)
+                    else:
+                        hwnd, style = _show_windows_overlay(
+                            self.root, user32, 0.0, per_pixel_alpha=False, show_window=True,
+                        )
+                        if self._native_hwnd is None:
+                            self._native_hwnd = hwnd
+                            _LOG.info("overlay_hwnd=0x%X exstyle=0x%08X", self._native_hwnd, style)
+                        self._activity_per_pixel_active = False
+                        if card_rect is not None:
+                            cx, cy, cw, ch = card_rect
+                            self.root.geometry(f"{cw}x{ch}+{cx + offset_px}+{cy}")
+                            _apply_native_window_bounds(self._native_hwnd, cx + offset_px, cy, cw, ch)
+                            apply_rounded_window_region(
+                                self._native_hwnd, cw, ch,
+                                getattr(self, "_card_round_radius", min(ch // 2, 20)),
+                            )
+                    self._visible = True
+                    self._activity_shown_seq = event_seq
+                    self._start_activity_show_anim(target_opacity)
+                elif not self.root.winfo_ismapped():
+                    self.root.deiconify()
+                    self._visible = True
+                    self._activity_shown_seq = event_seq
+                else:
+                    self._visible = True
+                    self._activity_shown_seq = event_seq
+            elif recover_from is not None:
+                start_alpha, start_dx = recover_from
+                self._activity_shown_seq = event_seq
+                if sys.platform == "win32" and getattr(self, "_activity_per_pixel_active", False) and has_layered:
+                    card_rect = getattr(self, "_card_native_rect", None)
+                    if card_rect is not None:
+                        self._commit_activity_surface(card_rect[0] + start_dx, card_rect[1], start_alpha, upload=True)
+                self._start_activity_show_anim(
+                    target_opacity,
+                    start_alpha=start_alpha,
+                    start_offset_px=start_dx,
+                )
+            elif event_seq != shown_seq:
+                self._activity_shown_seq = event_seq
+                if sys.platform == "win32" and getattr(self, "_activity_per_pixel_active", False) and has_layered:
+                    card_rect = getattr(self, "_card_native_rect", None)
+                    if card_rect is not None:
+                        scale = float(getattr(self, "_card_scale", 1.0))
+                        nudge_px = max(3, round(self._ACTIVITY_UPDATE_SLIDE_PX * scale))
+                        start_alpha = min(target_opacity, 0.55)
+                        self._commit_activity_surface(card_rect[0] + nudge_px, card_rect[1], start_alpha, upload=True)
+                self._start_activity_update_anim(target_opacity)
+            elif getattr(self, "_activity_anim", None) is None:
+                card_rect = getattr(self, "_card_native_rect", None)
+                if card_rect is not None:
+                    self._commit_activity_surface(card_rect[0], card_rect[1], target_opacity, upload=True)
+        elif self._visible and not card_hiding:
+            self._cancel_activity_anim()
+            self._withdraw(self.root, self._native_hwnd)
+            self._visible = False
+        bar_space = all(getattr(self, "_status_content_size", (0, 0)))
+        if hasattr(self, "status_root") and getattr(self, "status_settings", OverlaySettings()).visible and bar_space:
+            status_opacity = float(self.status_settings.opacity)
+            has_status_layered = getattr(self, "_status_layered_image", None) is not None
+            if not self._status_visible:
+                self._cancel_status_fade_anim()
+                if sys.platform == "win32":
+                    user32 = _private_win32_dll("user32")
+                    use_per_pixel = has_status_layered
+                    status_rect = getattr(self, "_status_native_rect", None)
+                    if use_per_pixel:
+                        # Style hidden HWND -> pre-paint initial 0% frame via UpdateLayeredWindow
+                        # BEFORE revealing so the Status Bar appears with zero first-frame flash.
+                        hwnd, _ = _show_windows_overlay(
+                            self.status_root, user32, None, per_pixel_alpha=True, show_window=False,
+                        )
+                        first_init = getattr(self, "_status_native_hwnd", None) is None
+                        if first_init:
+                            self._status_native_hwnd = hwnd
+                        self._status_per_pixel_active = True
+                        if status_rect is not None:
+                            sx, sy, sw, sh = status_rect
+                            self._status_anim_bottom_y = float(sy + sh)
+                            self._commit_status_surface(sx, sy, 0.0, upload=True)
+                        hwnd, style = _reveal_windows_overlay(self.status_root, hwnd, user32)
+                        if first_init:
+                            _LOG.info("status_bar_hwnd=0x%X exstyle=0x%08X", hwnd, style)
+                    else:
+                        hwnd, style = _show_windows_overlay(
+                            self.status_root, user32, 0.0, per_pixel_alpha=False, show_window=True,
+                        )
+                        if getattr(self, "_status_native_hwnd", None) is None:
+                            self._status_native_hwnd = hwnd
+                            _LOG.info("status_bar_hwnd=0x%X exstyle=0x%08X", hwnd, style)
+                        self._status_per_pixel_active = False
+                        if status_rect is not None:
+                            sx, sy, sw, sh = status_rect
+                            self._status_anim_bottom_y = float(sy + sh)
+                            if getattr(self, "_status_geometry", None):
+                                self.status_root.geometry(self._status_geometry)
+                            _apply_native_window_bounds(self._status_native_hwnd, sx, sy, sw, sh)
+                            radius = getattr(self, "_status_bar_radius", None) or min(sh // 2, 15)
+                            apply_rounded_window_region(self._status_native_hwnd, sw, sh, radius)
+                            self._status_applied_region = (sw, sh, radius)
+                    self._status_visible = True
+                    self._start_status_fade_anim(0.0, status_opacity, hide_on_complete=False)
+                elif not self.status_root.winfo_ismapped():
+                    self.status_root.deiconify()
+                    self._status_visible = True
+                else:
+                    self._status_visible = True
+            else:
+                cur_fade = getattr(self, "_status_fade_anim", None)
+                status_rect = getattr(self, "_status_native_rect", None)
+                if isinstance(cur_fade, dict) and cur_fade.get("hide_on_complete"):
+                    # Gameplay resumed mid-fade-out: smoothly reverse fade back in!
+                    resume_alpha = max(0.0, min(status_opacity, float(getattr(self, "_status_current_alpha", 0.0))))
+                    self._start_status_fade_anim(resume_alpha, status_opacity, hide_on_complete=False)
+                elif isinstance(cur_fade, dict) and not cur_fade.get("hide_on_complete"):
+                    # Preserve active fade-in or Row 2/3 expand/collapse fade; upload fresh pixels at current alpha.
+                    if (sys.platform == "win32" and getattr(self, "_status_per_pixel_active", False)
+                            and has_status_layered and status_rect is not None
+                            and getattr(self, "_status_slide_anim", None) is None):
+                        cur_a = max(0.0, min(status_opacity, float(getattr(self, "_status_current_alpha", 0.0))))
+                        self._commit_status_surface(status_rect[0], status_rect[1], cur_a, upload=True)
+                elif (sys.platform == "win32" and getattr(self, "_status_per_pixel_active", False)
+                        and has_status_layered and status_rect is not None
+                        and getattr(self, "_status_slide_anim", None) is None):
+                    self._commit_status_surface(status_rect[0], status_rect[1], status_opacity, upload=True)
+                elif not getattr(self, "_status_per_pixel_active", False):
+                    _set_native_window_alpha(getattr(self, "_status_native_hwnd", None), status_opacity)
+        elif getattr(self, "_status_visible", False):
+            self._cancel_status_slide_anim()
+            self._cancel_status_fade_anim()
+            self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
+            self._status_visible = False
+            self._status_anim_bottom_y = None
+            self._status_applied_region = None
+            self._status_current_alpha = 0.0
+
+    def _cancel_after(self, attr_name: str) -> None:
+        after_id = getattr(self, attr_name, None)
+        if after_id is not None:
+            setattr(self, attr_name, None)
+            root = getattr(self, "root", None)
+            if root is not None and hasattr(root, "after_cancel"):
+                try:
+                    root.after_cancel(after_id)
+                except Exception:
+                    pass
+
+    def _cancel_activity_anim(self) -> None:
+        self._cancel_after("_activity_anim_after_id")
+        self._activity_anim = None
+
+    def _cancel_status_slide_anim(self) -> None:
+        self._cancel_after("_status_slide_after_id")
+        self._status_slide_anim = None
+
+    def _cancel_status_fade_anim(self) -> None:
+        self._cancel_after("_status_fade_after_id")
+        self._status_fade_anim = None
+
+    def _now_monotonic(self) -> float:
+        clock = getattr(self, "_clock", None)
+        return float(clock()) if callable(clock) else time.monotonic()
+
+    def _activity_master_alpha(self, opacity: float) -> float:
+        """Map user opacity (default 0.80) to UpdateLayeredWindow SourceConstantAlpha.
+
+        The per-pixel RGBA ribbon already bakes translucent glass opacity into
+        the background while keeping the white circular icon disc & typography
+        opaque, so default ``opacity=0.80`` maps to master alpha ``1.0`` and
+        user opacity sliders scale proportionally below 0.80.
+        """
+        val = max(0.0, min(1.0, float(opacity)))
+        if getattr(self, "_activity_per_pixel_active", False):
+            return min(1.0, val / 0.80)
+        return val
+
+    def _commit_activity_surface(self, x: int, y: int, alpha: float, *, upload: bool = False) -> bool:
+        """Apply Activity Overlay position & opacity via ``UpdateLayeredWindow`` (or Tk fallback)."""
+        hwnd = getattr(self, "_native_hwnd", None)
+        card_rect = getattr(self, "_card_native_rect", None)
+        self._activity_current_alpha = float(alpha)
+        if card_rect is not None:
+            self._activity_current_dx = int(x) - int(card_rect[0])
+        layered_img = getattr(self, "_activity_layered_image", None)
+        surface = getattr(self, "_activity_layered_surface", None)
+        per_pixel = bool(
+            sys.platform == "win32"
+            and getattr(self, "_activity_per_pixel_active", False)
+            and layered_img is not None
+            and surface is not None
+            and isinstance(hwnd, int) and hwnd > 0
+        )
+        if per_pixel:
+            pad = int(getattr(self, "_activity_layered_pad", 0))
+            lx, ly = int(x) - pad, int(y) - pad
+            master_a = self._activity_master_alpha(alpha)
+            if upload or not surface.ready:
+                return surface.commit(
+                    hwnd, layered_img, lx, ly,
+                    alpha=master_a,
+                    content_key=getattr(self, "_activity_layered_key", None),
+                )
+            return surface.update_transform(hwnd, lx, ly, alpha=master_a)
+        _set_native_window_alpha(hwnd, alpha)
+        if card_rect is not None:
+            _apply_native_window_bounds(hwnd, int(x), int(y), int(card_rect[2]), int(card_rect[3]))
+        return False
+
+    def _start_activity_show_anim(
+        self,
+        target_opacity: float,
+        *,
+        start_alpha: float = 0.0,
+        start_offset_px: int | None = None,
+        now: float | None = None,
+    ) -> None:
+        self._cancel_activity_anim()
+        card_rect = getattr(self, "_card_native_rect", None)
+        if card_rect is None:
+            _set_native_window_alpha(getattr(self, "_native_hwnd", None), target_opacity)
+            self._activity_current_alpha = float(target_opacity)
+            self._activity_current_dx = 0
+            return
+        scale = float(getattr(self, "_card_scale", 1.0))
+        offset_px = (
+            max(4, round(self._ACTIVITY_SHOW_SLIDE_PX * scale))
+            if start_offset_px is None
+            else int(start_offset_px)
+        )
+        start_time = self._now_monotonic() if now is None else float(now)
+        self._activity_anim = {
+            "mode": "show",
+            "started_at": start_time,
+            "duration": self._ACTIVITY_SHOW_ANIM_S,
+            "start_alpha": float(start_alpha),
+            "target_alpha": float(target_opacity),
+            "base_rect": card_rect,
+            "offset_px": offset_px,
+        }
+        self._step_activity_anim(now=start_time)
+
+    def _start_activity_update_anim(self, target_opacity: float, *, now: float | None = None) -> None:
+        """Crisp 120ms micro-nudge/cross-fade when a new banner replaces an active card."""
+        self._cancel_activity_anim()
+        card_rect = getattr(self, "_card_native_rect", None)
+        if card_rect is None:
+            _set_native_window_alpha(getattr(self, "_native_hwnd", None), target_opacity)
+            self._activity_current_alpha = float(target_opacity)
+            self._activity_current_dx = 0
+            return
+        scale = float(getattr(self, "_card_scale", 1.0))
+        offset_px = max(3, round(self._ACTIVITY_UPDATE_SLIDE_PX * scale))
+        start_alpha = min(float(target_opacity), 0.55)
+        start_time = self._now_monotonic() if now is None else float(now)
+        self._activity_anim = {
+            "mode": "update",
+            "started_at": start_time,
+            "duration": self._ACTIVITY_UPDATE_ANIM_S,
+            "start_alpha": start_alpha,
+            "target_alpha": float(target_opacity),
+            "base_rect": card_rect,
+            "offset_px": offset_px,
+        }
+        self._step_activity_anim(now=start_time)
+
+    def _start_activity_hide_anim(self, *, now: float | None = None) -> None:
+        if not getattr(self, "_visible", False):
+            self._activity_idle_hidden = True
+            return
+        existing = getattr(self, "_activity_anim", None)
+        if isinstance(existing, dict) and existing.get("mode") == "hide":
+            return
+        self._cancel_activity_anim()
+        card_rect = getattr(self, "_card_native_rect", None)
+        cur_alpha = float(getattr(self, "_activity_current_alpha", 0.0))
+        start_opacity = cur_alpha if cur_alpha > 0.01 else float(getattr(getattr(self, "settings", None), "opacity", 0.80))
+        scale = float(getattr(self, "_card_scale", 1.0))
+        offset_px = max(4, round(self._ACTIVITY_HIDE_SLIDE_PX * scale))
+        start_time = self._now_monotonic() if now is None else float(now)
+        if card_rect is None:
+            self._withdraw(self.root, getattr(self, "_native_hwnd", None))
+            self._visible = False
+            self._activity_idle_hidden = True
+            self._activity_current_alpha = 0.0
+            self._activity_current_dx = 0
+            return
+        self._activity_anim = {
+            "mode": "hide",
+            "started_at": start_time,
+            "duration": self._ACTIVITY_HIDE_ANIM_S,
+            "start_alpha": start_opacity,
+            "target_alpha": 0.0,
+            "base_rect": card_rect,
+            "offset_px": offset_px,
+        }
+        self._step_activity_anim(now=start_time)
+
+    def _step_activity_anim(self, *, now: float | None = None) -> bool:
+        """Advance one lightweight Win32 fade/glide tick (zero PIL redraws)."""
+        self._activity_anim_after_id = None
+        anim = getattr(self, "_activity_anim", None)
+        if not isinstance(anim, dict) or getattr(self, "_stopped", False):
+            return False
+        cur = self._now_monotonic() if now is None else float(now)
+        duration = max(0.01, float(anim["duration"]))
+        progress = max(0.0, min(1.0, (cur - float(anim["started_at"])) / duration))
+        eased = _ease_out_cubic(progress)
+        mode = anim["mode"]
+        bx, by, bw, bh = anim["base_rect"]
+        offset = int(anim["offset_px"])
+        hwnd = getattr(self, "_native_hwnd", None)
+        if mode == "hide":
+            alpha = float(anim["start_alpha"]) * (1.0 - eased)
+            dx = round(offset * eased)
+        else:
+            alpha = float(anim["start_alpha"]) + (float(anim["target_alpha"]) - float(anim["start_alpha"])) * eased
+            dx = round(offset * (1.0 - eased))
+        self._commit_activity_surface(bx + dx, by, alpha, upload=False)
+        if progress >= 1.0:
+            self._activity_anim = None
+            if mode == "hide":
+                self._withdraw(self.root, hwnd)
+                self._visible = False
+                self._activity_idle_hidden = True
+                self._activity_current_alpha = 0.0
+                self._activity_current_dx = 0
+            else:
+                self._commit_activity_surface(bx, by, float(anim["target_alpha"]), upload=False)
+            return False
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            self._activity_anim_after_id = root.after(self._ANIM_TICK_MS, self._step_activity_anim)
+        return True
+
+    def _check_activity_idle_hide(self, *, now: float | None = None) -> bool:
+        """Auto-hide the Activity Overlay cleanly after >= 30s without a new local banner."""
+        idle_limit = getattr(self, "activity_idle_hide_seconds", None)
+        if idle_limit is None or idle_limit <= 0:
+            return False
+        last_banner_at = getattr(self, "_last_banner_at", None)
+        if last_banner_at is None:
+            return False
+        if getattr(self, "_activity_idle_hidden", False):
+            return True
+        cur = self._now_monotonic() if now is None else float(now)
+        if (cur - last_banner_at) < float(idle_limit):
+            return False
+        if getattr(self, "_visible", False):
+            self._start_activity_hide_anim(now=cur)
+        else:
+            self._activity_idle_hidden = True
+        return True
+
+    def _current_status_anim_bottom(self, *, now: float | None = None) -> float | None:
+        anim = getattr(self, "_status_slide_anim", None)
+        if isinstance(anim, dict):
+            cur = self._now_monotonic() if now is None else float(now)
+            duration = max(0.01, float(anim["duration"]))
+            progress = max(0.0, min(1.0, (cur - float(anim["started_at"])) / duration))
+            eased = _ease_out_cubic(progress)
+            return float(anim["start_bottom"]) + (float(anim["target_bottom"]) - float(anim["start_bottom"])) * eased
+        return getattr(self, "_status_anim_bottom_y", None)
+
+    def _start_status_slide_anim(self, start_bottom: float, target_bottom: float, *, now: float | None = None) -> None:
+        self._cancel_status_slide_anim()
+        start_time = self._now_monotonic() if now is None else float(now)
+        self._status_slide_anim = {
+            "started_at": start_time,
+            "duration": self._STATUS_SLIDE_ANIM_S,
+            "start_bottom": float(start_bottom),
+            "target_bottom": float(target_bottom),
+        }
+        self._step_status_slide(now=start_time)
+
+    def _status_master_alpha(self, opacity: float) -> float:
+        """Map user Status Bar opacity (default 0.80) to UpdateLayeredWindow SourceConstantAlpha."""
+        val = max(0.0, min(1.0, float(opacity)))
+        if getattr(self, "_status_per_pixel_active", False):
+            return min(1.0, val / 0.80)
+        return val
+
+    def _commit_status_surface(self, x: int, y: int, alpha: float, *, upload: bool = False) -> bool:
+        """Apply Status Bar position & opacity via 32-bit UpdateLayeredWindow (or Tk fallback)."""
+        hwnd = getattr(self, "_status_native_hwnd", None)
+        status_rect = getattr(self, "_status_native_rect", None)
+        self._status_current_alpha = float(alpha)
+        layered_img = getattr(self, "_status_layered_image", None)
+        surface = getattr(self, "_status_layered_surface", None)
+        per_pixel = bool(
+            sys.platform == "win32"
+            and getattr(self, "_status_per_pixel_active", False)
+            and layered_img is not None
+            and surface is not None
+            and isinstance(hwnd, int) and hwnd > 0
+        )
+        if per_pixel:
+            master_a = self._status_master_alpha(alpha)
+            if upload or not surface.ready:
+                return surface.commit(
+                    hwnd, layered_img, int(x), int(y),
+                    alpha=master_a,
+                    content_key=getattr(self, "_status_layered_key", None),
+                )
+            return surface.update_transform(hwnd, int(x), int(y), alpha=master_a)
+        _set_native_window_alpha(hwnd, alpha)
+        if status_rect is not None:
+            _apply_native_window_bounds(hwnd, int(x), int(y), int(status_rect[2]), int(status_rect[3]))
+        return False
+
+    def _step_status_slide(self, *, now: float | None = None) -> bool:
+        """Advance one smooth cubic ease-out vertical slide frame for the Status Bar."""
+        self._status_slide_after_id = None
+        anim = getattr(self, "_status_slide_anim", None)
+        if not isinstance(anim, dict) or getattr(self, "_stopped", False) or not getattr(self, "_status_visible", False):
+            self._status_slide_anim = None
+            return False
+        native_rect = getattr(self, "_status_native_rect", None)
+        if native_rect is None:
+            self._status_slide_anim = None
+            return False
+        sx, _target_y, sw, sh = native_rect
+        cur = self._now_monotonic() if now is None else float(now)
+        duration = max(0.01, float(anim["duration"]))
+        progress = max(0.0, min(1.0, (cur - float(anim["started_at"])) / duration))
+        eased = _ease_out_cubic(progress)
+        cur_bottom = float(anim["start_bottom"]) + (float(anim["target_bottom"]) - float(anim["start_bottom"])) * eased
+        self._status_anim_bottom_y = cur_bottom
+        cur_y = round(cur_bottom) - sh
+        alpha = float(getattr(self, "_status_current_alpha", 0.0) or getattr(getattr(self, "status_settings", None), "opacity", 0.80))
+        if getattr(self, "_status_per_pixel_active", False):
+            self._commit_status_surface(sx, cur_y, alpha, upload=False)
+        else:
+            hwnd = getattr(self, "_status_native_hwnd", None)
+            _apply_native_window_bounds(hwnd, sx, cur_y, sw, sh)
+        if progress >= 1.0:
+            self._status_anim_bottom_y = float(anim["target_bottom"])
+            self._status_slide_anim = None
+            return False
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            self._status_slide_after_id = root.after(self._ANIM_TICK_MS, self._step_status_slide)
+        return True
+
+    def _start_status_fade_anim(
+        self,
+        start_alpha: float,
+        target_alpha: float,
+        *,
+        hide_on_complete: bool = False,
+        now: float | None = None,
+    ) -> None:
+        self._cancel_status_fade_anim()
+        start_time = self._now_monotonic() if now is None else float(now)
+        self._status_fade_anim = {
+            "started_at": start_time,
+            "duration": self._STATUS_FADE_ANIM_S,
+            "start_alpha": float(start_alpha),
+            "target_alpha": float(target_alpha),
+            "hide_on_complete": bool(hide_on_complete),
+        }
+        self._step_status_fade(now=start_time)
+
+    def _step_status_fade(self, *, now: float | None = None) -> bool:
+        """Advance one lightweight Win32 alpha fade tick for Status Bar transitions."""
+        self._status_fade_after_id = None
+        anim = getattr(self, "_status_fade_anim", None)
+        if not isinstance(anim, dict) or getattr(self, "_stopped", False):
+            self._status_fade_anim = None
+            return False
+        cur = self._now_monotonic() if now is None else float(now)
+        duration = max(0.01, float(anim["duration"]))
+        progress = max(0.0, min(1.0, (cur - float(anim["started_at"])) / duration))
+        eased = _ease_out_cubic(progress)
+        alpha = float(anim["start_alpha"]) + (float(anim["target_alpha"]) - float(anim["start_alpha"])) * eased
+        hwnd = getattr(self, "_status_native_hwnd", None)
+        native_rect = getattr(self, "_status_native_rect", None)
+        if getattr(self, "_status_per_pixel_active", False) and native_rect is not None:
+            sx, sy, _sw, sh = native_rect
+            cur_bottom = getattr(self, "_status_anim_bottom_y", None)
+            cur_y = (round(cur_bottom) - sh) if cur_bottom is not None else sy
+            self._commit_status_surface(sx, cur_y, alpha, upload=False)
+        else:
+            self._status_current_alpha = alpha
+            _set_native_window_alpha(hwnd, alpha)
+        if progress >= 1.0:
+            self._status_fade_anim = None
+            if anim.get("hide_on_complete"):
+                self._cancel_status_slide_anim()
+                if hasattr(self, "status_root"):
+                    self._withdraw(self.status_root, hwnd)
+                self._status_visible = False
+                self._status_draw_key = self._status_rect = None
+                self._status_anim_bottom_y = None
+                self._status_applied_region = None
+                self._status_current_alpha = 0.0
+            return False
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            self._status_fade_after_id = root.after(self._ANIM_TICK_MS, self._step_status_fade)
+        return True
+
+    @staticmethod
+    def _withdraw(root, hwnd) -> None:
+        try:
+            if sys.platform == "win32" and hwnd is not None:
+                user32 = _private_win32_dll("user32")
+                user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+                user32.ShowWindow.restype = wintypes.BOOL
+                user32.ShowWindow(wintypes.HWND(hwnd), 0)
+        finally:
+            root.withdraw()
+
+    def _hide(self) -> None:
+        """Withdraw every overlay surface, including the native topmost HWND."""
+        self._cancel_activity_anim()
+        self._cancel_status_slide_anim()
+        self._cancel_status_fade_anim()
+        self._published_snapshot = None
+        self._published_scene_stamp = None
+        self._status_content_size = (0, 0)
+        self._status_draw_key = self._status_rect = None
+        self._status_anim_bottom_y = None
+        self._status_applied_region = None
+        try:
+            self._withdraw(self.root, self._native_hwnd)
+        finally:
+            self._visible = False
+            self._card_available = False
+        if hasattr(self, "status_root"):
+            try:
+                self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
+            finally:
+                self._status_visible = False
+
+    def _hide_activity(self) -> None:
+        """Withdraw only the activity card; keep the independent status bar."""
+        self._cancel_activity_anim()
+        root = getattr(self, "root", None)
+        if root is not None:
+            self._withdraw(root, getattr(self, "_native_hwnd", None))
+        # Clear the canvas for Tk hosts as well as withdrawing its wrapper.
+        # The draw is not visible while the card is unavailable, but avoids
+        # stale pixels if a host reuses the canvas before the next banner.
+        last = getattr(self, "_last_view", None)
+        if hasattr(self, "_canvas"):
+            self._canvas.delete("all")
+            self._activity_draw_key = self._activity_image = None
+        elif last is not None and hasattr(self, "_draw"):
+            try:
+                self._draw(ActivityPanelRenderer(last[0]).render(last[1], None))
+            except Exception:
+                _LOG.debug("activity card clear failed", exc_info=True)
+        self._visible = False
+        self._card_available = False
+
+    def _schedule_refresh(self) -> None:
+        if not self._stopped:
+            delay = self.refresh_ms
+            if getattr(self, "_executor", None):
+                # Fast OCR still respects the configured cadence. If a slow
+                # pass has overrun it, drain again on the next Tk turn.
+                remaining = math.ceil((self._next_poll - time.monotonic()) * 1000)
+                delay = 15 if self._pending else min(35, max(1, remaining))
+            self.root.after(delay, self.refresh)
+
+    def _validate_target(self) -> WindowIdentity | None:
+        if self.target_validator is None:
+            handle = self._target_handle()
+            if handle is None:
+                return WindowIdentity(0, 0, "", "", alive=False, visible=False)
+            return WindowIdentity(handle, 0, "", "")
+        target = self.target_validator.validate()
+        if target is None:
+            return None
+        if self._validated_target is not None and target != self._validated_target:
+            self._hide()
+            self._reset_capture()
+        if getattr(self, "_history", None) is not None:
+            self._attach_process(target, foreground=True)
+            if self._process_session is None or self._process_session.pid != target.process_id:
+                return None
+        self._validated_target = target
+        # Pin the capture provider to the identity just validated. This keeps
+        # a title-based capture from independently selecting a browser HWND.
+        capture = getattr(self.observer, "_capture", None)
+        if capture is not None and hasattr(capture, "window_handle"):
+            if getattr(capture, "window_handle", None) != target.hwnd:
+                close = getattr(capture, "close", None)
+                if close is not None:
+                    close()
+                capture.window_handle = target.hwnd
+        return target
+
+    def _attach_process(self, target: WindowIdentity, *, foreground: bool) -> None:
+        active = self._process_session
+        if active is not None:
+            return
+        process = None
+        try:
+            process = WindowsProcess(target.process_id)
+            created, token = process.identity
+        except OSError:
+            if process:
+                process.close()
+            process = None
+            if not foreground:
+                return
+            created = token = None
+        try:
+            if process and process.exit_time() is not None:
+                process.close()
+                return
+            observed_at = utcnow()
+            session = self._history.attach(target.process_id, created, observed_at=observed_at,
+                                           monotonic=self._clock(), process_token=token)
+            ledger = ActivityLedger(session.started_at, stamina_profile=getattr(self, "stamina_profile", None),
+                                    process_session_id=session.session_id,
+                                    price_lookup=self._lookup_fauna_sell_value)
+            ledger.ensure_server_day(observed_at)
+            status_id = self._open_status_session(session, ledger.server_day_key, observed_at)
+            ledger.status_session_id = status_id
+            status_origin = None
+            if status_id:
+                started_at = self._history.status_started_at(status_id)
+                status_origin = self._clock() - max(0.0, (observed_at - started_at).total_seconds())
+                # A receipt can be committed just before a monitor interruption.
+                # Restore the HUD at its checkpoint, then apply newer pairs once.
+                metrics = self._history.status_metrics(status_id)
+                through_frame = metrics.get("through_frame")
+                if not through_frame:
+                    ledger.restore_hud_metrics(metrics, at=observed_at)
+                for event in self._history.events(session.session_id, status_session_id=status_id):
+                    ledger.project(event)
+                    if event.frame_id == through_frame:
+                        ledger.restore_hud_metrics(metrics, at=observed_at)
+                ledger.invalidate_hud_continuity()
+            elif ledger.stamina_profile is None or not ledger.stamina_profile.configured:
+                for event in self._history.events(session.session_id, unscoped_only=True):
+                    ledger.project(event)
+                if ledger.stamina_profile is None:
+                    ledger.restore_hud_metrics(self._history.session_metrics(session.session_id), at=observed_at)
+            ledger.restore_presence(self._history.banner_active(session), self._history.active_banner_ids(session))
+        except Exception:
+            if process:
+                process.close()
+            raise
+        self._process, self._process_session, self._ledger = process, session, ledger
+        self._hud_metrics = None
+        self._capture_server_day = None
+        if target.process_id and target.process_id != getattr(self, "_last_uid_process_pid", None):
+            self._last_uid_process_pid = target.process_id
+            self.trigger_uid_rescan(clear_lock=True)
+        self._status_session_id = status_id
+        self._status_session_uid = (
+            self._history.status_session_uid(status_id) if (status_id and self._history is not None) else None
+        )
+        self._status_session_started_monotonic = status_origin
+        self._clear_current_status()
+        if ledger.last_event:
+            ledger.last_event = self._activity_metadata(ledger.last_event)
+            self._catch_retention.record(ledger.last_event)
+            self._last_banner_at = self._clock()
+            self._activity_idle_hidden = False
+        _LOG.info("session_open=%s source=%s elapsed=%.1f restored=%d", session.session_id,
+                  session.start_source, session.elapsed(self._clock()), ledger.event_count)
+        if process and self._history.path != ":memory:":
+            try:
+                process.keep_exit_watch(self._history, session)
+            except OSError:
+                _LOG.exception("exit watcher unavailable; tracking continues in overlay")
+        if self._history.path != ":memory:":
+            for historical in self._history.sessions():
+                if historical["session_id"] == session.session_id or historical["end_source"] is not None:
+                    continue
+                if historical["pid"] == session.pid:
+                    self._history.finish_untracked(historical["session_id"])
+                    continue
+                try:
+                    previous = WindowsProcess(historical["pid"])
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) == 87:
+                        self._history.finish_untracked(historical["session_id"])
+                else:
+                    previous.close()
+
+    def _sync_process(self) -> None:
+        if getattr(self, "_history", None) is None or self.target_validator is None:
+            return
+        session = self._process_session
+        if self._process is not None:
+            ended = self._process.exit_time()
+            if ended is None:
+                return
+            self._history.finish(session, ended, self._clock(), source="win32_process_exit")
+            self._process.close()
+            self._process = None
+            self._process_session = None
+            self._status_session_id = self._status_session_started_monotonic = None
+            self._clear_current_status()
+            _LOG.info("session_exit=%s ended_at=%s", session.session_id, ended.isoformat())
+        if self._clock() < self._next_discovery:
+            return
+        self._next_discovery = self._clock() + 1
+        discovered = self.target_validator.discover()
+        if session and self._process_session and discovered and discovered.process_id != session.pid:
+            self._history.finish_untracked(session.session_id)
+            self._process_session = None
+        if discovered:
+            self._attach_process(discovered, foreground=False)
+
+    def _target_handle(self) -> int | None:
+        if self._validated_target is not None:
+            return self._validated_target.hwnd
+        if self.window_handle is not None:
+            return self.window_handle
+        return getattr(getattr(self.observer, "_capture", None), "active_window_handle", None)
+
+    def _layout_for(self, observation: FishingObservation) -> OverlayLayout:
+        width = observation.frame_width or self._last_frame_size[0]
+        height = observation.frame_height or self._last_frame_size[1]
+        self._last_frame_size = (width, height)
+        handle = self._target_handle()
+        bounds = window_client_bounds(handle) if handle else None
+        work, dpi = window_display_metrics(handle) if bounds else (None, None)
+        if dpi is None:
+            root = getattr(self, "root", None)
+            dpi = float(root.tk.call("tk", "scaling")) * 72 if root else 96
+        dock_tier = getattr(self, "_status_dock_tier", STATUS_DOCK_DEFAULT)
+        if (getattr(self, "_farm_toolbar_visible", False)
+                or getattr(getattr(self, "_hud_metrics", None), "farm", None) is not None):
+            dock_tier = STATUS_DOCK_ABOVE_FARM
+        elif dock_tier not in STATUS_DOCK_TIERS:
+            dock_tier = STATUS_DOCK_DEFAULT
+        return OverlayLayout.fit_window(
+            Rect(*(bounds or (0, 0, width, height))), work, dpi,
+            getattr(self, "settings", OverlaySettings()),
+            getattr(self, "status_settings", default_status_bar_settings()),
+            status_dock_tier=dock_tier,
+        )
+
+    def _position(self, layout: OverlayLayout) -> None:
+        if not layout.panel.width or not layout.panel.height:
+            return
+        origin_x, origin_y = layout.origin
+        w, h = layout.panel.width, layout.panel.height
+        card_x = layout.panel.x
+        if layout.screen_width > 0:
+            max_x = max(0, layout.screen_width - w)
+            card_x = min(max(0, card_x), max_x)
+        x, y = origin_x + card_x, origin_y + layout.panel.y
+        radius = min(h // 2, round(20 * layout.scale))
+        self._card_native_rect = (x, y, w, h)
+        self._card_round_radius = radius
+        self._card_scale = layout.scale
+        has_layered = bool(
+            sys.platform == "win32"
+            and getattr(self, "_activity_layered_image", None) is not None
+        )
+        per_pixel = bool(has_layered and getattr(self, "_activity_per_pixel_active", False))
+        if not has_layered:
+            self.root.geometry(f"{w}x{h}+{x}+{y}")
+        hwnd = getattr(self, "_native_hwnd", None)
+        anim_pending = (
+            getattr(self, "_activity_anim", None) is not None
+            or getattr(self, "_activity_recover_from", None) is not None
+            or int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_shown_seq", 0))
+        )
+        if not anim_pending:
+            if per_pixel and getattr(self, "_visible", False):
+                target_opacity = float(getattr(getattr(self, "settings", None), "opacity", 0.80))
+                self._commit_activity_surface(x, y, target_opacity, upload=True)
+            elif not per_pixel:
+                _apply_native_window_bounds(hwnd, x, y, w, h)
+        if not has_layered:
+            apply_rounded_window_region(hwnd, w, h, radius)
+
+    def _position_status_bar(self, layout: OverlayLayout) -> None:
+        self._status_rect = None
+        origin_x, origin_y = layout.origin
+        lane = layout.status_bar
+        width, height = getattr(self, "_status_content_size", (0, 0))
+        if lane is None or not (0 < width <= lane.width and 0 < height <= lane.height):
+            if width and height:
+                self._status_draw_key = None
+            self._cancel_status_slide_anim()
+            self._cancel_status_fade_anim()
+            self._status_content_size = (0, 0)
+            self._status_geometry = None
+            self._status_native_rect = None
+            self._status_anim_bottom_y = None
+            if getattr(self, "_status_visible", False) and hasattr(self, "status_root"):
+                self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
+                self._status_visible = False
+                self._status_applied_region = None
+            return
+        x = lane.x
+        if self.status_settings.position_mode == "safe":
+            x += (lane.width - width) // 2
+        anchor_bottom = lane.bottom
+        y = anchor_bottom - height
+        x += origin_x
+        y += origin_y
+        target_bottom = anchor_bottom + origin_y
+        prev_rect = getattr(self, "_status_native_rect", None)
+        prev_h = prev_rect[3] if prev_rect is not None else height
+        self._status_rect = Rect(x - origin_x, y - origin_y, width, height)
+        self._status_anchor_bottom = target_bottom
+        self._status_native_rect = (x, y, width, height)
+        geometry = f"{width}x{height}+{x}+{y}"
+        hwnd = getattr(self, "_status_native_hwnd", None)
+        per_pixel = bool(
+            sys.platform == "win32"
+            and getattr(self, "_status_layered_image", None) is not None
+            and (getattr(self, "_status_per_pixel_active", False) or not getattr(self, "_status_visible", False))
+        )
+        radius = getattr(self, "_status_bar_radius", None) or min(height // 2, round(15 * layout.scale))
+        if not per_pixel:
+            region = (width, height, radius)
+            if region != getattr(self, "_status_applied_region", None):
+                apply_rounded_window_region(hwnd, width, height, radius)
+                self._status_applied_region = region
+        target_opacity = float(getattr(getattr(self, "status_settings", None), "opacity", 0.80))
+        if geometry != getattr(self, "_status_geometry", None):
+            self._status_geometry = geometry
+            current_bottom = self._current_status_anim_bottom()
+            height_changed = prev_h != height
+            if (getattr(self, "_status_visible", False)
+                    and current_bottom is not None
+                    and abs(target_bottom - current_bottom) >= 2.0):
+                # Smoothly glide vertically between dock tiers via cubic
+                # ease-out ticks (zero withdraw/redraw).
+                if per_pixel:
+                    cur_y = round(current_bottom) - height
+                    self._commit_status_surface(x, cur_y, self._status_current_alpha or target_opacity, upload=True)
+                self._start_status_slide_anim(current_bottom, float(target_bottom))
+            elif getattr(self, "_status_visible", False) and height_changed and per_pixel:
+                # Smooth row expand/collapse glide + soft alpha settle (bottom-anchored).
+                self._cancel_status_slide_anim()
+                start_bottom = float(target_bottom) + (8.0 if height > prev_h else -6.0) * layout.scale
+                self._commit_status_surface(x, round(start_bottom) - height, target_opacity * 0.78, upload=True)
+                self._start_status_slide_anim(start_bottom, float(target_bottom))
+                self._start_status_fade_anim(target_opacity * 0.78, target_opacity, hide_on_complete=False)
+            else:
+                self._cancel_status_slide_anim()
+                self._status_anim_bottom_y = float(target_bottom)
+                if per_pixel and getattr(self, "_status_visible", False):
+                    self._commit_status_surface(x, y, target_opacity, upload=True)
+                else:
+                    self.status_root.geometry(geometry)
+                    _apply_native_window_bounds(hwnd, x, y, width, height)
+        elif per_pixel and getattr(self, "_status_visible", False) and getattr(self, "_status_slide_anim", None) is None:
+            self._commit_status_surface(x, y, target_opacity, upload=True)
+
+    def _load_cached_icon(self, asset_path: str | None, max_size: int):
+        """Load and downscale a verified local PNG/GIF icon once per size."""
+        if not asset_path:
+            return None
+        key = (asset_path, max(16, int(max_size)))
+        cache = getattr(self, "_icon_cache", None)
+        if cache is None:
+            cache = self._icon_cache = {}
+        if key in cache:
+            return cache[key]
+        import tkinter as tk
+        try:
+            image = None
+            if pil_available() and is_tk_widget(self.root):
+                try:
+                    image = load_crisp_icon_photo(asset_path, key[1], master=self.root)
+                except Exception:
+                    image = None
+            if image is None:
+                image = tk.PhotoImage(master=self.root, file=asset_path)
+                largest = max(image.width(), image.height())
+                if largest > key[1]:
+                    reduction = max(1, math.ceil(largest / key[1]))
+                    image = image.subsample(reduction)
+            if len(cache) >= 64:
+                cache.clear()
+            cache[key] = image
+            return image
+        except (tk.TclError, OSError):
+            _LOG.warning("catalog image could not be decoded: %s", asset_path)
+            return None
+
+    def _draw(self, render: OverlayRender) -> None:
+        tokens = getattr(self, "_theme_tokens", None) or resolve_theme(
+            getattr(getattr(self, "settings", None), "theme", "system")
+        )
+        ui_font = getattr(self, "_ui_font_family", None) or tokens.font_family
+        activity_key = (render, tokens, ui_font)
+        if render.surface == "activity" and activity_key == getattr(self, "_activity_draw_key", None):
+            return
+        self._activity_draw_key = None
+        if not render.lines or render.panel.width < 64 or render.panel.height < 32:
+            self._canvas.delete("all")
+            self._activity_card_width = self._activity_card_height = 0
+            self._activity_image = None
+            self._activity_bg_image = None
+            return
+        if render.surface == "activity":
+            self._draw_activity(render)
+            self._activity_draw_key = activity_key
+            return
+        canvas = self._canvas
+        width, height = render.panel.width, render.panel.height
+        canvas.configure(width=width, height=height, background=tokens.surface, highlightthickness=0)
+        canvas.delete("all")
+        gold = render.surface != "activity" and any("viền vàng" in line for line in render.lines)
+        accent = render.accent or ("#FFCE73" if gold else tokens.accent)
+        canvas.create_rectangle(0, 0, 4, height, fill=accent, outline="")
+        icon, _, header = render.lines[0].partition(" ")
+        canvas.create_text(25, 21, text=icon, fill=accent, font=("Segoe UI Emoji", -16))
+        from tkinter.font import Font
+        size = -12 if width > 210 else -10
+        metrics = Font(root=self.root, family=ui_font, size=size, weight="bold")
+        canvas.create_text(43, 21, anchor="w", text=_fit_label(header, width - 48, metrics.measure),
+                           fill=accent, font=(ui_font, size, "bold"))
+        canvas.create_line(16, 39, width-16, 39, fill=tokens.border)
+        compact = height < 180 or width < 260
+        y = 43 if compact else 47
+        self._activity_image = None
+        if render.asset_path and not compact:
+            self._activity_image = self._load_cached_icon(render.asset_path, 40)
+            if self._activity_image is not None:
+                canvas.create_image(width - 16, y, anchor="ne", image=self._activity_image)
+        for index, line in enumerate(render.lines[1:]):
+            for source, label in (("🐟 Fish:", "Cá ·"), ("🗺 Habitat:", "Nơi xuất hiện ·"),
+                                  ("# Catches:", "Số lượng ·"), ("⏱ Session:", "Lượt bắt ·"),
+                                  ("⚡ Stamina:", "Thể lực ·"), ("🍎 Food:", "Thức ăn ·")):
+                line = line.replace(source, label)
+            size = 12 if compact else (19 if index == 0 else 14)
+            available = width - (76 if self._activity_image and y < 87 else 30)
+            item = canvas.create_text(16, y, anchor="nw", text=line, width=available,
+                                      fill=tokens.foreground if not index else tokens.muted,
+                                      font=(ui_font, -size, "bold" if not index else "normal"))
+            bottom = canvas.bbox(item)[3]
+            if bottom > height - 3 or canvas.bbox(item)[2] > width:
+                canvas.delete(item)
+                break
+            y = bottom + (2 if compact else 5)
+
+    def _draw_activity(self, render: OverlayRender) -> None:
+        canvas = self._canvas
+        max_width, max_height = render.panel.width, render.panel.height
+        width = max_width
+        self._activity_card_height = self._activity_card_width = 0
+        canvas.delete("all")
+        self._activity_image = None
+        self._activity_bg_image = None
+        self._activity_layered_image = None
+        self._activity_layered_pad = 0
+        self._activity_layered_key = None
+        if not render.lines or width < 64 or max_height < 32:
+            return
+        scale = render.scale
+        tokens = getattr(self, "_theme_tokens", None) or resolve_theme(
+            getattr(getattr(self, "settings", None), "theme", "system")
+        )
+        ui_font = getattr(self, "_ui_font_family", None) or tokens.font_family
+        is_dark = int(tokens.surface.lstrip("#")[0:2], 16) < 128
+        # Authentic Petit Planet borderless banner-ribbon card:
+        # plump semicircular left cap tightly hugging the circular warm-white
+        # icon disc (~4-5px snug cuff) + crisp 1-2 line semantic stack +
+        # smooth per-pixel horizontal opacity fade-out tail dissolving to 0%.
+        pad_x = min(round(5 * scale), max(2, width // 14))
+        pad_y = min(round(7.5 * scale), max(2, max_height // 9))
+        left_pad = pad_x
+        right_pad = pad_x
+        accent = render.accent or tokens.accent
+        canvas.configure(background=tokens.background, highlightthickness=0)
+        use_pil = pil_available() and is_tk_widget(canvas) and is_tk_widget(getattr(self, "root", None))
+        chrome = ActivityChromeLayout()
+
+        if render.compact_activity:
+            from tkinter.font import Font
+
+            tier_style = resolve_activity_tier_style(render.activity_tier, is_dark=is_dark)
+            title_fill = tier_style.title if tier_style is not None else tokens.foreground
+            detail_fill = (
+                tier_style.metadata
+                if tier_style is not None
+                else (tokens.accent if is_dark else tokens.muted)
+            )
+            has_sparkle = bool(tier_style is not None and tier_style.sparkle_primary)
+
+            if render.asset_path and max_width >= 150 * scale:
+                self._activity_image = self._load_cached_icon(render.asset_path, round(44 * scale))
+
+            fallback_sprite_key = (
+                render.activity_sprite_key
+                if (self._activity_image is None and use_pil and max_width >= 150 * scale)
+                else None
+            )
+
+            # Strip redundant leading activity emoji when a real verified PNG
+            # icon or 2x cozy sprite medallion is displayed right next to the title.
+            raw_title = render.lines[0]
+            if ((self._activity_image is not None or fallback_sprite_key is not None)
+                    and render.activity_icon and raw_title.startswith(render.activity_icon + " ")):
+                display_raw_title = raw_title[len(render.activity_icon) + 1:]
+            else:
+                display_raw_title = raw_title
+
+            # Keep up to 2 concise semantic metadata lines (Where / When) so the
+            # Activity Card always maps cleanly onto 1-line, 2-line, or 3-line templates.
+            meta_lines: list[str] = []
+            for raw_line in render.lines[1:]:
+                clean_line = raw_line[len("Nơi xuất hiện: "):] if raw_line.startswith("Nơi xuất hiện: ") else raw_line
+                clean_line = clean_line.strip()
+                if clean_line:
+                    meta_lines.append(clean_line)
+            if len(meta_lines) > 2:
+                meta_lines = [meta_lines[0], " · ".join(meta_lines[1:])]
+
+            line_count = min(3, 1 + len(meta_lines))
+            base_width_1x = ACTIVITY_CARD_BASE_WIDTHS.get(line_count, ACTIVITY_CARD_FIXED_WIDTH)
+            base_width = min(max_width, max(min(max_width, round(160 * scale)), round(base_width_1x * scale)))
+            fixed_height = min(max_height, round(ACTIVITY_CARD_FIXED_HEIGHTS[line_count] * scale))
+            ribbon_inset = round(ACTIVITY_RIBBON_INSETS[line_count] * scale) if fixed_height >= round(40 * scale) else 0
+
+            layered_params: dict[str, Any] | None = None
+            asset_root = getattr(self, "_asset_root", None)
+            has_emblem = (self._activity_image is not None) or (fallback_sprite_key is not None)
+            final_h = fixed_height
+            tile_size = final_h if has_emblem else 0
+            tile_gap = round(12 * scale) if has_emblem else 0
+            emblem_left = 0 if has_emblem else round(12 * scale)
+            header_left = emblem_left + tile_size + tile_gap
+            tail_fade_w = round(34 * scale)
+            body_right_pad = round(6 * scale) + (round(6 * scale) if has_sparkle else 0)
+            eff_right_pad = body_right_pad + tail_fade_w
+
+            for density in (1, .90, .80, .70):
+                factor = scale * density
+                title_px = max(12, round(14.8 * factor))
+                ui_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
+                    getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
+                )
+                detail_px = max(11, round(12.2 * factor))
+                # Strictly regular-weight bundled SIL OFL font (zero faux-bold / synthetic bold)
+                title_font = Font(root=self.root, family=ui_font, size=-title_px, weight="normal")
+                detail_font = Font(root=self.root, family=ui_font, size=-detail_px, weight="normal")
+
+                def _measure_title(text: str) -> int:
+                    w = title_font.measure(text)
+                    if use_pil:
+                        pw = measure_activity_text_width(
+                            text, title_px, asset_root=asset_root, bold=False, scale=scale, locale=ui_locale,
+                        )
+                        if pw is not None:
+                            w = max(w, pw)
+                    return w
+
+                def _measure_detail(text: str) -> int:
+                    w = detail_font.measure(text)
+                    if use_pil:
+                        pw = measure_activity_text_width(
+                            text, detail_px, asset_root=asset_root, bold=False, scale=scale, locale=ui_locale,
+                        )
+                        if pw is not None:
+                            w = max(w, pw)
+                    return w
+
+                title_lh = title_font.metrics("linespace")
+                detail_lh = detail_font.metrics("linespace") if meta_lines else 0
+                line_gap = max(5, round(5.5 * factor)) if meta_lines else 0
+                meta_gap = max(4, round(4.5 * factor)) if len(meta_lines) > 1 else 0
+                body_h = max(1, final_h - 2 * ribbon_inset)
+
+                # Uniform standard base width per 1/2/3-line tier; auto-expand
+                # smoothly whenever full title or metadata exceeds base_width
+                # so long names are NEVER truncated with '...'.
+                full_title_w = _measure_title(display_raw_title)
+                full_meta_w = max((_measure_detail(line) for line in meta_lines), default=0)
+                needed_width = header_left + max(full_title_w, full_meta_w) + eff_right_pad
+                if needed_width <= max_width:
+                    width = max(base_width, needed_width)
+                    name = display_raw_title
+                    display_meta_lines = list(meta_lines)
+                elif density > .70:
+                    continue
+                else:
+                    width = max_width
+                    text_avail = max(1, width - header_left - eff_right_pad)
+                    suffix = re.search(r" ×[0-9]+$", display_raw_title)
+                    name = _fit_label(
+                        display_raw_title, text_avail, _measure_title,
+                        suffix.group() if suffix else "",
+                    )
+                    display_meta_lines = [
+                        _fit_label(line, text_avail, _measure_detail)
+                        for line in meta_lines
+                    ]
+                    display_meta_lines = [line for line in display_meta_lines if line]
+                if not name:
+                    continue
+
+                fixed_fade_start_x = max(
+                    (tile_size // 2) if has_emblem else round(24 * scale),
+                    width - tail_fade_w,
+                )
+                if not (sys.platform == "win32" and getattr(self, "_activity_per_pixel_active", False)):
+                    canvas.configure(width=width, height=final_h)
+                canvas.delete("all")
+
+                actual_meta_block_h = (
+                    len(display_meta_lines) * detail_lh
+                    + max(0, len(display_meta_lines) - 1) * meta_gap
+                )
+                actual_text_h = title_lh + (line_gap if display_meta_lines else 0) + actual_meta_block_h
+                max_text_h = (final_h - 2) if use_pil else (body_h - 2)
+                if actual_text_h > max_text_h and density > .70:
+                    continue
+
+                tile_top = 0
+                tile_cy = final_h / 2.0
+                text_top = max(
+                    ribbon_inset + 1,
+                    min(final_h - ribbon_inset - actual_text_h - 1, round(tile_cy - actual_text_h / 2.0)),
+                )
+
+                # 1. Create title text FIRST so items[1] is always the title after
+                #    lowering the card background image/rail to items[0].
+                title = canvas.create_text(
+                    header_left, text_top, anchor="nw", text=name,
+                    fill=title_fill,
+                    font=(ui_font, -title_px, "normal"),
+                )
+                title_box = canvas.bbox(title)
+                if title_box is None or title_box[2] > width - 2 or title_box[3] > final_h - 1:
+                    continue
+
+                # 2. Place large crisp circular white icon medallion flush at x=0
+                #    so the translucent ribbon joins cleanly from x = icon_cx rightward.
+                icon_tile_box = None
+                fallback_tile_box = None
+                if self._activity_image is not None and tile_size > 0:
+                    tx1, ty1 = emblem_left, tile_top
+                    tx2, ty2 = tx1 + tile_size, ty1 + tile_size
+                    if tx2 <= width - 2 and ty2 <= final_h:
+                        icon_tile_box = (tx1, ty1, tx2, ty2)
+                        canvas.create_image(
+                            (tx1 + tx2) // 2, (ty1 + ty2) // 2,
+                            anchor="center", image=self._activity_image,
+                        )
+                elif fallback_sprite_key is not None and tile_size > 0:
+                    tx1, ty1 = emblem_left, tile_top
+                    tx2, ty2 = tx1 + tile_size, ty1 + tile_size
+                    if tx2 <= width - 2 and ty2 <= final_h:
+                        fallback_tile_box = (tx1, ty1, tx2, ty2)
+
+                # 3. Compact semantic metadata stack directly below the title
+                meta_y = title_box[3] + line_gap
+                meta_overflow = False
+                max_text_right = max(title_box[2], header_left + _measure_title(name))
+                for idx_m, m_text in enumerate(display_meta_lines):
+                    meta_item = canvas.create_text(
+                        header_left, meta_y, anchor="nw",
+                        text=m_text,
+                        fill=detail_fill,
+                        font=(ui_font, -detail_px, "normal"),
+                    )
+                    mb = canvas.bbox(meta_item)
+                    if mb is None or mb[2] > width - 2 or mb[3] > final_h - 1:
+                        canvas.delete(meta_item)
+                        if density > .70:
+                            meta_overflow = True
+                        break
+                    max_text_right = max(max_text_right, mb[2], header_left + _measure_detail(m_text))
+                    meta_y = mb[3] + (meta_gap if idx_m + 1 < len(display_meta_lines) else 0)
+                if meta_overflow:
+                    continue
+
+                fade_start_x = min(
+                    width - max(18, round(24 * scale)),
+                    max(fixed_fade_start_x, max_text_right + body_right_pad),
+                )
+                self._activity_card_width = width
+                self._activity_card_height = final_h
+                chrome = ActivityChromeLayout(
+                    icon_tile=icon_tile_box,
+                    meta_pills=(),
+                    category_pill=None,
+                    badge_pill=None,
+                    divider_y=None,
+                    fallback_glyph_box=fallback_tile_box,
+                    fallback_sprite_key=fallback_sprite_key if fallback_tile_box is not None else None,
+                )
+                layered_params = {
+                    "title": name,
+                    "meta_lines": tuple(display_meta_lines),
+                    "title_px": title_px,
+                    "detail_px": detail_px,
+                    "header_left": header_left,
+                    "text_top": text_top,
+                    "line_gap": line_gap,
+                    "meta_gap": meta_gap,
+                    "icon_tile": icon_tile_box or fallback_tile_box,
+                    "icon_path": render.asset_path if icon_tile_box is not None else None,
+                    "fallback_sprite_key": fallback_sprite_key if fallback_tile_box is not None else None,
+                    "fade_start_x": fade_start_x,
+                    "ribbon_inset": ribbon_inset,
+                }
+                break
+
+            height = self._activity_card_height
+            if not height:
+                canvas.delete("all")
+                return
+            if not (sys.platform == "win32" and getattr(self, "_activity_per_pixel_active", False)):
+                canvas.configure(width=width, height=height)
+            if use_pil:
+                if layered_params is not None:
+                    layered_img, layered_pad = render_activity_layered_image(
+                        width, height, tokens,
+                        title=layered_params["title"],
+                        meta_lines=layered_params["meta_lines"],
+                        title_px=layered_params["title_px"],
+                        detail_px=layered_params["detail_px"],
+                        header_left=layered_params["header_left"],
+                        text_top=layered_params["text_top"],
+                        line_gap=layered_params["line_gap"],
+                        meta_gap=layered_params["meta_gap"],
+                        icon_tile=layered_params["icon_tile"],
+                        icon_path=layered_params["icon_path"],
+                        fallback_sprite_key=layered_params["fallback_sprite_key"],
+                        accent=accent,
+                        scale=scale,
+                        asset_root=getattr(self, "_asset_root", None),
+                        tier=render.activity_tier,
+                        fade_start_x=layered_params["fade_start_x"],
+                        ribbon_inset=layered_params["ribbon_inset"],
+                        locale=getattr(getattr(self, "status_settings", None), "language", None) or getattr(
+                            getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
+                        ),
+                    )
+                    self._activity_layered_image = layered_img
+                    self._activity_layered_pad = layered_pad
+                    self._activity_layered_key = (
+                        width, height, tokens, render.activity_tier,
+                        layered_params["title"], layered_params["meta_lines"],
+                        layered_params["icon_path"], layered_params["fallback_sprite_key"],
+                        layered_params["fade_start_x"], layered_params["ribbon_inset"], round(scale, 3),
+                    )
+                bg_pil = render_activity_card_image(
+                    width, height, tokens,
+                    accent=accent,
+                    badge_bg=None,
+                    scale=scale, chrome=chrome,
+                    asset_root=getattr(self, "_asset_root", None),
+                    tier=render.activity_tier,
+                    fade_start_x=layered_params["fade_start_x"] if layered_params is not None else None,
+                    ribbon_inset=layered_params["ribbon_inset"] if layered_params is not None else 0,
+                )
+                bg_photo = pil_to_photoimage(bg_pil, master=self.root)
+                if bg_photo is not None:
+                    self._activity_bg_image = bg_photo
+                    bg_item = canvas.create_image(0, 0, anchor="nw", image=bg_photo)
+                    canvas.tag_lower(bg_item)
+                    return
+            rail_fill = tier_style.surface_bottom if tier_style is not None else tokens.surface
+            rail = canvas.create_rectangle(1, 1, width - 1, height - 1, fill=rail_fill, outline="")
+            canvas.tag_lower(rail)
+            return
+
+        # Non-compact activity card (idle "Hoạt động" or direct synthetic fallback)
+        from tkinter.font import Font
+        padding = pad_x
+        if render.asset_path and max_width >= 220 * scale:
+            self._activity_image = self._load_cached_icon(render.asset_path, round(32 * scale))
+        image_width = (self._activity_image.width() + padding) if self._activity_image is not None else 0
+
+        header, *details = render.lines
+        if header == "Hoạt động":
+            icon, title_text = "", header
+        else:
+            icon, _, title_text = header.partition(" ")
+        for density in (1, .85):
+            canvas.delete("all")
+            factor = scale * density
+            head_font = Font(root=self.root, family=ui_font, size=-round(16 * factor), weight="bold")
+            measured_w = (round(27 * factor) if icon else 0) + head_font.measure(title_text)
+            for index, line in enumerate(details, 1):
+                detail_size = round((20 if index == 1 else 15) * factor)
+                detail_weight = "bold" if index == 1 or index == render.accent_line else "normal"
+                d_font = Font(root=self.root, family=ui_font, size=-detail_size, weight=detail_weight)
+                measured_w = max(measured_w, d_font.measure(line) + (image_width if index == 1 else 0))
+            width = min(max_width, max(min(max_width, round(168 * scale)), measured_w + left_pad + right_pad + round(6 * factor)))
+            canvas.configure(width=width, height=max_height)
+            head_y = round(21 * factor)
+            if icon:
+                canvas.create_text(left_pad, head_y, anchor="w", text=icon, fill=accent,
+                                   font=("Segoe UI Emoji", -round(19 * factor)))
+            heading = canvas.create_text(left_pad + (round(27 * factor) if icon else 0), head_y, anchor="w",
+                                         text=title_text, fill=tokens.foreground,
+                                         font=(ui_font, -round(16 * factor), "bold"))
+            x1, y1, x2, y2 = canvas.bbox(heading)
+            if x1 < 0 or y1 < 0 or x2 > width or y2 > max_height:
+                continue
+            if not details:
+                self._activity_card_height = max_height
+                chrome = ActivityChromeLayout()
+                break
+            divider = round(35 * factor)
+            y = divider + round(6 * factor)
+            if self._activity_image:
+                canvas.create_image(width - right_pad, y, anchor="ne", image=self._activity_image)
+            for index, line in enumerate(details, 1):
+                size = round((20 if index == 1 else 15) * factor)
+                available = width - left_pad - right_pad - (image_width if index == 1 else 0)
+                color = tokens.muted if index > 1 else tokens.foreground
+                weight = "bold" if index == 1 or index == render.accent_line else "normal"
+                item = canvas.create_text(left_pad, y, anchor="nw", text=line, fill=color,
+                                          width=max(1, available), font=(ui_font, -size, weight))
+                bottom = canvas.bbox(item)[3]
+                if bottom > max_height - 3:
+                    canvas.delete(item)
+                    break
+                y = bottom + round(3 * factor)
+            else:
+                self._activity_card_height = min(max_height, y + padding)
+                chrome = ActivityChromeLayout(divider_y=divider)
+                break
+        height = self._activity_card_height
+        if not height:
+            canvas.delete("all")
+            return
+        self._activity_card_width = width
+        canvas.configure(width=width, height=height)
+        if use_pil:
+            bg_pil = render_activity_card_image(width, height, tokens, accent=accent, scale=scale, chrome=chrome)
+            bg_photo = pil_to_photoimage(bg_pil, master=self.root)
+            if bg_photo is not None:
+                self._activity_bg_image = bg_photo
+                bg_item = canvas.create_image(0, 0, anchor="nw", image=bg_photo)
+                canvas.tag_lower(bg_item)
+                return
+        rail = canvas.create_rectangle(1, 1, max(2, round(4 * scale)), height - 1, fill=accent, outline="")
+        canvas.tag_lower(rail)
+
+    def _render_status_model(self, layout: OverlayLayout, view: OverlayViewModel) -> OverlayRender:
+        status_cfg = getattr(self, "status_settings", None)
+        show_gather = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
+        gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
+        lang = getattr(status_cfg, "language", None) or getattr(getattr(self, "settings", None), "language", DEFAULT_LANGUAGE)
+        return StatusBarRenderer(layout).render(
+            view,
+            show_gather_row=show_gather,
+            gather_categories=gather_cats,
+            locale=lang,
+        )
+
+    def _draw_status(self, render: OverlayRender) -> None:
+        if not hasattr(self, "_status_canvas"):
+            return
+        from tkinter.font import Font
+
+        raw_rows = tuple(row for row in (render.status_rows or (render.status_chips,)) if row)
+        bar_rows = _compact_status_rows(raw_rows)
+
+        lane = render.panel
+        status_theme = getattr(getattr(self, "status_settings", None), "theme", "system")
+        status_tokens = resolve_theme(status_theme)
+        ui_font = getattr(self, "_ui_font_family", None) or "Segoe UI"
+
+        ui_locale = getattr(getattr(self, "status_settings", None), "language", None) or getattr(
+            getattr(self, "settings", None), "language", DEFAULT_LANGUAGE,
+        )
+        # Strict NO PURPLE BAR invariant: Status Bar chrome/accent must never
+        # resolve to any purple color even if an unexpected accent is supplied.
+        safe_accent = None if is_purple_hex(render.accent) else render.accent
+        cache_key = (lane.width, lane.height, render.scale, bar_rows, safe_accent, status_tokens, ui_font, ui_locale)
+        if cache_key == getattr(self, "_status_draw_key", None):
+            return
+        canvas = self._status_canvas
+
+        def clear():
+            canvas.delete("all")
+            if hasattr(self, "_status_bg_images"):
+                self._status_bg_images.clear()
+            self._status_layered_image = None
+            self._status_layered_key = None
+            self._status_content_size = (0, 0)
+            self._status_rect = None
+            self._status_bar_radius = None
+            self._status_bar_box = None
+            self._status_draw_key = cache_key
+            self._status_geometry = None
+
+        if not bar_rows or lane.width <= 0 or lane.height <= 0:
+            clear()
+            return
+
+        if not hasattr(self, "_status_fonts"):
+            self._status_fonts = {}
+        if not hasattr(self, "_status_metrics"):
+            self._status_metrics = {}
+
+        use_cute_pil = bool(pil_available() and is_tk_widget(canvas) and is_tk_widget(getattr(self, "status_root", None)))
+        asset_root = getattr(self, "_asset_root", None)
+        attempts = (
+            (1, False), (1, False), (.85, False), (.74, False),
+            (.64, False), (.60, True), (.54, True), (.46, True), (.42, True),
+        )
+        selected = None
+        for attempt, (density, compact) in enumerate(attempts):
+            scale = render.scale * density
+            min_text_px = 8 if (compact and density < 0.50) else 10
+            min_icon_px = 9 if (compact and density < 0.50) else 11
+            text_px = max(min_text_px, round(12.8 * scale))
+            # Crisp regular-weight bundled SIL OFL typography matching Petit Planet HUD
+            text_font = (ui_font, -text_px, "normal")
+            icon_font = ("Segoe UI Emoji", -max(min_icon_px, round(13.5 * scale)))
+            fonts = (text_font, icon_font)
+            if fonts not in self._status_fonts:
+                if len(self._status_fonts) >= 16:
+                    self._status_fonts.clear()
+                    self._status_metrics.clear()
+                font_root = getattr(self, "status_root", None) or getattr(self, "root", None)
+                self._status_fonts[fonts] = (
+                    Font(root=font_root, family=text_font[0], size=text_font[1], weight="normal"),
+                    Font(root=font_root, family=icon_font[0], size=icon_font[1]),
+                )
+            if fonts not in self._status_metrics:
+                text_metrics, icon_metrics = self._status_fonts[fonts]
+
+                def _make_measurer(tm, px):
+                    def _m(t: str) -> int:
+                        if use_cute_pil:
+                            pw = measure_status_text_width(t, px, asset_root=asset_root, tabular=True, locale=ui_locale)
+                            if pw is not None:
+                                return pw
+                        return tm.measure(t)
+                    return lru_cache(maxsize=256)(_m)
+
+                self._status_metrics[fonts] = (
+                    _make_measurer(text_metrics, text_px),
+                    lru_cache(maxsize=32)(icon_metrics.measure),
+                    text_metrics.metrics("linespace"), icon_metrics.metrics("linespace"),
+                )
+            padding = max(5, round(6.5 * scale)) if not attempt else 3
+            single_bar_input = len(bar_rows) == 1 and len(bar_rows[0]) == 1
+            bar_pad_x = (padding + max(4, round(4.5 * scale))) if (single_bar_input and not attempt) else padding
+            pad_y = (max(2, round(2.5 * scale)) if single_bar_input else max(3, round(3.5 * scale))) if not attempt else 2
+            outer_pad = (max(4, round(5.5 * scale)) if single_bar_input else max(6, round(7.0 * scale))) if not attempt else 3
+            gap = max(4, round(5.5 * scale)) if not attempt else 3
+            row_gap = max(8, round(10.0 * scale)) if (len(bar_rows) > 1 and not attempt) else max(4, round(5.5 * scale))
+            sprite_px = max(16, round(18.5 * scale)) if (use_cute_pil and not compact) else 0
+            charm_px = max(12, round(14.0 * scale)) if (use_cute_pil and not compact) else 0
+            charm_gap = max(5, round(5.5 * scale)) if (charm_px > 0 and not attempt) else (max(3, round(charm_px * 0.30)) if charm_px > 0 else 0)
+            dot_side = max(7, round(7.5 * scale)) if not attempt else max(5, round(5.5 * scale))
+            dot_gap = (2 * dot_side + max(3, round(charm_px * 0.28))) if charm_px > 0 else 0
+            gem_px = max(9, round(charm_px * 0.80)) if charm_px > 0 else 0
+            gem_gap = max(2, round(2.6 * scale)) if (gem_px > 0 and not attempt) else (max(2, round(gem_px * 0.22)) if gem_px > 0 else 0)
+            tier_gap = max(5, round(5.2 * scale)) if (gem_px > 0 and not attempt) else (max(4, round(gem_px * 0.48)) if gem_px > 0 else 0)
+            total_tier_gap = max(6, round(6.5 * scale)) if (gem_px > 0 and not attempt) else (max(4, round(gem_px * 0.50)) if gem_px > 0 else 0)
+            icon_text_gap = max(5, round(5.0 * scale)) if not attempt else max(3, round(3.5 * scale))
+            fauna_gap = max(14, round(15.0 * scale)) if not attempt else max(6, round(7.5 * scale))
+            gather_gap = max(12, round(13.0 * scale)) if not attempt else max(5, round(6.5 * scale))
+
+            bar_plan = _status_plan(
+                bar_rows, lane, *self._status_metrics[fonts],
+                bar_pad_x, gap, compact, pad_y=pad_y, outer_pad=outer_pad,
+                sprite_px=sprite_px, charm_px=charm_px, row_gap=row_gap,
+                fauna_gap=fauna_gap, gather_gap=gather_gap, icon_text_gap=icon_text_gap,
+                charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
+                gem_gap=gem_gap, tier_gap=tier_gap,
+            )
+            if not bar_plan:
+                continue
+            selected = (
+                scale, text_px, text_font, icon_font, padding, bar_pad_x, pad_y, outer_pad,
+                gap, row_gap, bar_plan, sprite_px, charm_px, compact, fonts,
+                charm_gap, dot_gap, gem_px, gem_gap, tier_gap, total_tier_gap,
+                icon_text_gap, fauna_gap, gather_gap,
+            )
+            break
+
+        if selected is None:
+            clear()
+            return
+
+        (scale, text_px, text_font, icon_font, padding, bar_pad_x, pad_y, outer_pad,
+         gap, row_gap, bar_plan, sprite_px, charm_px, compact, sel_fonts,
+         charm_gap, dot_gap, gem_px, gem_gap, tier_gap, total_tier_gap,
+         icon_text_gap, fauna_gap, gather_gap) = selected
+        measure_text = self._status_metrics[sel_fonts][0]
+
+        width, height, bar_planned = bar_plan
+        single_bar_pill = len(bar_planned) == 1 and len(bar_planned[0][0]) == 1
+        bar_radius = (height // 2) if single_bar_pill else min(round(14 * render.scale), height // 2)
+        bar_capsule = (0, 0, width, height, bar_radius)
+
+        pill_specs: list[StatusPillSpec] = []
+        layered_text_runs: list[StatusTextRun] = []
+        row_dividers: list[int] = []
+        draw_entries: list[tuple[str, int, int, int, int, str, str, int,
+                                 tuple[int, int, int, int] | None,
+                                 list[tuple[str, int, str]]]] = []
+
+        # Strictly 3 independent functional rows, each centered horizontally
+        top_cursor = outer_pad
+        for row_idx, (items, row_height) in enumerate(bar_planned):
+            if row_idx > 0:
+                row_dividers.append(top_cursor - row_gap // 2)
+            row_keys = {k for k, *_ in items}
+            if row_keys and row_keys <= {"fish", "shellfish", "insect"}:
+                item_gap = fauna_gap
+            elif row_keys and all(k.startswith("gather_") or k.endswith("_harvest") for k in row_keys):
+                item_gap = gather_gap
+            else:
+                item_gap = gap
+            row_w = sum(slot for _, _, _, slot, _ in items) + item_gap * max(0, len(items) - 1)
+            left_cursor = max(outer_pad, (width - row_w) // 2)
+            for key, content, icon, slot, icon_width in items:
+                sprite_box = None
+                inline_charms: list[tuple[str, int, int, int]] = []
+                tier_gems: list[tuple[str, int, int, int]] = []
+                text_runs: list[tuple[str, int, str]] = []
+                cy = top_cursor + row_height / 2.0
+                cy_int = round(cy)
+
+                if use_cute_pil and key == "system" and charm_px > 0 and "\n" not in content:
+                    segs = _parse_system_segments(content)
+                    needed = _system_segments_width(segs, measure_text, charm_px, charm_gap, dot_gap)
+                    inner = slot - 2 * bar_pad_x
+                    if segs and needed <= inner:
+                        cursor_x = left_cursor + bar_pad_x + max(0, (inner - needed) // 2)
+                        for idx, (seg_kind, seg_text) in enumerate(segs):
+                            if idx > 0:
+                                dot_cx = cursor_x + dot_gap // 2
+                                inline_charms.append(("dot", dot_cx, cy_int, charm_px))
+                                cursor_x += dot_gap
+                            if seg_kind != "playtime":
+                                charm_cx = cursor_x + charm_px // 2
+                                inline_charms.append((seg_kind, charm_cx, cy_int, charm_px))
+                                text_x = cursor_x + charm_px + charm_gap
+                            else:
+                                text_x = cursor_x
+                            text_runs.append((seg_kind, text_x, seg_text))
+                            layered_text_runs.append(StatusTextRun(
+                                x=text_x, cy=cy, text=seg_text,
+                                color_role=seg_kind if seg_kind in {"stamina", "coins"} else "foreground",
+                                tabular_digits=True,
+                            ))
+                            cursor_x = text_x + _stable_text_width(seg_text, measure_text)
+                elif use_cute_pil and icon and icon_width > 0 and sprite_px > 0:
+                    diam = min(row_height - 2, sprite_px)
+                    sx1 = left_cursor + max(3, bar_pad_x - 1)
+                    sy1 = top_cursor + (row_height - diam) // 2
+                    sprite_box = (sx1, sy1, sx1 + diam, sy1 + diam)
+                    text_x = sprite_box[2] + icon_text_gap
+                    if key in {"fish", "shellfish", "insect"} and "\x1f" in content and gem_px > 0:
+                        base_text, tiers = _parse_fauna_display(content)
+                        text_runs.append(("foreground", text_x, base_text))
+                        layered_text_runs.append(StatusTextRun(
+                            x=text_x, cy=cy, text=base_text, color_role="foreground", tabular_digits=True,
+                        ))
+                        cur_x = text_x + _stable_text_width(base_text, measure_text) + total_tier_gap
+                        for t_idx, (tk, cnt) in enumerate(tiers):
+                            if t_idx > 0:
+                                cur_x += tier_gap
+                            gem_cx = cur_x + gem_px // 2
+                            tier_gems.append((tk, gem_cx, cy_int, gem_px))
+                            num_x = cur_x + gem_px + gem_gap
+                            role = "tier_purple" if tk == "purple" else "tier_gold"
+                            text_runs.append((role, num_x, cnt))
+                            layered_text_runs.append(StatusTextRun(
+                                x=num_x, cy=cy, text=cnt, color_role=role, tabular_digits=True,
+                            ))
+                            cur_x = num_x + _stable_text_width(cnt, measure_text)
+                    else:
+                        plain_text = _plain_fauna_display(content)
+                        text_runs.append(("foreground", text_x, plain_text))
+                        layered_text_runs.append(StatusTextRun(
+                            x=text_x, cy=cy, text=plain_text, color_role="foreground", tabular_digits=True,
+                        ))
+                else:
+                    plain_text = _plain_fauna_display(content)
+                    tx = left_cursor + bar_pad_x + icon_width
+                    layered_text_runs.append(StatusTextRun(
+                        x=tx, cy=cy, text=plain_text, color_role="foreground", tabular_digits=True,
+                    ))
+
+                pill_specs.append(StatusPillSpec(
+                    key=key, left=left_cursor, top=top_cursor, width=slot, height=row_height,
+                    sprite_box=sprite_box, inline_charms=tuple(inline_charms),
+                    tier_gems=tuple(tier_gems),
+                ))
+                draw_entries.append((
+                    key, left_cursor, top_cursor, slot, row_height, content, icon, icon_width,
+                    sprite_box, text_runs,
+                ))
+                left_cursor += slot + item_gap
+            top_cursor += row_height + row_gap
+
+        previous = getattr(self, "_status_tag", "status_b")
+        tag = "status_a" if previous == "status_b" else "status_b"
+        hidden = {"tags": (tag,), "state": "hidden"}
+        bg_photo = None
+        if use_cute_pil:
+            # 1. Full 32-bit premultiplied BGRA surface (with crisp 2x text & anti-aliased
+            #    rounded corners, zero colorkey halo) for Win32 UpdateLayeredWindow & previews.
+            self._status_layered_image = render_status_bar_image(
+                width, height, pill_specs, status_tokens,
+                scale=render.scale,
+                transparent_outer=True,
+                bar_capsule=bar_capsule,
+                asset_root=asset_root,
+                row_dividers=tuple(row_dividers),
+                text_runs=tuple(layered_text_runs),
+                text_px=text_px,
+                locale=ui_locale,
+            )
+            self._status_layered_key = cache_key
+            # 2. Chrome-only photo for Tk Canvas fallback / non-Win32 hosts
+            bg_pil = render_status_bar_image(
+                width, height, pill_specs, status_tokens,
+                scale=render.scale,
+                bar_capsule=bar_capsule,
+                asset_root=asset_root,
+                row_dividers=tuple(row_dividers),
+            )
+            bg_photo = pil_to_photoimage(bg_pil, master=getattr(self, "status_root", None))
+        else:
+            self._status_layered_image = None
+            self._status_layered_key = None
+        if not hasattr(self, "_status_bg_images"):
+            self._status_bg_images = {}
+        try:
+            if bg_photo is not None:
+                self._status_bg_images[tag] = bg_photo
+                canvas.create_image(0, 0, anchor="nw", image=bg_photo, **hidden)
+
+            is_dark_status = int(status_tokens.surface.lstrip("#")[0:2], 16) < 128
+            icon_tint = "#f6df9d" if is_dark_status else "#5a4332"
+            stamina_tint = "#f7c57c" if is_dark_status else "#9a5712"
+            coins_tint = "#f8de7a" if is_dark_status else "#8f5e0c"
+            tier_purple_tint = "#e8d0ff" if is_dark_status else "#6d34b8"
+            tier_gold_tint = "#ffe27a" if is_dark_status else "#9e6608"
+            for (key, left, top, slot, row_height, content, icon, icon_width,
+                 sprite_box, text_runs) in draw_entries:
+                center = top + row_height / 2
+                color = status_tokens.foreground
+                if bg_photo is not None:
+                    rect_fill = ""
+                    rect_outline = ""
+                else:
+                    raw_fill = status_tokens.surface_alt
+                    rect_fill = status_tokens.highlight if is_purple_hex(raw_fill) else raw_fill
+                    rect_outline = ""
+                canvas.create_rectangle(left, top, left + slot, top + row_height,
+                                        fill=rect_fill, outline=rect_outline, **hidden)
+                if bg_photo is not None and text_runs:
+                    for seg_kind, tx, seg_text in text_runs:
+                        seg_col = (
+                            coins_tint if seg_kind == "coins"
+                            else stamina_tint if seg_kind == "stamina"
+                            else tier_purple_tint if seg_kind == "tier_purple"
+                            else tier_gold_tint if seg_kind == "tier_gold"
+                            else color
+                        )
+                        canvas.create_text(tx, center, anchor="w", text=seg_text,
+                                           fill=seg_col, font=text_font, **hidden)
+                elif bg_photo is not None and sprite_box is not None:
+                    text_x = sprite_box[2] + max(4, round(4.5 * scale))
+                    canvas.create_text(text_x, center, anchor="w", text=_plain_fauna_display(content),
+                                       fill=color, font=text_font, **hidden)
+                else:
+                    if icon:
+                        canvas.create_text(left + bar_pad_x, center, anchor="w", text=icon,
+                                           fill=icon_tint, font=icon_font, **hidden)
+                    canvas.create_text(left + bar_pad_x + icon_width, center, anchor="w",
+                                       text=_plain_fauna_display(content),
+                                       fill=color, font=text_font, **hidden)
+
+            canvas.configure(width=width, height=height, background=status_tokens.background, highlightthickness=0)
+            canvas.itemconfigure(tag, state="normal")
+            canvas.delete(previous)
+            self._status_bg_images.pop(previous, None)
+        except Exception:
+            canvas.delete(tag)
+            self._status_bg_images.pop(tag, None)
+            raise
+        self._status_tag = tag
+        self._status_draw_key = cache_key
+        self._status_rect = None
+        self._status_content_size = (width, height)
+        self._status_bar_radius = bar_radius
+        self._status_bar_box = (0, 0, width, height)
+        _LOG.debug("status chips=%s size=%sx%s", render.lines, width, height)
+
+    def render_snapshot(self, snapshot) -> OverlayRender:
+        """Render a composed intelligence snapshot without invoking any input path."""
+        self._roll_status_session(utcnow())
+        width, height = self._last_frame_size
+        defaults = OverlayLayout.compact_default(width, height, panel_width=self._PANEL_WIDTH, panel_height=self._PANEL_HEIGHT)
+        settings = clamp_overlay_settings(getattr(self, "settings", OverlaySettings()), screen_width=width, screen_height=height)
+        panel = defaults.panel if settings.position_mode == "safe" else Rect(
+            settings.x, settings.y, settings.width, settings.height
+        )
+        layout = OverlayLayout(width, height, panel, defaults.reserved, defaults.status_bar)
+        render = OverlayRenderer(layout).render_intelligence(snapshot)
+        # A diagnostic snapshot has no live receipts. The live host commits
+        # both windows in _consume after the foreground sample is complete.
+        if getattr(self, "_pending", None) is not None or getattr(self, "gameplay_gate", None) is not None:
+            return render
+        self._draw(render)
+        self._position(layout)
+        if hasattr(self, "_status_canvas"):
+            # Intelligence snapshots have no live activity evidence; still
+            # keep the independent bar explicit and provenance-safe.
+            status_view = replace(OverlayViewModel.from_intelligence(snapshot),
+                                  activity_clock=os_local_time(utcnow()).strftime("%H:%M:%S"))
+            self._draw_status(self._render_status_model(layout, status_view))
+            self._position_status_bar(layout)
+        self._card_available = True
+        self._show()
+        return render
+
+    def _settings_changed(self, settings: OverlaySettings) -> None:
+        self.settings = settings
+        self._theme_tokens = resolve_theme(getattr(settings, "theme", "system"))
+        self._activity_draw_key = None
+        try:
+            self._canvas.configure(background=self._theme_tokens.background,
+                                   highlightbackground=self._theme_tokens.accent)
+        except Exception:
+            pass
+        if hasattr(self, "_catch_retention"):
+            # Activity retention is intentionally independent from the
+            # generic panel settings retention.  ``None`` means keep the last
+            # accepted activity indefinitely; an explicit --catch-hold-ms
+            # remains available for bounded diagnostics/tests.
+            self._catch_retention.hold_ms = self.catch_hold_ms
+        try:
+            if sys.platform != "win32":
+                self.root.attributes("-alpha", settings.opacity)
+        except Exception:
+            pass
+        if not settings.visible:
+            if sys.platform == "win32" and self._native_hwnd:
+                user32 = _private_win32_dll("user32")
+                user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+                user32.ShowWindow.restype = wintypes.BOOL
+                user32.ShowWindow(wintypes.HWND(self._native_hwnd), 0)
+            self.root.withdraw()
+            self._visible = False
+
+    def _status_settings_changed(self, settings: OverlaySettings) -> None:
+        self.status_settings = settings
+        status_tokens = resolve_theme(getattr(settings, "theme", "system"))
+        self._status_draw_key = None
+        try:
+            self._status_canvas.configure(background=status_tokens.background,
+                                          highlightbackground=status_tokens.accent)
+        except Exception:
+            pass
+        if hasattr(self, "status_root"):
+            try:
+                if sys.platform != "win32":
+                    self.status_root.attributes("-alpha", settings.opacity)
+            except Exception:
+                pass
+            if not settings.visible:
+                if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
+                    user32 = _private_win32_dll("user32")
+                    user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+                    user32.ShowWindow.restype = wintypes.BOOL
+                    user32.ShowWindow(wintypes.HWND(self._status_native_hwnd), 0)
+                self.status_root.withdraw()
+                self._status_visible = False
+
+    def open_settings(self, panel: str = "fishing") -> OverlaySettingsWindow:
+        """Open independent settings for ``fishing`` or ``status_bar``."""
+
+        if panel not in {"fishing", "status_bar"}:
+            raise ValueError("panel must be fishing or status_bar")
+
+        self._hide()
+        screen_size = self._last_frame_size
+        current = self.settings if panel == "fishing" else self.status_settings
+        settings = clamp_overlay_settings(current, screen_width=screen_size[0], screen_height=screen_size[1])
+        if settings.position_mode == "safe":
+            default_layout = OverlayLayout.compact_default(
+                screen_size[0], screen_size[1], panel_width=self._PANEL_WIDTH, panel_height=self._PANEL_HEIGHT,
+            )
+            safe = default_layout.panel if panel == "fishing" else default_layout.status_bar
+            assert safe is not None
+            settings = replace(settings, x=safe.x, y=safe.y, width=safe.width, height=safe.height)
+
+        def closed() -> None:
+            if panel == "fishing" and self._settings_store is not None:
+                self._settings_changed(self._settings_store.load())
+            elif panel == "status_bar" and self._status_settings_store is not None:
+                self._status_settings_changed(self._status_settings_store.load())
+            if not self._stopped and self._validate_target() is not None:
+                self._show()
+
+        window = OverlaySettingsWindow(
+            self.root,
+            settings=settings,
+            store=self._settings_store if panel == "fishing" else self._status_settings_store,
+            on_change=self._settings_changed if panel == "fishing" else self._status_settings_changed,
+            on_close=closed,
+            screen_size=screen_size,
+            panel_kind=panel,
+            active_uid=getattr(self, "_active_uid", None),
+            active_player_name=getattr(self, "_active_player_name", None),
+        )
+        self._settings_window = window
+        return window
+
+    def reset_session(self) -> None:
+        """Reset standalone preview state. A game process owns its live session."""
+        if getattr(self, "_history", None) is not None:
+            return
+        self._catch_retention.reset()
+        self._ledger.reset(datetime.now(timezone.utc))
+        if getattr(self, "_gather_queue", None) is not None:
+            self._gather_queue.reset()
+        if getattr(self, "_fauna_queue", None) is not None:
+            self._fauna_queue.reset()
+        if getattr(self, "_gather_burst", None) is not None:
+            self._gather_burst.clear()
+        if getattr(self, "_notification_gate", None) is not None:
+            self._notification_gate.reset()
+        self._session_id = None
+        self._activity_updated_at = None
+        if getattr(self, "_pending", None) is not None:
+            self._discard = True
+
+    def _open_status_session(self, process: ProcessSession | None, day_key: date | None,
+                             started_at: datetime, *, uid: str | None = None) -> str | None:
+        if day_key is None:
+            return None
+        profile = self.stamina_profile
+        history = getattr(self, "_history", None)
+        effective_uid = uid if uid is not None else getattr(self, "_active_uid", None)
+        if history is not None:
+            status_id = history.open_status_session(
+                process.session_id if process else None,
+                server_day_key=str(day_key), server_region=profile.normalized_region,
+                server_timezone=profile.timezone_name, reset_hour=profile.reset_hour,
+                started_at=started_at, uid=effective_uid,
+            )
+        else:
+            status_id = f"standalone:{day_key}:uid:{effective_uid}" if effective_uid else f"standalone:{day_key}"
+        _LOG.info("status_session_open=%s server_day_key=%s uid=%s region=%s timezone=%s reset_hour=%s",
+                  status_id, day_key, effective_uid, profile.normalized_region, profile.timezone_name, profile.reset_hour)
+        return status_id
+
+    def _clear_current_status(self) -> None:
+        """Clear only transient surfaces. The process ledger and its history are independent."""
+        self._last_view = None
+        self._published_snapshot = None
+        self._published_scene_stamp = None
+        self._unconfirmed_hud_frame = None
+        self._status_draw_key = None
+        self._status_content_size = (0, 0)
+        self._status_rect = self._status_geometry = None
+        self._active_panel_key = None
+        self._activity_updated_at = None
+        self._last_banner_at = None
+        self._activity_idle_hidden = False
+        self._cancel_activity_anim()
+        self._cancel_status_slide_anim()
+        self._cancel_status_fade_anim()
+        self._status_anim_bottom_y = None
+        self._event_visual = (None, None)
+        pending = getattr(self, "_hud_metrics", None)
+        if pending is not None and not self._ledger.accepts_server_time(getattr(pending, "captured_at", None)):
+            self._hud_metrics = None
+        self._catch_retention.reset()
+        if getattr(self, "_gather_queue", None) is not None:
+            self._gather_queue.reset()
+        if getattr(self, "_fauna_queue", None) is not None:
+            self._fauna_queue.reset()
+        if getattr(self, "_gather_burst", None) is not None:
+            self._gather_burst.clear()
+        self._hide_activity()
+        self._activity_draw_key = None
+        self._activity_image = None
+        if hasattr(self, "_status_canvas"):
+            if getattr(self, "_status_visible", False) and hasattr(self, "status_root"):
+                self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
+                self._status_visible = False
+            self._status_canvas.delete("all")
+        if getattr(self, "_notification_gate", None) is not None:
+            self._notification_gate.reset()
+
+    def _roll_status_session(self, observed_at: datetime) -> bool:
+        """Tk owns the day transition. Commit history before publishing a fresh projection."""
+        profile = getattr(self, "stamina_profile", None)
+        if profile is None or not profile.configured:
+            return False
+        process = getattr(self, "_process_session", None)
+        if getattr(self, "_history", None) is not None and process is None:
+            return False
+        current = profile.server_day(observed_at)
+        old = self._ledger.server_day_key
+        if current is None or (old is not None and current < old):
+            return False
+        if old == current and getattr(self, "_status_session_id", None) is not None:
+            return False
+        status_id = self._open_status_session(process, current, observed_at)
+        self._status_session_id = status_id
+        self._status_session_started_monotonic = self._clock()
+        if current == old:
+            self._ledger.status_session_id = status_id
+            return False
+        self._ledger.rollover_server_day(current, status_id)
+        self._clear_current_status()
+        _LOG.info("status_session_rollover old_server_day=%s new_server_day=%s", old, current)
+        return True
+
+    def _activity_dashboard(self, local_at: datetime, sampled_at: float | None = None,
+                            observed_at: datetime | None = None) -> dict[str, Any]:
+        session = getattr(self, "_process_session", None)
+        history = getattr(self, "_history", None)
+        now = self._clock()
+        self._roll_status_session(observed_at or local_at)
+        status_started = getattr(self, "_status_session_started_monotonic", None)
+        sampled = now if sampled_at is None else sampled_at
+        process_elapsed = (session.elapsed(sampled) if session else
+                           (local_at - self._ledger.started_at).total_seconds())
+        elapsed = sampled - status_started if status_started is not None else process_elapsed
+
+        def duration(value: float) -> str:
+            hours, remainder = divmod(max(0, int(value)), 3600)
+            minutes, seconds = divmod(remainder, 60)
+            return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        # The status bar is persistent, but each counter is opt-in: an item
+        # enters the dashboard only after an accepted event or a verified HUD
+        # value exists.  Missing observations must not become misleading zeros.
+        keys = set(self._ledger.counts)
+        if self._ledger.food_current_total is not None:
+            keys.add("food")
+        if self._ledger.food_used is not None:
+            keys.add("food_used")
+        counts = {}
+        for key in keys:
+            if key in self._ledger.counts:
+                # Gather counts are occurrences. Only the card carries the
+                # optional stack size. Fauna keeps its quantity projection.
+                counts[key] = str(self._ledger.status_counts.get(key, self._ledger.counts[key]))
+        counts["total"] = str(self._ledger.event_count) if session or history is None else "unavailable"
+        if self._ledger.food_current_total is not None:
+            counts["food"] = str(self._ledger.food_current_total)
+        if self._ledger.food_used is not None:
+            counts["food_used"] = str(self._ledger.food_used)
+        retention = getattr(self, "status_settings", OverlaySettings()).retention_ms
+        hidden = (retention is not None and self._activity_updated_at is not None
+                  and now - self._activity_updated_at >= retention / 1000)
+        has_process_clock = (
+            session is not None
+            and session.start_source in {"win32_process_creation", "first_valid_observation"}
+        )
+        verified_start = session is not None and session.start_source == "win32_process_creation"
+        today = "not_observed"
+        if verified_start and self._ledger.server_day_key is not None:
+            reset = self.stamina_profile.day_start(self._ledger.server_day_key)
+            today = duration(min(process_elapsed, ((observed_at or local_at) - reset).total_seconds()))
+        telemetry = read_telemetry(getattr(self, "telemetry_provider", None))
+        return {
+            "monitor_session_elapsed": duration(elapsed) if session or history is None else "unavailable",
+            "playtime": duration(process_elapsed) if has_process_clock else "not_observed",
+            "playtime_today": today,
+            "clock": local_at.strftime("%H:%M:%S"),
+            "lifetime": getattr(self, "_lifetime", None),
+            "counts": counts,
+            # Keep all event/count data in the ledger. Activity tiers use the
+            # accounting vocabulary and must not be narrowed by the provider
+            # presentation filter (which intentionally serves snapshots/noti).
+            "tiers": {key: dict(values) for key, values in self._ledger.tier_counts.items()},
+            "stamina": self._ledger.stamina,
+            "coins": self._ledger.coins,
+            "status_session_id": getattr(self, "_status_session_id", None),
+            "server_day_key": str(self._ledger.server_day_key) if self._ledger.server_day_key else None,
+            "provenance": {**dict.fromkeys(keys, "accepted local events for this game process"),
+                           "session": session.start_source if session else "unavailable",
+                           "playtime": session.start_source if has_process_clock else "not_observed",
+                           "playtime_today": "process since server reset" if today != "not_observed" else today,
+                           "clock": f"OS local time {local_at:%z}", "lifetime": "tool history"},
+            "counters_hidden": hidden,
+            "notification": (
+                getattr(getattr(self, "_notification_gate", None), "last", None)
+            ),
+            "telemetry": telemetry.as_mapping(),
+            "telemetry_enabled": getattr(self, "telemetry_provider", None) is not None,
+        }
+
+    def _reload_settings(self):
+        if time.monotonic() < self._next_settings_check:
+            return
+        self._next_settings_check = time.monotonic() + 0.5
+        for store, apply in ((self._settings_store, self._settings_changed),
+                             (self._status_settings_store, self._status_settings_changed)):
+            if store is None:
+                continue
+            try:
+                stamp = store.path.stat().st_mtime_ns
+            except OSError:
+                continue
+            if self._last_settings_stamp.get(store.path) != stamp:
+                self._last_settings_stamp[store.path] = stamp
+                apply(store.load())
+
+    @staticmethod
+    def _is_gameplay(evidence) -> bool:
+        return bool(evidence.active and getattr(evidence, "tool_kind", None) in GameplaySurfaceGate.TOOL_KINDS)
+
+    def _update_gameplay_gate(self, evidence) -> bool:
+        """Admission is per capture. A previous gameplay frame cannot open a menu."""
+        self._gameplay_active = self._is_gameplay(evidence)
+        self._last_gameplay_reason = evidence.reason
+        self._last_tool_kind = getattr(evidence, "tool_kind", "unknown")
+        return self._gameplay_active
+
+    def _capture_target_valid(self, expected=None) -> bool:
+        validator = getattr(self, "target_validator", None)
+        if validator is None:
+            return True
+        expected = expected or getattr(self, "_validated_target", None)
+        capture = getattr(self.observer, "_capture", None)
+        handle = getattr(capture, "active_window_handle", None)
+        try:
+            return (expected is not None and validator.validate() == expected
+                    and (not isinstance(handle, int) or handle == expected.hwnd))
+        except (OSError, RuntimeError, OverlayUnavailable):
+            return False
+
+    def _scene_expired(self, frame=None) -> bool:
+        if getattr(self, "gameplay_gate", None) is None:
+            return False
+        # FishingObserver clears last_frame before blocking on WGC. Retain
+        # only the timestamp of the completed capture through that wait.
+        stamp = (getattr(frame, "captured_monotonic", None) if frame is not None
+                 else getattr(self, "_sample_stamp", None))
+        return self._scene_blocked_since(stamp)
+
+    def _scene_blocked_since(self, stamp) -> bool:
+        capture = getattr(getattr(self, "observer", None), "_capture", None)
+        cutoff = getattr(capture, "gameplay_blocked_at", None)
+        return isinstance(cutoff, (int, float)) and (stamp is None or stamp <= cutoff)
+
+    def _sample(self, expected_target: WindowIdentity | None = None):
+        """Only a synchronous host can rotate here. The vision worker never writes Tk or history."""
+        self._hud_metrics = None
+        self._sampled_uid_obs = None
+        self._sampled_player_name = None
+        self._sample_focus_valid = True
+        self._sample_crossed_scene = False
+        profile = getattr(self, "stamina_profile", None)
+        if profile and profile.configured:
+            now = utcnow()
+            if getattr(self, "_executor", None) is None:
+                self._roll_status_session(now)
+            elif not self._ledger.accepts_server_time(now):
+                # Dispatch crossed the reset after the UI preflight. Yield to
+                # the UI to commit the boundary before starting a new capture.
+                return FishingObservation(now, ObserverStatus.WAITING), (), None
+        observation = self.observer.observe()
+        frame = self.observer.last_frame
+        if getattr(self, "_sample_stamp", None) is not None and self._scene_expired():
+            self._sample_crossed_scene = True
+            self._reset_vision_evidence()
+        self._sample_stamp = getattr(frame, "captured_monotonic", None)
+        if frame is None:
+            self._reset_vision_evidence()
+            self._gameplay_active = False
+            self._last_gameplay_reason = "no captured frame"
+            self._last_tool_kind = "unknown"
+            self._hud_metrics = None
+            self._farm_toolbar_visible = False
+            self._status_dock_tier = STATUS_DOCK_DEFAULT
+            if getattr(self, "_status_dock_tier_tracker", None) is not None:
+                self._status_dock_tier_tracker.reset()
+            return observation, (), None
+        day = None
+        if profile and profile.configured:
+            day = profile.server_day(frame.captured_at)
+            if day is None or day != profile.server_day(utcnow()):
+                return observation, (), None
+            if day != getattr(self, "_capture_server_day", None):
+                # Vision state belongs to this producer, which may be in flight
+                # while the UI thread advances the status session.
+                self._reset_vision_evidence()
+                self._capture_server_day = day
+        gameplay_gate = getattr(self, "gameplay_gate", None)
+        gate_open = True
+        gate_evidence = None
+        capture = getattr(self.observer, "_capture", None)
+        if gameplay_gate is not None:
+            cached_gate_fn = getattr(capture, "gate_evidence_for", None)
+            if callable(cached_gate_fn) and isinstance(gameplay_gate, GameplaySurfaceGate):
+                cached = cached_gate_fn(frame.frame_id)
+                if cached is not None and (
+                    frame.payload is None or getattr(gameplay_gate, "hysteresis_frames", 0) == 3
+                ):
+                    gate_evidence = cached
+            if gate_evidence is None:
+                gate_evidence = gameplay_gate.inspect(frame)
+            elif not self._is_gameplay(gate_evidence) and callable(getattr(gameplay_gate, "reset", None)):
+                gameplay_gate.reset()
+            gate_open = self._update_gameplay_gate(gate_evidence)
+            reason = str(getattr(gate_evidence, "reason", ""))
+            tool_kind = str(getattr(gate_evidence, "tool_kind", "unknown"))
+            prev_logged = getattr(self, "_last_logged_gate_state", None)
+            if not gate_open:
+                gate_key = (False, reason, tool_kind)
+                if prev_logged != gate_key:
+                    self._last_logged_gate_state = gate_key
+                    _LOG.info("gameplay surface gate closed reason=%s tool=%s tab_light=%.4f tab_dark=%.4f "
+                              "tool_light=%.4f tool_dark=%.4f shortcuts=%d/3",
+                              reason, tool_kind,
+                              getattr(gate_evidence, "tab_light_ratio", 0.0),
+                              getattr(gate_evidence, "tab_dark_ratio", 0.0),
+                              getattr(gate_evidence, "tool_light_ratio", 0.),
+                              getattr(gate_evidence, "tool_dark_ratio", 0.),
+                              getattr(gate_evidence, "shortcut_count", 0))
+            elif prev_logged is None or not prev_logged[0]:
+                self._last_logged_gate_state = (True, reason, tool_kind)
+                _LOG.info("gameplay surface gate open reason=%s tool=%s shortcuts=%d/3",
+                          reason, tool_kind, getattr(gate_evidence, "shortcut_count", 0))
+        else:
+            self._gameplay_active = True
+            self._last_tool_kind = "unknown"
+        focus_valid = self._capture_target_valid(expected_target)
+        focused = gate_open and focus_valid
+        self._sample_focus_valid = focus_valid
+        if self._scene_expired(frame):
+            self._gameplay_active = gate_open = False
+        if not focus_valid or not gate_open:
+            if not gate_open:
+                if getattr(self, "_non_gameplay_since", None) is None:
+                    self._non_gameplay_since = self._clock()
+                    self._uid_absent_non_gameplay_frames = 0
+                if frame.payload is not None and not _uid_watermark_present(frame):
+                    self._uid_absent_non_gameplay_frames = getattr(self, "_uid_absent_non_gameplay_frames", 0) + 1
+            self._farm_toolbar_visible = False
+            self._status_dock_tier = STATUS_DOCK_DEFAULT
+            if getattr(self, "_status_dock_tier_tracker", None) is not None:
+                self._status_dock_tier_tracker.reset()
+            # Release full-resolution frame buffers immediately while idle on
+            # menus or backgrounded so RAM drops cleanly to baseline.
+            self.observer.last_frame = None
+            capture = getattr(self.observer, "_capture", None)
+            release_bufs = getattr(capture, "release_frame_buffers", None)
+            if callable(release_bufs):
+                release_bufs()
+            self._reset_vision_evidence()
+            return observation, (), None
+        away_since = getattr(self, "_non_gameplay_since", None)
+        if away_since is not None:
+            self._non_gameplay_since = None
+            uid_absent_frames = int(getattr(self, "_uid_absent_non_gameplay_frames", 0))
+            self._uid_absent_non_gameplay_frames = 0
+            away_s = self._clock() - away_since
+            uid_adapter_rearm = getattr(self, "uid_adapter", None)
+            threshold = float(getattr(self, "_UID_RESCAN_AFTER_NON_GAMEPLAY_S", 15.0))
+            if away_s >= threshold and uid_adapter_rearm is not None:
+                rearm = getattr(uid_adapter_rearm, "trigger_uid_rescan", None)
+                if callable(rearm):
+                    try:
+                        rearm(clear_lock=False, allow_prefix_switch=(uid_absent_frames >= 5))
+                    except TypeError:
+                        rearm(clear_lock=False)
+        # Result-banner recognition is the latency-critical path.  HUD OCR,
+        # playtime OCR and the full-scene fish model are optional diagnostics;
+        # running them before the banner path can occupy the single vision
+        # worker long enough for a short reward ribbon to disappear from the
+        # bounded capture replay.  Capture and resolve the banner first, then
+        # defer the expensive context work when a local result is present.
+        capture = getattr(self.observer, "_capture", None)
+        replay = getattr(capture, "last_captured_frames", ()) or (frame,)
+        if replay[-1].frame_id != frame.frame_id:
+            replay = (*replay, frame)
+        if day is not None:
+            replay = tuple(candidate for candidate in replay if profile.server_day(candidate.captured_at) == day)
+        if gameplay_gate is not None:
+            # A WGC drain can straddle a menu close. Only consume the
+            # contiguous gameplay suffix so a purchase cannot become a catch.
+            cached_gate_fn = getattr(capture, "gate_evidence_for", None)
+            for index in range(len(replay) - 2, -1, -1):
+                candidate_frame = replay[index]
+                evidence = (
+                    cached_gate_fn(candidate_frame.frame_id)
+                    if callable(cached_gate_fn) and isinstance(gameplay_gate, GameplaySurfaceGate)
+                    else None
+                )
+                if evidence is None:
+                    evidence = gameplay_gate.inspect(candidate_frame)
+                if self._scene_expired(candidate_frame) or not self._is_gameplay(evidence):
+                    replay = replay[index + 1:]
+                    self._sample_crossed_scene = True
+                    self._reset_vision_evidence()
+                    break
+        # WGC drains a bounded batch in capture order. Presence changes and
+        # stamina pairs are stateful, so even the OCR pass must stay ordered.
+        panels = []
+        if self.catch_panel_adapter and self.catch_panel_recognizer:
+            observe_many = getattr(self.catch_panel_adapter, "observe_many", None)
+            from .live import LiveCatchPanelAdapter as _LiveAdapter
+            supports_hud_flag = isinstance(self.catch_panel_adapter, _LiveAdapter)
+            verified_hud = True if (gameplay_gate is not None and gate_open) else None
+            for candidate in replay:
+                if getattr(self, "_discard", False) or self._scene_expired(frame):
+                    return observation, (), None
+                if callable(observe_many):
+                    batch = tuple(
+                        observe_many(candidate, gameplay_hud_verified=verified_hud)
+                        if supports_hud_flag
+                        else observe_many(candidate)
+                    )
+                    if not batch:
+                        # Compatibility for adapters returning no rows on a clear frame.
+                        batch = (CatchPanelFrame(
+                            candidate.frame_id, candidate.captured_at, (0, 0, candidate.width, candidate.height),
+                            panel_visible=False, result_presence="absent", captured_monotonic=candidate.captured_monotonic,
+                        ),)
+                    panels.extend(batch)
+                else:
+                    panels.append(self.catch_panel_adapter.observe(candidate))
+
+        # One semantic OCR lane per capture. An unreadable toast must not
+        # get a second chance as HUD text (frame 715), nor can a dialogue
+        # supply the actor for a toast. The numeric gauge is independent.
+        result_mode = any(
+            getattr(panel, "panel_visible", False) or getattr(panel, "shaped_anchors", ())
+            for panel in panels)
+        hud_metrics_adapter = getattr(self, "hud_metrics_adapter", None)
+        if self._scene_expired(frame):
+            self._reset_vision_evidence()
+            return observation, (), None
+        if isinstance(hud_metrics_adapter, GameplayHudMetricsAdapter):
+            self._hud_metrics = hud_metrics_adapter.observe_batch(replay, reward=result_mode)
+        farm_adapter = getattr(hud_metrics_adapter, "farm", None)
+        farm_visible = gate_open and bool(
+            farm_adapter is not None
+            and callable(getattr(farm_adapter, "surface_present", None))
+            and farm_adapter.surface_present(frame)
+        )
+        raw_tier = STATUS_DOCK_ABOVE_FARM if farm_visible else detect_status_dock_tier(frame)
+        tracker = getattr(self, "_status_dock_tier_tracker", None)
+        dock_tier = tracker.observe(raw_tier) if tracker is not None else raw_tier
+        self._status_dock_tier = dock_tier
+        self._farm_toolbar_visible = (dock_tier == STATUS_DOCK_ABOVE_FARM)
+        if result_mode:
+            _LOG.debug("banner_fast_path frame=%s panels=%d", frame.frame_id, len(panels))
+            return observation, panels, None
+        uid_adapter = getattr(self, "uid_adapter", None)
+        if uid_adapter is not None:
+            try:
+                # Single-shot UID OCR: locks once on game entry / PID attach (or
+                # after sustained login/title absence or manual trigger_uid_rescan);
+                # 0 periodic UID OCR calls while continuously playing.
+                self._sampled_uid_obs = uid_adapter.observe(frame)
+            except Exception:
+                _LOG.debug("uid observation skipped", exc_info=True)
+        if hud_metrics_adapter is not None and not isinstance(hud_metrics_adapter, GameplayHudMetricsAdapter):
+            self._hud_metrics = hud_metrics_adapter.observe(frame)
+        # Optional in-game OCR is logged independently of process playtime.
+        playtime_roi = getattr(self, "playtime_roi", None)
+        if frame and playtime_roi:
+            try:
+                from .observer import VisionResult
+                regions = {"playtime": playtime_roi.for_frame(frame)}
+                result = self.current_fish_adapter.ocr.read(frame, VisionResult(True, 1, regions))
+                value = result.get("playtime") or ""
+                if result.field_confidence.get("playtime", 0) >= .9 and re.fullmatch(r"[0-9]{1,4}:[0-5][0-9]:[0-5][0-9]", value):
+                    _LOG.info("game_playtime_ocr=%s frame=%s roi=%s confidence=%.3f",
+                              value, frame.frame_id, regions["playtime"], result.field_confidence["playtime"])
+            except Exception:
+                _LOG.warning("playtime unavailable", exc_info=True)
+        hud = None
+        if isinstance(self.current_fish_adapter, LiveCurrentFishAdapter):
+            hud = self.current_fish_adapter.observe(frame, ocr_only=True)
+        elif self.current_fish_adapter:
+            hud = self.current_fish_adapter.observe(frame)
+        return observation, panels, hud
+
+    def _reset_capture(self):
+        # A foreground transition invalidates capture caches, not accepted events.
+        self._hud_metrics = None
+        self._sample_stamp = None
+        self._sample_crossed_scene = False
+        self._unconfirmed_hud_frame = None
+        self._published_snapshot = None
+        self._published_scene_stamp = None
+        if getattr(self, "_ledger", None) is not None:
+            self._ledger.invalidate_hud_continuity()
+        self._validated_target = None
+        self.observer.last_frame = None
+        self._gameplay_active = getattr(self, "gameplay_gate", None) is None
+        self._last_logged_gate_state = None
+        gate = getattr(self, "gameplay_gate", None)
+        if gate is not None and callable(getattr(gate, "reset", None)):
+            gate.reset()
+        if getattr(self, "_gather_queue", None) is not None:
+            self._gather_queue.reset()
+        if getattr(self, "_fauna_queue", None) is not None:
+            self._fauna_queue.reset()
+        self._farm_toolbar_visible = False
+        self._status_dock_tier = STATUS_DOCK_DEFAULT
+        self._last_fast_dock_monotonic = None
+        if getattr(self, "_status_dock_tier_tracker", None) is not None:
+            self._status_dock_tier_tracker.reset()
+        capture = getattr(self.observer, "_capture", None)
+        if hasattr(capture, "close"):
+            capture.close()
+        self._reset_vision_evidence()
+
+    def trigger_uid_rescan(self, *, clear_lock: bool = False, allow_prefix_switch: bool = False) -> None:
+        """Manually arm a single-shot bottom-right UID OCR rescan on the next gameplay frame."""
+        uid_adapter = getattr(self, "uid_adapter", None)
+        if uid_adapter is not None:
+            rearm = getattr(uid_adapter, "trigger_uid_rescan", None)
+            if callable(rearm):
+                try:
+                    rearm(clear_lock=clear_lock, allow_prefix_switch=allow_prefix_switch)
+                except TypeError:
+                    rearm(clear_lock=clear_lock)
+            elif callable(getattr(uid_adapter, "reset_reverify_timer", None)):
+                uid_adapter.reset_reverify_timer()
+        if clear_lock:
+            self._active_uid = None
+            self._active_player_name = None
+
+    def _reset_vision_evidence(self):
+        if getattr(self, "current_fish_adapter", None):
+            self.current_fish_adapter._cached_target = None
+        if getattr(self, "catch_panel_adapter", None):
+            self.catch_panel_adapter.reset_capture_evidence()
+        reset_hud = getattr(getattr(self, "hud_metrics_adapter", None), "reset_capture_evidence", None)
+        if reset_hud is not None:
+            reset_hud()
+
+    def _save_hud_metrics(self) -> None:
+        history = getattr(self, "_history", None)
+        session = getattr(self, "_process_session", None)
+        if history is not None and session is not None:
+            snapshot = self._ledger.hud_metrics_snapshot()
+            status_id = getattr(self, "_status_session_id", None)
+            if status_id:
+                history.save_status_metrics(status_id, snapshot)
+            elif self._ledger.stamina_profile is None:
+                history.save_session_metrics(session.session_id, snapshot)
+
+    def _observe_hud_metrics(self, metrics) -> None:
+        if metrics is None:
+            return
+        accepted = self._ledger.observe_hud_metrics(metrics)
+        if accepted and getattr(metrics, "stable", False):
+            self._save_hud_metrics()
+            _LOG.debug("hud_metrics frame=%s stamina=%s food=%s food_used=%s stable=%s",
+                       metrics.frame_id, metrics.stamina_current,
+                       self._ledger.food_current_total, self._ledger.food_used, metrics.stable)
+
+    def _suppress_scene(self, *, draw):
+        """Forget transient visuals without advancing or clearing the ledger."""
+        if getattr(self, "_last_state", None) != "non_gameplay_surface":
+            # Keep the latest accepted card across a menu/dialog transition.
+            # ``reset_session`` and server-day rollover remain the explicit
+            # lifecycle boundaries that clear retention.
+            if getattr(self, "_ledger", None) is not None:
+                self._ledger.invalidate_hud_continuity()
+        self._last_view = None
+        self._published_snapshot = None
+        self._published_scene_stamp = None
+        if draw and (getattr(self, "_last_state", None) != "non_gameplay_surface"
+                     or getattr(self, "_visible", False) or getattr(self, "_status_visible", False)):
+            if (sys.platform == "win32"
+                    and getattr(self, "_status_visible", False)
+                    and isinstance(getattr(self, "_status_native_hwnd", None), int)
+                    and hasattr(self, "status_root")
+                    and getattr(self, "_executor", None) is not None):
+                # Crisp alpha fade-out on true gameplay -> menu/dialogue transitions
+                # instead of an abrupt pop-out; activity card hides cleanly too.
+                # Never restart an already-running hide fade on subsequent 15-35ms
+                # refresh ticks — restarting it resets alpha back to full opacity
+                # forever, preventing hiding in NPC dialogues and causing flicker.
+                self._cancel_activity_anim()
+                if getattr(self, "_visible", False):
+                    self._withdraw(self.root, getattr(self, "_native_hwnd", None))
+                    self._visible = False
+                    self._card_available = False
+                cur_fade = getattr(self, "_status_fade_anim", None)
+                if not (isinstance(cur_fade, dict) and cur_fade.get("hide_on_complete")):
+                    cur_alpha = float(getattr(self, "_status_current_alpha", 0.0))
+                    start_alpha = cur_alpha if cur_alpha > 0.01 else float(getattr(self, "status_settings", OverlaySettings()).opacity)
+                    self._start_status_fade_anim(
+                        start_alpha,
+                        0.0,
+                        hide_on_complete=True,
+                    )
+            else:
+                self._hide()
+        self._last_state = "non_gameplay_surface"
+
+    def _recognize_activity(self, panel, *, visual_only: bool = False) -> ActivityEvent | None:
+        # Continuity belongs to the ledger. An unchanged crop is valid again
+        # after a confirmed clear, including after restoring the process.
+        candidate = replace(panel, panel_changed=True)
+        activity = getattr(self, "activity_banner_recognizer", None)
+        if panel.activity_action:
+            event = activity.recognize(candidate) if activity else None
+        else:
+            # A numeric suffix is metadata shared by fauna and resources.
+            # Resolve the exact identity first, keeping explicit actions binding.
+            recognizer = self.catch_panel_recognizer
+            if candidate.catch_count is None and candidate.activity_quantity is not None:
+                candidate = replace(candidate, catch_count=candidate.activity_quantity)
+            catch = (recognizer.recognize(candidate, debounce=False, visual_only=visual_only) if isinstance(recognizer, CatchPanelRecognizer)
+                     else recognizer.recognize(candidate))
+            event = ActivityEvent.from_catch(catch, banner_id=panel.banner_id)
+            if activity and panel.result_presence == "candidate":
+                reward = activity.recognize(candidate)
+                if event and reward and reward.canonical_id != event.canonical_id:
+                    return None
+                event = event or reward
+        if event is None:
+            return None
+        event = replace(event, banner_anchor=panel.anchor_name, stamina_evidence=panel.stamina_evidence,
+                        signal_evidence={**panel.signal_evidence, **event.signal_evidence})
+        return self._activity_metadata(event)
+
+    def _lookup_fauna_sell_value(self, canonical_id: str) -> int | None:
+        """Read-only catalog sell_value lookup for fish, sea creatures, and insects."""
+        if not canonical_id:
+            return None
+        cache = getattr(self, "_fauna_price_cache", None)
+        if isinstance(cache, dict) and canonical_id in cache:
+            return cache[canonical_id]
+        database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
+        if database is None:
+            database = getattr(getattr(self, "activity_banner_recognizer", None), "database", None)
+        if database is None:
+            return None
+        try:
+            row = database.connection.execute(
+                "SELECT sell_value FROM catalog_entities WHERE canonical_id=? AND active=1 "
+                "AND domain IN ('fish', 'shore_creatures', 'insects')",
+                (canonical_id,),
+            ).fetchone()
+        except sqlite3.Error:
+            return None
+        price = valid_coin_value(row["sell_value"]) if row is not None else None
+        if isinstance(cache, dict):
+            cache[canonical_id] = price
+        return price
+
+    def _activity_metadata(self, event: ActivityEvent) -> ActivityEvent:
+        """Use the same conflict-aware projection for new and restored cards."""
+        database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
+        if database is None:
+            return event
+        visual = entity_visual(database, event.canonical_id, getattr(self, "_asset_root", None))
+        source_ids = tuple(sorted(set(event.metadata_source_ids).union(visual.source_ids)))
+        self._event_visual = (event.canonical_id, visual)
+        if event.event_type in GATHER_EVENT_TYPES or event.event_type == "coin_pickup":
+            return replace(event, habitat=visual.habitat, metadata_source_ids=source_ids)
+        tier = rarity_token(visual.quality)
+        entity = database.connection.execute(
+            "SELECT * FROM catalog_entities WHERE canonical_id=? AND active=1", (event.canonical_id,),
+        ).fetchone()
+        facts = database.catalog_creature_facts(dict(entity)) if entity and entity["domain"] in CREATURE_DOMAINS else None
+        if facts:
+            # Do not restore a disputed or unsupported term through a raw catch mirror.
+            visual = replace(visual, habitat=facts["habitat"])
+            self._event_visual = (event.canonical_id, visual)
+            if event.catch is not None:
+                event = replace(event, catch=replace(event.catch, habitat=facts["habitat"]))
+        exclusive_regions = tuple(facts["exclusive_zones"]) if facts else ()
+        availability_constraints = tuple(
+            facts[field] for field in CONDITION_FIELDS
+            if facts and facts[field] and facts[field] != ANY_LABELS[field]
+        )
+        special_variant = (entity["special_variant"] if facts and "special_variant" not in facts["disputed_fields"]
+                           else None)
+        if facts and facts["quality_state"] == "unresolved":
+            tier = None
+        shown_quality = visual.quality if tier else None
+        quality_class = quality_class_key(
+            shown_quality, special_variant, bool(exclusive_regions),
+        )
+        sell_value = (
+            valid_coin_value(entity["sell_value"])
+            if entity is not None and event.event_type in FAUNA_COIN_EVENT_TYPES
+            else event.sell_value
+        )
+        return replace(event, habitat=visual.habitat, tier=tier, tier_color=visual.tier_color if tier else None,
+                       tier_field=visual.quality_field if tier else None, tier_source_value=shown_quality,
+                       metadata_source_ids=source_ids, exclusive_regions=exclusive_regions,
+                       availability_constraints=availability_constraints, quality_class=quality_class,
+                       sell_value=sell_value)
+
+    def _apply_detected_uid(self, uid_obs, discovered_name: str | None, *, observed_at: datetime) -> None:
+        """Bind or switch active UID, map player name, and isolate per-UID ledger state."""
+        if uid_obs is None or not getattr(uid_obs, "locked", False) or not getattr(uid_obs, "uid", None):
+            return
+        uid = str(uid_obs.uid)
+        history = getattr(self, "_history", None)
+        session = getattr(self, "_process_session", None)
+        profile_store = getattr(self, "profile_store", None)
+        previous_uid = getattr(self, "_active_uid", None)
+        clean_discovered = discovered_name.strip() if isinstance(discovered_name, str) and discovered_name.strip() else None
+
+        if uid != previous_uid:
+            if previous_uid is not None:
+                self._save_hud_metrics()
+            self._active_uid = uid
+            mapped_name = clean_discovered
+            uid_server_region: str | None = None
+            stored_label: str | None = None
+            if profile_store is not None:
+                try:
+                    stored_prof = profile_store.find_by_uid(uid)
+                    if stored_prof is not None:
+                        uid_server_region = stored_prof.server_region
+                        if stored_prof.label and stored_prof.label.strip() not in {f"UID {uid}", uid}:
+                            stored_label = stored_prof.label.strip()
+                except (ValueError, OSError, sqlite3.Error):
+                    pass
+            if history is not None:
+                try:
+                    existing_profile = history.uid_profile(uid)
+                    if mapped_name is None and existing_profile and existing_profile.get("display_name"):
+                        candidate_name = str(existing_profile["display_name"]).strip()
+                        if candidate_name and candidate_name not in {f"UID {uid}", uid}:
+                            mapped_name = candidate_name
+                    if mapped_name is None and stored_label is not None:
+                        mapped_name = stored_label
+                    if uid_server_region is None and existing_profile and existing_profile.get("server_region"):
+                        uid_server_region = str(existing_profile["server_region"])
+                    history.record_uid_seen(
+                        uid,
+                        display_name=clean_discovered,
+                        name_source="center_nameplate_ocr" if clean_discovered else None,
+                        seen_at=observed_at,
+                        increment_session=True,
+                        server_region=uid_server_region,
+                    )
+                except (ValueError, sqlite3.Error):
+                    _LOG.debug("failed to persist uid profile", exc_info=True)
+            elif mapped_name is None and stored_label is not None:
+                mapped_name = stored_label
+            if profile_store is not None:
+                try:
+                    profile_store.upsert_detected(uid, display_name=mapped_name, server_region=uid_server_region)
+                except (ValueError, OSError, sqlite3.Error):
+                    _LOG.debug("failed to sync detected uid to profile store", exc_info=True)
+
+            # Align active daily-reset server profile with the UID's configured
+            # server_region (06:00 server-time reset) when not explicitly overridden.
+            current_stamina_profile = getattr(self, "stamina_profile", None)
+            if (uid_server_region is not None
+                    and current_stamina_profile is not None
+                    and not getattr(self, "_server_profile_explicit_override", False)
+                    and current_stamina_profile.reset_hour == SERVER_DAILY_RESET_HOUR):
+                try:
+                    uid_clock = server_profile_for_region(uid_server_region)
+                    if uid_clock != current_stamina_profile:
+                        self.stamina_profile = uid_clock
+                except ValueError:
+                    pass
+
+            resumed_uid = getattr(self, "_status_session_uid", None)
+            if resumed_uid is None and history is not None and getattr(self, "_status_session_id", None):
+                try:
+                    resumed_uid = history.status_session_uid(self._status_session_id)
+                except sqlite3.Error:
+                    resumed_uid = None
+
+            profile_changed = (
+                getattr(self, "stamina_profile", None) != current_stamina_profile
+            )
+            if previous_uid is None and (resumed_uid is None or resumed_uid == uid) and not profile_changed:
+                if history is not None and session is not None:
+                    try:
+                        history.bind_session_uid(
+                            session.session_id,
+                            uid,
+                            status_session_id=getattr(self, "_status_session_id", None),
+                            claim_unscoped=True,
+                        )
+                    except (ValueError, sqlite3.Error):
+                        _LOG.debug("failed to bind initial session uid", exc_info=True)
+                self._status_session_uid = uid
+                _LOG.info("uid_locked uid=%s mapped_name=%r confidence=%.4f",
+                          uid, mapped_name, float(getattr(uid_obs, "confidence", 0.0)))
+            else:
+                # Account switch or per-UID server-region alignment: isolate
+                # ledger, status session, and UI card cleanly per UID!
+                active_profile = getattr(self, "stamina_profile", None)
+                day_key = (
+                    active_profile.server_day(observed_at)
+                    if (active_profile is not None and active_profile.configured)
+                    else getattr(self._ledger, "server_day_key", None)
+                )
+                new_status_id = self._open_status_session(session, day_key, observed_at, uid=uid)
+                new_ledger = ActivityLedger(
+                    session.started_at if session else observed_at,
+                    stamina_profile=getattr(self, "stamina_profile", None),
+                    process_session_id=session.session_id if session else None,
+                    price_lookup=self._lookup_fauna_sell_value,
+                )
+                new_ledger.ensure_server_day(observed_at)
+                new_ledger.status_session_id = new_status_id
+                if history is not None and session is not None and new_status_id is not None:
+                    try:
+                        metrics = history.status_metrics(new_status_id)
+                        through_frame = metrics.get("through_frame")
+                        if not through_frame:
+                            new_ledger.restore_hud_metrics(metrics, at=observed_at)
+                        for event in history.events(session.session_id, status_session_id=new_status_id):
+                            new_ledger.project(event)
+                            if event.frame_id == through_frame:
+                                new_ledger.restore_hud_metrics(metrics, at=observed_at)
+                        new_ledger.invalidate_hud_continuity()
+                    except sqlite3.Error:
+                        _LOG.debug("failed to restore switched uid ledger", exc_info=True)
+                self._ledger = new_ledger
+                self._status_session_id = new_status_id
+                self._status_session_uid = uid
+                self._status_session_started_monotonic = self._clock()
+                self._clear_current_status()
+                if new_ledger.last_event:
+                    new_ledger.last_event = self._activity_metadata(new_ledger.last_event)
+                    self._catch_retention.record(new_ledger.last_event)
+                _LOG.info("uid_switched from=%s to=%s mapped_name=%r status_session=%s restored=%d",
+                          previous_uid or resumed_uid, uid, mapped_name, new_status_id, new_ledger.event_count)
+
+            self._active_player_name = mapped_name
+            panel_adapter = getattr(self, "catch_panel_adapter", None)
+            if mapped_name and panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
+                panel_adapter.set_local_player_name(mapped_name)
+        elif clean_discovered and clean_discovered != getattr(self, "_active_player_name", None):
+            self._active_player_name = clean_discovered
+            if history is not None:
+                try:
+                    history.record_uid_seen(
+                        uid, display_name=clean_discovered, name_source="center_nameplate_ocr", seen_at=observed_at,
+                    )
+                except (ValueError, sqlite3.Error):
+                    _LOG.debug("failed to update uid player mapping", exc_info=True)
+            if profile_store is not None:
+                try:
+                    profile_store.upsert_detected(uid, display_name=clean_discovered)
+                except (ValueError, OSError, sqlite3.Error):
+                    _LOG.debug("failed to sync mapped player name to profile store", exc_info=True)
+            panel_adapter = getattr(self, "catch_panel_adapter", None)
+            if panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
+                panel_adapter.set_local_player_name(clean_discovered)
+            _LOG.info("uid_mapped_player uid=%s display_name=%r source=center_nameplate_ocr", uid, clean_discovered)
+
+    def _map_uid_from_local_event(self, event: ActivityEvent) -> None:
+        """Auto-map locked UID to confirmed local actor name from an accepted local event."""
+        uid = getattr(self, "_active_uid", None)
+        current_name = getattr(self, "_active_player_name", None)
+        if not uid or (current_name and current_name not in {f"UID {uid}", uid}):
+            return
+        evidence = event.ownership_evidence or ""
+        match = re.search(r"ocr='([^']+)'", evidence)
+        if not match:
+            return
+        confirmed_name = match.group(1).strip()
+        if not confirmed_name:
+            return
+        self._active_player_name = confirmed_name
+        history = getattr(self, "_history", None)
+        if history is not None:
+            try:
+                history.record_uid_seen(
+                    uid, display_name=confirmed_name, name_source="local_event_ownership", seen_at=event.occurred_at,
+                )
+            except (ValueError, sqlite3.Error):
+                pass
+        profile_store = getattr(self, "profile_store", None)
+        if profile_store is not None:
+            try:
+                profile_store.upsert_detected(uid, display_name=confirmed_name)
+            except (ValueError, OSError, sqlite3.Error):
+                pass
+        _LOG.info("uid_mapped_player uid=%s display_name=%r source=local_event_ownership", uid, confirmed_name)
+
+    def _persist_activity(self, event: ActivityEvent) -> bool:
+        history = getattr(self, "_history", None)
+        if history is not None:
+            session = self._process_session
+            if session is None or not history.record(
+                session, event,
+                status_session_id=getattr(self, "_status_session_id", None),
+                uid=getattr(self, "_active_uid", None),
+            ):
+                return False
+            if self._lifetime is not None:
+                self._lifetime += 1
+            return True
+        database = getattr(self.catch_panel_recognizer, "database", None)
+        if not self.persist_session or database is None:
+            return True
+        if self._session_id is None:
+            # Legacy pure-data hosts can opt into their in-memory session.
+            # All on-disk receipts belong to OverlayHistory, never a catalog.
+            if database.connection.execute("PRAGMA database_list").fetchone()[2]:
+                return True
+            self._session_id = database.start_session(event.occurred_at)
+        if event.catch and event.event_type == "catch":
+            self.catch_panel_recognizer.persist(self._session_id, event.catch)
+        else:
+            database.record_activity_event(
+                self._session_id, event.event_type, occurred_at=event.occurred_at,
+                category=event.category, confidence=event.confidence,
+                ownership=event.ownership, ownership_evidence=event.ownership_evidence,
+                payload={"canonical_id": event.canonical_id, "canonical_name": event.name,
+                         "frame_id": event.frame_id, "banner_id": event.banner_id, "quantity": event.quantity,
+                         "source": event.source, "action_evidence": event.action_evidence,
+                         "roi": event.source_roi, "catalog_status": event.catalog_status,
+                         "habitat": event.habitat, "exclusive_regions": event.exclusive_regions,
+                         "availability_constraints": event.availability_constraints,
+                         "quality_class": event.quality_class,
+                         "tier": event.tier, "tier_color": event.tier_color,
+                         "tier_field": event.tier_field, "metadata_source_ids": event.metadata_source_ids},
+            )
+        return True
+
+    def _on_accepted_activity(self, event: ActivityEvent) -> None:
+        """Enrich accepted local activity asynchronously, never as event input."""
+        manager = getattr(self, "gameta_refresh", None)
+        if manager is None or getattr(self, "_stopped", False):
+            return
+        try:
+            manager.trigger(event)
+        except Exception:
+            # Enrichment is optional and must not affect render/ledger state.
+            _LOG.exception("Gameta refresh trigger failed")
+
+    def _publish_notification(self, notification: StatusNotification | None) -> bool:
+        gate = getattr(self, "_notification_gate", None)
+        if gate is None:
+            return False
+        return gate.accept(notification)
+
+    def notify_snapshot_entry(self, entry: Mapping[str, Any], *, snapshot_key: str | None = None) -> bool:
+        """Publish one already hash-verified provider row without persistence."""
+        return self._publish_notification(notification_from_snapshot_entry(entry, snapshot_key=snapshot_key))
+
+    @property
+    def gameta_diagnostics(self) -> dict[str, Any]:
+        """Return enrichment diagnostics without exposing them to event state."""
+        manager = getattr(self, "gameta_refresh", None)
+        return dict(manager.diagnostics) if manager is not None else {"status": "disabled"}
+
+    def _place_card(self, layout, render):
+        self._draw(render)
+        width = getattr(self, "_activity_card_width", render.panel.width)
+        card = replace(render.panel, x=render.panel.right - width, width=width,
+                       height=getattr(self, "_activity_card_height", render.panel.height))
+        self._position(replace(layout, panel=card))
+        self._card_available = bool(card.width and card.height)
+        return card
+
+    def _consume(self, observation, panels, hud, *, draw=True):
+        if getattr(self, "_sample_crossed_scene", False):
+            # The menu may have opened and closed between Tk polls. Retire
+            # the old card before settling the admitted gameplay suffix.
+            self._sample_crossed_scene = False
+            self._suppress_scene(draw=draw)
+        if (not getattr(self, "_gameplay_active", True) or self._scene_expired()
+                or (getattr(self, "gameplay_gate", None) is not None
+                    and getattr(self, "_last_tool_kind", None) not in GameplaySurfaceGate.TOOL_KINDS)):
+            self._hud_metrics = None
+            self._suppress_scene(draw=draw)
+            return
+        # Foreground can change while OCR runs. Validate before touching
+        # presence, counters or history, not just when showing the windows.
+        if draw and not self._capture_target_valid():
+            self._hide()
+            self._reset_capture()
+            return
+        # Capture/OCR can finish after reset, including the last handoff on
+        # shutdown where there is no intervening refresh tick.
+        self._roll_status_session(utcnow())
+        uid_obs = getattr(self, "_sampled_uid_obs", None)
+        sampled_name = getattr(self, "_sampled_player_name", None)
+        self._sampled_uid_obs = None
+        self._sampled_player_name = None
+        if uid_obs is not None:
+            self._apply_detected_uid(uid_obs, sampled_name, observed_at=observation.captured_at)
+        metrics = getattr(self, "_hud_metrics", None)
+        self._hud_metrics = None
+        if getattr(self, "stamina_profile", None) and not self._ledger.accepts_server_time(observation.captured_at):
+            return
+        if not getattr(self, "_sample_focus_valid", True):
+            self._ledger.invalidate_hud_continuity()
+            if draw:
+                self._hide()
+                self._reset_capture()
+            return
+        if getattr(self, "_focus_cutoff", None) is not None:
+            self._ledger.invalidate_hud_continuity()
+        else:
+            self._observe_hud_metrics(metrics)
+        state = "idle" if observation.frame_id else "unavailable"
+        if hud and hud.display_name:
+            state = "current_fish"
+        elif hud and hud.visual_quality in {"normal", "gold", "purple", "vivid"}:
+            state = "shadow"
+        if not panels:
+            # ``observe_many`` returns no panel at all when a result ribbon is
+            # gone. Count those empty live samples as absence so continuity
+            # and the per-occurrence dedupe key can be released before the
+            # next identical fish banner arrives.
+            if self._ledger.observe_presence(clear=True, live=True):
+                self._active_panel_key = None
+                if getattr(self, "_process_session", None) is not None:
+                    self._history.clear_banner(self._process_session)
+            gather_queue = getattr(self, "_gather_queue", None)
+            if gather_queue is not None:
+                gather_queue.observe_stack((), now=self._clock())
+            fauna_queue = getattr(self, "_fauna_queue", None)
+            if fauna_queue is not None:
+                fauna_queue.observe_stack((), now=self._clock())
+            self._catch_retention.start_hold()
+        # Group panels by source capture frame so multi-slot stacked gather and
+        # fauna banners ([A] -> [A, A], [A, B] -> [B, C], saturated pulses) are
+        # diffed atomically per frame via BannerStackQueueTracker while
+        # preserving per-slot guest isolation and startup presence fences.
+        capture_groups: list[tuple[str, list[CatchPanelFrame]]] = []
+        for panel in panels:
+            base_fid = panel.frame_id.split("|", 1)[0] if isinstance(panel.frame_id, str) else ""
+            if capture_groups and capture_groups[-1][0] == base_fid:
+                capture_groups[-1][1].append(panel)
+            else:
+                capture_groups.append((base_fid, [panel]))
+
+        gather_queue = getattr(self, "_gather_queue", None)
+        fauna_queue = getattr(self, "_fauna_queue", None)
+        gather_burst = getattr(self, "_gather_burst", None)
+        accepted_new_activity = False
+        for _base_fid, group in capture_groups:
+            # Build ordered per-frame local gather & fauna stacks (visible +
+            # stationary) to compute exact queue-shift / multiset arrivals
+            # without swallowing stacked identical pickups or catches.
+            stationary_map: dict[str, str] = {}
+            slot_epochs_map: dict[str, int] = {}
+            group_mono: float | None = None
+            for p in group:
+                if p.captured_monotonic is not None:
+                    group_mono = p.captured_monotonic
+                if isinstance(getattr(p, "signal_evidence", None), Mapping):
+                    s = p.signal_evidence.get("stationary_slots")
+                    if isinstance(s, Mapping):
+                        stationary_map.update(s)
+                    ep = p.signal_evidence.get("slot_epochs")
+                    if isinstance(ep, Mapping):
+                        for k_ep, v_ep in ep.items():
+                            if isinstance(k_ep, str) and isinstance(v_ep, int) and not isinstance(v_ep, bool):
+                                slot_epochs_map[k_ep] = v_ep
+
+            # Pre-recognize local gather & fauna rows inside this capture group
+            recognized_gather: dict[int, ActivityEvent] = {}
+            recognized_fauna: dict[int, ActivityEvent] = {}
+            stack_entries: list[tuple[int, str, int | None, int | None, str | None]] = []
+            fauna_stack_entries: list[tuple[int, str, int | None, int | None, str | None]] = []
+            seen_row_names: set[str] = set()
+
+            def _row_rank(name: str | None, fallback: int) -> int:
+                if isinstance(name, str) and name.startswith("activity_banner_row_"):
+                    suffix = name.rsplit("_", 1)[-1]
+                    if suffix.isdigit():
+                        return int(suffix)
+                return 100 + fallback
+
+            for idx, panel in enumerate(group):
+                if (panel.panel_visible
+                        and panel.ownership == "local_player"
+                        and (panel.ownership_evidence or "").strip()):
+                    ev = self._recognize_activity(panel)
+                    if ev is not None and (ev.event_type in GATHER_EVENT_TYPES or ev.event_type == "coin_pickup"):
+                        recognized_gather[idx] = ev
+                        if panel.anchor_name:
+                            seen_row_names.add(panel.anchor_name)
+                        stack_entries.append((
+                            _row_rank(panel.anchor_name, idx),
+                            ev.canonical_id,
+                            idx,
+                            slot_epochs_map.get(panel.anchor_name or ""),
+                            panel.anchor_name,
+                        ))
+                    elif ev is not None and ev.event_type in FAUNA_COIN_EVENT_TYPES:
+                        recognized_fauna[idx] = ev
+                        if panel.anchor_name:
+                            seen_row_names.add(panel.anchor_name)
+                        fauna_stack_entries.append((
+                            _row_rank(panel.anchor_name, idx),
+                            ev.canonical_id,
+                            idx,
+                            slot_epochs_map.get(panel.anchor_name or ""),
+                            panel.anchor_name,
+                        ))
+
+            for s_anchor, s_cid in stationary_map.items():
+                if s_anchor not in seen_row_names and isinstance(s_cid, str) and s_cid:
+                    is_fauna_cid = any(
+                        tok in s_cid for tok in (":fish:", ":insects:", ":bugs:", ":shore_creatures:", ":shore-creatures:", "fish:")
+                    )
+                    if is_fauna_cid:
+                        fauna_stack_entries.append((
+                            _row_rank(s_anchor, 99),
+                            s_cid,
+                            None,
+                            slot_epochs_map.get(s_anchor),
+                            s_anchor,
+                        ))
+                    elif any(tok in s_cid for tok in (
+                        "wood:", "materials:", "shells:", "fruits:", "crops:", "flowers:", "weeds:", "currency:",
+                        ":trees:wildgrass", ":trees:shiitake-mushroom",
+                        ":trees:enoki-mushroom", ":trees:oyster-mushroom",
+                    )):
+                        stack_entries.append((
+                            _row_rank(s_anchor, 99),
+                            s_cid,
+                            None,
+                            slot_epochs_map.get(s_anchor),
+                            s_anchor,
+                        ))
+
+            queue_now = group_mono if group_mono is not None else self._clock()
+            no_local_banner = all(
+                (not p.panel_visible and p.result_presence in (None, "absent"))
+                or p.ownership == "foreign_player"
+                for p in group
+            )
+
+            def _bind_arrivals(
+                entries: list[tuple[int, str, int | None, int | None, str | None]],
+                arrivals: list[tuple[int, str]],
+            ) -> dict[int, str]:
+                bound: dict[int, str] = {}
+                for pos, occ_id in arrivals:
+                    panel_idx = entries[pos][2]
+                    if panel_idx is not None and panel_idx not in bound:
+                        bound[panel_idx] = occ_id
+                        continue
+                    # When diff_arrivals attributes an identical-item arrival
+                    # ([A] -> [A, A]) to a stationary sibling slot (panel_idx=None),
+                    # bind it to the unclaimed live panel with the same canonical_id.
+                    target_cid = entries[pos][1]
+                    for _rank, cid, cand_idx, _ep, _sname in entries:
+                        if cand_idx is not None and cid == target_cid and cand_idx not in bound:
+                            bound[cand_idx] = occ_id
+                            break
+                return bound
+
+            new_gather_by_idx: dict[int, str] = {}
+            if gather_queue is not None:
+                if stack_entries:
+                    stack_entries.sort(key=lambda item: item[0])
+                    ordered_cids = tuple(item[1] for item in stack_entries)
+                    ordered_epochs = (
+                        tuple(item[3] for item in stack_entries)
+                        if any(item[3] is not None for item in stack_entries)
+                        else None
+                    )
+                    ordered_slots = (
+                        tuple(item[4] for item in stack_entries)
+                        if any(item[4] for item in stack_entries)
+                        else None
+                    )
+                    arrivals = gather_queue.observe_stack(
+                        ordered_cids,
+                        slot_epochs=ordered_epochs,
+                        slot_names=ordered_slots,
+                        now=queue_now,
+                    )
+                    new_gather_by_idx = _bind_arrivals(stack_entries, arrivals)
+                elif no_local_banner:
+                    gather_queue.observe_stack((), now=queue_now)
+
+            new_fauna_by_idx: dict[int, str] = {}
+            fauna_queue_had_prior = bool(fauna_queue is not None and fauna_queue._seq > 0)
+            if fauna_queue is not None:
+                if fauna_stack_entries:
+                    fauna_stack_entries.sort(key=lambda item: item[0])
+                    ordered_f_cids = tuple(item[1] for item in fauna_stack_entries)
+                    ordered_f_epochs = (
+                        tuple(item[3] for item in fauna_stack_entries)
+                        if any(item[3] is not None for item in fauna_stack_entries)
+                        else None
+                    )
+                    ordered_f_slots = (
+                        tuple(item[4] for item in fauna_stack_entries)
+                        if any(item[4] for item in fauna_stack_entries)
+                        else None
+                    )
+                    f_arrivals = fauna_queue.observe_stack(
+                        ordered_f_cids,
+                        slot_epochs=ordered_f_epochs,
+                        slot_names=ordered_f_slots,
+                        now=queue_now,
+                    )
+                    new_fauna_by_idx = _bind_arrivals(fauna_stack_entries, f_arrivals)
+                elif no_local_banner:
+                    fauna_queue.observe_stack((), now=queue_now)
+
+            for idx, panel in enumerate(group):
+                if not self._ledger.advance_frame(panel.frame_id, panel.captured_at, panel.captured_monotonic):
+                    continue
+                _LOG.debug("frame=%s roi=%s presence=%s confidence=%s owner=%s shape=%s diagnostics=%s",
+                           panel.frame_id, panel.roi, panel.result_presence, panel.ocr_confidence, panel.ownership,
+                           (panel.panel_visible, panel.panel_changed), panel.diagnostic)
+                # An unreadable row elsewhere in a stack cannot certify disappearance.
+                clear = not panel.panel_visible and panel.result_presence in (None, "absent")
+                live = panel.captured_monotonic is not None or panel.result_presence is not None
+                if self._ledger.observe_presence(clear=clear, live=live):
+                    self._active_panel_key = None
+                    if getattr(self, "_process_session", None) is not None:
+                        self._history.clear_banner(self._process_session)
+                if not panel.panel_visible:
+                    self._catch_retention.start_hold()
+                    continue
+                if panel.ownership != "local_player" or not (panel.ownership_evidence or "").strip():
+                    state = "foreign" if panel.ownership == "foreign_player" else "unknown"
+                    # Strict isolation: foreign (guest) and unknown-owner banners
+                    # must NEVER overwrite the Activity Overlay with a fallback
+                    # "Chưa xác định người bắt" card and must NEVER enter the
+                    # ledger, counters, coins, or persistence layer.
+                    self._catch_retention.start_hold()
+                    continue
+
+                if idx in recognized_gather and gather_queue is not None:
+                    if idx not in new_gather_by_idx:
+                        # Stationary gather slot already accounted for in queue
+                        state = "result"
+                        continue
+                    event = replace(recognized_gather[idx], banner_id=new_gather_by_idx[idx])
+                    panel_key = (normalize_ocr_text(panel.ocr_text), panel.icon_key, panel.icon_hash,
+                                 normalize_ocr_text(panel.activity_action), event.banner_id)
+                elif idx in recognized_fauna and fauna_queue is not None:
+                    if idx not in new_fauna_by_idx:
+                        # Stationary fauna slot already accounted for in queue
+                        state = "result"
+                        continue
+                    restored_fence = (
+                        not fauna_queue_had_prior
+                        and bool(panel.banner_id)
+                        and panel.banner_id in self._ledger._seen_banners
+                    )
+                    chosen_bid = panel.banner_id if restored_fence else new_fauna_by_idx[idx]
+                    event = replace(recognized_fauna[idx], banner_id=chosen_bid)
+                    panel_key = (normalize_ocr_text(panel.ocr_text), panel.icon_key, panel.icon_hash,
+                                 normalize_ocr_text(panel.activity_action), event.banner_id)
+                else:
+                    panel_key = (normalize_ocr_text(panel.ocr_text), panel.icon_key, panel.icon_hash,
+                                 normalize_ocr_text(panel.activity_action), panel.banner_id)
+                    if self._ledger.active is not None and panel_key == getattr(self, "_active_panel_key", None):
+                        # An already accepted banner can span many fresh capture frames.
+                        state = "result"
+                        continue
+                    event = recognized_fauna.get(idx) or self._recognize_activity(panel)
+                    if event is None:
+                        state = "low_confidence"
+                        self._catch_retention.start_hold()
+                        continue
+                state = "result"
+                if not self._ledger.record(event, self._persist_activity):
+                    continue
+                self._map_uid_from_local_event(event)
+                if panel.captured_monotonic is not None:
+                    _LOG.info("accepted_latency frame=%s capture_to_accept_ms=%.2f", event.frame_id,
+                              (self._clock() - panel.captured_monotonic) * 1000)
+                if self._ledger.server_day_key is not None:
+                    self._save_hud_metrics()
+                self._active_panel_key = panel_key
+                self._catch_retention.record(event)
+                if gather_burst is not None:
+                    gather_burst.record(event, self._clock())
+                # The local notification is synchronous and presentation-only;
+                # optional Gameta enrichment is scheduled only after this point.
+                self._publish_notification(notification_from_event(event))
+                self._on_accepted_activity(event)
+                accepted_new_activity = True
+                now_accept = self._clock()
+                self._activity_updated_at = now_accept
+                self._last_banner_at = now_accept
+                self._activity_idle_hidden = False
+                self._activity_event_seq = int(getattr(self, "_activity_event_seq", 0)) + 1
+                prev_anim = getattr(self, "_activity_anim", None)
+                if isinstance(prev_anim, dict) and prev_anim.get("mode") == "hide":
+                    self._activity_recover_from = (
+                        float(getattr(self, "_activity_current_alpha", 0.0)),
+                        int(getattr(self, "_activity_current_dx", 0)),
+                    )
+                if hasattr(self, "_cancel_activity_anim"):
+                    self._cancel_activity_anim()
+                _LOG.debug("session_stamina=%s frame=%s", self._ledger.stamina, event.frame_id)
+                catch = event.catch
+                _LOG.info("local_activity frame=%s type=%s id=%s name=%r category=%s quantity=%s "
+                          "confidence=%.4f owner=%s source=%s roi=%s catalog=%s time=%s counters=%s "
+                          "habitat=%r tier=%s tier_color=%s tier_field=%s metadata_sources=%s stamina=%s food=%s",
+                          event.frame_id, event.event_type, event.canonical_id, event.name, event.category,
+                          event.quantity, event.confidence, event.ownership_evidence, event.source, event.source_roi,
+                          event.catalog_status, event.occurred_at, dict(self._ledger.counts),
+                          event.habitat, event.tier, event.tier_color, event.tier_field, event.metadata_source_ids,
+                          catch.stamina_after if catch else None,
+                          catch.food_count if catch else None)
+        # A first reading of a changed stamina gauge is not yet confirmed for
+        # the Status Bar (never pair a stale stamina balance with a new catch).
+        # However, the Activity Overlay never renders stamina digits — update
+        # it immediately so catches never freeze behind stamina confirmation!
+        defer_status_draw = False
+        if draw:
+            if (metrics is not None and not metrics.stable and metrics.stamina_current is not None
+                    and metrics.stamina_current != self._ledger.stamina.get("stamina_current")):
+                self._unconfirmed_hud_frame = observation.frame_id
+                defer_status_draw = True
+            elif observation.frame_id and observation.frame_id == getattr(self, "_unconfirmed_hud_frame", None):
+                defer_status_draw = True
+            if defer_status_draw and not accepted_new_activity:
+                return
+        layout = self._layout_for(observation)
+        local_clock = getattr(self, "_local_clock", None)
+        if local_clock:
+            local_now = local_clock.tick() or local_clock.stamp
+            sampled_at = local_clock.sampled_monotonic
+        else:
+            local_now = os_local_time(observation.captured_at)
+            sampled_at = None
+        # Recognition and persistence may have crossed the day boundary.
+        # Resolve the day before reading the retained card for this draw.
+        dashboard = self._activity_dashboard(local_now, sampled_at, observed_at=utcnow())
+        display, held = self._catch_retention.current()
+        view = OverlayViewModel.from_observation(
+            observation, display.catch if display else None, catch_held=held,
+            result_evidence=bool(display and display.catch),
+            # Raw HUD OCR is diagnostic evidence only.  It is not shown in the
+            # activity card because the same lane can contain stacked reward
+            # banners and strings such as ``vỏ``/``Quảng Sát`` are common OCR
+            # false positives there.
+            current_fish_target=hud.display_name if hud else None,
+            current_fish_target_status=(
+                "recognized" if hud and hud.display_name else
+                ("catalog_unresolved" if hud and hud.observed_name else "not_observed")
+            ),
+            dashboard=dashboard,
+        )
+        view = replace(view, scene_state=state, shadow_quality=hud.visual_quality if hud else "unknown",
+                       shadow_confidence=hud.visual_confidence if hud else 0,
+                       hud_confidence=hud.confidence if hud else 0)
+        capture = getattr(self.observer, "_capture", None)
+        timing = getattr(capture, "capture_diagnostics", {})
+        if state != getattr(self, "_last_state", None) or timing.get("capture_count", 0) % 10 == 0:
+            current_fish = getattr(self, "current_fish_adapter", None)
+            catch_panel = getattr(self, "catch_panel_adapter", None)
+            model = (
+                getattr(current_fish, "visual_detector", None)
+                or getattr(catch_panel, "visual_detector", None)
+            )
+            ocr = (
+                getattr(current_fish, "ocr", None)
+                or getattr(catch_panel, "ocr", None)
+            )
+            shadow = hud.signal_evidence.get("fish_shadow", {}) if hud else {}
+            banner_diag = getattr(catch_panel, "diagnostics", None)
+            _LOG.info("target=%s size=%s state=%s->%s frame=%s replay=%d panel=%s hud=%s shadow=%s shadow_roi=%s score=%.4f "
+                      "model_available=%s model_runs=%s ocr_runs=%s cache_hits=%s banner_diag=%s capture=%s",
+                      self._target_handle(), self._last_frame_size, getattr(self, "_last_state", None), state,
+                      observation.frame_id, len(panels), panels[-1].roi if panels else None,
+                      hud.roi if hud else None, view.shadow_quality, shadow.get("roi"), view.shadow_confidence,
+                      getattr(model, "available", False), getattr(model, "inferences", 0), getattr(ocr, "inferences", 0),
+                      getattr(ocr, "cache_hits", 0), banner_diag, timing)
+            self._last_state = state
+        if not draw:
+            self._last_view = (layout, view)
+            return
+        render = None
+        card_idle_hidden = self._check_activity_idle_hide() if hasattr(self, "_check_activity_idle_hide") else False
+        if getattr(self, "settings", OverlaySettings()).visible and display is not None and not card_idle_hidden:
+            visual = None
+            database = getattr(self.catch_panel_recognizer, "database", None)
+            if display and database is not None:
+                key, cached = getattr(self, "_event_visual", (None, None))
+                if key != display.canonical_id:
+                    cached = entity_visual(database, display.canonical_id, getattr(self, "_asset_root", None))
+                    self._event_visual = (display.canonical_id, cached)
+                    _LOG.info("activity_metadata id=%s sources=%s category=%s tier_color=%s image=%s",
+                              display.canonical_id, cached.source_ids, cached.category, cached.tier_color,
+                              bool(cached.asset_path))
+                visual = cached
+            active_burst = (
+                getattr(self, "_gather_burst", None).current(display.canonical_id)
+                if getattr(self, "_gather_burst", None) is not None
+                else None
+            )
+            active_lang = getattr(getattr(self, "settings", None), "language", DEFAULT_LANGUAGE)
+            render = ActivityPanelRenderer(layout).render(
+                view, display, visual, burst=active_burst, locale=active_lang, database=database,
+            )
+        status = (
+            self._render_status_model(layout, view)
+            if (getattr(self, "status_settings", OverlaySettings()).visible and not defer_status_draw)
+            else None
+        )
+        # Finish both render plans before touching either Tk surface. Never
+        # pump the event loop between the banner and the matching counters.
+        snapshot = (layout, render, status)
+        if self._scene_expired():
+            self._suppress_scene(draw=True)
+            return
+        self._last_view = (layout, view)
+        scene_stamp = getattr(self, "_sample_stamp", None)
+        activity_seq_pending = (
+            render is not None
+            and int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_consumed_seq", 0))
+        )
+        if snapshot == getattr(self, "_published_snapshot", None) and not activity_seq_pending:
+            self._published_scene_stamp = scene_stamp
+            return
+        card = self._place_card(layout, render) if render is not None else None
+        if status is not None:
+            self._draw_status(status)
+        if render is None and getattr(self, "_card_available", True):
+            self._hide_activity()
+        if status is not None:
+            self._position_status_bar(layout)
+        if self._scene_expired():
+            self._suppress_scene(draw=True)
+            return
+        if not defer_status_draw:
+            self._published_snapshot = snapshot
+            self._published_scene_stamp = scene_stamp
+        elif render is not None and accepted_new_activity:
+            self._published_snapshot = (layout, render, None)
+            self._published_scene_stamp = scene_stamp
+        if render is not None:
+            self._activity_consumed_seq = int(getattr(self, "_activity_event_seq", 0))
+        session = getattr(self, "_process_session", None)
+        now_mono = self._clock() if callable(getattr(self, "_clock", None)) else time.monotonic()
+        play_sec = (
+            int(session.elapsed(now_mono))
+            if session is not None and session.start_source in {"win32_process_creation", "first_valid_observation"}
+            else None
+        )
+        if not defer_status_draw:
+            self._last_status_tick_key = (play_sec, dashboard.get("clock"))
+        self._show()
+        actual = (card,
+                  getattr(self, "_status_rect", None) if getattr(self, "_status_visible", False) else None,
+                  layout.status_dock_tier)
+        if sys.platform == "win32" and actual != getattr(self, "_logged_layout", None) and self._target_handle():
+            _LOG.info("layout target=0x%X dpi=%d tier=%s panel=%s bar=%s reserved_overlap=%s/%s",
+                      self._target_handle(), round(layout.scale * 96), layout.status_dock_tier,
+                      actual[0], actual[1], *(bool(rect and any(rect.intersects(region) for region in layout.reserved.values()))
+                                              for rect in actual[:2]))
+            self._logged_layout = actual
+
+    def _poll_fast_dock_tier(self) -> bool:
+        """Apply fresh zero-OCR WGC pixel dock-tier updates without waiting for slow OCR."""
+        if not getattr(self, "_gameplay_active", True) or not getattr(self, "_status_visible", False):
+            return False
+        capture = getattr(getattr(self, "observer", None), "_capture", None)
+        latest = getattr(capture, "latest_dock_tier", None)
+        if not isinstance(latest, tuple) or len(latest) != 2:
+            return False
+        raw_tier, stamp = latest
+        if raw_tier not in STATUS_DOCK_TIERS or not isinstance(stamp, (int, float)):
+            return False
+        last_stamp = getattr(self, "_last_fast_dock_monotonic", None)
+        if last_stamp is not None and stamp <= last_stamp:
+            return False
+        self._last_fast_dock_monotonic = float(stamp)
+        tracker = getattr(self, "_status_dock_tier_tracker", None)
+        new_tier = tracker.observe(raw_tier) if tracker is not None else raw_tier
+        prev_tier = getattr(self, "_status_dock_tier", STATUS_DOCK_DEFAULT)
+        if new_tier == prev_tier:
+            return False
+        self._status_dock_tier = new_tier
+        self._farm_toolbar_visible = new_tier == STATUS_DOCK_ABOVE_FARM
+        last_view = getattr(self, "_last_view", None)
+        if last_view is not None:
+            old_layout, view = last_view
+            if hasattr(self, "_layout_for") and getattr(self, "_last_frame_size", None):
+                new_layout = self._layout_for(
+                    FishingObservation(
+                        utcnow(),
+                        ObserverStatus.WAITING,
+                        frame_width=old_layout.screen_width,
+                        frame_height=old_layout.screen_height,
+                    )
+                )
+            else:
+                new_layout = OverlayLayout.fit_window(
+                    Rect(*old_layout.origin, old_layout.screen_width, old_layout.screen_height),
+                    None,
+                    round(old_layout.scale * 96),
+                    getattr(self, "settings", OverlaySettings()),
+                    getattr(self, "status_settings", default_status_bar_settings()),
+                    status_dock_tier=new_tier,
+                )
+            self._last_view = (new_layout, view)
+            self._position_status_bar(new_layout)
+        return True
+
+    def _poll_fast_stamina(self) -> bool:
+        """Consume confirmed <0.6ms HsvStaminaOcr samples directly from WGC without waiting for banner OCR."""
+        if (not getattr(self, "_gameplay_active", True) or self._scene_expired()
+                or getattr(self, "_focus_cutoff", None) is not None
+                or getattr(self, "_discard", False)):
+            return False
+        capture = getattr(getattr(self, "observer", None), "_capture", None)
+        drain = getattr(capture, "drain_fast_stamina", None)
+        if not callable(drain):
+            return False
+        samples = drain()
+        if not samples:
+            return False
+        if not self._capture_target_valid():
+            return False
+        ledger = getattr(self, "_ledger", None)
+        if ledger is None:
+            return False
+        before = dict(ledger.stamina)
+        for snap in samples:
+            if getattr(self, "stamina_profile", None) and not ledger.accepts_server_time(snap.captured_at):
+                continue
+            self._observe_hud_metrics(snap)
+        return ledger.stamina != before
+
+    def _cancel_status_clock_timer(self) -> None:
+        after_id = getattr(self, "_status_clock_after_id", None)
+        self._status_clock_after_id = None
+        if after_id is not None and hasattr(self, "root"):
+            try:
+                self.root.after_cancel(after_id)
+            except Exception:
+                pass
+
+    def _schedule_status_clock_timer(self) -> None:
+        if getattr(self, "_stopped", False) or not hasattr(self, "root"):
+            return
+        self._cancel_status_clock_timer()
+        try:
+            self._status_clock_after_id = self.root.after(
+                self._STATUS_CLOCK_TICK_MS, self._on_status_clock_timer,
+            )
+        except Exception:
+            self._status_clock_after_id = None
+
+    def _on_status_clock_timer(self) -> None:
+        self._status_clock_after_id = None
+        if getattr(self, "_stopped", False):
+            return
+        try:
+            self._tick_status()
+        except sqlite3.Error:
+            _LOG.debug("status clock tick deferred on history lock", exc_info=True)
+        except Exception:
+            _LOG.debug("status clock tick error", exc_info=True)
+        self._schedule_status_clock_timer()
+
+    def _tick_status(self) -> None:
+        # Advance clock, playtime (every single second via monotonic time), and
+        # fast HsvStaminaOcr deltas independently of vision-worker OCR latency.
+        rotated = self._roll_status_session(utcnow())
+        if rotated:
+            if hasattr(self, "status_root"):
+                self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
+                self._status_visible = False
+            self._last_status_tick_key = None
+            return
+        if (not getattr(self, "_gameplay_active", True) or self._scene_expired()
+                or getattr(self, "_focus_cutoff", None) is not None
+                or getattr(self, "_discard", False)):
+            return
+        self._poll_fast_dock_tier()
+        stamina_changed = self._poll_fast_stamina()
+        last = getattr(self, "_last_view", None)
+        if (not getattr(self, "_status_visible", False) or last is None or last[1] is None
+                or not getattr(self, "status_settings", OverlaySettings()).visible):
+            return
+        local_clock = getattr(self, "_local_clock", None)
+        clock_stamp = local_clock.tick() if local_clock is not None else None
+        now_mono = self._clock()
+        session = getattr(self, "_process_session", None)
+        play_sec = (
+            int(session.elapsed(now_mono))
+            if session is not None and session.start_source in {"win32_process_creation", "first_valid_observation"}
+            else None
+        )
+        prev_key = getattr(self, "_last_status_tick_key", None)
+        playtime_rolled = play_sec is not None and (prev_key is None or prev_key[0] != play_sec)
+        if clock_stamp is None and not playtime_rolled and not stamina_changed:
+            return
+        stamp = (
+            clock_stamp
+            or (local_clock.tick(force=True) if local_clock is not None else os_local_time(utcnow()))
+        )
+        sampled_mono = now_mono if (playtime_rolled or local_clock is None) else local_clock.sampled_monotonic
+        layout, _ = last
+        dashboard = self._activity_dashboard(stamp, sampled_mono, observed_at=utcnow())
+        # Rebuild all sections so an old view cannot resurrect cleared rows.
+        view = OverlayViewModel.from_observation(
+            FishingObservation(stamp, ObserverStatus.WAITING), dashboard=dashboard,
+        )
+        self._last_view = (layout, view)
+        self._last_status_tick_key = (play_sec, dashboard.get("clock"))
+        self._draw_status(self._render_status_model(layout, view))
+        self._position_status_bar(layout)
+
+    def refresh(self) -> None:
+        if self._stopped:
+            return
+        if hasattr(self, "_check_activity_idle_hide"):
+            self._check_activity_idle_hide()
+        try:
+            self._tick_status()
+        except sqlite3.Error:
+            _LOG.exception("status session unavailable, retrying before capture")
+            self._hide()
+            self._schedule_refresh()
+            return
+        executor = getattr(self, "_executor", None)
+        if executor:
+            self._reload_settings()
+        expired = self._scene_expired()
+        published_stamp = getattr(self, "_published_scene_stamp", None)
+        if expired or (published_stamp is not None and self._scene_blocked_since(published_stamp)):
+            self._suppress_scene(draw=True)
+        enabled = (getattr(self, "settings", OverlaySettings()).visible or
+                   getattr(self, "status_settings", OverlaySettings()).visible)
+        pending = getattr(self, "_pending", None)
+        if pending:
+            # Never rebind or close a stream underneath an in-flight capture.
+            live = self.target_validator.validate() if self.target_validator else None
+            if self.target_validator and live != self._validated_target:
+                if getattr(self, "_focus_cutoff", None) is None:
+                    self._focus_cutoff = self._clock()
+                self._discard = True
+                if self._visible or self._status_visible:
+                    self._hide()
+                    _LOG.info("hidden during sample: target lost")
+            if not pending.done():
+                if not getattr(self, "_gameplay_active", True) and not expired:
+                    self._suppress_scene(draw=True)
+                self._schedule_refresh()
+                return
+            self._pending = None
+            if self._discard:
+                self._reset_capture()
+            else:
+                try:
+                    observation, panels, hud = pending.result()
+                    self._consume(observation, panels, hud)
+                except Exception:
+                    _LOG.exception("sample rejected")
+                    self._hide()
+                    self._reset_capture()
+            self._schedule_refresh()
+            return
+        try:
+            history = getattr(self, "_history", None)
+            recording = history is not None and history.path != ":memory:"
+            if enabled or recording:
+                self._sync_process()
+                target = self._validate_target()
+            else:
+                target = None
+        except (OSError, sqlite3.Error):
+            _LOG.exception("process lifecycle metadata unavailable")
+            target = None
+        if target is None:
+            if self._visible or getattr(self, "_status_visible", False):
+                self._hide()
+                _LOG.info("hidden: target lost or disabled")
+            capture = getattr(self.observer, "_capture", None)
+            stream_active = bool(getattr(capture, "capture_diagnostics", {}).get("stream_active"))
+            if self._validated_target is not None or stream_active:
+                self._reset_capture()
+            if executor:
+                # Deep sleep when PetitPlanet.exe is not foreground: ~1s probe,
+                # 0 WGC frames, 0 OCR, 0 PIL redraws.
+                self.root.after(self._BACKGROUND_SLEEP_MS, self.refresh)
+                return
+        elif executor:
+            if time.monotonic() >= self._next_poll:
+                poll_ms = (
+                    self.refresh_ms
+                    if getattr(self, "_gameplay_active", True)
+                    else self._MENU_IDLE_POLL_MS
+                )
+                self._next_poll = time.monotonic() + poll_ms / 1000
+                self._discard = False
+                self._focus_cutoff = None
+                self._pending = executor.submit(self._sample, self._validated_target)
+        else:
+            self._consume(*self._sample())
+        self._schedule_refresh()
+
+    def run(self) -> None:
+        if self._stopped or self._executor is not None:
+            return
+        try:
+            self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vision")
+            self._schedule_status_clock_timer()
+            self.refresh()
+            self.root.mainloop()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.stop()
+
+    def _release_process(self) -> None:
+        # An explicitly recorded session survives a monitor restart until the
+        # exact process exits. The independent exit watcher owns that case.
+        process, self._process = self._process, None
+        try:
+            ended = process.exit_time()
+            if ended is not None:
+                self._history.finish(self._process_session, ended, self._clock(), source="win32_process_exit")
+        except (OSError, sqlite3.Error):
+            _LOG.exception("process exit metadata unavailable on shutdown")
+        finally:
+            process.close()
+
+    def stop(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
+        self._cancel_status_clock_timer()
+        with ExitStack() as cleanup:
+            if getattr(self, "_activity_layered_surface", None) is not None:
+                cleanup.callback(self._activity_layered_surface.close)
+            if getattr(self, "_status_layered_surface", None) is not None:
+                cleanup.callback(self._status_layered_surface.close)
+            cleanup.callback(self.root.destroy)
+            if hasattr(self, "status_root"):
+                cleanup.callback(self.status_root.destroy)
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))
+            capture = getattr(self.observer, "_capture", None)
+            if getattr(capture, "close", None) is not None:
+                cleanup.callback(capture.close)
+            if getattr(self, "_process", None) is not None:
+                cleanup.callback(self._release_process)
+            if getattr(self, "gameta_refresh", None) is not None:
+                cleanup.callback(self.gameta_refresh.close)
+
+            with ExitStack() as workers:
+                if getattr(self, "_executor", None):
+                    workers.callback(self._executor.shutdown, wait=True, cancel_futures=True)
+                self._hide()
+            self._executor = None
+            pending, self._pending = getattr(self, "_pending", None), None
+            if pending is not None and not pending.cancelled() and not getattr(self, "_discard", False):
+                try:
+                    observation, panels, _ = pending.result()
+                    if panels and getattr(self, "_focus_cutoff", None) is None and self._capture_target_valid():
+                        self._consume(observation, panels, None, draw=False)
+                except Exception:
+                    _LOG.exception("last capture could not be recorded")
+            self._discard = True
+            self._validated_target = None
+            self._activity_image = None
+            self._activity_bg_image = None
+            if hasattr(self, "_status_bg_images"):
+                self._status_bg_images.clear()
+            if hasattr(self, "_icon_cache"):
+                self._icon_cache.clear()
+            if hasattr(self, "_status_fonts"):
+                self._status_fonts.clear()
+            if self.observer is not None:
+                self.observer.last_frame = None
+            self._reset_vision_evidence()
+            getattr(self, "_status_metrics", {}).clear()
+            getattr(self, "_status_fonts", {}).clear()
+            _LOG.info("monitor stopped capture=%s", getattr(capture, "capture_diagnostics", {}))
+
+
+def run_overlay(
+    *,
+    title: str = "PetitPlanet",
+    duration_seconds: int | None = None,
+    hwnd: int | None = None,
+    rois=(),
+    refresh_ms: int = DesktopOverlay._POLL_MS,
+    catch_hold_ms: int | None = DesktopOverlay._DEFAULT_CATCH_HOLD_MS,
+    database_path: str | None = None,
+    catch_panel_roi=DEFAULT_CATCH_PANEL_ROI,
+    current_fish_roi=DEFAULT_CURRENT_FISH_ROI,
+    ownership_anchor_roi=None,
+    local_player_name: str = "LongLeo",
+    foreign_player_names=("Cloud",),
+    ocr_language: str = "vi-VN",
+    read_only_catalog: bool | None = None,
+    settings_path: str | Path | None = DEFAULT_SETTINGS_PATH,
+    status_settings_path: str | Path | None = DEFAULT_STATUS_BAR_SETTINGS_PATH,
+    history_path: str | Path | None = None,
+    no_history: bool | None = None,
+    gameta_star_code: str | None = None,
+    server_region: str | None = DEFAULT_SERVER_REGION,
+    server_timezone: str | None = None,
+    server_reset_hour: int = SERVER_DAILY_RESET_HOUR,
+) -> None:
+    """Create and run a desktop overlay using the existing live observer."""
+
+    from .live import (
+        LiveCatchPanelAdapter, NameAnchorOwnershipResolver, RoiVisionProvider, RegionOfInterest, WindowsWindowCaptureProvider,
+        default_catch_panel_rois,
+    )
+    from .database import BUNDLED_CATALOG, LocalDatabase
+    from .ocr import catch_panel_ocr_provider
+    from .observer import FishingObserver
+
+    if sys.platform != "win32":
+        raise OverlayUnavailable("The live desktop overlay requires Windows")
+    _set_process_below_normal_priority()
+    if no_history is None:
+        no_history = history_path is None and read_only_catalog is not False
+    read_only_catalog = database_path != ":memory:"
+    if server_timezone is None:
+        try:
+            stamina_profile = server_profile_for_region(server_region, reset_hour=server_reset_hour)
+        except ValueError:
+            stamina_profile = stamina_server_profile(
+                region=server_region, timezone_name=server_timezone, reset_hour=server_reset_hour,
+            )
+    else:
+        stamina_profile = stamina_server_profile(
+            region=server_region, timezone_name=server_timezone, reset_hour=server_reset_hour,
+        )
+    catalog_path = BUNDLED_CATALOG if database_path is None else database_path
+    kernel32 = _private_win32_dll("kernel32")
+    user32 = _private_win32_dll("user32")
+    history_file = ":memory:" if no_history else history_path or default_history_path()
+    if str(history_file) != ":memory:" and Path(history_file).exists() and (
+            Path(history_file).samefile(BUNDLED_CATALOG)
+            or (read_only_catalog and Path(history_file).samefile(catalog_path))):
+        raise ValueError("Overlay history must be separate from the catalog")
+    @contextmanager
+    def _migrate_on_enter():
+        if not no_history and history_path is None and str(history_file) != ":memory:":
+            migrate_legacy_data(Path(history_file).parent)
+        yield
+
+    with (_single_overlay(kernel32, user32),
+          _migrate_on_enter(),
+          overlay_stop_listener() as stop_requested,
+          overlay_uid_rescan_listener() as uid_rescan_requested,
+          LocalDatabase(catalog_path, read_only=read_only_catalog) as database,
+          OverlayHistory(history_file) as history, ExitStack() as startup):
+        capture = WindowsWindowCaptureProvider(
+            title_contains=title, window_handle=hwnd, frame_namespace=uuid4().hex,
+            foreground_only=True, frame_ring_size=20, diagnostic_ring_size=2,
+        )
+        startup.callback(capture.close)
+        gameta_refresh = None
+        if gameta_star_code:
+            gameta_refresh = (GametaRefreshManager(gameta_star_code, snapshot_dir=None)
+                              if history.path == ":memory:" else GametaRefreshManager(gameta_star_code))
+            startup.callback(gameta_refresh.close)
+        ocr = catch_panel_ocr_provider(ocr_language)
+        hud_metrics = GameplayHudMetricsAdapter(capture, ocr=ocr)
+        _LOG.info("%s | catalog_read_only=%s", ocr.diagnostic, read_only_catalog)
+        _LOG.info(
+            "ownership_anchor=%s local_name=%s foreign_names=%s",
+            ownership_anchor_roi, local_player_name, tuple(foreign_player_names),
+        )
+        _LOG.info("stamina_server_profile=%s", stamina_profile.as_dict())
+        # Metric ROIs are evaluated by the banner adapter after the identity gate.
+        observer = FishingObserver(capture, RoiVisionProvider(()), ocr)
+        configured_panel_rois = (
+            default_catch_panel_rois()
+            if tuple(catch_panel_roi) == tuple(DEFAULT_CATCH_PANEL_ROI)
+            else (RegionOfInterest("catch_result_panel", catch_panel_roi, reference_size=DEFAULT_REFERENCE_SIZE),)
+        )
+        configured_panel_rois += tuple(roi for roi in rois if roi.name == "activity_banner")
+        recognizer = CatchPanelRecognizer(database)
+        activity_recognizer = ActivityBannerRecognizer(database)
+        activity_action_roi = next((roi for roi in rois if roi.name == "activity_action"), None)
+        ownership_resolver = None
+        if ownership_anchor_roi is not None:
+            ownership_resolver = NameAnchorOwnershipResolver(
+                ocr,
+                RegionOfInterest(
+                    "ownership_anchor", ownership_anchor_roi,
+                    reference_size=DEFAULT_REFERENCE_SIZE,
+                ),
+                local_player_name=local_player_name,
+                foreign_player_names=foreign_player_names,
+            )
+        panel = LiveCatchPanelAdapter(
+            capture, configured_panel_rois,
+            ocr=ocr,
+            # Caller-calibrated fields supplement the native 16:10 HUD.
+            field_rois={
+                roi.name: roi for roi in rois
+                if roi.name in {"stamina_before", "stamina_after", "stamina_current", "food_item",
+                                "food_count", "catch_count", "activity_quantity"}
+            },
+            identity_resolver=recognizer.resolve_catalog_id,
+            activity_identity_resolver=activity_recognizer.resolve_catalog_id,
+            activity_action_roi=activity_action_roi,
+            ownership_resolver=ownership_resolver,
+            overlay_sampling=True,
+            local_name=local_player_name, foreign_names=tuple(foreign_player_names),
+        )
+        uid_adapter = LiveUidAdapter(ocr)
+        profile_store = (
+            ProfileStore(Path(history.path).parent / "profiles.sqlite3")
+            if history.path != ":memory:"
+            else None
+        )
+        overlay = DesktopOverlay(
+            observer, window_handle=hwnd, refresh_ms=refresh_ms, catch_hold_ms=catch_hold_ms,
+            catch_panel_adapter=panel,
+            catch_panel_recognizer=recognizer,
+            activity_banner_recognizer=activity_recognizer,
+            current_fish_adapter=None,
+            persist_session=False, history=history,
+            asset_root=resolve_asset_root(database_path),
+            settings_path=settings_path,
+            status_settings_path=status_settings_path,
+            gameplay_gate=GameplaySurfaceGate(hysteresis_frames=3),
+            hud_metrics_adapter=hud_metrics,
+            gameta_refresh=gameta_refresh,
+            stamina_profile=stamina_profile,
+            uid_adapter=uid_adapter,
+            profile_store=profile_store,
+            target_validator=ForegroundTargetValidator(
+                title_contains=title,
+                window_handle=hwnd,
+                process_name="PetitPlanet.exe",
+            ),
+        )
+        # The constructed host now owns capture and enrichment, including
+        # failures while registering callbacks before mainloop starts.
+        startup.pop_all()
+        startup.callback(overlay.stop)
+        overlay.playtime_roi = next((roi for roi in rois if roi.name == "playtime"), None)
+        def check_stop_request() -> None:
+            if stop_requested():
+                overlay.stop()
+                return
+            if uid_rescan_requested():
+                _LOG.info("uid_rescan_requested_via_ipc")
+                overlay.trigger_uid_rescan(allow_prefix_switch=True)
+            if not overlay._stopped:
+                overlay.root.after(250, check_stop_request)
+
+        overlay.root.after(250, check_stop_request)
+        if duration_seconds:
+            overlay.root.after(round(duration_seconds * 1000), overlay.stop)
+        overlay.run()
+
+
+def _parse_hwnd(value: str) -> int:
+    try:
+        parsed = int(value, 0)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("HWND must be decimal or 0x-prefixed") from exc
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("HWND must be positive")
+    return parsed
+
+
+def _parse_roi(value: str):
+    from .live import DEFAULT_REFERENCE_SIZE, RegionOfInterest
+
+    try:
+        name, coords = value.split("=", 1)
+        rect = tuple(int(item.strip()) for item in coords.split(","))
+        if len(rect) != 4:
+            raise ValueError
+        return RegionOfInterest(name.strip(), rect, DEFAULT_REFERENCE_SIZE)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError("ROI must be name=x,y,width,height") from exc
+
+
+def _parse_roi_rect(value: str):
+    try:
+        rect = tuple(int(item.strip()) for item in value.split(","))
+        if len(rect) != 4 or rect[0] < 0 or rect[1] < 0 or rect[2] <= 0 or rect[3] <= 0:
+            raise ValueError
+        return rect
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError("ROI must be x,y,width,height with positive dimensions") from exc
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Always-on-top read-only Petit Planet activity overlay")
+    parser.add_argument("--duration-seconds", type=int, help="stop this monitor after a bounded run")
+    parser.add_argument("--run", action="store_true", help="open the live Tk overlay and refresh until interrupted")
+    parser.add_argument("--history", nargs="?", const="sessions", metavar="SESSION_ID",
+                        help="print saved sessions, or events for one session, as JSON")
+    parser.add_argument("--history-file", type=Path, help="opt into a separate overlay history SQLite path")
+    parser.add_argument("--no-history", action="store_true", help="keep observation in RAM (default, overrides recording)")
+    parser.add_argument("--settings", action="store_true", help="open the Vietnamese settings window only")
+    parser.add_argument("--settings-file", default=str(DEFAULT_SETTINGS_PATH), help="separate JSON file for overlay settings")
+    parser.add_argument("--status-settings-file", default=str(DEFAULT_STATUS_BAR_SETTINGS_PATH), help="separate JSON file for bottom status bar settings")
+    parser.add_argument("--settings-panel", choices=("fishing", "status_bar"), default="fishing", help="panel whose independent settings are edited")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--title", default="PetitPlanet", help="visible window title or unambiguous substring")
+    target.add_argument("--hwnd", type=_parse_hwnd, help="explicit Windows HWND (decimal or 0x-prefixed)")
+    parser.add_argument(
+        "--roi", action="append", type=_parse_roi, default=[],
+        help="semantic OCR ROI at 1920x1080: name=x,y,width,height (activity_banner, activity_action, stamina_current, playtime, catch metrics)"
+    )
+    parser.add_argument("--interval-ms", type=int, default=DesktopOverlay._POLL_MS, help="refresh interval (default: 125)")
+    parser.add_argument(
+        "--catch-hold-ms", type=int, default=DesktopOverlay._DEFAULT_CATCH_HOLD_MS,
+        help="optional activity-card retention after the banner disappears (default: keep latest indefinitely; 0 disables hold)",
+    )
+    parser.add_argument("--database", help="custom SQLite catalog; defaults to the packaged catalog")
+    catalog_mode = parser.add_mutually_exclusive_group()
+    catalog_mode.add_argument(
+        "--read-only-catalog", dest="read_only_catalog", action="store_true", default=None,
+        help="open the catalog read-only (default)",
+    )
+    catalog_mode.add_argument(
+        "--record-session", dest="read_only_catalog", action="store_false",
+        help="save sessions in the separate tool history, keeping the catalog read-only",
+    )
+    parser.add_argument("--ocr-language", default="vi-VN", help="requested BCP-47 OCR language")
+    parser.add_argument("--diagnostics", action="store_true", help="log OCR provider, HWNDs, client size, and mapped catch ROI")
+    parser.add_argument("--server-region", default=os.environ.get("PETIT_PLANET_SERVER_REGION", DEFAULT_SERVER_REGION),
+                        help="server region for the daily status boundary (asia/america/europe/tw_hk_mo; default: asia)")
+    parser.add_argument("--server-timezone", default=os.environ.get("PETIT_PLANET_SERVER_TIMEZONE"),
+                        help="optional explicit IANA/fixed UTC server timezone (defaults to server region offset)")
+    parser.add_argument("--server-reset-hour", type=int,
+                        default=int(os.environ.get("PETIT_PLANET_SERVER_RESET_HOUR", str(SERVER_DAILY_RESET_HOUR))),
+                        help=f"server-day reset hour (default: {SERVER_DAILY_RESET_HOUR})")
+    parser.add_argument(
+        "--gameta-star-code", default=os.environ.get("PETIT_PLANET_GAMETA_STAR_CODE"),
+        help="optional exact owner Star Code for asynchronous read-only Gameta enrichment (or PETIT_PLANET_GAMETA_STAR_CODE)",
+    )
+    parser.add_argument("--log-level", choices=("INFO", "WARNING"), help="log verbosity for --run")
+    parser.add_argument("--log-file", type=Path, help="optional rotating UTF-8 log file path (default: logs/fishing-overlay.log)")
+    parser.add_argument(
+        "--catch-panel-roi", type=_parse_roi_rect, default=DEFAULT_CATCH_PANEL_ROI,
+        help="catch-result ROI at the 1920x1080 reference size (default: lower-left result lane)",
+    )
+    parser.add_argument(
+        "--current-fish-roi", type=_parse_roi_rect, default=DEFAULT_CURRENT_FISH_ROI,
+        help="HUD/current-fish ROI at the 1920x1080 reference size (default: lower-left HUD lane)",
+    )
+    parser.add_argument("--ownership-anchor-roi", type=_parse_roi_rect, default=None,
+        help="actor/name anchor ROI at the 1920x1080 reference size; requires exact LongLeo/Cloud OCR evidence",
+    )
+    parser.add_argument(
+        "--local-player-name", default="LongLeo",
+        help="exact local actor/name anchor label used for ownership (default: LongLeo)",
+    )
+    parser.add_argument(
+        "--foreign-player-name", action="append", dest="foreign_player_names", default=["Cloud"],
+        help="exact friend/foreign actor label to exclude; repeatable (default: Cloud)",
+    )
+    args = parser.parse_args(argv)
+    if args.history is not None:
+        if args.settings or args.run or args.no_history:
+            parser.error("--history cannot be combined with --run, --settings or --no-history")
+        path = args.history_file or default_history_path()
+        if not path.is_file():
+            print("[]")
+            return 0
+        with OverlayHistory(path, read_only=True) as history:
+            rows = history.sessions() if args.history == "sessions" else history.history(args.history)
+            print(json.dumps(rows, ensure_ascii=True, indent=2))
+        return 0
+    if args.settings and args.run:
+        parser.error("--settings and --run cannot be used together")
+    if args.settings:
+        run_settings(
+            args.settings_file if args.settings_panel == "fishing" else args.status_settings_file,
+            panel_kind=args.settings_panel,
+        )
+        return 0
+    if not args.run:
+        parser.print_help()
+        return 0
+    if args.duration_seconds is not None and not 1 <= args.duration_seconds <= 86400:
+        parser.error("--duration-seconds must be 1..86400")
+    if args.interval_ms < 50:
+        parser.error("--interval-ms must be at least 50")
+    if args.catch_hold_ms is not None and args.catch_hold_ms < 0:
+        parser.error("--catch-hold-ms must be non-negative")
+    if not 0 <= args.server_reset_hour <= 23:
+        parser.error("--server-reset-hour must be 0..23")
+    if args.read_only_catalog and args.database == ":memory:":
+        parser.error("--read-only-catalog requires an existing --database")
+    if args.diagnostics or args.log_level or args.log_file:
+        configure_overlay_logging(
+            level=logging.DEBUG if args.diagnostics else (args.log_level or logging.INFO),
+            log_path=args.log_file,
+            include_console=bool(sys.stderr is not None and hasattr(sys.stderr, "isatty") and sys.stderr.isatty()),
+        )
+    try:
+        run_overlay(
+            title=args.title, duration_seconds=args.duration_seconds, hwnd=args.hwnd, rois=args.roi, refresh_ms=args.interval_ms,
+            catch_hold_ms=args.catch_hold_ms, database_path=args.database,
+            catch_panel_roi=args.catch_panel_roi, ocr_language=args.ocr_language,
+            current_fish_roi=args.current_fish_roi,
+            ownership_anchor_roi=args.ownership_anchor_roi,
+            local_player_name=args.local_player_name,
+            foreign_player_names=tuple(args.foreign_player_names),
+            read_only_catalog=args.read_only_catalog,
+            settings_path=args.settings_file,
+            status_settings_path=args.status_settings_file,
+            history_path=args.history_file,
+            no_history=args.no_history or (args.history_file is None and args.read_only_catalog is not False),
+            gameta_star_code=args.gameta_star_code,
+            server_region=args.server_region, server_timezone=args.server_timezone,
+            server_reset_hour=args.server_reset_hour,
+        )
+    except (OverlayUnavailable, OSError, sqlite3.Error, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+    return 0
+
+
+__all__ = [
+    "DesktopOverlay",
+    "ForegroundTargetValidator",
+    "OverlaySettings",
+    "OverlaySettingsStore",
+    "OverlaySettingsWindow",
+    "OverlayLayout",
+    "OverlayRender",
+    "OverlayRenderer",
+    "FishingOverlayRenderer",
+    "LegacyOverlayRenderer",
+    "StatusBarRenderer",
+    "OverlayUnavailable",
+    "OverlayViewModel",
+    "Rect",
+    "WindowIdentity",
+    "configure_overlay_logging",
+    "default_overlay_log_path",
+    "run_overlay",
+    "run_settings",
+    "window_client_bounds",
+]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,1611 @@
+{
+  "additional_reference_only": {
+    "gamesdb-insects not joined": [
+      {
+        "item_id": 48007,
+        "key": "/petit-planet/vi/insects/brave-indigo-beetle",
+        "name": "Bọ Cánh Cứng Chàm Dũng Cảm"
+      },
+      {
+        "item_id": 48008,
+        "key": "/petit-planet/vi/insects/lucky-indigo-beetle",
+        "name": "Bọ Cánh Cứng Chàm May Mắn"
+      }
+    ],
+    "gamesdb-seaside not joined": [
+      {
+        "item_id": 48004,
+        "key": "/petit-planet/vi/seaside/moon-crab-2",
+        "name": "Cua Mặt Trăng"
+      },
+      {
+        "item_id": 48009,
+        "key": "/petit-planet/vi/seaside/cart-blocking-moon-crab",
+        "name": "Cua Mặt Trăng chặn xe"
+      },
+      {
+        "item_id": 48006,
+        "key": "/petit-planet/vi/seaside/morss-moon-crab",
+        "name": "Cua Mặt Trăng của Mors"
+      },
+      {
+        "item_id": 48003,
+        "key": "/petit-planet/vi/seaside/red-egg-crab-2",
+        "name": "Cua Trứng Đỏ"
+      },
+      {
+        "item_id": 48005,
+        "key": "/petit-planet/vi/seaside/striped-hermit-crab-2",
+        "name": "Ốc Mượn Hồn Sọc"
+      }
+    ],
+    "m-creatures outside codex": [
+      {
+        "key": "/vi/creatures/c734/",
+        "kind": "fish",
+        "name": "Cá Mòi Cờ",
+        "scope": "beta"
+      },
+      {
+        "key": "/vi/creatures/c2458/",
+        "kind": "insects",
+        "name": "Bọ Cánh Cứng Chàm May Mắn",
+        "scope": "outside"
+      },
+      {
+        "key": "/vi/creatures/c2453/",
+        "kind": "insects",
+        "name": "Bọ Cánh Cứng Chàm Dũng Cảm",
+        "scope": "outside"
+      },
+      {
+        "key": "/vi/creatures/c623/",
+        "kind": "shore_creatures",
+        "name": "Tôm Bướm Cầu Vồng",
+        "scope": "beta"
+      },
+      {
+        "key": "/vi/creatures/c790/",
+        "kind": "shore_creatures",
+        "name": "Cá Chim Đĩa",
+        "scope": "beta"
+      }
+    ]
+  },
+  "assets": {
+    "catalog_images_bundled": false,
+    "ocr": "Existing separately licensed bundle, unchanged"
+  },
+  "build_counts": {
+    "conflict:habitat": 58,
+    "conflict:season": 9,
+    "correction:habitat": 11,
+    "crops.acquisition_place": 17,
+    "crops.game_item_id": 15,
+    "crops.season": 136,
+    "crops.sell_value": 153,
+    "event_items.acquisition_place": 1,
+    "event_items.new_identity": 1,
+    "fish.appearance_place": 139,
+    "fish.english_reference_linked": 139,
+    "fish.game_item_id": 139,
+    "fish.quality_label": 139,
+    "fish.shadow_size": 139,
+    "fish.tier_color": 139,
+    "flowers.acquisition_place": 66,
+    "flowers.distinct_item_colors": 20,
+    "flowers.item_color": 93,
+    "flowers.new_identity": 28,
+    "flowers.quality_label": 65,
+    "flowers.sell_value": 93,
+    "flowers.tier_color": 65,
+    "fruits.acquisition_place": 5,
+    "fruits.game_item_id": 5,
+    "fruits.sell_value": 5,
+    "insects.appearance_place": 96,
+    "insects.english_reference_linked": 96,
+    "insects.game_item_id": 96,
+    "insects.quality_label": 65,
+    "insects.rarity": 65,
+    "insects.tier_color": 65,
+    "luca_fruits.new_identity": 23,
+    "materials.acquisition_place": 8,
+    "materials.game_item_id": 8,
+    "materials.new_identity": 20,
+    "materials.sell_value": 10,
+    "resource_nodes.new_identity": 8,
+    "shells.acquisition_place": 1,
+    "shells.game_item_id": 1,
+    "shells.new_identity": 1,
+    "shells.sell_value": 1,
+    "shore_creatures.appearance_place": 82,
+    "shore_creatures.english_reference_linked": 82,
+    "shore_creatures.game_item_id": 82,
+    "shore_creatures.quality_label": 82,
+    "shore_creatures.tier_color": 82,
+    "trees.acquisition_place": 23,
+    "trees.game_item_id": 1,
+    "trees.habitat": 23,
+    "trees.new_identity": 88,
+    "trees.quality_label": 1,
+    "trees.tier_color": 1,
+    "weeds.new_identity": 10,
+    "wood.acquisition_place": 9,
+    "wood.game_item_id": 9,
+    "wood.new_identity": 4,
+    "wood.sell_value": 9,
+    "zones.availability:H83": 23,
+    "zones.availability:H84": 48,
+    "zones.availability:HEXIA": 27,
+    "zones.availability:T31": 24,
+    "zones.availability:TAFFEH": 26,
+    "zones.provenance_repaired": 28,
+    "zones.registered": 5
+  },
+  "catalog_scope": "owner-local factual catalog; public redistribution has not been cleared",
+  "catalog_sha256": "fd59eb5e3771987e9a003931e938b91e2f5d9474f7df3eafd6066ff4f39241fa",
+  "expansion_evidence_sha256": "3b34dd07bf47fdcc210fcb4bfad13cf74fde3a79818a42ba74e1d77fb9a89d56",
+  "full_gameta_revision": {
+    "counts": {
+      "flowers.breeding_graph_rows": 49,
+      "flowers.hair_dye_pairs": 45,
+      "flowers.hair_dye_tagged": 93,
+      "furniture_sets.upserted": 43,
+      "market_refs.glenns_goods": 430,
+      "market_refs.greenmarket": 17,
+      "recipes.relational_ingredients": 396,
+      "trees.drops": 6,
+      "trees.material_drops": 12
+    },
+    "date": "2026-12-23",
+    "input_catalog_sha256": "7e8674461bd2352db9239b3a2684ffcfac2ccca760cb11aa1815d1d517c76270",
+    "output_catalog_sha256": "b59088ff7b825f32cfd3379930d1f3731bef7787bdb7ce5c13a3a94fe0d78a7b",
+    "verification": {
+      "ambiguous_catalog_ids": 0,
+      "flower_breeding_rows": 49,
+      "flower_breeding_vi_aliases": 49,
+      "flower_hair_dye_pairs": 45,
+      "foreign_keys": 0,
+      "furniture_active": 975,
+      "furniture_sets": 43,
+      "integrity": "ok",
+      "market_glenns_refs": 430,
+      "market_greenmarket_refs": 17,
+      "ocr_collisions": 0,
+      "recipe_ingredients_relational": 396,
+      "recipes_active": 166,
+      "recipes_relational": 162,
+      "tree_drops": 18,
+      "trees_active": 112
+    }
+  },
+  "gameta_i18n_revision": {
+    "community_pending_locales": [
+      "de",
+      "es",
+      "fr",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "pt",
+      "ru",
+      "th",
+      "tr",
+      "zh-CN",
+      "zh-TW"
+    ],
+    "date": "2026-12-24",
+    "entity_i18n_rows": 29685,
+    "hud_entities_total": 618,
+    "input_catalog_sha256": "b59088ff7b825f32cfd3379930d1f3731bef7787bdb7ce5c13a3a94fe0d78a7b",
+    "locales_imported": 15,
+    "output_catalog_sha256": "fd59eb5e3771987e9a003931e938b91e2f5d9474f7df3eafd6066ff4f39241fa",
+    "root_sha256": "9f4e0df147ce11a8dbaf3c8fa4e7d0f0eda1c4d2abcd2bd5e8ab170ef3b2cb17",
+    "root_url": "https://gameta.gg/petit-planet/fish/",
+    "user_agent": "PEP-HUD/1.0.0",
+    "verification": {
+      "creature_issues": 0,
+      "foreign_keys": 0,
+      "integrity": "ok"
+    },
+    "verified_locales": [
+      "en",
+      "vi"
+    ]
+  },
+  "gather_materials_revision": {
+    "counts": {
+      "materials.alias:en": 2,
+      "materials.alias:vi": 3,
+      "materials.new_entity": 2,
+      "materials.sell_value": 5,
+      "wood.alias:en": 3,
+      "wood.alias:vi": 1,
+      "wood.new_entity": 1,
+      "wood.sell_value": 1
+    },
+    "date": "2026-12-23",
+    "evidence_path": "receipts/gather-catalog-evidence-20261223.json",
+    "evidence_sha256": "9d79416a8ddc27bb4f1d45e9d8e0822b82d6c1ca2a7e36dfe684831987f0c622",
+    "input_catalog_sha256": "ca436d8ccb108bea545d2be2d79488b5cb38496c5689d07148a745c58a0c597c",
+    "verification": {
+      "ambiguous_catalog_ids": 0,
+      "foreign_keys": 0,
+      "gather_domain_counts": {
+        "crops": 160,
+        "flowers": 184,
+        "fruits": 5,
+        "materials": 22,
+        "shells": 2,
+        "wood": 14
+      },
+      "integrity": "ok",
+      "ocr_collisions": 0,
+      "unresolved_conflicts": 0
+    }
+  },
+  "habitat_corrections_sha256": "7b84428e4203d9e4248fc7ebb474715f02c2ae989a5baa5d6bdf838e7d21a92a",
+  "legacy_sources": {
+    "gameta.gg": {
+      "authority": "community",
+      "redistribution": "restricted_by_terms; existing owner-approved factual records only",
+      "terms_url": "https://gameta.gg/terms/"
+    },
+    "owner-provided public sheet": {
+      "authority": "unknown",
+      "redistribution": "unknown; existing owner-provided facts only"
+    },
+    "raw.githubusercontent.com": {
+      "authority": "community",
+      "redistribution": "no repo license found; existing reviewed facts only",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc"
+    },
+    "starseatools.com": {
+      "authority": "community",
+      "redistribution": "no general grant found; existing owner-approved factual records only"
+    }
+  },
+  "owner_input_sha256": "669d373062aa7f98a203816d7724150518059cf92d9ff11566d4d15747d19923",
+  "provenance_revision": {
+    "counts": {
+      "field_claims_added": 531,
+      "field_keys_repaired": 1043,
+      "zone_links_repaired": 114
+    },
+    "historical_database_sha256": "17f96d1f4157d0572cc5838b598553d2978b536f2a8bf3ceab3a4586c55bc814",
+    "input_catalog_sha256": "28360c7c5c07802c1cffa08394db6491632b60a3fc84e73fca0fc1b9eabaca0c"
+  },
+  "reconciliation_revision": {
+    "counts": {
+      "crops.alias:en": 153,
+      "crops.buy_value": 4,
+      "flowers.buy_value": 21,
+      "flowers.sell_value": 42,
+      "gaps_updated": 2,
+      "neighbors.alias:vi": 1,
+      "recipes.alias:en": 167,
+      "recipes.sell_value": 308,
+      "resolved:fish:habitat": 8,
+      "resolved:fish:season": 3,
+      "resolved:shore_creatures:habitat": 50,
+      "resolved:shore_creatures:season": 6
+    },
+    "date": "2026-12-23",
+    "evidence_path": "receipts/catalog-reconciliation-evidence-20261223.json",
+    "evidence_sha256": "aaf6bea4e4ec14e080edefbba23817a013f6abf04d3041e4fb3c6cffd570e4b1",
+    "input_catalog_sha256": "59ce1e34ae44767a0ce837977c37206f25233b30ecd4b7e9684ecee67a68d7b0",
+    "verification": {
+      "ambiguous_catalog_ids": 0,
+      "domains": {
+        "fish": {
+          "active": 139,
+          "known_quality": 139
+        },
+        "insects": {
+          "active": 96,
+          "known_quality": 96
+        },
+        "shore_creatures": {
+          "active": 82,
+          "known_quality": 82
+        }
+      },
+      "foreign_keys": 0,
+      "integrity": "ok",
+      "ocr_fauna_collisions": 0,
+      "suppressed_fauna_facts": 0,
+      "unresolved_conflicts": 0
+    }
+  },
+  "reference_only_fish": [
+    {
+      "game_item_id": 48001,
+      "name": "Cá Trắm Cỏ Ăn Bùa Hộ Mệnh",
+      "url": "https://gamesdb.gg/petit-planet/vi/fish/talisman-eating-grass-carp"
+    }
+  ],
+  "review_revision": {
+    "added": {
+      "crops.game_item_id": 138,
+      "event_items.game_item_id": 1,
+      "fish.scientific_name": 128,
+      "flowers.game_item_id": 135,
+      "furniture.game_item_id": 97,
+      "insects.quality_label": 31,
+      "insects.rarity": 31,
+      "insects.scientific_name": 89,
+      "luca_fruits.game_item_id": 23,
+      "materials.game_item_id": 8,
+      "outfits.game_item_id": 75,
+      "resource_nodes.game_item_id": 5,
+      "shells.game_item_id": 1,
+      "shore_creatures.scientific_name": 79,
+      "trees.game_item_id": 57,
+      "wood.game_item_id": 4
+    },
+    "evidence_sha256": "6328ca2d3c9ec8e56ba6f327d7f724206d3ea29c14172f92e4605c1a6ab865bc",
+    "input_catalog_sha256": "4353f76b1e09c9ca74180d372750441b7fdbd69dbdecd79619e8acc3b7353529"
+  },
+  "reviewed_evidence_sha256": "54091c9205891e08a0cfb67efecb8e5e2c8aa8e4c3ebdb1a16d65a0f6c2101b4",
+  "schema_version": 3,
+  "snapshot_version": "2026-12-24.1",
+  "source_authority_classes": {
+    "community": "Independent source or reviewed extraction with a cited origin.",
+    "official": "Published by the game rights holder; applies only to directly sourced facts.",
+    "unknown": "Publishing authority or origin could not be established."
+  },
+  "source_counts": {
+    "ask_fish": 139,
+    "ask_quality_counts": {
+      "Phẩm chất tím": 68,
+      "Phẩm chất vàng": 41,
+      "Thường": 30
+    },
+    "gamesdb-insects": 96,
+    "gamesdb-seaside": 82,
+    "gamesdb_fish": 140,
+    "gamesdb_insects_reference_tiles": 98,
+    "gamesdb_matches_ask_by_game_item_id_and_name": 139,
+    "gamesdb_seaside_reference_tiles": 87,
+    "gameta_crops_listing_items": 85,
+    "gameta_crops_types": 17,
+    "gameta_fish": 139,
+    "gameta_flowers": 93,
+    "gameta_shore": 82,
+    "gameta_trees": 24,
+    "gamewith_visible_labels": {
+      "w-creatures-fish": 50,
+      "w-creatures-shore-dwellers": 50,
+      "w-items": 34,
+      "w-plants": 16
+    },
+    "gdb-fruit-cactus": 1,
+    "gdb-fruit-mango": 1,
+    "gdb-fruit-plum": 1,
+    "m-creatures": 317,
+    "m-flower-f5847": 8,
+    "m-flower-f5848": 8,
+    "m-flower-f5849": 7,
+    "m-flower-f5850": 7,
+    "m-flower-f5851": 7,
+    "m-flower-f5852": 7,
+    "m-flower-f5853": 7,
+    "m-flower-f5854": 6,
+    "m-flower-f5855": 6,
+    "m-flower-f5856": 6,
+    "m-flower-f5857": 6,
+    "m-flower-f5858": 6,
+    "m-flower-f5859": 6,
+    "m-flower-f5860": 6,
+    "m-luca": 23,
+    "m-materials": 216,
+    "m-planting": 17,
+    "mumu_codex_reviewed": 317,
+    "mumu_material_detail_cards": 45,
+    "mumu_materials_reference_summary": 171,
+    "official-event": 1,
+    "recipe-bugs": 96,
+    "recipe_bug_reference_rows": 96,
+    "recipe_flower_displayed_cards": 49,
+    "review20_codex": 317,
+    "review20_gamewith_exact": 172,
+    "review20_insects": 96
+  },
+  "source_hashes": "New source sha256 hashes HTTP response bytes. Historical original hashes refer to normalized payloads retained in the owner input. Packaged source_snapshots.sha256 hashes the stored metadata envelope.",
+  "sources": {
+    "ask": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:22:15.350567+00:00",
+      "revision": null,
+      "sha256": "49be7a6ba4f8d78cb40d16c092ab6e7e56139eaaa419e5750cc81fbc7f7adea7",
+      "terms_url": "https://askpetitplanet.com/vi/terms",
+      "url": "https://askpetitplanet.com/vi/wiki/fish"
+    },
+    "ask-insects-live": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found; reference-only audit",
+      "retrieved_at": "2026-12-19T00:00:00+07:00",
+      "revision": null,
+      "sha256": "6bc217b849aa444f6d156b2534b88e72bb5e432f4236e65c41e6b8dc1e6728f4",
+      "terms_url": "https://askpetitplanet.com/vi/terms",
+      "url": "https://askpetitplanet.com/wiki/insects"
+    },
+    "ask-shore-live": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found; reference-only audit",
+      "retrieved_at": "2026-12-19T00:00:00+07:00",
+      "revision": null,
+      "sha256": "0d72621ad36a78e3e34f651b5010b3ea5e63edcb37282149f3f78fbfefc64d59",
+      "terms_url": "https://askpetitplanet.com/vi/terms",
+      "url": "https://askpetitplanet.com/wiki/shore-dwellers"
+    },
+    "ask-terms": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:45.236381+00:00",
+      "revision": {
+        "kind": "terms-effective-date",
+        "value": "2026-12-05"
+      },
+      "sha256": "c4255cc99d8c8b26299bbddd390d23dbec1aa3dc7da314a2ca5715461382a8ff",
+      "terms_url": "https://askpetitplanet.com/vi/terms",
+      "url": "https://askpetitplanet.com/vi/terms"
+    },
+    "g-crops": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 16:57:41 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.504336+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "3fa2430d8967ec76b33d88566843466107808b52aacfe960b717cc23633c68b0",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/crops/"
+    },
+    "g-fish": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 17:03:37 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.311358+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "b46f939844a03ab8911ebd14f71913896c7de1e878780e6ff808d726d7e378f1",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/fish/"
+    },
+    "g-flowers": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 17:07:29 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.500219+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "0de8ce87cd0b45d8e6619990a21b672b6b6a3f24b6714e42e485e2fd0e3b0b8c",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/flowers/"
+    },
+    "g-materials": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 17:07:13 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.794710+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "44a3e0e1a1896575387e58e9536a416c5d8a5bf86256745b3fdec43288f38861",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/materials/"
+    },
+    "g-shore-creatures": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 17:03:13 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.318170+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "6fce334d26c113c7fb9532b1106a7dd03f80c4870d7071e2a8cf5c1bd0ea3b1e",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/shore-creatures/"
+    },
+    "g-terms": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 16:50:55 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:25:45.192849+00:00",
+      "revision": {
+        "kind": "terms-effective-date",
+        "value": "2026-11-28"
+      },
+      "sha256": "3804122413eaa28fab633311be16dead21e5f6cc2f788c7c06734318d6e127ca",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/terms/"
+    },
+    "g-trees": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 17:07:30 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.271777+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "ed2aba635bd9d9fedaed50136151c0a224c7fca69219152cfa83284183ba1b8c",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/trees/"
+    },
+    "games": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Wed, 09 Dec 2026 12:11:36 GMT",
+      "redistribution": "reference_only; no redistribution grant found",
+      "retrieved_at": "2026-12-17T17:22:15.314041+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "38f93e28-c42b-463f-b721-0a1e32256b1c"
+      },
+      "sha256": "30b08baab5dd450d521f794a0e1482ca8c6aacd341628030ddd1605841a83286",
+      "terms_url": "https://gamesdb.gg/robots.txt",
+      "url": "https://gamesdb.gg/petit-planet/vi/fish"
+    },
+    "games-robots": {
+      "authority": "community",
+      "content_type": "text/plain; charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:45.582031+00:00",
+      "revision": null,
+      "sha256": "95894cc1c7f5c6ae282aecd3d8ce56ccbd78abe86d86a33ce9ec04f7c6ecf5a8",
+      "url": "https://gamesdb.gg/robots.txt"
+    },
+    "gamesdb-insects": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-17T18:20:30.879646+00:00",
+      "revision": null,
+      "sha256": "7e9d524fed4df2bc2ac33678261ae210a9b9faebb6e74fbb8a0f90d3fdbfd794",
+      "terms_url": null,
+      "url": "https://gamesdb.gg/petit-planet/vi/insects"
+    },
+    "gamesdb-seaside": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-17T18:17:06.729393+00:00",
+      "revision": null,
+      "sha256": "7058b080674d1c2411471f08c4f5c4615e41a1909b06e1d740cdee313a4ff1e6",
+      "terms_url": null,
+      "url": "https://gamesdb.gg/petit-planet/vi/seaside"
+    },
+    "gameta": {
+      "authority": "community",
+      "content_type": "text/html;charset=utf-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": "Thu, 17 Dec 2026 16:57:45 GMT",
+      "redistribution": "restricted_by_terms; live page audited as reference only",
+      "retrieved_at": "2026-12-17T17:22:15.355080+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "b8e574b5-b22e-4aaa-a1c8-b6f867981e89"
+      },
+      "sha256": "fb778c6132288575619ed28631f7473451781a9f42b286880929944d5175adf1",
+      "terms_url": "https://gameta.gg/terms/",
+      "url": "https://gameta.gg/petit-planet/vi/"
+    },
+    "gameta23-en-furniture": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/CSep_Cdf.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "99f84cde696902d3bf30311cfd4487d1c882db3d1dad58fd9417d873f6eb5f8a",
+      "title": "Gameta Petit Planet furniture.json",
+      "url": "https://gameta.gg/petit-planet/furniture/"
+    },
+    "gameta23-en-recipes": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/uqZJX2Iq.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "b89b311c900c27fae56acd49c6129d9fd4a9079b5f0b2c4d97c08900d46e387f",
+      "title": "Gameta Petit Planet recipes.json",
+      "url": "https://gameta.gg/petit-planet/recipes/"
+    },
+    "gameta23-en-trees": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/6LmoR-ad.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "c147d0de3acaf5a823bbde4c4f0a20dcd6c20cdcb803752f1fbec9668110f19e",
+      "title": "Gameta Petit Planet trees.json",
+      "url": "https://gameta.gg/petit-planet/trees/"
+    },
+    "gameta23-vi-breeding": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/CTecPSFT.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "8fe60635c50ce257e10cf19b09457db66fb6299e88decbe0963b69d2e13eb2b3",
+      "title": "Gameta Petit Planet vi/breeding.json",
+      "url": "https://gameta.gg/petit-planet/vi/flowers/breeding/"
+    },
+    "gameta23-vi-crops": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/D_n9W8ay.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "7ab61239fbdf229aa1420cc2ca5b9aac1cd57120ded60da8673637e0277888c4",
+      "title": "Gameta Petit Planet vi/crops.json",
+      "url": "https://gameta.gg/petit-planet/vi/crops/"
+    },
+    "gameta23-vi-flowers": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/CPMFJU_l.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "76b913d6799d06924f24ac2bda9a2e2edc3faadb660c61287eca586eb921e8aa",
+      "title": "Gameta Petit Planet vi/flowers.json",
+      "url": "https://gameta.gg/petit-planet/vi/flowers/"
+    },
+    "gameta23-vi-fsets": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/BpFV0Git.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "89906c3da9f51fbea770f89744faca85dabf5712a3b359f190f04d8fb1806a3e",
+      "title": "Gameta Petit Planet vi/fsets.json",
+      "url": "https://gameta.gg/petit-planet/vi/furniture/sets/"
+    },
+    "gameta23-vi-furniture": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/BbVZP20G.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "a7ff45e61ffa1e41fc2ca8dcd6e9797adea25a4350ec8cadf7f01f928254a1b1",
+      "title": "Gameta Petit Planet vi/furniture.json",
+      "url": "https://gameta.gg/petit-planet/vi/furniture/"
+    },
+    "gameta23-vi-materials": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/B_vvPNLf.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "f85d9f89841920d89db0f25d092b9b3ec25e8512dbd7821414859481ee8317f3",
+      "title": "Gameta Petit Planet vi/materials.json",
+      "url": "https://gameta.gg/petit-planet/vi/materials/"
+    },
+    "gameta23-vi-recipes": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/qLk6n3oA.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "df60bcad958e7a15c76154fb01a61bc32656e3ae4f05cee0f440b11284a1ce2b",
+      "title": "Gameta Petit Planet vi/recipes.json",
+      "url": "https://gameta.gg/petit-planet/vi/recipes/"
+    },
+    "gameta23-vi-trees": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "data_chunk_url": "https://gameta.gg/petit-planet/_nuxt/DwKk3FrK.js",
+      "http_status": 200,
+      "publisher": "gameta.gg",
+      "redistribution": "restricted_by_terms; owner-local factual reconciliation only",
+      "retrieved_at": "2026-12-23T05:30:00+00:00",
+      "revision": "8a69f54c-d84a-4e14-8d83-271e496c87d8",
+      "sha256": "e5a03b39b1a4b3b3640d5e030249a56828092802c33cc651a0973fc9eb7fb72f",
+      "title": "Gameta Petit Planet vi/trees.json",
+      "url": "https://gameta.gg/petit-planet/vi/trees/"
+    },
+    "gather23-gameta-materials-en": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T06:00:00+07:00",
+      "revision": "2026-12-23T06:00:00+07:00",
+      "sha256": "bf976dbc3fd729e8ea1c1b736bb70d7d2b186ec3cde656fd29df6518564e92ed",
+      "url": "https://gameta.gg/petit-planet/materials/"
+    },
+    "gather23-gameta-materials-vi": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T06:00:00+07:00",
+      "revision": "2026-12-23T06:00:00+07:00",
+      "sha256": "6744cd1925b53199fc1f9e0dd91ca6f38a083547afa6322b89ce7f1375fe6a60",
+      "url": "https://gameta.gg/petit-planet/vi/materials/"
+    },
+    "gather23-mumu-materials-vi": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T06:00:00+07:00",
+      "revision": "2026-12-23T06:00:00+07:00",
+      "sha256": "91ac76f5a9e097af06fa4f8ccc20011221d7b9fc705b9f553022b6adeed9f65a",
+      "url": "https://mumu-petitplanet.com/vi/islands/materials/"
+    },
+    "gather23-petitplanet-life-materials-vi": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T06:00:00+07:00",
+      "revision": "2026-12-23T06:00:00+07:00",
+      "sha256": "6fd9902dd73b3f993cbef31256ce6e315ff1aae1e132ad95906b5e9411b00d1f",
+      "url": "https://petitplanet.life/vi/materials/"
+    },
+    "gdb-fruit-cactus": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-18T07:00:17.796826+00:00",
+      "revision": null,
+      "sha256": "ac1e52e40fb9e496322828095cbaea54f1cfd4beb1571297ace40c4db6ef4485",
+      "terms_url": null,
+      "url": "https://gamesdb.gg/petit-planet/vi/food/cactus-fruit"
+    },
+    "gdb-fruit-mango": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-18T07:00:17.841429+00:00",
+      "revision": null,
+      "sha256": "32701b18eff69af128bcbb9d678b525dc8dee567b006b960b19cbdab7b5a212e",
+      "terms_url": null,
+      "url": "https://gamesdb.gg/petit-planet/vi/food/mango"
+    },
+    "gdb-fruit-plum": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-18T07:00:17.866981+00:00",
+      "revision": null,
+      "sha256": "561fc4c9c5a3175c8deabe871f1b3cdac4f7776f37c8fb34a54025697064e68a",
+      "terms_url": null,
+      "url": "https://gamesdb.gg/petit-planet/vi/food/plum"
+    },
+    "m-creatures": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:17:06.114493+00:00",
+      "revision": null,
+      "sha256": "dc5ce48e67254820396b60d855cfd9626bdf174191eea435c2093a802454d49b",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/creatures/"
+    },
+    "m-flower-f5847": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:29.740098+00:00",
+      "revision": null,
+      "sha256": "cb6d60a3da78743a82ee78addc7b07c94301bed2f1586030afdd0543715eca89",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5847/"
+    },
+    "m-flower-f5848": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:29.388341+00:00",
+      "revision": null,
+      "sha256": "0b18164e31bd738a35e83558e67bacc10f2579715d4671945947486d1d506001",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5848/"
+    },
+    "m-flower-f5849": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:29.313736+00:00",
+      "revision": null,
+      "sha256": "c2c830f45e6abc93f5692fb897d9aa4e9d4472280cc2f35f85ac4ca8f029ddfd",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5849/"
+    },
+    "m-flower-f5850": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:29.356501+00:00",
+      "revision": null,
+      "sha256": "02e8cf272aeafd1e13f640e5c87f1095f8c45afdbd8151de1ed22840a2a37fa9",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5850/"
+    },
+    "m-flower-f5851": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:29.533913+00:00",
+      "revision": null,
+      "sha256": "3a986ae7736ebe650b65915bd5605527b9f507470e642526338cb37bd8774d78",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5851/"
+    },
+    "m-flower-f5852": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.156381+00:00",
+      "revision": null,
+      "sha256": "199dbf6bf2254d675018f22928c74e6f739afeed1e1d9acae239cd61f00ce166",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5852/"
+    },
+    "m-flower-f5853": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.744828+00:00",
+      "revision": null,
+      "sha256": "9a29ce33bdc122fc61e4330b0d945a60652ad0327908f72844b2668519cbc4bc",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5853/"
+    },
+    "m-flower-f5854": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.370434+00:00",
+      "revision": null,
+      "sha256": "64d54617405a6cddfd54903ba9cabbec6a9f2361225c36ee7d6fc82f66fe5c06",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5854/"
+    },
+    "m-flower-f5855": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:29.770300+00:00",
+      "revision": null,
+      "sha256": "3afa27b7031e805f27c6c9fe956c9c86cfcbb6f6b34432f403ffcd0418e73fc9",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5855/"
+    },
+    "m-flower-f5856": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.541113+00:00",
+      "revision": null,
+      "sha256": "21b0d9fa6fe3279bed65942eccd089dcd5fb01cf96ec366894feaf00b9f96cd2",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5856/"
+    },
+    "m-flower-f5857": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.038975+00:00",
+      "revision": null,
+      "sha256": "39354eb546babf7645a03ba82d18e3e7103b881cb6fa4a3b350d31b1ff8c9dd1",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5857/"
+    },
+    "m-flower-f5858": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.843471+00:00",
+      "revision": null,
+      "sha256": "9ff143c272c7f4c957f8315a2a3b09f2d92d6509fe6aa334b3b16f675f4fe7c9",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5858/"
+    },
+    "m-flower-f5859": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:31.130568+00:00",
+      "revision": null,
+      "sha256": "c71925d217279b632cde93e8cb81f5e81430d5d03fd47f1a0c3c3eaf83f44800",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5859/"
+    },
+    "m-flower-f5860": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:20:30.611545+00:00",
+      "revision": null,
+      "sha256": "afc471427869f1134a2c89eb8926d7fd8f2b6465542eca09c02db3c7205a347d",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/flowers/f5860/"
+    },
+    "m-license": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:17:05.984612+00:00",
+      "revision": null,
+      "sha256": "8bb78e5215ed014a569181e8c061dd2e3c472afe49441bbeb07620a03508ac1a",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/about/",
+      "use": "reference only"
+    },
+    "m-luca": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:17:05.950361+00:00",
+      "revision": null,
+      "sha256": "8a1007d909c2389412518697d0c264eb8908aedd2477c25f3223f69a1a3632ea",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/islands/luka/"
+    },
+    "m-materials": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:17:06.048390+00:00",
+      "revision": null,
+      "sha256": "b9096cea8fadfbe070e72efb9b5592ffbf10befb07eb80753a9e73d4a0ce67ad",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/islands/materials/"
+    },
+    "m-planting": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "CC BY-SA 4.0 applies only to BWIKI-derived text; game rights retained; normalized owner-local facts only",
+      "retrieved_at": "2026-12-17T18:17:05.983611+00:00",
+      "revision": null,
+      "sha256": "45575612c61ae5e2e126905339c4889ff04d8e3478363ea6b51d4c2f733ef237",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/planting/"
+    },
+    "mumu": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "CC BY-SA 4.0 only for BWIKI-derived text; game material has separate rights",
+      "retrieved_at": "2026-12-17T17:22:15.784529+00:00",
+      "revision": null,
+      "sha256": "a4fa260a15d32e7afda1675a11d371a5eb5b508dc7fe5a7669b41d960ac55e42",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/cooking/ingredients/"
+    },
+    "mumu-about": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "CC BY-SA 4.0 only for BWIKI-derived text; game material has separate rights",
+      "retrieved_at": "2026-12-17T17:25:45.271565+00:00",
+      "revision": null,
+      "sha256": "8bb78e5215ed014a569181e8c061dd2e3c472afe49441bbeb07620a03508ac1a",
+      "terms_url": "https://mumu-petitplanet.com/vi/about/",
+      "url": "https://mumu-petitplanet.com/vi/about/"
+    },
+    "official-event": {
+      "authority": "official",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "public official reference; no general license for game assets or catalog redistribution",
+      "retrieved_at": "2026-12-17T18:17:06.439524+00:00",
+      "revision": {
+        "kind": "HoYoverse article ID",
+        "value": "167105"
+      },
+      "sha256": "50a4766ea6a8d46bdc166bf8bffefde7d3830ba90cf6b02c3696f01962aee0f9",
+      "terms_url": null,
+      "url": "https://planet.hoyoverse.com/vi-vn/news/167105"
+    },
+    "official-season": {
+      "authority": "official",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "public official reference; no general license for game assets or catalog redistribution",
+      "retrieved_at": "2026-12-17T18:17:06.422121+00:00",
+      "revision": {
+        "kind": "HoYoverse article ID",
+        "value": "167638"
+      },
+      "sha256": "50a4766ea6a8d46bdc166bf8bffefde7d3830ba90cf6b02c3696f01962aee0f9",
+      "terms_url": null,
+      "url": "https://planet.hoyoverse.com/m/vi-vn/news/167638",
+      "use": "reference only"
+    },
+    "official-terms": {
+      "authority": "official",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "public official reference; no general license for game assets or catalog redistribution",
+      "retrieved_at": "2026-12-17T18:17:06.510791+00:00",
+      "revision": {
+        "kind": "HoYoverse article ID",
+        "value": "168315"
+      },
+      "sha256": "50a4766ea6a8d46bdc166bf8bffefde7d3830ba90cf6b02c3696f01962aee0f9",
+      "terms_url": null,
+      "url": "https://planet.hoyoverse.com/vi-vn/home/news/168315",
+      "use": "reference only"
+    },
+    "recipe-bugs": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-17T18:17:06.078948+00:00",
+      "revision": null,
+      "sha256": "c7056e653d24c6ec60751c22307a15183fd0d6859fc93b2687e9e767c6d3c62d",
+      "terms_url": null,
+      "url": "https://petitplanetrecipes.wiki/vi/bugs/"
+    },
+    "recipe-flowers": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-17T18:17:06.274462+00:00",
+      "revision": null,
+      "sha256": "bb6fcd6572d8d3889870790d4a5eedb3a02469028147687023fa378e81a41468",
+      "terms_url": null,
+      "url": "https://petitplanetrecipes.wiki/vi/flowers/",
+      "use": "reference only"
+    },
+    "recipe-license": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "owner_local_normalized_facts_only; public redistribution not cleared",
+      "retrieved_at": "2026-12-17T18:20:31.317549+00:00",
+      "revision": null,
+      "sha256": "1181b0e75a6882e2226968faf190f49bfd26c4c934bb8cade1ffcc5fb1ab1558",
+      "terms_url": null,
+      "url": "https://petitplanetrecipes.wiki/vi/about/",
+      "use": "reference only"
+    },
+    "reconcile23-gameta-bugs-vi": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "cc43246c10c26eaa84beb3a46759683b7da2e3a9c177b77accc9fe18b4d9b9e6",
+      "url": "https://gameta.gg/petit-planet/vi/bugs/"
+    },
+    "reconcile23-gameta-crops-en": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "a24424c98bf183d327c6ff91b0cdbe251df205fc5f7181b1ae0c823bf368a2b7",
+      "url": "https://gameta.gg/petit-planet/crops/"
+    },
+    "reconcile23-gameta-fish-vi": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "9b8bc20717a35b5dffa85a987d8a285e3ee0176ad7ae8e1bbc7449b3986ae567",
+      "url": "https://gameta.gg/petit-planet/vi/fish/"
+    },
+    "reconcile23-gameta-recipes-en": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "497c27c2f7cd202124689f58232c6308247d4800a3002ccebf38873169cb5dc7",
+      "url": "https://gameta.gg/petit-planet/recipes/"
+    },
+    "reconcile23-gameta-shore-vi": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "c4590e57f25221af811fb6cb5cde66364ecd046a6c5bd098e6dc0c8ae668fe90",
+      "url": "https://gameta.gg/petit-planet/vi/shore-creatures/"
+    },
+    "reconcile23-petitplanet-life-bugs": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "2c19e751fe3be674a416e7af50e3b8800e9a9e0066df22d7475d45c9a0896dd8",
+      "url": "https://petitplanet.life/vi/bugs/"
+    },
+    "reconcile23-petitplanet-life-creatures": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "dbf9bcffffa7c6607206ba3863fa13ba1991b88a93cd6ac574014066b1bbda24",
+      "url": "https://petitplanet.life/vi/creature-collection/"
+    },
+    "reconcile23-petitplanet-life-fish": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "4437537a92c64b7cf1604e083881811b5fce8e1825c8211d6034a6a226551013",
+      "url": "https://petitplanet.life/vi/fish/"
+    },
+    "reconcile23-petitplanet-life-neighbors": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "8825556c21eb516c57aa7389eb6bec3337a95122d068a0988a80812d07da5dae",
+      "url": "https://petitplanet.life/vi/neighbors/"
+    },
+    "reconcile23-petitplanet-life-shore": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "9e4860fa890c1d7d383f8049880d5265c88cdaffdffb43fe444ada1b2eea24b8",
+      "url": "https://petitplanet.life/vi/shore-dwellers/"
+    },
+    "reconcile23-starseatools-en-json": {
+      "authority": "community",
+      "content_type": "application/json",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "de9c163154be287c46c244cf8440e5a26ebcea8821a0fc689ed9d441b73925d1",
+      "url": "https://starseatools.com/b41/starsea-en.de9c163154.json"
+    },
+    "reconcile23-starseatools-handbook-json": {
+      "authority": "community",
+      "content_type": "application/json",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "4539dd32f7fd9ce42c16a807c1ee547663274934a18c90208ff9523011086775",
+      "url": "https://starseatools.com/b41/starsea-handbook-en.4539dd32f7.json"
+    },
+    "reconcile23-starseatools-omnidex": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "redistribution": "Owner-local factual reconciliation only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-23T04:05:00+07:00",
+      "revision": "2026-12-23T04:05:00+07:00",
+      "sha256": "fb0253d1d78870edd98c74a97f4380b9d107f024f2dbfc91b8bb6f7c6bdf9cdf",
+      "url": "https://starseatools.com/omnidex"
+    },
+    "review20-BBeachShellCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BBeachShellCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:13:00.549832+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "351c82a6e0ca2c192797c7a46621eeeb29e7500d27678ca04bf7e8574d13d282",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BBeachShellCfg.json"
+    },
+    "review20-BCodexCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BCodexCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:13:34.782523+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "dedf3f25f2e8f2ed53297f33d299b70057e8e3df5b167d43b5771f5158c8ce6a",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BCodexCfg.json"
+    },
+    "review20-BCropFruitCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BCropFruitCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:12:59.318397+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "faa4275d7d778d65008631e0d24f1c92dedb80a0deeafe2c225f4b02f383b061",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BCropFruitCfg.json"
+    },
+    "review20-BCropPlantCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BCropPlantCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:13:37.241326+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "1bc27a9e72a4129634ae889a1e7e79e411d68204a03d97faca68c0a2c286f1dc",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BCropPlantCfg.json"
+    },
+    "review20-BFlowerDropCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BFlowerDropCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:12:59.765265+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "1d06ffba45a1722b84a8ffa89a226c162b8ea0dc3a9e1e5b2e3320db1fbaeb3f",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BFlowerDropCfg.json"
+    },
+    "review20-BIdCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BIdCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:15:21.856910+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "0389dd31cc438c31a0c8ec509331eabd2cea53bcf135dd0efda68c639877b0d8",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BIdCfg.json"
+    },
+    "review20-BItemCfg": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "BItemCfg.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:12:55.142916+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "f81b634e8fa0286bc93a0e8e902f4e0dec391d1b4b8234574de78951b68a6fb7",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/ExcelBinOutput/BItemCfg.json"
+    },
+    "review20-TextMapEN": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "TextMapEN.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:12:58.277678+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "28c388aa43b1756a0d6c07b25f82a90c89a8ad171c2fb1f4355b0047a7d193b1",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/TextMap/TextMapEN.json"
+    },
+    "review20-TextMapVI": {
+      "authority": "community",
+      "content_type": "text/plain",
+      "http_status": 200,
+      "raw_file": "TextMapVI.json",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:12:56.742655+00:00",
+      "revision": "2b015ab83f1c25aadb34371a2a337622d974c5dc",
+      "sha256": "0abbdc14cd1edef83a87c706a9a6a56a6869af03bbea35e429e42759b8fc41a6",
+      "url": "https://raw.githubusercontent.com/devilr33f/CozyGameData/2b015ab83f1c25aadb34371a2a337622d974c5dc/TextMap/TextMapVI.json"
+    },
+    "review20-bugs": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "raw_file": "bugs.html",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:13:38.204473+00:00",
+      "revision": "2026-12-20T09:13:38.204473+00:00",
+      "sha256": "6bd64ca7c0d8e028f1eb4108d74c60a849957bb8fc76de4f6b395fab740639f5",
+      "url": "https://petitplanetdb.wiki/bugs"
+    },
+    "review20-gwitems": {
+      "authority": "community",
+      "content_type": "text/html",
+      "http_status": 200,
+      "raw_file": "gwitems.html",
+      "redistribution": "Owner-local factual review only. Raw responses excluded from distribution.",
+      "retrieved_at": "2026-12-20T09:15:08.476542+00:00",
+      "revision": "2026-12-20T09:15:08.476542+00:00",
+      "sha256": "669ded70875b43a16d13b70ca49fb8214e71b48193520f7219ab712428b2975e",
+      "url": "https://gamewith.ai/petitplanet/vi/items"
+    },
+    "tooltip-radiant-live": {
+      "authority": "community",
+      "content_type": "text/html",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found; reference-only audit",
+      "retrieved_at": "2026-12-19T00:00:00+07:00",
+      "revision": null,
+      "sha256": "2ccb01478dfdb5ee7ed0ad361458512da5ffbdf82fafd256b74ebb7b35581cf9",
+      "terms_url": "https://tooltip.gg/terms",
+      "url": "https://tooltip.gg/petit-planet/guides/radiant-variants/"
+    },
+    "w-chinook": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"emvefihlhu2xgf\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:45.962964+00:00",
+      "revision": {
+        "kind": "site-build",
+        "page_last_updated": "04/12/2026 13:31 UTC",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "b01948326d98d19ffd38880eeebc3f6bae7dd0d94d7b392d4948dd27372b0b7c",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/creatures/41270"
+    },
+    "w-creatures-": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"rzyp4h7qqd8943\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:22:16.509410+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "29459b3d786912346677f77ea6f9b2535b9fa602aabfcbfbba8a383fc5f5dffe",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/creatures/"
+    },
+    "w-creatures-fish": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"asem1mckfb6hax\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:22:16.846585+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "a50aec1984e5f2258cfeb3debcf7340a85a3f45ae1ade3c83be7e951d22d2990",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/creatures/fish"
+    },
+    "w-creatures-shore-dwellers": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"16sz6h2w2z066g4\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:22:16.807134+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "6f95eaf6c319af4145c7d5de24e0928ac7833fe5935d1a62332fbe2b15eb1aed",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/creatures/shore-dwellers"
+    },
+    "w-crystal": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"d9sambbdvx3a80\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:46.116102+00:00",
+      "revision": {
+        "kind": "site-build",
+        "page_last_updated": "16/12/2026 09:36 UTC",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "9b196e4c21ba91a71e27bc5d02a68b9eabf59c6b71d316864ed79120e8859bbd",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/creatures/43069"
+    },
+    "w-items": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"sslko0wqcs4id1\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:22:16.665060+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "dc76413982a7b22cecc044005e3f378ff780548df2dff8eab78ef41f03ee85d2",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/items"
+    },
+    "w-plants": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"9cyei6ermx3idb\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:22:15.987664+00:00",
+      "revision": {
+        "kind": "site-build",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "cda319a46556d86cdbd0594f61b66f59489416889ee796f64c4e35ba4bd34635",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/plants"
+    },
+    "w-resin": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"1239x2hznwj310i\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:46.383855+00:00",
+      "revision": {
+        "kind": "site-build",
+        "page_last_updated": "04/12/2026 08:59 UTC",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "947a63ff8f8d9fd3a9c9d76f41a91ebe9d63bbeca0566566065c8b84afc50578",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/items/30031"
+    },
+    "w-shell": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "etag": "\"wtvwp6657p2vjs\"",
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:46.358377+00:00",
+      "revision": {
+        "kind": "site-build",
+        "page_last_updated": "04/12/2026 01:45 UTC",
+        "value": "1797488614251-1344"
+      },
+      "sha256": "89d3b584162b1d398405a358e03e5c54f409a4f7d2881bd1f7246423501ba33d",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/petitplanet/vi/items/30050"
+    },
+    "w-terms": {
+      "authority": "community",
+      "content_type": "text/html; charset=UTF-8",
+      "etag": null,
+      "http_status": 200,
+      "last_modified": null,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-17T17:25:45.354656+00:00",
+      "revision": {
+        "kind": "terms-effective-date",
+        "value": "2026-05-28"
+      },
+      "sha256": "a8e79e5d8295f07a81d2cb2390203f8a58de61de9560e953dd1b727dd8186e74",
+      "terms_url": "https://gamewith.ai/terms",
+      "url": "https://gamewith.ai/terms"
+    }
+  },
+  "zone_registry_sha256": "7d42c760a511f47e02f41563129dd4c93570e306e71d7734fa512f973bfc9ff1"
+}

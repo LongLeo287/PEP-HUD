@@ -1,0 +1,89 @@
+{
+  "model": "PP-OCRv5 mobile",
+  "runtime": "RapidOCR 3.10.0 / ONNX Runtime CPU",
+  "edition": "all",
+  "recognizer_language": "latin",
+  "languages": [
+    "vi-VN", "vi",
+    "en-US", "en",
+    "es", "id", "fr", "de", "pt", "tr", "it",
+    "zh-CN", "zh-TW", "ja", "ko", "ru", "th"
+  ],
+  "license": "Apache-2.0",
+  "license_url": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
+  "provenance": "https://github.com/RapidAI/RapidOCR/blob/v3.10.0/python/rapidocr/default_models.yaml",
+  "language_recognizers": {
+    "vi": "latin",
+    "vi-vn": "latin",
+    "en": "latin",
+    "en-us": "latin",
+    "es": "latin",
+    "id": "latin",
+    "fr": "latin",
+    "de": "latin",
+    "pt": "latin",
+    "tr": "latin",
+    "it": "latin",
+    "zh-cn": "ch",
+    "zh-tw": "ch",
+    "ja": "ch",
+    "ja-jp": "ch",
+    "ko": "korean",
+    "ko-kr": "korean",
+    "ru": "eslav",
+    "ru-ru": "eslav",
+    "th": "th",
+    "th-th": "th"
+  },
+  "artifacts": {
+    "detector": {
+      "filename": "ch_PP-OCRv5_det_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+      "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+    },
+    "recognizer": {
+      "filename": "latin_PP-OCRv5_rec_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
+    }
+  },
+  "recognizers": {
+    "latin": {
+      "filename": "latin_PP-OCRv5_rec_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+      "scripts": ["vi", "en", "es", "id", "fr", "de", "pt", "tr", "it"]
+    },
+    "ch": {
+      "filename": "ch_PP-OCRv5_rec_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+      "scripts": ["zh-CN", "zh-TW", "ja", "en"]
+    },
+    "korean": {
+      "filename": "korean_PP-OCRv5_rec_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b",
+      "scripts": ["ko"]
+    },
+    "eslav": {
+      "filename": "eslav_PP-OCRv5_rec_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/eslav_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "08705d6721849b1347d26187f15a5e362c431963a2a62bfff4feac578c489aab",
+      "scripts": ["ru"]
+    },
+    "th": {
+      "filename": "th_PP-OCRv5_rec_mobile.onnx",
+      "upstream": "https://huggingface.co/PaddlePaddle/th_PP-OCRv5_mobile_rec",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/th_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "de541dd83161c241ff426f7ecfd602a0ba77d686cf3ab9a6c255ea82fd08006e",
+      "scripts": ["th"]
+    }
+  }
+}

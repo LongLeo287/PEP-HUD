@@ -1,0 +1,1214 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Canonical, tool-owned history for process sessions and accepted activities."""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+from ctypes import wintypes
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+import time
+from typing import Mapping
+
+from .activity import (
+    ACTIVE_ACTIVITY_TYPES, DEFAULT_SERVER_REGION, GATHER_ALLOWED_CATEGORIES, GATHER_EVENT_TYPES,
+    ActivityEvent, StaminaServerProfile, activity_domain, activity_tier_token,
+    normalize_server_region, server_reset_day_key, stamina_summary,
+)
+from .app_paths import default_history_path as _app_default_history_path
+from .catalog_audit import rarity_label, visual_hex
+from .catch_panel import CatchPanelEvent
+
+
+_UNSET = object()
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class _SystemTime(ctypes.Structure):
+    _fields_ = [(name, wintypes.WORD) for name in
+                ("year", "month", "day_of_week", "day", "hour", "minute", "second", "millisecond")]
+
+
+_WIN32_DLL_CACHE: dict[tuple[int, str], object] = {}
+
+
+def _private_win32_dll(name: str):
+    """Return a module-private ``ctypes.WinDLL`` instance isolated from ``ctypes.windll``."""
+    factory = getattr(ctypes, "WinDLL", None)
+    if factory is None:
+        raise OSError(f"ctypes.WinDLL is unavailable for {name}")
+    if isinstance(factory, type) and issubclass(factory, ctypes.CDLL):
+        key = (id(factory), name)
+        dll = _WIN32_DLL_CACHE.get(key)
+        if dll is None:
+            dll = factory(name, use_last_error=True)
+            _WIN32_DLL_CACHE[key] = dll
+        return dll
+    return factory(name, use_last_error=True)
+
+
+def os_local_time(stamp: datetime) -> datetime:
+    if sys.platform == "win32":
+        utc = stamp.astimezone(timezone.utc)
+        source = _SystemTime(utc.year, utc.month, 0, utc.day, utc.hour, utc.minute, utc.second, utc.microsecond // 1000)
+        target = _SystemTime()
+        kernel32 = _private_win32_dll("kernel32")
+        convert = kernel32.SystemTimeToTzSpecificLocalTimeEx
+        convert.argtypes = (wintypes.LPVOID, ctypes.c_void_p, ctypes.c_void_p)
+        convert.restype = wintypes.BOOL
+        if convert(None, ctypes.byref(source), ctypes.byref(target)):
+            local = datetime(target.year, target.month, target.day, target.hour, target.minute, target.second, utc.microsecond)
+            return local.replace(tzinfo=timezone(local - utc.replace(tzinfo=None)))
+    return stamp.astimezone()
+
+
+def utc_text(stamp: datetime) -> str:
+    if stamp.utcoffset() is None:
+        raise ValueError("a timezone-aware timestamp is required")
+    return stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+def default_history_path(*, create: bool = False, migrate: bool = False) -> Path:
+    """Return the portable runtime ``overlay-history.sqlite3`` path under ``./data/``."""
+    return _app_default_history_path(create=create, migrate=migrate)
+
+
+class LocalClock:
+    """Monotonic redraw cadence with fresh OS local-time conversion each tick."""
+
+    def __init__(self, monotonic=time.monotonic, wall=utcnow, to_local=os_local_time):
+        self.monotonic = monotonic
+        self.wall = wall
+        self.to_local = to_local
+        self.deadline = float("-inf")
+        self.stamp: datetime | None = None
+        self.sampled_monotonic: float | None = None
+
+    def tick(self, *, force=False) -> datetime | None:
+        now = self.monotonic()
+        if not force and now < self.deadline:
+            return None
+        stamp = self.to_local(self.wall())
+        self.stamp = stamp
+        self.sampled_monotonic = now
+        self.deadline = now + (1_000_000 - stamp.microsecond) / 1_000_000
+        return stamp
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessSession:
+    session_id: str
+    pid: int
+    started_at: datetime
+    start_source: str
+    monotonic_origin: float
+
+    def elapsed(self, monotonic: float) -> float:
+        return max(0.0, monotonic - self.monotonic_origin)
+
+
+def _normalize_uid(value: str | None) -> str | None:
+    if value is None:
+        return None
+    uid = value.strip() if isinstance(value, str) else ""
+    if not uid or not uid.isascii() or not uid.isdecimal() or not (1 <= len(uid) <= 32) or not uid.strip("0"):
+        raise ValueError("UID must be 1-32 non-zero ASCII digits")
+    return uid
+
+
+class OverlayHistory:
+    """Persist only accepted local evidence. The catalog stays read-only."""
+
+    def __init__(self, path: Path | str, *, read_only: bool = False):
+        self.path = str(path)
+        if read_only:
+            uri = Path(self.path).resolve().as_uri() + "?mode=ro"
+            self.connection = sqlite3.connect(uri, uri=True, timeout=5)
+            self.connection.row_factory = sqlite3.Row
+            tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            self._scoped_events = "accepted_events" in tables and any(
+                r[1] == "status_session_id" for r in self.connection.execute("PRAGMA table_info(accepted_events)")
+            )
+            self._has_uid_profiles = "uid_profiles" in tables
+            self._uid_scoped_processes = "process_sessions" in tables and any(
+                r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(process_sessions)")
+            )
+            self._uid_scoped_sessions = "status_sessions" in tables and any(
+                r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(status_sessions)")
+            )
+            self._uid_scoped_events = "accepted_events" in tables and any(
+                r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(accepted_events)")
+            )
+            return
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.connection = sqlite3.connect(self.path, timeout=5)
+        self.connection.row_factory = sqlite3.Row
+        tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        if tables - {"process_sessions", "accepted_events", "banner_continuity", "session_metrics",
+                     "status_sessions", "status_metrics", "uid_profiles"}:
+            self.connection.close()
+            raise ValueError("history path contains a different SQLite database")
+        self.connection.execute("PRAGMA foreign_keys=ON")
+        self.connection.executescript("""
+            CREATE TABLE IF NOT EXISTS process_sessions (
+                session_id TEXT PRIMARY KEY, pid INTEGER NOT NULL, started_at TEXT NOT NULL,
+                start_source TEXT NOT NULL, monotonic_origin REAL NOT NULL, ended_at TEXT,
+                duration_seconds REAL, end_source TEXT
+            );
+            CREATE TABLE IF NOT EXISTS accepted_events (
+                event_id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES process_sessions(session_id),
+                frame_id TEXT NOT NULL, banner_id TEXT, event_type TEXT NOT NULL, category TEXT,
+                canonical_id TEXT NOT NULL, occurred_at TEXT NOT NULL, payload_json TEXT NOT NULL,
+                UNIQUE(session_id, frame_id), UNIQUE(session_id, banner_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_overlay_history_session ON accepted_events(session_id);
+            CREATE TABLE IF NOT EXISTS banner_continuity (
+                session_id TEXT PRIMARY KEY REFERENCES process_sessions(session_id),
+                active_event_id TEXT REFERENCES accepted_events(event_id)
+            );
+            CREATE TABLE IF NOT EXISTS session_metrics (
+                session_id TEXT PRIMARY KEY REFERENCES process_sessions(session_id),
+                stamina_spent INTEGER,
+                stamina_current INTEGER,
+                food_used INTEGER,
+                food_current_total INTEGER,
+                hud_metrics_observed INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS status_sessions (
+                status_session_id TEXT PRIMARY KEY, process_session_id TEXT,
+                server_day_key TEXT NOT NULL, server_region TEXT,
+                server_timezone TEXT, reset_hour INTEGER NOT NULL,
+                started_at TEXT NOT NULL, ended_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS status_metrics (
+                status_session_id TEXT PRIMARY KEY REFERENCES status_sessions(status_session_id),
+                metrics_json TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS uid_profiles (
+                uid TEXT PRIMARY KEY,
+                display_name TEXT,
+                first_seen_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                total_sessions INTEGER NOT NULL DEFAULT 0,
+                name_source TEXT,
+                updated_at TEXT NOT NULL,
+                server_region TEXT NOT NULL DEFAULT 'asia',
+                star_code TEXT
+            );
+        """)
+        # Old receipts remain readable without guessing which day/session/UID owned them.
+        with self.connection:
+            event_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(accepted_events)")}
+            if "status_session_id" not in event_cols:
+                self.connection.execute(
+                    "ALTER TABLE accepted_events ADD COLUMN status_session_id TEXT REFERENCES status_sessions"
+                )
+            if "uid" not in event_cols:
+                self.connection.execute("ALTER TABLE accepted_events ADD COLUMN uid TEXT")
+            self.connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_history_status ON accepted_events(session_id, status_session_id)"
+            )
+            self.connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_history_uid ON accepted_events(uid, session_id, status_session_id)"
+            )
+            if "active_banners" not in {r[1] for r in self.connection.execute("PRAGMA table_info(banner_continuity)")}:
+                self.connection.execute("ALTER TABLE banner_continuity ADD COLUMN active_banners TEXT")
+            if "uid" not in {r[1] for r in self.connection.execute("PRAGMA table_info(process_sessions)")}:
+                self.connection.execute("ALTER TABLE process_sessions ADD COLUMN uid TEXT")
+            if "uid" not in {r[1] for r in self.connection.execute("PRAGMA table_info(status_sessions)")}:
+                self.connection.execute("ALTER TABLE status_sessions ADD COLUMN uid TEXT")
+            uid_profile_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(uid_profiles)")}
+            if "server_region" not in uid_profile_cols:
+                self.connection.execute(
+                    f"ALTER TABLE uid_profiles ADD COLUMN server_region TEXT NOT NULL DEFAULT '{DEFAULT_SERVER_REGION}'"
+                )
+            if "star_code" not in uid_profile_cols:
+                self.connection.execute("ALTER TABLE uid_profiles ADD COLUMN star_code TEXT")
+            self.connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_status_uid ON status_sessions(process_session_id, uid, server_day_key)"
+            )
+        self._scoped_events = True
+        self._has_uid_profiles = True
+        self._uid_scoped_processes = True
+        self._uid_scoped_sessions = True
+        self._uid_scoped_events = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.connection.close()
+
+    def attach(self, pid: int, created_at: datetime | None, *, observed_at: datetime,
+               monotonic: float, process_token: str | None = None) -> ProcessSession:
+        source = "win32_process_creation" if created_at else "first_valid_observation"
+        started_at = created_at or observed_at
+        started = utc_text(started_at)
+        prefix = f"{pid}:{process_token or started}"
+        session_id = prefix
+        origin = monotonic - max(0, (observed_at - started_at).total_seconds())
+        with self.connection:
+            suffix = 0
+            while previous := self.connection.execute(
+                "SELECT * FROM process_sessions WHERE session_id=?", (session_id,),
+            ).fetchone():
+                if (created_at is not None and previous["pid"] == pid and previous["started_at"] == started
+                        and previous["start_source"] == source and previous["end_source"] is None
+                        and previous["ended_at"] is None):
+                    return ProcessSession(session_id, pid, created_at, source, previous["monotonic_origin"])
+                suffix += 1
+                session_id = f"{prefix}:{suffix}"
+            self.connection.execute(
+                "INSERT INTO process_sessions(session_id, pid, started_at, start_source, monotonic_origin, "
+                "ended_at, duration_seconds, end_source) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)",
+                (session_id, pid, started, source, origin),
+            )
+            row = self.connection.execute("SELECT * FROM process_sessions WHERE session_id=?", (session_id,)).fetchone()
+        return ProcessSession(row["session_id"], row["pid"], datetime.fromisoformat(row["started_at"]),
+                              row["start_source"], row["monotonic_origin"])
+
+    def finish(self, session: ProcessSession, ended_at: datetime | None, monotonic: float | None,
+               *, source: str) -> None:
+        duration = session.elapsed(monotonic) if monotonic is not None else None
+        if source == "win32_process_exit" and ended_at is not None and session.start_source == "win32_process_creation":
+            # Use the process exit timestamp even if the UI or watcher wakes late.
+            duration = max(0.0, (ended_at - session.started_at).total_seconds())
+        with self.connection:
+            self.connection.execute(
+                "UPDATE process_sessions SET ended_at=?, duration_seconds=?, end_source=? "
+                "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                (utc_text(ended_at) if ended_at else None, duration, source, session.session_id),
+            )
+            if ended_at is not None:
+                self.connection.execute(
+                    "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                    (utc_text(ended_at), session.session_id),
+                )
+
+    def finish_untracked(self, session_id: str) -> None:
+        with self.connection:
+            self.connection.execute(
+                "UPDATE process_sessions SET end_source='exit_unavailable' "
+                "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL", (session_id,),
+            )
+
+    def sessions(self, *, recent_limit: int | None = None, uid: str | None = None) -> list[dict]:
+        uid = _normalize_uid(uid)
+        if uid is not None and not self._uid_scoped_processes:
+            return []
+        where = ""
+        params: list[object] = []
+        if uid is not None:
+            where = (
+                " WHERE uid=? OR EXISTS (SELECT 1 FROM status_sessions s "
+                "WHERE s.process_session_id=process_sessions.session_id AND s.uid=?) "
+            )
+            params.extend((uid, uid))
+        if recent_limit is None:
+            rows = self.connection.execute(
+                f"SELECT * FROM process_sessions{where} ORDER BY started_at", params,
+            )
+        else:
+            rows = self.connection.execute(
+                f"SELECT * FROM process_sessions{where} ORDER BY started_at DESC, session_id DESC LIMIT ?",
+                (*params, recent_limit),
+            )
+        return [dict(row) for row in rows]
+
+    def record_uid_seen(
+        self,
+        uid: str,
+        *,
+        display_name: str | None = None,
+        name_source: str | None = None,
+        seen_at: datetime | None = None,
+        increment_session: bool = False,
+        server_region: str | None = None,
+        star_code: str | None | object = _UNSET,
+    ) -> dict:
+        uid = _normalize_uid(uid)
+        assert uid is not None
+        clean_name = display_name.strip() if isinstance(display_name, str) and display_name.strip() else None
+        if clean_name in {f"UID {uid}", uid} and name_source != "user_setting":
+            clean_name = None
+        region_insert = normalize_server_region(server_region, default=DEFAULT_SERVER_REGION)
+        region_update = normalize_server_region(server_region) if server_region is not None else None
+        clean_code = (
+            None
+            if star_code is _UNSET or star_code is None or not str(star_code).strip()
+            else str(star_code).strip()
+        )
+        update_code_flag = 0 if star_code is _UNSET else 1
+        stamp = utc_text(seen_at or utcnow())
+        inc = 1 if increment_session else 0
+        with self.connection:
+            self.connection.execute(
+                """INSERT INTO uid_profiles(
+                       uid, display_name, first_seen_at, last_seen_at, total_sessions,
+                       name_source, updated_at, server_region, star_code
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(uid) DO UPDATE SET
+                       display_name=COALESCE(excluded.display_name, uid_profiles.display_name),
+                       name_source=CASE WHEN excluded.display_name IS NOT NULL THEN excluded.name_source ELSE uid_profiles.name_source END,
+                       last_seen_at=excluded.last_seen_at,
+                       total_sessions=uid_profiles.total_sessions + ?,
+                       updated_at=excluded.updated_at,
+                       server_region=COALESCE(?, uid_profiles.server_region),
+                       star_code=CASE WHEN ? = 1 THEN ? ELSE uid_profiles.star_code END""",
+                (
+                    uid, clean_name, stamp, stamp, inc, name_source if clean_name else None,
+                    stamp, region_insert, clean_code, inc, region_update, update_code_flag, clean_code,
+                ),
+            )
+            row = self.connection.execute("SELECT * FROM uid_profiles WHERE uid=?", (uid,)).fetchone()
+        return dict(row)
+
+    def update_uid_profile(
+        self,
+        uid: str,
+        *,
+        display_name: str | None = None,
+        server_region: str | None = None,
+        star_code: str | None | object = _UNSET,
+    ) -> dict:
+        """Persist explicit per-UID ``server_region``, ``star_code``, and/or ``display_name``."""
+        return self.record_uid_seen(
+            uid,
+            display_name=display_name,
+            name_source="user_setting" if display_name is not None else None,
+            server_region=server_region,
+            star_code=star_code,
+        )
+
+    def uid_profile(self, uid: str) -> dict | None:
+        uid = _normalize_uid(uid)
+        if uid is None or not self._has_uid_profiles:
+            return None
+        row = self.connection.execute("SELECT * FROM uid_profiles WHERE uid=?", (uid,)).fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data.setdefault("server_region", DEFAULT_SERVER_REGION)
+        data.setdefault("star_code", None)
+        return data
+
+    def uid_profiles(self) -> list[dict]:
+        if not self._has_uid_profiles:
+            return []
+        cols = {r[1] for r in self.connection.execute("PRAGMA table_info(uid_profiles)")}
+        extra = ""
+        if "server_region" in cols:
+            extra += ", server_region"
+        if "star_code" in cols:
+            extra += ", star_code"
+        rows = self.connection.execute(
+            f"SELECT uid, display_name, first_seen_at, last_seen_at, total_sessions, name_source, updated_at{extra} "
+            "FROM uid_profiles ORDER BY last_seen_at DESC, uid ASC",
+        ).fetchall()
+        counts: dict[str, int] = {}
+        if self._uid_scoped_events:
+            for crow in self.connection.execute(
+                "SELECT uid, count(*) AS cnt FROM accepted_events WHERE uid IS NOT NULL GROUP BY uid"
+            ):
+                counts[crow["uid"]] = int(crow["cnt"])
+        result: list[dict] = []
+        for row in rows:
+            item = dict(row)
+            raw_code = item.pop("star_code", None)
+            item["server_region"] = normalize_server_region(
+                item.get("server_region"), default=DEFAULT_SERVER_REGION,
+            )
+            item["has_star_code"] = bool(isinstance(raw_code, str) and raw_code.strip())
+            item["event_count"] = counts.get(item["uid"], 0)
+            result.append(item)
+        return result
+
+    def delete_uid_profile(
+        self,
+        uid: str,
+        *,
+        reassign_to_uid: str | None = None,
+        active_uid: str | None = None,
+    ) -> dict[str, object]:
+        """Remove a UID profile cleanly while preserving accepted events.
+
+        Refuses to delete ``active_uid`` when supplied.  When ``reassign_to_uid``
+        is provided, any events/sessions referencing ``uid`` are re-attributed
+        to ``reassign_to_uid``; otherwise their ``uid`` column is cleared to
+        ``NULL`` so accepted history stays intact with zero broken links.
+        """
+        uid = _normalize_uid(uid)
+        assert uid is not None
+        if active_uid is not None and _normalize_uid(active_uid) == uid:
+            raise ValueError(f"Cannot delete active live UID {uid}.")
+        target_uid = _normalize_uid(reassign_to_uid) if reassign_to_uid is not None else None
+        if target_uid is not None and target_uid == uid:
+            raise ValueError("reassign_to_uid must differ from uid")
+        events_updated = 0
+        sessions_updated = 0
+        deleted = False
+        with self.connection:
+            if self._uid_scoped_events:
+                rows = self.connection.execute(
+                    "SELECT event_id, payload_json FROM accepted_events WHERE uid=?",
+                    (uid,),
+                ).fetchall()
+                for row in rows:
+                    try:
+                        payload = json.loads(row["payload_json"])
+                    except (TypeError, ValueError):
+                        payload = None
+                    if isinstance(payload, dict):
+                        if target_uid is not None:
+                            payload["uid"] = target_uid
+                        else:
+                            payload.pop("uid", None)
+                        new_json = json.dumps(payload, ensure_ascii=False)
+                        self.connection.execute(
+                            "UPDATE accepted_events SET uid=?, payload_json=? WHERE event_id=?",
+                            (target_uid, new_json, row["event_id"]),
+                        )
+                    else:
+                        self.connection.execute(
+                            "UPDATE accepted_events SET uid=? WHERE event_id=?",
+                            (target_uid, row["event_id"]),
+                        )
+                events_updated = len(rows)
+            if self._uid_scoped_sessions:
+                cur_s = self.connection.execute(
+                    "UPDATE status_sessions SET uid=? WHERE uid=?",
+                    (target_uid, uid),
+                )
+                sessions_updated += max(0, cur_s.rowcount)
+            if self._uid_scoped_processes:
+                cur_p = self.connection.execute(
+                    "UPDATE process_sessions SET uid=? WHERE uid=?",
+                    (target_uid, uid),
+                )
+                sessions_updated += max(0, cur_p.rowcount)
+            if self._has_uid_profiles:
+                cur_u = self.connection.execute("DELETE FROM uid_profiles WHERE uid=?", (uid,))
+                deleted = cur_u.rowcount > 0
+        return {
+            "deleted": deleted,
+            "uid": uid,
+            "reassigned_to": target_uid,
+            "events_updated": events_updated,
+            "sessions_updated": sessions_updated,
+        }
+
+    def active_uid(self) -> str | None:
+        if self._uid_scoped_sessions:
+            row = self.connection.execute(
+                """SELECT s.uid FROM status_sessions s
+                   JOIN process_sessions p ON p.session_id=s.process_session_id
+                   WHERE p.ended_at IS NULL AND p.end_source IS NULL
+                   AND s.ended_at IS NULL AND s.uid IS NOT NULL
+                   ORDER BY s.rowid DESC LIMIT 1""",
+            ).fetchone()
+            if row and row["uid"]:
+                return str(row["uid"])
+        if self._uid_scoped_processes:
+            row = self.connection.execute(
+                """SELECT uid FROM process_sessions
+                   WHERE ended_at IS NULL AND end_source IS NULL AND uid IS NOT NULL
+                   ORDER BY started_at DESC, rowid DESC LIMIT 1""",
+            ).fetchone()
+            if row and row["uid"]:
+                return str(row["uid"])
+        if self._has_uid_profiles:
+            row = self.connection.execute(
+                "SELECT uid FROM uid_profiles ORDER BY last_seen_at DESC, rowid DESC LIMIT 1",
+            ).fetchone()
+            if row and row["uid"]:
+                return str(row["uid"])
+        return None
+
+    def bind_session_uid(
+        self,
+        session_id: str,
+        uid: str,
+        *,
+        status_session_id: str | None = None,
+        claim_unscoped: bool = False,
+    ) -> None:
+        uid = _normalize_uid(uid)
+        assert uid is not None
+        with self.connection:
+            self.connection.execute(
+                "UPDATE process_sessions SET uid=? WHERE session_id=? AND uid IS NULL",
+                (uid, session_id),
+            )
+            if status_session_id is not None:
+                self.connection.execute(
+                    "UPDATE status_sessions SET uid=? WHERE status_session_id=? AND uid IS NULL",
+                    (uid, status_session_id),
+                )
+            if claim_unscoped:
+                if status_session_id is not None:
+                    self.connection.execute(
+                        "UPDATE accepted_events SET uid=? WHERE session_id=? AND status_session_id=? AND uid IS NULL",
+                        (uid, session_id, status_session_id),
+                    )
+                else:
+                    self.connection.execute(
+                        "UPDATE accepted_events SET uid=? WHERE session_id=? AND uid IS NULL",
+                        (uid, session_id),
+                    )
+
+    def event_count(self) -> int:
+        return self.connection.execute("SELECT count(*) FROM accepted_events").fetchone()[0]
+
+    def session_metrics(self, session_id: str) -> dict:
+        row = self.connection.execute(
+            "SELECT stamina_spent, stamina_current, food_used, food_current_total, "
+            "hud_metrics_observed FROM session_metrics WHERE session_id=?", (session_id,),
+        ).fetchone()
+        return dict(row) if row else {}
+
+    def save_session_metrics(self, session_id: str, metrics: Mapping[str, object]) -> None:
+        """Persist the fixed-HUD counters without creating a fake activity event."""
+        now = utc_text(utcnow())
+        with self.connection:
+            if not self.connection.execute(
+                """SELECT 1 FROM process_sessions WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM status_sessions WHERE process_session_id=?)""",
+                (session_id, session_id),
+            ).fetchone():
+                return
+            self.connection.execute(
+                """INSERT INTO session_metrics(
+                       session_id, stamina_spent, stamina_current, food_used,
+                       food_current_total, hud_metrics_observed, updated_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(session_id) DO UPDATE SET
+                       stamina_spent=excluded.stamina_spent,
+                       stamina_current=excluded.stamina_current,
+                       food_used=excluded.food_used,
+                       food_current_total=excluded.food_current_total,
+                       hud_metrics_observed=excluded.hud_metrics_observed,
+                       updated_at=excluded.updated_at""",
+                (session_id, metrics.get("stamina_spent"), metrics.get("stamina_current"),
+                 metrics.get("food_used"), metrics.get("food_current_total"),
+                 int(bool(metrics.get("hud_metrics_observed"))), now),
+            )
+
+    def open_status_session(self, process_session_id: str | None, *, server_day_key: str,
+                            server_region: str | None, server_timezone: str | None,
+                            reset_hour: int, started_at: datetime, uid: str | None = None) -> str:
+        """Resume this day (and optional UID) or close/open in one transaction, leaving closed rows intact."""
+        uid = _normalize_uid(uid)
+        stamp = utc_text(started_at)
+        with self.connection:
+            if self.connection.execute(
+                "SELECT 1 FROM process_sessions WHERE session_id=? AND (ended_at IS NOT NULL OR end_source IS NOT NULL)",
+                (process_session_id,),
+            ).fetchone():
+                raise ValueError("cannot open status for a closed process")
+            if uid is None:
+                active = self.connection.execute(
+                    "SELECT status_session_id, reset_hour FROM status_sessions WHERE process_session_id IS ? "
+                    "AND server_day_key=? AND server_region IS ? AND server_timezone IS ? "
+                    "AND ended_at IS NULL ORDER BY rowid DESC LIMIT 1",
+                    (process_session_id, server_day_key, server_region, server_timezone),
+                ).fetchone()
+                if active:
+                    if active["reset_hour"] == reset_hour:
+                        return active["status_session_id"]
+                    if active["reset_hour"] == 4 and reset_hour == 6:
+                        self.connection.execute(
+                            "UPDATE status_sessions SET reset_hour=? WHERE status_session_id=?",
+                            (reset_hour, active["status_session_id"]),
+                        )
+                        return active["status_session_id"]
+            else:
+                existing = self.connection.execute(
+                    "SELECT status_session_id, ended_at, reset_hour FROM status_sessions WHERE process_session_id IS ? "
+                    "AND server_day_key=? AND server_region IS ? AND server_timezone IS ? "
+                    "AND reset_hour=? AND uid=? ORDER BY rowid DESC LIMIT 1",
+                    (process_session_id, server_day_key, server_region, server_timezone, reset_hour, uid),
+                ).fetchone()
+                if existing is None and reset_hour == 6:
+                    existing = self.connection.execute(
+                        "SELECT status_session_id, ended_at, reset_hour FROM status_sessions WHERE process_session_id IS ? "
+                        "AND server_day_key=? AND server_region IS ? AND server_timezone IS ? "
+                        "AND reset_hour=4 AND uid=? AND ended_at IS NULL ORDER BY rowid DESC LIMIT 1",
+                        (process_session_id, server_day_key, server_region, server_timezone, uid),
+                    ).fetchone()
+                    if existing is not None:
+                        self.connection.execute(
+                            "UPDATE status_sessions SET reset_hour=? WHERE status_session_id=?",
+                            (reset_hour, existing["status_session_id"]),
+                        )
+                if existing:
+                    status_id = existing["status_session_id"]
+                    self.connection.execute(
+                        "UPDATE status_sessions SET ended_at=? WHERE process_session_id IS ? "
+                        "AND ended_at IS NULL AND status_session_id != ?",
+                        (stamp, process_session_id, status_id),
+                    )
+                    if existing["ended_at"] is not None:
+                        self.connection.execute(
+                            "UPDATE status_sessions SET ended_at=NULL WHERE status_session_id=?",
+                            (status_id,),
+                        )
+                    return status_id
+            self.connection.execute(
+                "UPDATE status_sessions SET ended_at=? WHERE process_session_id IS ? AND ended_at IS NULL",
+                (stamp, process_session_id),
+            )
+            base = f"{process_session_id or 'standalone'}:{server_day_key}"
+            prefix = f"{base}:uid:{uid}" if uid else base
+            status_id = prefix
+            suffix = 0
+            while self.connection.execute(
+                "SELECT 1 FROM status_sessions WHERE status_session_id=?", (status_id,),
+            ).fetchone():
+                suffix += 1
+                status_id = f"{prefix}:{suffix}"
+            self.connection.execute(
+                "INSERT INTO status_sessions(status_session_id, process_session_id, server_day_key, "
+                "server_region, server_timezone, reset_hour, started_at, ended_at, uid) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+                (status_id, process_session_id, server_day_key, server_region,
+                 server_timezone, reset_hour, stamp, uid),
+            )
+        return status_id
+
+    def status_started_at(self, status_session_id: str) -> datetime:
+        row = self.connection.execute(
+            "SELECT started_at FROM status_sessions WHERE status_session_id=?", (status_session_id,),
+        ).fetchone()
+        return datetime.fromisoformat(row[0])
+
+    def status_session_uid(self, status_session_id: str | None) -> str | None:
+        if not status_session_id or not self._uid_scoped_sessions:
+            return None
+        row = self.connection.execute(
+            "SELECT uid FROM status_sessions WHERE status_session_id=?", (status_session_id,),
+        ).fetchone()
+        return str(row["uid"]) if row and row["uid"] else None
+
+    def status_metrics(self, status_session_id: str) -> dict:
+        row = self.connection.execute(
+            "SELECT metrics_json FROM status_metrics WHERE status_session_id=?", (status_session_id,),
+        ).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def save_status_metrics(self, status_session_id: str, metrics: Mapping[str, object]) -> None:
+        """A stale HUD handoff must never replace a closed day's snapshot."""
+        if metrics.get("status_session_id") != status_session_id:
+            return
+        with self.connection:
+            self.connection.execute(
+                """INSERT INTO status_metrics(status_session_id, metrics_json)
+                   SELECT status_session_id, ? FROM status_sessions
+                   WHERE status_session_id=? AND server_day_key=? AND process_session_id IS ? AND ended_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM process_sessions WHERE session_id=process_session_id
+                                   AND (ended_at IS NOT NULL OR end_source IS NOT NULL))
+                   ON CONFLICT(status_session_id) DO UPDATE SET metrics_json=excluded.metrics_json""",
+                (json.dumps(dict(metrics)), status_session_id, metrics.get("server_day_key"),
+                 metrics.get("process_session_id")),
+            )
+
+    def close_status_session(self, status_session_id: str | None, *, ended_at: datetime) -> None:
+        if not status_session_id:
+            return
+        with self.connection:
+            self.connection.execute(
+                "UPDATE status_sessions SET ended_at=? WHERE status_session_id=? AND ended_at IS NULL",
+                (utc_text(ended_at), status_session_id),
+            )
+
+    def status_sessions(self, process_session_id: str | None = None) -> list[dict]:
+        if process_session_id is None:
+            rows = self.connection.execute("SELECT * FROM status_sessions ORDER BY started_at")
+        else:
+            rows = self.connection.execute(
+                "SELECT * FROM status_sessions WHERE process_session_id=? ORDER BY started_at",
+                (process_session_id,),
+            )
+        return [dict(row) for row in rows]
+
+    def _current_scope(self, *, uid: str | None = None) -> tuple[str | None, str | None]:
+        """Never substitute an older process or closed day for the latest one."""
+        uid = _normalize_uid(uid)
+        if not self._scoped_events:
+            # An unmigrated, read-only file only has lifetime and explicit history.
+            return None, None
+        if uid is not None and not self._uid_scoped_sessions:
+            return None, None
+        process = self.connection.execute(
+            "SELECT * FROM process_sessions ORDER BY started_at DESC, rowid DESC LIMIT 1",
+        ).fetchone()
+        if not process or process["end_source"] is not None or process["ended_at"] is not None:
+            return None, None
+        session_id = process["session_id"]
+        if uid is not None:
+            status = self.connection.execute(
+                "SELECT * FROM status_sessions WHERE process_session_id=? AND uid=? ORDER BY rowid DESC LIMIT 1",
+                (session_id, uid),
+            ).fetchone()
+            if status is None:
+                return None, None
+            profile = StaminaServerProfile(status["server_region"], status["server_timezone"], status["reset_hour"])
+            if str(profile.server_day(utcnow())) != status["server_day_key"]:
+                return None, None
+            return session_id, status["status_session_id"]
+        status = self.connection.execute(
+            "SELECT * FROM status_sessions WHERE process_session_id=? ORDER BY rowid DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        if status is None:
+            return None, None
+        profile = StaminaServerProfile(status["server_region"], status["server_timezone"], status["reset_hour"])
+        if status["ended_at"] is not None or str(profile.server_day(utcnow())) != status["server_day_key"]:
+            return None, None
+        return session_id, status["status_session_id"]
+
+    def activity_summary(self, *, uid: str | None = None) -> dict:
+        """Current server-day receipts and all-time accepted events are separate."""
+        uid = _normalize_uid(uid)
+        if uid is not None and not self._uid_scoped_events:
+            return {"lifetime_events": 0, "session_events": 0}
+        session_id, status_id = self._current_scope(uid=uid)
+        scope = "AND status_session_id=?" if status_id else ""
+        keys = (session_id, status_id) if status_id else (session_id,)
+        active = sorted(ACTIVE_ACTIVITY_TYPES)
+        placeholders = ", ".join("?" for _ in active)
+        groups = sorted(GATHER_ALLOWED_CATEGORIES)
+        gather_keys = ", ".join("?" for _ in groups)
+        uid_clause = "AND uid=?" if uid is not None else ""
+        uid_params = (uid,) if uid is not None else ()
+        row = self.connection.execute(f"""
+            SELECT count(*) AS lifetime_events,
+                   count(CASE WHEN session_id=? {scope}
+                              AND (event_type!='gather' OR category IN ({gather_keys})) THEN 1 END) AS session_events
+            FROM accepted_events WHERE event_type IN ({placeholders}) {uid_clause}
+        """, (*keys, *groups, *active, *uid_params)).fetchone()
+        return dict(row)
+
+    def tier_summary(self, session_id: str | None = None, *, uid: str | None = None) -> dict:
+        """Default to the current projection. Explicit IDs select complete process history."""
+        uid = _normalize_uid(uid)
+        if uid is not None and not self._uid_scoped_events:
+            return {"session_id": session_id, "domains": [], "items": [], "stamina": stamina_summary(0, 0, 0)}
+        status_id = None
+        if session_id is None:
+            session_id, status_id = self._current_scope(uid=uid)
+        scope = "AND status_session_id=?" if status_id else ""
+        keys = (session_id, status_id) if status_id else (session_id,)
+        uid_clause = "AND uid=?" if uid is not None else ""
+        uid_params = (uid,) if uid is not None else ()
+        active = sorted(ACTIVE_ACTIVITY_TYPES)
+        placeholders = ", ".join("?" for _ in active)
+        rows = self.connection.execute(f"""
+            SELECT event_type, category, canonical_id, max(json_extract(payload_json, '$.name')) AS name,
+                   json_extract(payload_json, '$.tier') AS tier,
+                   json_extract(payload_json, '$.tier_color') AS color, count(*) AS count,
+                   sum(json_extract(payload_json, '$.quantity')) AS quantity,
+                   count(json_extract(payload_json, '$.stamina_spent')) AS verified_stamina,
+                   sum(json_extract(payload_json, '$.stamina_spent')) AS spent
+            FROM accepted_events WHERE session_id=? {scope} {uid_clause} AND event_type IN ({placeholders})
+            GROUP BY event_type, category, canonical_id, tier, color
+            ORDER BY event_type, category, canonical_id, tier, color
+        """, (*keys, *uid_params, *active))
+        items = {}
+        domains = {}
+        event_count = verified_stamina = spent = 0
+        for row in rows:
+            if row["event_type"] == "gather" and row["category"] not in GATHER_ALLOWED_CATEGORIES:
+                continue
+            domain = activity_domain(row["event_type"], row["category"])
+            gather = row["event_type"] in GATHER_EVENT_TYPES or row["event_type"] == "coin_pickup"
+            tier = None if gather else activity_tier_token(row["tier"])
+            label = rarity_label(tier) if tier else None
+            item = items.setdefault((domain, row["canonical_id"], tier), {
+                "domain": domain, "canonical_id": row["canonical_id"], "name": row["name"],
+                "tier": tier, "tier_label": label, "count": 0, "colors": {},
+            })
+            group = domains.setdefault(domain, {"domain": domain, "count": 0, "tiers": {}})
+            for bucket in (item, group):
+                bucket["count"] += row["count"]
+                if gather:
+                    bucket.setdefault("quantity", None)
+                    if row["quantity"] is not None:
+                        bucket["quantity"] = (bucket["quantity"] or 0) + row["quantity"]
+            event_count += row["count"]
+            verified_stamina += row["verified_stamina"]
+            spent += row["spent"] or 0
+            if gather:
+                continue
+            tally = group["tiers"].setdefault(tier, {"tier": tier, "tier_label": label, "count": 0, "colors": {}})
+            tally["count"] += row["count"]
+            color = visual_hex(row["color"]) if tier else None
+            for bucket in (item, tally):
+                bucket["colors"][color] = bucket["colors"].get(color, 0) + row["count"]
+
+        def with_color(row: dict) -> dict:
+            colors = row.pop("colors")
+            if not colors:
+                return {**row, "color": None}
+            if len(colors) == 1:
+                return {**row, "color": next(iter(colors))}
+            return {**row, "color": None,
+                    "colors": [{"color": color, "count": count} for color, count in colors.items()]}
+
+        return {
+            "session_id": session_id,
+            "domains": [{**group, "tiers": [with_color(tally) for tally in group["tiers"].values()]}
+                        for group in domains.values()],
+            "items": [with_color(item) for item in items.values()],
+            "stamina": stamina_summary(spent, verified_stamina, event_count),
+        }
+
+    def history(self, session_id: str | None = None, *, uid: str | None = None) -> list[dict]:
+        """Match tier_summary's default day scope and explicit process history."""
+        uid = _normalize_uid(uid)
+        if uid is not None and not self._uid_scoped_events:
+            return []
+        status_id = None
+        if session_id is None:
+            session_id, status_id = self._current_scope(uid=uid)
+            if status_id is None:
+                return []
+        scope = "AND status_session_id=?" if status_id else ""
+        keys = (session_id, status_id) if status_id else (session_id,)
+        uid_clause = "AND uid=?" if uid is not None else ""
+        uid_params = (uid,) if uid is not None else ()
+        rows = self.connection.execute(
+            f"SELECT event_id, payload_json FROM accepted_events WHERE session_id=? {scope} {uid_clause} ORDER BY rowid",
+            (*keys, *uid_params),
+        )
+        return [{"event_id": row["event_id"], **json.loads(row["payload_json"])} for row in rows]
+
+    def active_banner_ids(self, session: ProcessSession) -> set[str]:
+        """Only visible occurrences suppress new receipts after restart."""
+        row = self.connection.execute(
+            """SELECT b.active_banners, e.banner_id FROM banner_continuity b
+               JOIN accepted_events e ON e.event_id=b.active_event_id WHERE b.session_id=?""",
+            (session.session_id,),
+        ).fetchone()
+        if not row:
+            return set()
+        if row["active_banners"] is not None:
+            return set(json.loads(row["active_banners"]))
+        return {row["banner_id"].split("#occurrence:", 1)[0]} if row["banner_id"] else set()
+
+    def record(self, session: ProcessSession, event: ActivityEvent, *, status_session_id: str | None = None,
+               uid: str | None = None) -> bool:
+        if not event.verified_local:
+            return False
+        uid = _normalize_uid(uid)
+        scope = self.connection.execute(
+            """SELECT s.* FROM process_sessions p LEFT JOIN status_sessions s
+               ON s.process_session_id=p.session_id AND s.ended_at IS NULL
+               WHERE p.session_id=? AND p.pid=? AND p.started_at=?
+               AND p.ended_at IS NULL AND p.end_source IS NULL
+               AND (s.status_session_id IS NOT NULL OR NOT EXISTS
+                    (SELECT 1 FROM status_sessions WHERE process_session_id=p.session_id))""",
+            (session.session_id, session.pid, utc_text(session.started_at)),
+        ).fetchone()
+        if scope is None or scope["status_session_id"] != status_session_id:
+            return False
+        if status_session_id is not None:
+            profile = StaminaServerProfile(scope["server_region"], scope["server_timezone"], scope["reset_hour"])
+            if str(profile.server_day(event.occurred_at)) != scope["server_day_key"]:
+                return False
+        effective_uid = uid or (scope["uid"] if self._uid_scoped_sessions and scope["uid"] else None)
+        active_banners = self.active_banner_ids(session)
+        stored_banner_id = event.banner_id
+        if stored_banner_id:
+            if stored_banner_id in active_banners:
+                return False
+            active_banners.add(stored_banner_id)
+            if self.connection.execute(
+                "SELECT 1 FROM accepted_events WHERE session_id=? AND banner_id=?",
+                (session.session_id, stored_banner_id),
+            ).fetchone():
+                stored_banner_id = f"{stored_banner_id}#occurrence:{event.frame_id}"
+        identity = stored_banner_id or event.frame_id
+        dedupe_key = json.dumps((session.session_id, bool(event.banner_id), identity, event.identity),
+                                ensure_ascii=False, separators=(",", ":"))
+        event_id = hashlib.sha256(dedupe_key.encode("utf-8")).hexdigest()
+        payload = {**asdict(event), "banner_id": stored_banner_id, "stamina_spent": event.stamina_cost}
+        if effective_uid is not None:
+            payload["uid"] = effective_uid
+        with self.connection:
+            cursor = self.connection.execute(
+                """INSERT OR IGNORE INTO accepted_events
+                   (event_id,session_id,frame_id,banner_id,event_type,category,canonical_id,occurred_at,
+                    payload_json,status_session_id,uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (event_id, session.session_id, event.frame_id, stored_banner_id, event.event_type,
+                 event.category, event.canonical_id, utc_text(event.occurred_at),
+                 json.dumps(payload, default=lambda value: value.isoformat(), ensure_ascii=False),
+                 status_session_id, effective_uid),
+            )
+            if cursor.rowcount:
+                self.connection.execute(
+                    """INSERT INTO banner_continuity(session_id,active_event_id,active_banners) VALUES (?, ?, ?)
+                       ON CONFLICT(session_id) DO UPDATE SET active_event_id=excluded.active_event_id,
+                       active_banners=excluded.active_banners""", (session.session_id, event_id, json.dumps(sorted(active_banners))),
+                )
+        return cursor.rowcount == 1
+
+    def clear_banner(self, session: ProcessSession) -> None:
+        with self.connection:
+            self.connection.execute(
+                "UPDATE banner_continuity SET active_event_id=NULL, active_banners=NULL "
+                "WHERE session_id=? AND active_event_id IS NOT NULL",
+                (session.session_id,),
+            )
+
+    def banner_active(self, session: ProcessSession) -> bool:
+        row = self.connection.execute(
+            "SELECT active_event_id FROM banner_continuity WHERE session_id=?", (session.session_id,),
+        ).fetchone()
+        return row is None or row["active_event_id"] is not None
+
+    def events(self, session_id: str | None = None, *, status_session_id: str | None = None,
+               unscoped_only: bool = False) -> list[ActivityEvent]:
+        if status_session_id is not None:
+            if not self._scoped_events:
+                return []
+            rows = self.connection.execute(
+                """SELECT e.payload_json FROM accepted_events e
+                   JOIN status_sessions s ON e.status_session_id=s.status_session_id
+                   WHERE e.session_id=? AND e.status_session_id=? AND s.process_session_id=e.session_id
+                   AND s.ended_at IS NULL ORDER BY e.rowid""",
+                (session_id, status_session_id),
+            )
+        else:
+            scope = "AND status_session_id IS NULL" if unscoped_only and self._scoped_events else ""
+            rows = self.connection.execute(
+                f"SELECT payload_json FROM accepted_events WHERE (? IS NULL OR session_id=?) {scope} ORDER BY rowid",
+                (session_id, session_id),
+            )
+        events = []
+        for row in rows:
+            data = json.loads(row["payload_json"])
+            data.pop("stamina_spent", None)
+            data.pop("uid", None)
+            data["occurred_at"] = datetime.fromisoformat(data["occurred_at"])
+            if data["catch"]:
+                data["catch"]["roi"] = tuple(data["catch"]["roi"])
+                data["catch"] = CatchPanelEvent(**data["catch"])
+            if data["source_roi"]:
+                data["source_roi"] = tuple(data["source_roi"])
+            data["metadata_source_ids"] = tuple(data.get("metadata_source_ids", ()))
+            data["exclusive_regions"] = tuple(data.get("exclusive_regions", ()))
+            data["availability_constraints"] = tuple(data.get("availability_constraints", ()))
+            events.append(ActivityEvent(**data))
+        return events
+
+    def _aggregate_rows(self, rows) -> dict:
+        items = {}
+        domains = {}
+        event_count = verified_stamina = spent = total_quantity = 0
+        for row in rows:
+            if row["event_type"] == "gather" and row["category"] not in GATHER_ALLOWED_CATEGORIES:
+                continue
+            domain = activity_domain(row["event_type"], row["category"])
+            gather = row["event_type"] in GATHER_EVENT_TYPES or row["event_type"] == "coin_pickup"
+            tier = None if gather else activity_tier_token(row["tier"])
+            label = rarity_label(tier) if tier else None
+            item = items.setdefault((domain, row["canonical_id"], tier), {
+                "domain": domain, "canonical_id": row["canonical_id"], "name": row["name"],
+                "tier": tier, "tier_label": label, "count": 0, "colors": {},
+            })
+            group = domains.setdefault(domain, {"domain": domain, "count": 0, "tiers": {}})
+            qty = row["quantity"]
+            for bucket in (item, group):
+                bucket["count"] += row["count"]
+                if gather:
+                    bucket.setdefault("quantity", None)
+                    if qty is not None:
+                        bucket["quantity"] = (bucket["quantity"] or 0) + qty
+            event_count += row["count"]
+            total_quantity += int(qty) if qty is not None else int(row["count"])
+            verified_stamina += row["verified_stamina"]
+            spent += row["spent"] or 0
+            if gather:
+                continue
+            tally = group["tiers"].setdefault(tier, {"tier": tier, "tier_label": label, "count": 0, "colors": {}})
+            tally["count"] += row["count"]
+            color = visual_hex(row["color"]) if tier else None
+            for bucket in (item, tally):
+                bucket["colors"][color] = bucket["colors"].get(color, 0) + row["count"]
+
+        def with_color(entry: dict) -> dict:
+            colors = entry.pop("colors")
+            if not colors:
+                return {**entry, "color": None}
+            if len(colors) == 1:
+                return {**entry, "color": next(iter(colors))}
+            return {
+                **entry, "color": None,
+                "colors": [{"color": c, "count": cnt} for c, cnt in colors.items()],
+            }
+
+        return {
+            "event_count": event_count,
+            "total_quantity": total_quantity,
+            "domains": [
+                {**group, "tiers": [with_color(tally) for tally in group["tiers"].values()]}
+                for group in domains.values()
+            ],
+            "items": [with_color(item) for item in items.values()],
+            "stamina": stamina_summary(spent, verified_stamina, event_count),
+        }
+
+    def _resolve_today_day_key(self, *, uid: str | None = None, server_day_key: str | None = None) -> str:
+        if server_day_key:
+            return str(server_day_key)
+        uid = _normalize_uid(uid)
+        now = utcnow()
+        if self._scoped_events:
+            if uid is not None and self._uid_scoped_sessions:
+                row = self.connection.execute(
+                    "SELECT server_day_key, server_region, server_timezone, reset_hour "
+                    "FROM status_sessions WHERE uid=? ORDER BY rowid DESC LIMIT 1",
+                    (uid,),
+                ).fetchone()
+            else:
+                row = self.connection.execute(
+                    "SELECT server_day_key, server_region, server_timezone, reset_hour "
+                    "FROM status_sessions ORDER BY rowid DESC LIMIT 1",
+                ).fetchone()
+            if row is not None:
+                profile = StaminaServerProfile(row["server_region"], row["server_timezone"], row["reset_hour"])
+                day = profile.server_day(now)
+                if day is not None:
+                    return str(day)
+        uid_region = DEFAULT_SERVER_REGION
+        if uid is not None:
+            prof = self.uid_profile(uid)
+            if prof and prof.get("server_region"):
+                uid_region = normalize_server_region(prof["server_region"], default=DEFAULT_SERVER_REGION)
+        return server_reset_day_key(now, uid_region)
+
+    def _scope_filter_sql(
+        self,
+        scope: str,
+        *,
+        uid: str | None = None,
+        session_id: str | None = None,
+        server_day_key: str | None = None,
+    ) -> tuple[str, list[object], str | None, str | None]:
+        scope_key = (scope or "session").strip().casefold()
+        if scope_key not in {"session", "today", "all_time"}:
+            raise ValueError("scope must be 'session', 'today', or 'all_time'")
+        uid = _normalize_uid(uid)
+        active = sorted(ACTIVE_ACTIVITY_TYPES)
+        placeholders = ", ".join("?" for _ in active)
+        clauses = [f"e.event_type IN ({placeholders})"]
+        params: list[object] = list(active)
+        if uid is not None:
+            if not self._uid_scoped_events:
+                return "1=0", [], None, None
+            clauses.append("e.uid = ?")
+            params.append(uid)
+
+        resolved_session: str | None = session_id
+        resolved_day: str | None = None
+        if scope_key == "session":
+            status_id = None
+            if resolved_session is None:
+                resolved_session, status_id = self._current_scope(uid=uid)
+            if resolved_session is None:
+                return "1=0", [], None, None
+            clauses.append("e.session_id = ?")
+            params.append(resolved_session)
+            if status_id is not None:
+                clauses.append("e.status_session_id = ?")
+                params.append(status_id)
+        elif scope_key == "today":
+            resolved_day = self._resolve_today_day_key(uid=uid, server_day_key=server_day_key)
+            if self._scoped_events:
+                clauses.append(
+                    "(EXISTS (SELECT 1 FROM status_sessions s "
+                    "WHERE s.status_session_id = e.status_session_id AND s.server_day_key = ?) "
+                    "OR (e.status_session_id IS NULL AND substr(e.occurred_at, 1, 10) = ?))"
+                )
+                params.extend((resolved_day, resolved_day))
+            else:
+                clauses.append("substr(e.occurred_at, 1, 10) = ?")
+                params.append(resolved_day)
+        return " AND ".join(clauses), params, resolved_session, resolved_day
+
+    def scoped_summary(
+        self,
+        *,
+        uid: str | None = None,
+        session_id: str | None = None,
+        server_day_key: str | None = None,
+    ) -> dict:
+        """Return 3-scope stats (Phiên / Hôm nay / Tổng cộng) strictly scoped per UID."""
+        uid = _normalize_uid(uid)
+        labels = {"session": "Phiên", "today": "Hôm nay", "all_time": "Tổng cộng"}
+        scopes: dict[str, dict] = {}
+        resolved_session = session_id
+        resolved_day = server_day_key
+        for scope_key in ("session", "today", "all_time"):
+            where, params, sid, dkey = self._scope_filter_sql(
+                scope_key, uid=uid, session_id=session_id, server_day_key=server_day_key,
+            )
+            if scope_key == "session":
+                resolved_session = sid
+            elif scope_key == "today":
+                resolved_day = dkey
+            if where == "1=0":
+                agg = self._aggregate_rows(())
+            else:
+                rows = self.connection.execute(
+                    f"""SELECT e.event_type, e.category, e.canonical_id,
+                               max(json_extract(e.payload_json, '$.name')) AS name,
+                               json_extract(e.payload_json, '$.tier') AS tier,
+                               json_extract(e.payload_json, '$.tier_color') AS color,
+                               count(*) AS count,
+                               sum(json_extract(e.payload_json, '$.quantity')) AS quantity,
+                               count(json_extract(e.payload_json, '$.stamina_spent')) AS verified_stamina,
+                               sum(json_extract(e.payload_json, '$.stamina_spent')) AS spent
+                        FROM accepted_events e
+                        WHERE {where}
+                        GROUP BY e.event_type, e.category, e.canonical_id, tier, color
+                        ORDER BY e.event_type, e.category, e.canonical_id, tier, color""",
+                    params,
+                )
+                agg = self._aggregate_rows(rows)
+            scopes[scope_key] = {"scope": scope_key, "label_vi": labels[scope_key], **agg}
+        return {
+            "uid": uid,
+            "session_id": resolved_session,
+            "server_day_key": resolved_day,
+            "scopes": scopes,
+        }
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Inspect 3-scope overlay history")
+    parser.add_argument("--history", type=Path, default=default_history_path(), help="path to overlay-history.sqlite3")
+    parser.add_argument("--uid", default=None, help="optional numeric player UID filter")
+    parser.add_argument("--session-id", default=None, help="optional explicit process session ID")
+    parser.add_argument("--day", default=None, help="optional server day key YYYY-MM-DD for 'today' scope")
+    args = parser.parse_args(argv)
+    with OverlayHistory(args.history, read_only=True) as store:
+        summary = store.scoped_summary(uid=args.uid, session_id=args.session_id, server_day_key=args.day)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

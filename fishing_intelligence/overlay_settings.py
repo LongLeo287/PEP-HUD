@@ -1,0 +1,714 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Persistent, Vietnamese settings UI for the read-only desktop overlay.
+
+The settings file is deliberately independent from the catalog/session database.
+The window in this module is the only interactive surface: the game overlay is
+hidden while it is open and is re-created with click-through styles afterwards.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+import json
+import math
+import os
+from pathlib import Path
+import tempfile
+from typing import Callable
+
+from .app_paths import (
+    OVERLAY_SETTINGS_NAME,
+    STATUS_BAR_SETTINGS_NAME,
+    default_overlay_settings_path,
+    default_status_bar_settings_path,
+)
+from .i18n import DEFAULT_EDITION, DEFAULT_LANGUAGE, normalize_edition, normalize_language
+from .ui_theme import SUPPORTED_THEMES, normalize_locale, normalize_theme, resolve_theme
+
+
+DEFAULT_SETTINGS_PATH = Path(OVERLAY_SETTINGS_NAME)
+DEFAULT_STATUS_BAR_SETTINGS_PATH = Path(STATUS_BAR_SETTINGS_NAME)
+MIN_WIDTH, MAX_WIDTH = 160, 1600
+MIN_HEIGHT, MAX_HEIGHT = 120, 1200
+MIN_OPACITY, MAX_OPACITY = 0.20, 1.0
+DEFAULT_OPACITY = 0.80
+DEFAULT_PANEL_WIDTH, DEFAULT_PANEL_HEIGHT, DEFAULT_PANEL_MARGIN = 420, 320, 24
+# Initial preview geometry. The running bar sizes to the occupied rows.
+DEFAULT_STATUS_BAR_WIDTH, DEFAULT_STATUS_BAR_HEIGHT = 1600, 72
+STATUS_GATHER_CATEGORY_KEYS: tuple[str, ...] = (
+    "wood", "sap", "ore", "fruit", "flower", "shell", "coral", "mushroom", "weed", "crop",
+)
+STATUS_GATHER_CATEGORY_LABELS_VI: dict[str, str] = {
+    "wood": "Gỗ",
+    "sap": "Nhựa cây",
+    "ore": "Quặng",
+    "fruit": "Trái cây",
+    "flower": "Hoa",
+    "shell": "Vỏ sò",
+    "coral": "San hô",
+    "mushroom": "Nấm",
+    "weed": "Cỏ dại",
+    "crop": "Cây trồng",
+}
+
+
+def default_status_gather_categories() -> dict[str, bool]:
+    """Return a fresh dict enabling all 10 Status Bar Row 3 gather categories."""
+    return {key: True for key in STATUS_GATHER_CATEGORY_KEYS}
+
+
+def normalize_status_gather_categories(value: object) -> dict[str, bool]:
+    """Normalize persisted or caller-supplied per-category Row 3 toggles."""
+    normalized = default_status_gather_categories()
+    if isinstance(value, dict):
+        # Accept legacy alias keys cleanly while exposing the exact 10 canonical keys.
+        alias_map = {"coral_branch": "coral"}
+        for raw_key, enabled in value.items():
+            key = alias_map.get(str(raw_key).strip().casefold(), str(raw_key).strip().casefold())
+            if key in normalized:
+                normalized[key] = enabled is not False
+    return normalized
+
+
+def safe_overlay_rect(
+    screen_width: int,
+    screen_height: int,
+    *,
+    panel_width: int = DEFAULT_PANEL_WIDTH,
+    panel_height: int = DEFAULT_PANEL_HEIGHT,
+    margin: int = DEFAULT_PANEL_MARGIN,
+) -> tuple[int, int, int, int]:
+    """Choose a client-relative panel rectangle outside the known HUD lanes."""
+
+    if screen_width <= 0 or screen_height <= 0:
+        raise ValueError("screen dimensions must be positive")
+    panel_width = min(panel_width, max(160, screen_width - (2 * margin)))
+    panel_height = min(panel_height, max(120, screen_height - (2 * margin)))
+    reserved = (
+        (0, 0, min(360, screen_width // 3), min(160, screen_height // 4)),
+        (
+            max(0, (screen_width - min(420, screen_width)) // 2),
+            0,
+            min(420, screen_width),
+            min(140, screen_height // 4),
+        ),
+        (
+            0,
+            max(0, screen_height - min(220, screen_height)),
+            min(620, screen_width // 2),
+            min(220, screen_height),
+        ),
+        (
+            max(0, screen_width - min(440, screen_width // 2)),
+            max(0, screen_height - min(260, screen_height)),
+            min(440, screen_width // 2),
+            min(260, screen_height),
+        ),
+    )
+
+    def overlaps(candidate: tuple[int, int, int, int], region: tuple[int, int, int, int]) -> bool:
+        x, y, width, height = candidate
+        rx, ry, rwidth, rheight = region
+        return x < rx + rwidth and rx < x + width and y < ry + rheight and ry < y + height
+
+    right = max(0, screen_width - panel_width - margin)
+    left_of_bottom_hud = max(0, screen_width - min(440, screen_width // 2) - panel_width - margin)
+    below_top_hud = min(screen_height - panel_height, min(140, screen_height // 4) + margin)
+    candidates = (
+        (right, max(0, (screen_height - panel_height) // 2), panel_width, panel_height),
+        (right, max(0, screen_height - min(260, screen_height) - panel_height - margin), panel_width, panel_height),
+        (left_of_bottom_hud, below_top_hud, panel_width, panel_height),
+        (margin, max(0, (screen_height - panel_height) // 2), panel_width, panel_height),
+        (margin, max(0, screen_height - min(220, screen_height) - panel_height - margin), panel_width, panel_height),
+        (max(0, (screen_width - panel_width) // 2), below_top_hud, panel_width, panel_height),
+    )
+    return next(
+        (candidate for candidate in candidates if not any(overlaps(candidate, region) for region in reserved)),
+        candidates[0],
+    )
+
+
+def safe_status_bar_rect(
+    screen_width: int,
+    screen_height: int,
+    *,
+    bar_width: int = DEFAULT_STATUS_BAR_WIDTH,
+    bar_height: int = DEFAULT_STATUS_BAR_HEIGHT,
+    margin: int = DEFAULT_PANEL_MARGIN,
+) -> tuple[int, int, int, int]:
+    """Choose the empty horizontal bottom lane between the known HUD lanes."""
+
+    if screen_width <= 0 or screen_height <= 0:
+        raise ValueError("screen dimensions must be positive")
+    left_hud = min(620, round(screen_width * 0.25))
+    right_hud = min(440, round(screen_width * 0.18))
+    available = max(160, screen_width - left_hud - right_hud - (2 * margin))
+    width = min(bar_width, available)
+    height = min(bar_height, max(48, screen_height - (2 * margin)))
+    x = min(screen_width - width, left_hud + margin)
+    y = max(0, screen_height - height - margin)
+    return x, y, width, height
+
+
+def _int_value(value, fallback: int) -> int:
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        return int(round(float(value)))
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+
+
+def _float_value(value, fallback: float) -> float:
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        result = float(value)
+        return result if math.isfinite(result) else fallback
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+
+
+@dataclass(frozen=True, slots=True)
+class OverlaySettings:
+    """Validated overlay geometry and visibility settings.
+
+    ``x`` and ``y`` are relative to the PetitPlanet client area.  Width and
+    height are clamped again for the current client size at render time, so a
+    configuration made on a larger screen cannot place the panel off-screen.
+    """
+
+    min_height = MIN_HEIGHT
+    x: int = 24
+    y: int = 24
+    width: int = DEFAULT_PANEL_WIDTH
+    height: int = DEFAULT_PANEL_HEIGHT
+    opacity: float = DEFAULT_OPACITY
+    visible: bool = True
+    # ``safe`` is the no-file default; persisted settings can opt into exact
+    # client-relative coordinates through the settings window.
+    position_mode: str = "safe"
+    # None keeps the last result/session counters visible.
+    retention_ms: int | None = None
+    theme: str = "system"
+    locale: str = DEFAULT_LANGUAGE
+    language: str = DEFAULT_LANGUAGE
+    close_to_tray: bool = True
+    start_with_windows: bool = False
+    auto_check_updates: bool = True
+    auto_install_updates: bool = False
+    edition: str = DEFAULT_EDITION
+    show_status_gather_row: bool = True
+    status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
+
+    def clamped(self, *, screen_width: int | None = None, screen_height: int | None = None) -> "OverlaySettings":
+        defaults = type(self)()
+        width = max(MIN_WIDTH, min(MAX_WIDTH, _int_value(self.width, defaults.width)))
+        height = max(self.min_height, min(MAX_HEIGHT, _int_value(self.height, defaults.height)))
+        if screen_width is not None and screen_width > 0:
+            width = min(width, max(MIN_WIDTH, screen_width))
+        if screen_height is not None and screen_height > 0:
+            height = min(height, max(self.min_height, screen_height))
+        max_x = max(0, (screen_width - width) if screen_width and screen_width > 0 else MAX_WIDTH)
+        max_y = max(0, (screen_height - height) if screen_height and screen_height > 0 else MAX_HEIGHT)
+        raw_lang = self.language if self.language != DEFAULT_LANGUAGE else self.locale
+        normalized_lang = normalize_language(raw_lang, default=DEFAULT_LANGUAGE)
+        return replace(
+            self,
+            x=max(0, min(max_x, _int_value(self.x, 24))),
+            y=max(0, min(max_y, _int_value(self.y, 24))),
+            width=width,
+            height=height,
+            opacity=max(MIN_OPACITY, min(MAX_OPACITY, _float_value(self.opacity, DEFAULT_OPACITY))),
+            visible=bool(self.visible),
+            position_mode=self.position_mode if self.position_mode in {"safe", "custom"} else "safe",
+            retention_ms=None if self.retention_ms is None else max(0, min(86_400_000, _int_value(self.retention_ms, 0))),
+            theme=normalize_theme(self.theme),
+            locale=normalized_lang,
+            language=normalized_lang,
+            close_to_tray=bool(self.close_to_tray),
+            start_with_windows=bool(self.start_with_windows),
+            auto_check_updates=bool(self.auto_check_updates),
+            auto_install_updates=bool(self.auto_install_updates),
+            edition=normalize_edition(self.edition, default=DEFAULT_EDITION),
+            show_status_gather_row=bool(self.show_status_gather_row),
+            status_gather_categories=normalize_status_gather_categories(self.status_gather_categories),
+        )
+
+    @classmethod
+    def from_mapping(cls, value: object) -> "OverlaySettings":
+        if not isinstance(value, dict):
+            return cls()
+        default = cls()
+        raw_lang = value.get("language", value.get("locale", default.language))
+        normalized_lang = normalize_language(raw_lang, default=default.language)
+        settings = cls(
+            x=_int_value(value.get("x"), default.x),
+            y=_int_value(value.get("y"), default.y),
+            width=_int_value(value.get("width"), default.width),
+            height=_int_value(value.get("height"), default.height),
+            opacity=_float_value(value.get("opacity"), default.opacity),
+            visible=value.get("visible", default.visible) is not False,
+            # A mapping without the new field is an existing explicit config;
+            # preserve its coordinates instead of silently moving the panel.
+            position_mode=value.get("position_mode", "custom"),
+            retention_ms=value.get("retention_ms"),
+            theme=normalize_theme(value.get("theme", default.theme)),
+            locale=normalized_lang,
+            language=normalized_lang,
+            close_to_tray=value.get("close_to_tray", default.close_to_tray) is not False,
+            start_with_windows=value.get("start_with_windows", default.start_with_windows) is True,
+            auto_check_updates=value.get("auto_check_updates", default.auto_check_updates) is not False,
+            auto_install_updates=value.get("auto_install_updates", default.auto_install_updates) is True,
+            edition=normalize_edition(value.get("edition", default.edition), default=default.edition),
+            show_status_gather_row=value.get("show_status_gather_row", default.show_status_gather_row) is not False,
+            status_gather_categories=normalize_status_gather_categories(value.get("status_gather_categories")),
+        )
+        return settings.clamped()
+
+    def to_mapping(
+        self,
+        *,
+        screen_width: int | None = None,
+        screen_height: int | None = None,
+    ) -> dict[str, object]:
+        settings = self.clamped(screen_width=screen_width, screen_height=screen_height)
+        return {
+            "version": 1,
+            "x": settings.x,
+            "y": settings.y,
+            "width": settings.width,
+            "height": settings.height,
+            "opacity": round(settings.opacity, 4),
+            "visible": settings.visible,
+            "position_mode": settings.position_mode,
+            "retention_ms": settings.retention_ms,
+            "theme": settings.theme,
+            "locale": settings.language,
+            "language": settings.language,
+            "close_to_tray": settings.close_to_tray,
+            "start_with_windows": settings.start_with_windows,
+            "auto_check_updates": settings.auto_check_updates,
+            "auto_install_updates": settings.auto_install_updates,
+            "edition": settings.edition,
+            "show_status_gather_row": settings.show_status_gather_row,
+            "status_gather_categories": dict(settings.status_gather_categories),
+        }
+
+
+def default_overlay_settings(screen_width: int = 1280, screen_height: int = 720) -> OverlaySettings:
+    """Return safe target-relative defaults for a client size."""
+
+    x, y, width, height = safe_overlay_rect(screen_width, screen_height)
+    return OverlaySettings(x=x, y=y, width=width, height=height, position_mode="safe")
+
+
+def clamp_overlay_settings(settings: OverlaySettings, *, screen_width: int | None = None, screen_height: int | None = None) -> OverlaySettings:
+    """Return settings safe for the given client bounds."""
+
+    return settings.clamped(screen_width=screen_width, screen_height=screen_height)
+
+
+class OverlaySettingsStore:
+    """JSON persistence isolated from ``petit_planet.sqlite3``."""
+
+    settings_type = OverlaySettings
+
+    def __init__(self, path: str | os.PathLike[str] | None = None) -> None:
+        if path is None or Path(path) == DEFAULT_SETTINGS_PATH:
+            self.path = default_overlay_settings_path()
+        else:
+            self.path = Path(path)
+
+    def load(self) -> OverlaySettings:
+        try:
+            with self.path.open("r", encoding="utf-8") as handle:
+                raw = json.load(handle)
+                settings = self.settings_type.from_mapping(raw)
+                if isinstance(raw, dict):
+                    # A persisted custom position may be larger than the
+                    # generic no-screen fallback bound.  The live overlay
+                    # clamps it against the actual captured client frame;
+                    # keeping the raw non-negative coordinate here prevents
+                    # DPI/frame-size conversion from silently moving it.
+                    settings = replace(
+                        settings,
+                        x=max(0, _int_value(raw.get("x"), settings.x)),
+                        y=max(0, _int_value(raw.get("y"), settings.y)),
+                    )
+                return settings
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            return self.settings_type()
+
+    def save(
+        self,
+        settings: OverlaySettings,
+        *,
+        screen_width: int | None = None,
+        screen_height: int | None = None,
+    ) -> OverlaySettings:
+        normalized = settings.clamped(screen_width=screen_width, screen_height=screen_height)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(
+                    normalized.to_mapping(screen_width=screen_width, screen_height=screen_height),
+                    handle,
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, self.path)
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+        return normalized
+
+    def reset(self) -> OverlaySettings:
+        return self.save(self.settings_type())
+
+
+@dataclass(frozen=True, slots=True)
+class StatusSettings(OverlaySettings):
+    min_height = 64
+    width: int = DEFAULT_STATUS_BAR_WIDTH
+    height: int = DEFAULT_STATUS_BAR_HEIGHT
+
+
+class StatusBarSettingsStore(OverlaySettingsStore):
+    """JSON store for the independent bottom status bar surface."""
+
+    settings_type = StatusSettings
+
+    def __init__(self, path: str | os.PathLike[str] | None = None) -> None:
+        if path is None or Path(path) == DEFAULT_STATUS_BAR_SETTINGS_PATH:
+            self.path = default_status_bar_settings_path()
+        else:
+            self.path = Path(path)
+
+
+def default_status_bar_settings(screen_width: int = 1280, screen_height: int = 720) -> OverlaySettings:
+    """Return bounds-aware defaults for the independent status bar."""
+
+    x, y, width, height = safe_status_bar_rect(screen_width, screen_height)
+    return StatusSettings(x=x, y=y, width=width, height=height, position_mode="safe")
+
+
+class OverlaySettingsWindow:
+    """Interactive settings window; never sends input to PetitPlanet."""
+
+    FIELD_LABELS = ("Vị trí X", "Vị trí Y", "Chiều rộng", "Chiều cao", "Độ trong suốt (%)")
+    ACTION_LABELS = ("Lưu", "Đặt lại", "Đóng")
+
+    def __init__(
+        self,
+        master=None,
+        *,
+        settings: OverlaySettings | None = None,
+        store: OverlaySettingsStore | None = None,
+        on_change: Callable[[OverlaySettings], None] | None = None,
+        on_close: Callable[[], None] | None = None,
+        screen_size: tuple[int, int] = (1280, 720),
+        panel_kind: str = "fishing",
+        active_uid: str | None = None,
+        active_player_name: str | None = None,
+    ) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        self._tk = tk
+        self._ttk = ttk
+        self._owns_root = master is None
+        self.root = master or tk.Tk()
+        self.window = self.root if self._owns_root else tk.Toplevel(self.root)
+        self.window.title("Cài đặt overlay Petit Planet")
+        self.window.resizable(False, False)
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.store = store
+        self.on_change = on_change
+        self.on_close = on_close
+        self.screen_size = screen_size
+        if panel_kind not in {"fishing", "status_bar"}:
+            raise ValueError("panel_kind must be fishing or status_bar")
+        self.panel_kind = panel_kind
+        initial = settings or (store.load() if store else OverlaySettings())
+        if settings is None and store is not None and not store.path.exists():
+            initial = (default_status_bar_settings if panel_kind == "status_bar" else default_overlay_settings)(*screen_size)
+        self.settings = initial.clamped(
+            screen_width=screen_size[0], screen_height=screen_size[1]
+        )
+        self._updating = False
+        self._drag_start: tuple[int, int, int, int] | None = None
+        self._vars = {
+            "x": tk.StringVar(), "y": tk.StringVar(), "width": tk.StringVar(),
+            "height": tk.StringVar(), "opacity": tk.StringVar(), "retention": tk.StringVar(),
+        }
+        self._theme_var = tk.StringVar(value=self.settings.theme)
+        self._locale_var = tk.StringVar(value=self.settings.locale)
+        self._visible_var = tk.BooleanVar(value=self.settings.visible)
+        self._show_gather_row_var = tk.BooleanVar(value=self.settings.show_status_gather_row)
+        self._gather_cat_vars = {
+            key: tk.BooleanVar(value=bool(self.settings.status_gather_categories.get(key, True)))
+            for key in STATUS_GATHER_CATEGORY_KEYS
+        }
+        self.active_uid = active_uid
+        self.active_player_name = active_player_name
+        uid_summary = (
+            f"UID đang theo dõi: {active_uid}" + (f" · {active_player_name}" if active_player_name else "")
+            if active_uid else "UID tự động: chờ nhận diện góc phải dưới cùng"
+        )
+        self._uid_var = tk.StringVar(value=uid_summary)
+        self._status_var = tk.StringVar(value="Thay đổi được áp dụng ngay; bấm Lưu để ghi cấu hình.")
+        self._build(ttk)
+        self._set_fields(self.settings)
+        self._apply(self.settings)
+
+    def _build(self, ttk) -> None:
+        shell_tokens = resolve_theme("light")
+        self.window.configure(background=shell_tokens.background)
+        style = ttk.Style(self.window)
+        style.configure("PP.TFrame", background=shell_tokens.background)
+        style.configure("PP.TLabel", background=shell_tokens.background, foreground=shell_tokens.foreground,
+                        font=(shell_tokens.font_family, 10))
+        style.configure("PP.Title.TLabel", background=shell_tokens.background, foreground=shell_tokens.accent,
+                        font=(shell_tokens.font_family, 13, "bold"))
+        style.configure("PP.Muted.TLabel", background=shell_tokens.background, foreground=shell_tokens.muted,
+                        font=(shell_tokens.font_family, 9))
+        style.configure("PP.TCheckbutton", background=shell_tokens.background, foreground=shell_tokens.foreground,
+                        font=(shell_tokens.font_family, 10))
+
+        frame = ttk.Frame(self.window, padding=14, style="PP.TFrame")
+        frame.grid(sticky="nsew")
+        heading_text = (
+            "Cài đặt thanh trạng thái Petit Planet"
+            if self.panel_kind == "status_bar"
+            else "Cài đặt overlay Petit Planet"
+        )
+        ttk.Label(frame, text=heading_text, style="PP.Title.TLabel").grid(
+            row=0, column=0, columnspan=4, sticky="w", pady=(0, 10)
+        )
+        labels = tuple(zip(("x", "y", "width", "height", "opacity"), self.FIELD_LABELS))
+        retention_label = "Giữ số lượt (giây, trống = luôn giữ)" if self.panel_kind == "status_bar" else "Giữ sự kiện (giây, trống = luôn giữ)"
+        labels += (("retention", retention_label),)
+        for row, (key, label) in enumerate(labels, 1):
+            ttk.Label(frame, text=label, style="PP.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
+            entry = ttk.Entry(frame, textvariable=self._vars[key], width=11)
+            entry.grid(row=row, column=1, sticky="w", pady=3)
+            entry.bind("<Return>", lambda _event: self.apply_fields())
+            entry.bind("<FocusOut>", lambda _event: self.apply_fields())
+        ttk.Label(frame, text="Theme / chủ đề", style="PP.TLabel").grid(row=7, column=0, sticky="w", padx=(0, 8), pady=3)
+        theme_box = ttk.Combobox(frame, textvariable=self._theme_var, values=("system", "dark", "light"),
+                                 state="readonly", width=11)
+        theme_box.grid(row=7, column=1, sticky="w", pady=3)
+        theme_box.bind("<<ComboboxSelected>>", lambda _event: self.apply_fields())
+        ttk.Label(frame, text="Locale / ngôn ngữ", style="PP.TLabel").grid(row=8, column=0, sticky="w", padx=(0, 8), pady=3)
+        locale_box = ttk.Combobox(frame, textvariable=self._locale_var, values=("vi", "en"),
+                                  state="readonly", width=11)
+        locale_box.grid(row=8, column=1, sticky="w", pady=3)
+        locale_box.bind("<<ComboboxSelected>>", lambda _event: self.apply_fields())
+        ttk.Checkbutton(
+            frame, text="Hiển thị overlay", variable=self._visible_var,
+            command=self.apply_fields, style="PP.TCheckbutton",
+        ).grid(row=9, column=0, columnspan=2, sticky="w", pady=(8, 4))
+        next_row = 10
+        if self.panel_kind == "status_bar":
+            ttk.Checkbutton(
+                frame, text="Hiển thị dòng Nhặt (Dòng 3)", variable=self._show_gather_row_var,
+                command=self.apply_fields, style="PP.TCheckbutton",
+            ).grid(row=next_row, column=0, columnspan=4, sticky="w", pady=(4, 2))
+            next_row += 1
+            gather_box = ttk.Frame(frame, style="PP.TFrame")
+            gather_box.grid(row=next_row, column=0, columnspan=4, sticky="w", pady=(2, 4))
+            for idx, key in enumerate(STATUS_GATHER_CATEGORY_KEYS):
+                ttk.Checkbutton(
+                    gather_box,
+                    text=STATUS_GATHER_CATEGORY_LABELS_VI[key],
+                    variable=self._gather_cat_vars[key],
+                    command=self.apply_fields,
+                    style="PP.TCheckbutton",
+                ).grid(row=idx // 4, column=idx % 4, sticky="w", padx=(0, 10), pady=1)
+            next_row += 1
+        self.preview = self._tk.Canvas(
+            frame, width=320, height=176, background=shell_tokens.surface,
+            highlightthickness=1, highlightbackground=shell_tokens.border, borderwidth=0,
+        )
+        self.preview.grid(row=1, column=2, rowspan=8, columnspan=2, padx=(16, 0))
+        self.preview.bind("<ButtonPress-1>", self._drag_begin)
+        self.preview.bind("<B1-Motion>", self._drag_move)
+        self.preview.bind("<ButtonRelease-1>", lambda _event: self.apply_fields())
+        ttk.Label(frame, textvariable=self._uid_var, style="PP.Muted.TLabel", wraplength=520).grid(
+            row=next_row, column=0, columnspan=4, sticky="w", pady=(8, 0)
+        )
+        ttk.Label(frame, textvariable=self._status_var, style="PP.Muted.TLabel", wraplength=520).grid(
+            row=next_row + 1, column=0, columnspan=4, sticky="w", pady=(4, 8)
+        )
+        buttons = ttk.Frame(frame, style="PP.TFrame")
+        buttons.grid(row=next_row + 2, column=0, columnspan=4, sticky="e")
+        ttk.Button(buttons, text="Lưu", command=self.save).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Đặt lại", command=self.reset).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Đóng", command=self.close).pack(side="left", padx=4)
+
+    def _set_fields(self, settings: OverlaySettings) -> None:
+        self._updating = True
+        try:
+            self._vars["x"].set(str(settings.x)); self._vars["y"].set(str(settings.y))
+            self._vars["width"].set(str(settings.width)); self._vars["height"].set(str(settings.height))
+            self._vars["opacity"].set(str(round(settings.opacity * 100)))
+            self._vars["retention"].set("" if settings.retention_ms is None else f"{settings.retention_ms / 1000:g}")
+            self._visible_var.set(settings.visible)
+            self._theme_var.set(settings.theme)
+            self._locale_var.set(settings.locale)
+            self._show_gather_row_var.set(settings.show_status_gather_row)
+            for key, var in self._gather_cat_vars.items():
+                var.set(bool(settings.status_gather_categories.get(key, True)))
+        finally:
+            self._updating = False
+
+    def _draw_preview(self) -> None:
+        self.preview.delete("all")
+        width, height = self.screen_size
+        scale = min(300 / max(1, width), 152 / max(1, height))
+        panel = self.settings.clamped(screen_width=width, screen_height=height)
+        tokens = resolve_theme(panel.theme)
+        self.preview.configure(background=tokens.background, highlightbackground=tokens.border)
+        # Simulated game viewport frame
+        sx1, sy1 = 10, 12
+        sx2, sy2 = sx1 + width * scale, sy1 + height * scale
+        self.preview.create_rectangle(sx1, sy1, sx2, sy2, fill=tokens.surface_alt, outline=tokens.border, width=1)
+        px1, py1 = sx1 + panel.x * scale, sy1 + panel.y * scale
+        px2, py2 = sx1 + (panel.x + panel.width) * scale, sy1 + (panel.y + panel.height) * scale
+        self.preview.create_rectangle(
+            px1, py1, px2, py2,
+            fill=tokens.surface if panel.visible else tokens.surface_alt,
+            outline=tokens.accent if panel.visible else tokens.muted,
+            width=2,
+        )
+        # Cozy circular emblem pip inside preview card (no left vertical bar)
+        if px2 - px1 > 16 and py2 - py1 > 12:
+            d = min(10, (py2 - py1) - 4)
+            self.preview.create_oval(
+                px1 + 4, py1 + 2, px1 + 4 + d, py1 + 2 + d,
+                fill=tokens.highlight if self.panel_kind == "status_bar" else tokens.icon_tile_bg,
+                outline=tokens.icon_tile_border,
+                width=1,
+            )
+        label = "Thanh trạng thái" if self.panel_kind == "status_bar" else "Hoạt động"
+        self.preview.create_text(
+            sx1 + 6, sy1 + 4, anchor="nw",
+            text=f"{label} · {round(panel.opacity * 100)}% · {panel.theme}",
+            fill=tokens.foreground,
+            font=(tokens.font_family, 8, "bold"),
+        )
+
+    def _drag_begin(self, event) -> None:
+        self._drag_start = (event.x, event.y, self.settings.x, self.settings.y)
+
+    def _drag_move(self, event) -> None:
+        if self._drag_start is None:
+            return
+        start_x, start_y, original_x, original_y = self._drag_start
+        width, height = self.screen_size
+        scale = min(300 / max(1, width), 150 / max(1, height))
+        self.settings = replace(self.settings, x=original_x + round((event.x - start_x) / scale), y=original_y + round((event.y - start_y) / scale)).clamped(
+            screen_width=width, screen_height=height
+        )
+        self._set_fields(self.settings)
+        self._apply(self.settings)
+
+    def _apply(self, settings: OverlaySettings) -> None:
+        self.settings = settings.clamped(screen_width=self.screen_size[0], screen_height=self.screen_size[1])
+        self._draw_preview()
+        if self.on_change is not None:
+            self.on_change(self.settings)
+
+    def apply_fields(self) -> OverlaySettings:
+        if self._updating:
+            return self.settings
+        opacity_percent = _float_value(self._vars["opacity"].get(), self.settings.opacity * 100)
+        seconds = self._vars["retention"].get().strip()
+        settings = type(self.settings)(
+            x=_int_value(self._vars["x"].get(), self.settings.x),
+            y=_int_value(self._vars["y"].get(), self.settings.y),
+            width=_int_value(self._vars["width"].get(), self.settings.width),
+            height=_int_value(self._vars["height"].get(), self.settings.height),
+            opacity=opacity_percent / 100,
+            visible=bool(self._visible_var.get()),
+            position_mode="custom",
+            retention_ms=round(max(0, min(86400, _float_value(seconds, (self.settings.retention_ms or 0) / 1000))) * 1000)
+            if seconds else None,
+            theme=normalize_theme(self._theme_var.get()),
+            locale=normalize_language(self._locale_var.get()),
+            language=normalize_language(self._locale_var.get()),
+            close_to_tray=self.settings.close_to_tray,
+            start_with_windows=self.settings.start_with_windows,
+            auto_check_updates=self.settings.auto_check_updates,
+            auto_install_updates=self.settings.auto_install_updates,
+            edition=self.settings.edition,
+            show_status_gather_row=bool(self._show_gather_row_var.get()),
+            status_gather_categories={
+                key: bool(var.get()) for key, var in self._gather_cat_vars.items()
+            },
+        ).clamped(screen_width=self.screen_size[0], screen_height=self.screen_size[1])
+        self._set_fields(settings)
+        self._apply(settings)
+        return self.settings
+
+    def save(self) -> OverlaySettings:
+        settings = self.apply_fields()
+        if self.store is not None:
+            settings = self.store.save(settings, screen_width=self.screen_size[0], screen_height=self.screen_size[1])
+            self.settings = settings
+        self._status_var.set("Đã lưu cấu hình overlay riêng.")
+        return settings
+
+    def reset(self) -> OverlaySettings:
+        settings = (default_status_bar_settings if self.panel_kind == "status_bar" else default_overlay_settings)(*self.screen_size)
+        self._set_fields(settings)
+        self._apply(settings)
+        self._status_var.set("Đã đặt lại mặc định; bấm Lưu để ghi cấu hình.")
+        return settings
+
+    def close(self) -> None:
+        if self.on_close is not None:
+            self.on_close()
+        if self._owns_root:
+            self.root.destroy()
+        else:
+            self.window.destroy()
+
+
+def run_settings(path: str | os.PathLike[str] | None = None, *, panel_kind: str = "fishing") -> None:
+    """Run the standalone settings window without opening or targeting the game."""
+
+    from .live import enable_physical_window_coordinates
+    enable_physical_window_coordinates()
+    import tkinter as tk
+    root = tk.Tk()
+    root.withdraw()
+    size = root.winfo_screenwidth(), root.winfo_screenheight()
+    root.destroy()
+    resolved = path if path is not None else (
+        default_status_bar_settings_path() if panel_kind == "status_bar" else default_overlay_settings_path()
+    )
+    store = StatusBarSettingsStore(resolved) if panel_kind == "status_bar" else OverlaySettingsStore(resolved)
+    window = OverlaySettingsWindow(store=store, panel_kind=panel_kind, screen_size=size)
+    window.root.mainloop()
+
+
+__all__ = [
+    "DEFAULT_OPACITY", "DEFAULT_PANEL_HEIGHT", "DEFAULT_PANEL_MARGIN", "DEFAULT_PANEL_WIDTH", "DEFAULT_SETTINGS_PATH",
+    "DEFAULT_STATUS_BAR_HEIGHT", "DEFAULT_STATUS_BAR_SETTINGS_PATH", "DEFAULT_STATUS_BAR_WIDTH",
+    "MAX_HEIGHT", "MAX_OPACITY", "MAX_WIDTH", "MIN_HEIGHT", "MIN_OPACITY", "MIN_WIDTH",
+    "STATUS_GATHER_CATEGORY_KEYS", "STATUS_GATHER_CATEGORY_LABELS_VI",
+    "OverlaySettings", "OverlaySettingsStore", "OverlaySettingsWindow", "clamp_overlay_settings",
+    "default_overlay_settings", "default_status_bar_settings", "default_status_gather_categories",
+    "normalize_status_gather_categories", "run_settings", "safe_overlay_rect", "safe_status_bar_rect",
+    "StatusBarSettingsStore",
+]

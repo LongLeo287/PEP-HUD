@@ -1,0 +1,68 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Release Portable Builds
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Provision build environment & verified PP-OCRv5 models
+        shell: pwsh
+        run: |
+          .\setup_ocr.ps1 -IncludeCjk
+          .\.ocr-venv\Scripts\python.exe -m pip install "pyinstaller>=6.10,<7"
+
+      - name: Run privacy gate, release checks & tests (if present)
+        shell: pwsh
+        run: |
+          .\verify_release.ps1
+
+      - name: Build Latin & CJK Portable ZIPs + SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          .\tools\build_portable.ps1 -Edition latin
+          .\tools\build_portable.ps1 -Edition cjk
+          .\tools\build_portable.ps1 -WriteChecksumsOnly
+
+      - name: Smoke-test both built portable EXEs
+        shell: pwsh
+        run: |
+          foreach ($ed in @('latin', 'cjk')) {
+            $zip = Get-ChildItem -LiteralPath dist -Filter "PEP-HUD-*-win64-$ed-portable.zip" | Select-Object -First 1
+            $tmp = Join-Path $env:RUNNER_TEMP "smoke-$ed"
+            if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+            Expand-Archive -LiteralPath $zip.FullName -DestinationPath $tmp -Force
+            $exe = Get-ChildItem -LiteralPath $tmp -Recurse -Filter 'PEP-HUD.exe' | Select-Object -First 1
+            & $exe.FullName --version
+            if ($LASTEXITCODE -ne 0) { throw "Version smoke failed for $ed" }
+            & $exe.FullName --self-check
+            if ($LASTEXITCODE -ne 0) { throw "Self-check smoke failed for $ed" }
+          }
+
+      - name: Upload release artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/PEP-HUD-*-win64-latin-portable.zip
+            dist/PEP-HUD-*-win64-cjk-portable.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

@@ -1,0 +1,1856 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Anti-aliased cozy Petit Planet HUD surface rendering and private font loader.
+
+Pillow (``PIL``) is strictly optional so bare stdlib clean-install environments
+continue to import and run with pure-Tk fallbacks.  When Pillow is available,
+overlay card and status-bar chrome are composited at 2x supersampling for
+smooth rounded cards, pill capsules, top-edge sunlit/sky sheen, and framed
+creature/item icon tiles.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import ctypes.wintypes as wintypes
+from dataclasses import dataclass
+import logging
+import math
+from pathlib import Path
+import sys
+from typing import Iterable, Sequence
+
+from .assets import (
+    resolve_asset_root,
+    resolve_font_asset,
+    resolve_font_face_index,
+    resolve_font_family,
+    resolve_manifest_asset,
+)
+from .ui_theme import ThemeTokens, resolve_activity_tier_style
+
+try:
+    from PIL import Image, ImageDraw, ImageFont, ImageTk
+    _PIL_AVAILABLE = True
+except ImportError:  # pragma: no cover - optional in bare clean-install venvs
+    Image = ImageDraw = ImageFont = ImageTk = None  # type: ignore[assignment]
+    _PIL_AVAILABLE = False
+
+
+_LOG = logging.getLogger(__name__)
+_FR_PRIVATE = 0x10
+_REGISTERED_FONTS: dict[Path, bool] = {}
+_SUPERSAMPLE = 2
+_STATUS_ICON_IMG_CACHE: dict[tuple[Path, int], object] = {}
+_PIL_FONT_CACHE: dict[tuple[str, int, int], object] = {}
+_WIN32_DLL_CACHE: dict[tuple[int, str], object] = {}
+
+_ULW_ALPHA = 0x00000002
+_AC_SRC_OVER = 0x00
+_AC_SRC_ALPHA = 0x01
+_DIB_RGB_COLORS = 0
+_BI_RGB = 0
+
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class _SIZE(ctypes.Structure):
+    _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+
+class _BLENDFUNCTION(ctypes.Structure):
+    _fields_ = [
+        ("BlendOp", ctypes.c_ubyte),
+        ("BlendFlags", ctypes.c_ubyte),
+        ("SourceConstantAlpha", ctypes.c_ubyte),
+        ("AlphaFormat", ctypes.c_ubyte),
+    ]
+
+
+class _BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", wintypes.DWORD),
+        ("biWidth", wintypes.LONG),
+        ("biHeight", wintypes.LONG),
+        ("biPlanes", wintypes.WORD),
+        ("biBitCount", wintypes.WORD),
+        ("biCompression", wintypes.DWORD),
+        ("biSizeImage", wintypes.DWORD),
+        ("biXPelsPerMeter", wintypes.LONG),
+        ("biYPelsPerMeter", wintypes.LONG),
+        ("biClrUsed", wintypes.DWORD),
+        ("biClrImportant", wintypes.DWORD),
+    ]
+
+
+class _BITMAPINFO(ctypes.Structure):
+    _fields_ = [("bmiHeader", _BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+
+
+def _private_win32_dll(name: str):
+    """Return a module-private ``ctypes.WinDLL`` instance isolated from ``ctypes.windll``."""
+    factory = getattr(ctypes, "WinDLL", None)
+    if factory is None:
+        raise OSError(f"ctypes.WinDLL is unavailable for {name}")
+    if isinstance(factory, type) and issubclass(factory, ctypes.CDLL):
+        key = (id(factory), name)
+        dll = _WIN32_DLL_CACHE.get(key)
+        if dll is None:
+            dll = factory(name, use_last_error=True)
+            _WIN32_DLL_CACHE[key] = dll
+        return dll
+    return factory(name, use_last_error=True)
+
+# Verified manifest-backed Petit Planet 64x64 PNGs for cozy Status Bar counter pills.
+STATUS_CATEGORY_MANIFEST_KEYS: dict[str, str] = {
+    "fish": "icon:fish:41287",                      # Cá Hề (Clownfish)
+    "shellfish": "icon:shore_creatures:43077",      # Cua Dâu Tây (Strawberry Crab)
+    "insect": "icon:insects:44054",                 # Bướm Hổ Vằn (Monarch Butterfly)
+    "gather_wood": "icon:wood:30106",               # Gỗ Ngân Hạnh (Ginkgo Wood)
+    "gather_sap": "icon:materials:30031",           # Nhựa Cây (Tree Sap — verified orange resin icon)
+    "gather_ore": "icon:materials:30130",           # Quặng Sắt (Iron Ore)
+    "gather_fruit": "icon:fruits:30161",            # Táo (Rosy Apple)
+    "fruit_harvest": "icon:fruits:30161",
+    "gather_flower": "icon:flowers:52064",          # Adonis Băng Cam (Marigold Blossom)
+    "flower_harvest": "icon:flowers:52064",
+    "gather_shell": "icon:shells:30050",            # Vỏ Sò Vỡ (Broken Seashell)
+    "gather_coral": "icon:materials:30051",         # Nhánh San Hô (Coral Branch)
+    "gather_coral_branch": "icon:materials:30051",  # Legacy alias -> Coral
+    "gather_mushroom": "icon:trees:50130",          # Nấm Hương (Shiitake Mushroom)
+    "gather_weed": "icon:trees:50000",              # Cỏ Dại (Wildgrass)
+    "gather_crop": "icon:crops:120138",             # Cà Rốt (Leafy Carrot)
+    "crop_harvest": "icon:crops:120138",
+}
+
+
+def resolve_status_category_icon(key: str, asset_root: str | Path | None = None) -> Path | None:
+    """Resolve the verified Petit Planet PNG icon for a Status Bar category pill."""
+    asset_key = STATUS_CATEGORY_MANIFEST_KEYS.get(key)
+    if not asset_key:
+        return None
+    root = asset_root if asset_root is not None else resolve_asset_root()
+    if root is None:
+        return None
+    return resolve_manifest_asset(root, asset_key)
+
+
+def _crop_transparent_margins(rgba, *, alpha_threshold: int = 12):
+    """Trim outer transparent margins using ``alpha > alpha_threshold`` bounding box."""
+    if rgba is None or rgba.mode != "RGBA":
+        return rgba
+    try:
+        alpha = rgba.split()[3]
+        mask = alpha.point(lambda a: 255 if a > alpha_threshold else 0)
+        bbox = mask.getbbox()
+        if bbox is not None:
+            bw, bh = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            if bw > 0 and bh > 0 and (bw < rgba.width or bh < rgba.height):
+                return rgba.crop(bbox)
+    except Exception:
+        pass
+    return rgba
+
+
+def _load_cached_pil_icon(path: Path, target_px: int, *, normalize_bbox: bool = True):
+    """Load, trim transparent padding, and LANCZOS-resize a verified PNG icon."""
+    if not pil_available() or target_px <= 0:
+        return None
+    cache_key = (path.resolve(), int(target_px), bool(normalize_bbox))
+    cached = _STATUS_ICON_IMG_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        with Image.open(path) as opened:
+            rgba = opened.convert("RGBA")
+            if normalize_bbox:
+                rgba = _crop_transparent_margins(rgba, alpha_threshold=12)
+            w, h = rgba.size
+            if w <= 0 or h <= 0:
+                return None
+            ratio = min(target_px / w, target_px / h)
+            nw, nh = max(1, round(w * ratio)), max(1, round(h * ratio))
+            if (nw, nh) != (w, h):
+                rgba = rgba.resize((nw, nh), Image.Resampling.LANCZOS)
+            if len(_STATUS_ICON_IMG_CACHE) >= 96:
+                _STATUS_ICON_IMG_CACHE.clear()
+            _STATUS_ICON_IMG_CACHE[cache_key] = rgba
+            return rgba
+    except Exception:
+        return None
+
+
+def _draw_cozy_sprite(
+    canvas,
+    draw,
+    kind: str,
+    cx: float,
+    cy: float,
+    size: float,
+    *,
+    is_dark: bool,
+    asset_root: str | Path | None = None,
+) -> None:
+    """Draw a cute 2x-supersampled Petit Planet sprite or mini charm (zero purple)."""
+    r = max(2.0, size / 2.0)
+    outline = (92, 67, 48, 240) if is_dark else (86, 62, 44, 240)
+    stroke = max(1, round(size * 0.085))
+
+    if kind == "dot":
+        dr = max(1.5, size * 0.14)
+        dot_col = (188, 168, 142, 180) if is_dark else (162, 138, 114, 195)
+        draw.ellipse((cx - dr, cy - dr, cx + dr, cy + dr), fill=dot_col)
+        return
+
+    if kind == "clock":
+        # Warm cream Petit Planet clock dial with espresso rim and sunny hands
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 247, 224, 255), outline=outline, width=stroke)
+        dot_r = max(1.2, r * 0.16)
+        draw.ellipse((cx - dot_r, cy - r * 0.68 - dot_r, cx + dot_r, cy - r * 0.68 + dot_r), fill=(230, 174, 56, 255))
+        hand_w = max(1, round(size * 0.10))
+        draw.line((cx, cy, cx - r * 0.40, cy - r * 0.34), fill=outline, width=hand_w)
+        draw.line((cx, cy, cx + r * 0.46, cy - r * 0.18), fill=(214, 148, 38, 255), width=hand_w)
+        draw.ellipse((cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r), fill=outline)
+        return
+
+    if kind == "stamina":
+        # Cozy plump honey-gold energy lightning charm matching coin height & optical weight
+        pts = (
+            (cx + r * 0.20, cy - r * 0.98),
+            (cx - r * 0.70, cy + r * 0.08),
+            (cx - r * 0.04, cy + r * 0.08),
+            (cx - r * 0.24, cy + r * 0.98),
+            (cx + r * 0.72, cy - r * 0.12),
+            (cx + r * 0.06, cy - r * 0.12),
+        )
+        draw.polygon(pts, fill=(247, 190, 66, 255), outline=(118, 74, 24, 245))
+        inner_pts = (
+            (cx + r * 0.11, cy - r * 0.68),
+            (cx - r * 0.38, cy - r * 0.03),
+            (cx + r * 0.16, cy - r * 0.03),
+        )
+        draw.polygon(inner_pts, fill=(255, 243, 198, 228))
+        return
+
+    if kind == "coins":
+        # Plump shiny Petit Planet golden coin with sunlit sheen & center star
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(245, 197, 66, 255), outline=(156, 104, 24, 250), width=stroke)
+        ir = r * 0.72
+        draw.ellipse((cx - ir, cy - ir, cx + ir, cy + ir), fill=(252, 214, 92, 255), outline=(212, 148, 34, 210), width=max(1, stroke // 2))
+        _draw_sparkle(draw, cx, cy, r * 0.42, (255, 248, 214, 245))
+        return
+
+    # Verified Petit Planet 64x64 PNG sprite for mapped categories (bbox-normalized)
+    icon_path = resolve_status_category_icon(kind, asset_root)
+    if icon_path is not None:
+        sprite = _load_cached_pil_icon(icon_path, max(12, round(size * 0.84)), normalize_bbox=True)
+        if sprite is not None:
+            px = round(cx - sprite.width / 2)
+            py = round(cy - sprite.height / 2)
+            canvas.alpha_composite(sprite, (px, py))
+            return
+
+    if kind == "gather_wood":
+        # Cute rounded warm caramel wood log with cream tree-ring end + tiny green sprout
+        lw, lh = r * 1.48, r * 0.88
+        x1, y1, x2, y2 = cx - lw / 2, cy - lh / 2 + r * 0.12, cx + lw / 2, cy + lh / 2 + r * 0.12
+        draw.rounded_rectangle((x1, y1, x2, y2), radius=max(2, round(lh * 0.45)),
+                               fill=(186, 124, 72, 255), outline=(102, 65, 38, 245), width=stroke)
+        # Cream cut end on right side
+        er = lh * 0.44
+        ex = x2 - er * 0.95
+        ey = (y1 + y2) / 2
+        draw.ellipse((ex - er * 0.78, ey - er, ex + er * 0.78, ey + er),
+                     fill=(244, 219, 179, 255), outline=(102, 65, 38, 245), width=max(1, stroke // 2))
+        draw.ellipse((ex - er * 0.28, ey - er * 0.35, ex + er * 0.28, ey + er * 0.35),
+                     outline=(158, 106, 62, 210), width=max(1, stroke // 2))
+        # Cute little sprout leaf on top-left
+        leaf_box = (cx - r * 0.52, cy - r * 0.78, cx + r * 0.06, cy - r * 0.22)
+        draw.ellipse(leaf_box, fill=(116, 192, 92, 255), outline=(64, 114, 52, 240), width=max(1, stroke // 2))
+        return
+
+    if kind == "gather_sap":
+        # Cute warm amber honey-gold sap droplet with sunny cream sheen
+        pts = (
+            (cx, cy - r * 0.88),
+            (cx + r * 0.62, cy + r * 0.14),
+            (cx, cy + r * 0.86),
+            (cx - r * 0.62, cy + r * 0.14),
+        )
+        draw.polygon(pts, fill=(238, 174, 52, 255), outline=(124, 76, 22, 245))
+        draw.ellipse((cx - r * 0.62, cy - r * 0.18, cx + r * 0.62, cy + r * 0.86),
+                     fill=(238, 174, 52, 255), outline=(124, 76, 22, 245), width=stroke)
+        draw.ellipse((cx - r * 0.28, cy + r * 0.04, cx - r * 0.02, cy + r * 0.34),
+                     fill=(255, 244, 198, 225))
+        return
+
+    if kind == "gather_ore":
+        # Cute faceted warm sky-teal & honey crystal nugget
+        pts = (
+            (cx, cy - r * 0.88),
+            (cx + r * 0.74, cy - r * 0.16),
+            (cx + r * 0.46, cy + r * 0.80),
+            (cx - r * 0.46, cy + r * 0.80),
+            (cx - r * 0.74, cy - r * 0.16),
+        )
+        draw.polygon(pts, fill=(118, 188, 206, 255), outline=(72, 62, 50, 245))
+        draw.polygon(((cx, cy - r * 0.82), (cx + r * 0.56, cy - r * 0.16), (cx, cy + r * 0.22)),
+                     fill=(238, 214, 142, 235))
+        _draw_sparkle(draw, cx - r * 0.22, cy - r * 0.28, r * 0.26, (255, 252, 240, 240))
+        return
+
+    if kind == "gather_shell":
+        # Cute scalloped warm peach-cream seashell
+        draw.pieslice((cx - r * 0.88, cy - r * 0.75, cx + r * 0.88, cy + r * 0.95),
+                      190, 350, fill=(246, 206, 172, 255), outline=(120, 82, 58, 245), width=stroke)
+        for dx in (-0.34, 0.0, 0.34):
+            draw.line((cx, cy + r * 0.55, cx + r * dx, cy - r * 0.50), fill=(156, 110, 82, 200), width=max(1, stroke // 2))
+        return
+
+    if kind in {"gather_coral", "gather_coral_branch"}:
+        # Cute rounded warm coral-salmon reef branches
+        bw = max(2, round(size * 0.18))
+        coral = (238, 132, 118, 255)
+        draw.line((cx, cy + r * 0.72, cx, cy - r * 0.58), fill=coral, width=bw)
+        draw.line((cx, cy + r * 0.10, cx - r * 0.56, cy - r * 0.42), fill=coral, width=bw)
+        draw.line((cx, cy - r * 0.04, cx + r * 0.56, cy - r * 0.52), fill=coral, width=bw)
+        for bx, by in ((cx, cy - r * 0.58), (cx - r * 0.56, cy - r * 0.42), (cx + r * 0.56, cy - r * 0.52)):
+            tr = bw * 0.58
+            draw.ellipse((bx - tr, by - tr, bx + tr, by + tr), fill=(248, 168, 154, 255))
+        return
+
+    if kind == "gather_mushroom":
+        # Cute cozy warm-terracotta mushroom cap on cream stem
+        stem_w, stem_h = r * 0.56, r * 0.72
+        draw.rounded_rectangle(
+            (cx - stem_w / 2, cy - r * 0.04, cx + stem_w / 2, cy + stem_h),
+            radius=max(1, round(stem_w * 0.35)),
+            fill=(246, 231, 204, 255), outline=(116, 78, 52, 240), width=max(1, stroke // 2),
+        )
+        draw.pieslice(
+            (cx - r * 0.88, cy - r * 0.86, cx + r * 0.88, cy + r * 0.46),
+            180, 360, fill=(214, 96, 78, 255), outline=(116, 56, 44, 245), width=stroke,
+        )
+        for sx, sy, sr in ((-0.32, -0.34, 0.14), (0.28, -0.40, 0.13), (0.02, -0.60, 0.11)):
+            draw.ellipse((cx + r * sx - r * sr, cy + r * sy - r * sr,
+                          cx + r * sx + r * sr, cy + r * sy + r * sr),
+                         fill=(255, 244, 224, 235))
+        return
+
+    if kind == "gather_weed":
+        # Cute tied fresh meadow-green wildgrass blades
+        gw = max(2, round(size * 0.16))
+        draw.line((cx - r * 0.16, cy + r * 0.68, cx - r * 0.64, cy - r * 0.46), fill=(104, 184, 84, 255), width=gw)
+        draw.line((cx, cy + r * 0.72, cx, cy - r * 0.76), fill=(122, 202, 92, 255), width=gw)
+        draw.line((cx + r * 0.16, cy + r * 0.68, cx + r * 0.64, cy - r * 0.44), fill=(96, 174, 78, 255), width=gw)
+        draw.rounded_rectangle(
+            (cx - r * 0.34, cy + r * 0.14, cx + r * 0.34, cy + r * 0.44),
+            radius=max(1, round(r * 0.14)),
+            fill=(242, 214, 138, 255), outline=(136, 98, 44, 230), width=max(1, stroke // 2),
+        )
+        return
+
+    # Warm fallback emblem if asset_root is absent in a synthetic test
+    fallback_colors = {
+        "fish": (244, 152, 72, 255),
+        "insect": (242, 194, 72, 255),
+        "shellfish": (232, 102, 86, 255),
+        "gather_flower": (245, 178, 56, 255),
+        "flower_harvest": (245, 178, 56, 255),
+        "gather_fruit": (228, 98, 96, 255),
+        "fruit_harvest": (228, 98, 96, 255),
+        "gather_crop": (240, 142, 54, 255),
+        "crop_harvest": (240, 142, 54, 255),
+        "gather_mushroom": (214, 96, 78, 255),
+        "gather_weed": (112, 194, 88, 255),
+    }
+    fill_col = fallback_colors.get(kind, (240, 196, 92, 255))
+    draw.ellipse((cx - r * 0.72, cy - r * 0.72, cx + r * 0.72, cy + r * 0.72),
+                 fill=fill_col, outline=outline, width=stroke)
+
+
+def _draw_tier_gem_icon(
+    draw,
+    tier: str,
+    cx: float,
+    cy: float,
+    size: float,
+    *,
+    is_dark: bool,
+) -> None:
+    """Draw a crisp 2x-supersampled miniature colored tier gem icon (Purple / Gold).
+
+    Strictly a miniature inline icon replacing `'T'` and `'V'` text on Row 2
+    fauna chips — never a row/pill background fill.
+    """
+    r = max(2.2, size / 2.0)
+    rx = r * 0.84
+    ry = r * 0.94
+    diamond = (
+        (cx, cy - ry),
+        (cx + rx, cy),
+        (cx, cy + ry),
+        (cx - rx, cy),
+    )
+    facet = (
+        (cx, cy - ry * 0.78),
+        (cx + rx * 0.44, cy - ry * 0.06),
+        (cx, cy + ry * 0.06),
+        (cx - rx * 0.44, cy - ry * 0.06),
+    )
+    if tier == "purple":
+        fill = (192, 128, 255, 255) if is_dark else (142, 74, 224, 255)
+        rim = (102, 48, 172, 250) if is_dark else (86, 36, 148, 250)
+        sheen = (238, 214, 255, 235)
+    else:
+        # Gold / Vivid tier gem: luminous honey-amber-gold diamond
+        fill = (250, 206, 74, 255) if is_dark else (228, 166, 26, 255)
+        rim = (156, 102, 14, 250) if is_dark else (138, 88, 10, 250)
+        sheen = (255, 248, 206, 240)
+    draw.polygon(diamond, fill=fill, outline=rim)
+    draw.polygon(facet, fill=sheen)
+    if tier == "vivid":
+        _draw_sparkle(draw, cx, cy, r * 0.48, (255, 254, 238, 250))
+
+
+def pil_available() -> bool:
+    """Return True when Pillow and ImageTk are available for 2x HUD chrome."""
+    return bool(_PIL_AVAILABLE and Image is not None and ImageDraw is not None and ImageTk is not None)
+
+
+def parse_hex_color(value: str, alpha: int = 255) -> tuple[int, int, int, int]:
+    """Parse ``#RRGGBB`` (or ``#RGB``) into an ``(R, G, B, A)`` tuple."""
+    text = (value or "").strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(ch * 2 for ch in text)
+    if len(text) != 6:
+        return (15, 36, 64, alpha)
+    try:
+        return (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16), alpha)
+    except ValueError:
+        return (15, 36, 64, alpha)
+
+
+def blend_rgba(
+    base: tuple[int, int, int, int],
+    over: tuple[int, int, int, int],
+    ratio: float,
+) -> tuple[int, int, int, int]:
+    """Linearly interpolate two RGBA colors."""
+    t = max(0.0, min(1.0, float(ratio)))
+    return (
+        round(base[0] + (over[0] - base[0]) * t),
+        round(base[1] + (over[1] - base[1]) * t),
+        round(base[2] + (over[2] - base[2]) * t),
+        round(base[3] + (over[3] - base[3]) * t),
+    )
+
+
+def is_purple_hex(value: str | None) -> bool:
+    """Return True if a hex color falls in the purple/violet/magenta band.
+
+    Used by the Status Bar fail-closed guard and tests to guarantee no purple
+    line, strip, border, or pill chrome ever appears in Status Bar rendering.
+    """
+    if not isinstance(value, str) or not value.strip().startswith("#"):
+        return False
+    r, g, b, _ = parse_hex_color(value)
+    rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
+    mx, mn = max(rf, gf, bf), min(rf, gf, bf)
+    delta = mx - mn
+    if delta < 0.08:
+        return False
+    if mx == rf:
+        hue = 60.0 * (((gf - bf) / delta) % 6.0)
+    elif mx == gf:
+        hue = 60.0 * (((bf - rf) / delta) + 2.0)
+    else:
+        hue = 60.0 * (((rf - gf) / delta) + 4.0)
+    # Purple / violet / magenta band roughly spans 255..320 degrees.
+    return 255.0 <= hue <= 320.0
+
+
+def register_private_font(
+    asset_root: str | Path | None = None,
+    *,
+    locale: str | None = None,
+) -> tuple[str | None, Path | None]:
+    """Privately register a verified bundled SIL OFL font for this process on Windows.
+
+    Uses ``AddFontResourceExW(..., FR_PRIVATE, 0)`` so no system-wide font
+    install or admin privilege is required, and falls back cleanly on headless
+    or non-Windows environments.
+    """
+    font_path = resolve_font_asset(asset_root, locale=locale)
+    if font_path is None:
+        return None, None
+    resolved = font_path.resolve()
+    registered = _REGISTERED_FONTS.get(resolved)
+    if registered is None:
+        registered = False
+        if sys.platform == "win32":
+            try:
+                gdi32 = _private_win32_dll("gdi32")
+                gdi32.AddFontResourceExW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID)
+                gdi32.AddFontResourceExW.restype = ctypes.c_int
+                added = int(gdi32.AddFontResourceExW(str(resolved), _FR_PRIVATE, None))
+                registered = added > 0
+            except Exception:
+                _LOG.debug("private font registration unavailable for %s", resolved, exc_info=True)
+        _REGISTERED_FONTS[resolved] = registered
+    family = resolve_font_family(resolved, locale=locale) if registered else None
+    return family, resolved
+
+
+def resolve_tk_font_family(root, preferred_family: str | None, fallback: str = "Segoe UI") -> str:
+    """Return ``preferred_family`` when Tk can actually use it, else ``fallback``."""
+    if not preferred_family or root is None:
+        return fallback
+    try:
+        from tkinter import font as tkfont
+        families = tkfont.families(root)
+        if preferred_family in families:
+            return preferred_family
+    except Exception:
+        pass
+    return fallback
+
+
+def apply_rounded_window_region(hwnd: int | None, width: int, height: int, radius: int) -> None:
+    """Clip a native Windows overlay HWND to a smooth rounded rectangle."""
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return
+    if width <= 0 or height <= 0:
+        return
+    try:
+        r = max(2, min(int(radius), width // 2, height // 2))
+        gdi32 = _private_win32_dll("gdi32")
+        user32 = _private_win32_dll("user32")
+        gdi32.CreateRoundRectRgn.argtypes = (
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        )
+        gdi32.CreateRoundRectRgn.restype = wintypes.HRGN
+        gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+        gdi32.DeleteObject.restype = wintypes.BOOL
+        user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+        user32.GetWindowLongW.restype = wintypes.LONG
+        user32.SetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LONG)
+        user32.SetWindowLongW.restype = wintypes.LONG
+        user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, *([ctypes.c_int] * 4), wintypes.UINT)
+        user32.SetWindowPos.restype = wintypes.BOOL
+        user32.SetWindowRgn.argtypes = (wintypes.HWND, wintypes.HRGN, wintypes.BOOL)
+        user32.SetWindowRgn.restype = ctypes.c_int
+        region = gdi32.CreateRoundRectRgn(0, 0, int(width), int(height), r * 2, r * 2)
+        if region:
+            if not user32.SetWindowRgn(wintypes.HWND(hwnd), region, True):
+                gdi32.DeleteObject(region)
+    except Exception:
+        _LOG.debug("rounded window region skipped", exc_info=True)
+
+
+def _draw_sparkle(draw, cx: float, cy: float, radius: float, fill: tuple[int, int, int, int]) -> None:
+    """Draw a tiny cozy 4-point Petit Planet star sparkle."""
+    inner = max(1.0, radius * 0.30)
+    points = (
+        (cx, cy - radius),
+        (cx + inner, cy - inner),
+        (cx + radius, cy),
+        (cx + inner, cy + inner),
+        (cx, cy + radius),
+        (cx - inner, cy + inner),
+        (cx - radius, cy),
+        (cx - inner, cy - inner),
+    )
+    draw.polygon(points, fill=fill)
+
+
+def _rounded_vertical_gradient(
+    width: int,
+    height: int,
+    radius: int,
+    top_rgba: tuple[int, int, int, int],
+    bottom_rgba: tuple[int, int, int, int],
+):
+    """Create a vertical gradient RGBA image clipped to a rounded rectangle."""
+    grad = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    px = ImageDraw.Draw(grad)
+    span = max(1, height - 1)
+    for y in range(height):
+        color = blend_rgba(top_rgba, bottom_rgba, y / span)
+        px.line((0, y, width, y), fill=color)
+    mask = Image.new("L", (width, height), 0)
+    mask_draw = ImageDraw.Draw(mask)
+    mask_draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=radius, fill=255)
+    result = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    result.paste(grad, (0, 0), mask)
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class StatusPillSpec:
+    """Geometry and semantic role for one pill inside the Status Bar."""
+
+    key: str
+    left: int
+    top: int
+    width: int
+    height: int
+    sprite_box: tuple[int, int, int, int] | None = None
+    inline_charms: tuple[tuple[str, int, int, int], ...] = ()
+    tier_gems: tuple[tuple[str, int, int, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class StatusTextRun:
+    """A single positioned text run inside the 32-bit layered Status Bar."""
+
+    x: int
+    cy: float
+    text: str
+    color_role: str = "foreground"  # foreground | stamina | coins | tier_purple | tier_gold | muted
+    tabular_digits: bool = True
+
+
+def _draw_tabular_text(
+    draw,
+    x: float,
+    cy: float,
+    text: str,
+    font,
+    fill: tuple[int, int, int, int],
+    *,
+    digit_cell_w: float,
+    tabular: bool = True,
+) -> float:
+    """Draw regular-weight bundled SIL OFL text with fixed digit advance (0px jitter)."""
+    if not text:
+        return x
+    # Vertical centering based on consistent reference ascender/descender height
+    # so rows never bob vertically between numerals and Vietnamese diacritics.
+    try:
+        ref = draw.textbbox((0, 0), "08Cá", font=font, stroke_width=0)
+        y = round(cy - (ref[1] + ref[3]) / 2.0)
+    except Exception:
+        y = round(cy)
+    if not tabular or not any(ch.isdigit() for ch in text):
+        draw.text((round(x), y), text, font=font, fill=fill, stroke_width=0)
+        try:
+            bbox = draw.textbbox((0, 0), text, font=font, stroke_width=0)
+            return x + max(0.0, float(bbox[2] - bbox[0]))
+        except Exception:
+            return x
+    cursor = float(x)
+    idx = 0
+    n = len(text)
+    while idx < n:
+        ch = text[idx]
+        if ch.isdigit():
+            try:
+                db = draw.textbbox((0, 0), ch, font=font, stroke_width=0)
+                gw = max(0.0, float(db[2] - db[0]))
+                dx = (digit_cell_w - gw) / 2.0 - float(db[0])
+            except Exception:
+                dx = 0.0
+            draw.text((round(cursor + dx), y), ch, font=font, fill=fill, stroke_width=0)
+            cursor += digit_cell_w
+            idx += 1
+        else:
+            start = idx
+            while idx < n and not text[idx].isdigit():
+                idx += 1
+            seg = text[start:idx]
+            draw.text((round(cursor), y), seg, font=font, fill=fill, stroke_width=0)
+            try:
+                adv = float(draw.textlength(seg, font=font))
+            except Exception:
+                sb = draw.textbbox((0, 0), seg, font=font, stroke_width=0)
+                adv = max(0.0, float(sb[2] - sb[0]))
+            cursor += adv
+    return cursor
+
+
+def render_status_bar_image(
+    width: int,
+    height: int,
+    pills: Sequence[StatusPillSpec],
+    tokens: ThemeTokens,
+    *,
+    scale: float = 1.0,
+    transparent_outer: bool = False,
+    bar_capsule: tuple[int, int, int, int, int] | None = None,
+    asset_root: str | Path | None = None,
+    row_dividers: Sequence[int] = (),
+    text_runs: Sequence[StatusTextRun] = (),
+    text_px: int = 12,
+    surface_alpha: int | None = None,
+    locale: str | None = None,
+):
+    """Render 2x-supersampled Petit Planet cozy Status Bar chrome as a PIL RGBA image.
+
+    Guarantees zero purple chrome colors in surfaces, borders, dividers, and
+    pill fills; miniature colored Purple/Gold tier gem icons are drawn strictly
+    as tiny inline badges on Row 2 fauna chips when supplied in ``pill.tier_gems``.
+    When ``text_runs`` is provided with ``transparent_outer=True``, renders the
+    complete 32-bit RGBA surface ready for ``UpdateLayeredWindow(ULW_ALPHA)``.
+    """
+    if not pil_available() or width <= 0 or height <= 0:
+        return None
+    s = _SUPERSAMPLE
+    W, H = width * s, height * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    outer_bg = (0, 0, 0, 0) if transparent_outer else parse_hex_color(tokens.background, 255)
+    canvas = Image.new("RGBA", (W, H), outer_bg)
+    draw = ImageDraw.Draw(canvas)
+
+    border_hex = tokens.border
+    if is_purple_hex(border_hex):
+        border_hex = "#725f4e" if is_dark else "#d5c3a8"
+    border_width = max(1, round(1.0 * scale * s))
+    border_alpha = 165 if is_dark else 195
+    body_alpha = (
+        int(surface_alpha)
+        if surface_alpha is not None
+        else ((192 if is_dark else 210) if transparent_outer else 255)
+    )
+
+    bar_pills = list(pills)
+
+    # Steady Status Bar capsule (anchored at bottom)
+    if bar_capsule is not None:
+        bx, by, bw, bh, br = bar_capsule
+    else:
+        bx, by, bw, bh = 0, 0, width, height
+        single_pill = len(bar_pills) == 1
+        br = (bh // 2) if single_pill else min(round(14 * scale), bh // 2)
+
+    single_bar_pill = len(bar_pills) == 1
+
+    if bw > 0 and bh > 0:
+        BX, BY, BW, BH, BR = bx * s, by * s, bw * s, bh * s, min(br * s, (bh * s) // 2, (bw * s) // 2)
+        top_col = parse_hex_color(tokens.surface_top, body_alpha)
+        bot_col = parse_hex_color(tokens.surface, body_alpha)
+        shell = _rounded_vertical_gradient(BW, BH, BR, top_col, bot_col)
+        canvas.alpha_composite(shell, (BX, BY))
+        rim_layer = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+        rim_draw = ImageDraw.Draw(rim_layer)
+        # Subtle warm sunlit inner top-edge highlight inside the glass rim
+        inner_inset = max(2, border_width)
+        inner_r = max(1, BR - inner_inset)
+        sheen_col = (255, 238, 196, 46) if is_dark else (255, 255, 255, 165)
+        if BW > 2 * inner_inset + 4 and BH > 2 * inner_inset + 4:
+            rim_draw.rounded_rectangle(
+                (inner_inset, inner_inset, BW - 1 - inner_inset, BH - 1 - inner_inset),
+                radius=inner_r,
+                outline=sheen_col,
+                width=max(1, round(0.75 * scale * s)),
+            )
+        rim_draw.rounded_rectangle(
+            (0, 0, BW - 1, BH - 1),
+            radius=BR,
+            outline=parse_hex_color(border_hex, border_alpha),
+            width=border_width,
+        )
+        # Soft gold horizontal hairline dividers strictly separating Row 1 / Row 2 / Row 3
+        # Drawn onto rim_layer BEFORE alpha_composite so they blend cleanly over
+        # the translucent glass surface without punching a lower-alpha hole!
+        if row_dividers:
+            div_inset = max(round(14 * scale * s), min(BW // 10, round(20 * scale * s)))
+            div_col = (244, 206, 106, 72) if is_dark else (188, 148, 78, 115)
+            div_w = max(1, round(0.75 * scale * s))
+            for div_y in row_dividers:
+                dy = round(div_y * s) - BY
+                if 4 < dy < BH - 4 and div_inset < BW - div_inset:
+                    rim_draw.line((div_inset, dy, BW - div_inset, dy), fill=div_col, width=div_w)
+        canvas.alpha_composite(rim_layer, (BX, BY))
+        # Delicate Starsea 4-point warm sparkles subtly tucked in the capsule shoulders
+        spark_main = (248, 222, 136, 190) if is_dark else (214, 158, 52, 195)
+        spark_soft = (255, 245, 206, 150) if is_dark else (232, 184, 84, 160)
+        if not single_bar_pill and bw >= 220 and bh >= 44:
+            _draw_sparkle(draw, BX + round(13 * scale * s), BY + round(12 * scale * s), 3.8 * scale * s, spark_main)
+            _draw_sparkle(draw, BX + round(21 * scale * s), BY + round(18 * scale * s), 2.0 * scale * s, spark_soft)
+            _draw_sparkle(draw, BX + BW - round(13 * scale * s), BY + round(12 * scale * s), 3.8 * scale * s, spark_main)
+            _draw_sparkle(draw, BX + BW - round(21 * scale * s), BY + round(18 * scale * s), 2.0 * scale * s, spark_soft)
+        elif single_bar_pill and bw >= 120 and bh >= 24:
+            _draw_sparkle(draw, BX + round(9.5 * scale * s), BY + round(9.5 * scale * s), 2.6 * scale * s, spark_main)
+            _draw_sparkle(draw, BX + BW - round(9.5 * scale * s), BY + round(9.5 * scale * s), 2.6 * scale * s, spark_main)
+        elif bw >= 96 and bh >= 24:
+            _draw_sparkle(draw, BX + BW - round(9 * scale * s), BY + round(8 * scale * s), 2.4 * scale * s, spark_main)
+
+    for pill in bar_pills:
+        x1 = max(2, pill.left * s)
+        y1 = max(2, pill.top * s)
+        x2 = min(W - 3, (pill.left + pill.width) * s)
+        y2 = min(H - 3, (pill.top + pill.height) * s)
+        pw, ph = x2 - x1, y2 - y1
+        if not single_bar_pill and pill.key != "system" and pw > 4 and ph > 4:
+            pr = min(ph // 2, pw // 2)
+            if pill.key in {"fish", "insect", "shellfish"}:
+                base_hex = tokens.chip_tint_fauna
+            elif pill.key.startswith("gather_"):
+                base_hex = tokens.chip_tint_gather
+            else:
+                base_hex = tokens.surface_alt
+            if is_purple_hex(base_hex):
+                base_hex = tokens.surface_alt
+            surf_rgba = parse_hex_color(tokens.surface, body_alpha)
+            chip_alpha = min(218, body_alpha + 10) if transparent_outer else 255
+            fill_rgba = blend_rgba(surf_rgba, parse_hex_color(base_hex, chip_alpha), 0.72 if is_dark else 0.82)
+            draw.rounded_rectangle(
+                (x1, y1, x2 - 1, y2 - 1),
+                radius=pr,
+                fill=fill_rgba,
+                outline=parse_hex_color(tokens.pill_border, 95 if is_dark else 140),
+                width=max(1, round(0.75 * s)),
+            )
+        # Cute circular warm-cream medallion holding colorful Petit Planet category sprite
+        if pill.sprite_box is not None:
+            sx1, sy1, sx2, sy2 = (v * s for v in pill.sprite_box)
+            sw_box, sh_box = sx2 - sx1, sy2 - sy1
+            if sw_box > 6 and sh_box > 6:
+                diam = min(sw_box, sh_box)
+                scx, scy = (sx1 + sx2) / 2.0, (sy1 + sy2) / 2.0
+                mx1, my1 = round(scx - diam / 2.0), round(scy - diam / 2.0)
+                med_fill = parse_hex_color(tokens.icon_tile_bg, 248 if is_dark else 255)
+                med_rim = parse_hex_color(tokens.pill_border, 155 if is_dark else 190)
+                draw.ellipse(
+                    (mx1, my1, mx1 + diam - 1, my1 + diam - 1),
+                    fill=med_fill,
+                    outline=med_rim,
+                    width=max(1, round(0.75 * scale * s)),
+                )
+                _draw_cozy_sprite(
+                    canvas, draw, pill.key, scx, scy, diam * 0.88,
+                    is_dark=is_dark, asset_root=asset_root,
+                )
+        # Cozy inline mini charms on Row 1 (clock, stamina lightning, golden coin, warm dots)
+        for charm_kind, ccx, ccy, csize in pill.inline_charms:
+            _draw_cozy_sprite(
+                canvas, draw, charm_kind, ccx * s, ccy * s, csize * s,
+                is_dark=is_dark, asset_root=asset_root,
+            )
+        # Miniature colored Purple/Gold tier gem icons on Row 2 fauna chips
+        for tier_kind, gcx, gcy, gsize in pill.tier_gems:
+            _draw_tier_gem_icon(
+                draw, tier_kind, gcx * s, gcy * s, gsize * s, is_dark=is_dark,
+            )
+
+    # Crisp 2x-supersampled regular-weight bundled SIL OFL typography (tabular fixed digit width)
+    if text_runs:
+        pil_font = _load_pil_font(round(text_px * s), asset_root=asset_root, bold=False, locale=locale)
+        if pil_font is not None:
+            role_colors = {
+                "foreground": parse_hex_color(tokens.foreground, 255),
+                "muted": parse_hex_color(tokens.muted, 245),
+                "stamina": (249, 206, 118, 255) if is_dark else (154, 87, 18, 255),
+                "coins": (248, 222, 122, 255) if is_dark else (143, 94, 12, 255),
+                "tier_purple": (232, 208, 255, 255) if is_dark else (109, 52, 184, 255),
+                "tier_gold": (255, 226, 122, 255) if is_dark else (158, 102, 8, 255),
+            }
+            digit_cell_w = max(
+                float(draw.textlength(d, font=pil_font)) if hasattr(draw, "textlength")
+                else float(draw.textbbox((0, 0), d, font=pil_font, stroke_width=0)[2])
+                for d in "0123456789"
+            )
+            for run in text_runs:
+                col = role_colors.get(run.color_role, role_colors["foreground"])
+                _draw_tabular_text(
+                    draw, run.x * s, run.cy * s, run.text, pil_font, col,
+                    digit_cell_w=digit_cell_w, tabular=run.tabular_digits,
+                )
+
+    final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
+    if transparent_outer:
+        # Exact 2x2 box-filter alpha eliminates Lanczos ringing outside rounded corners.
+        final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
+        final_img.putalpha(final_alpha)
+    return final_img
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityChromeLayout:
+    """Box coordinates for optional cozy sub-surfaces on the Activity Card."""
+
+    icon_tile: tuple[int, int, int, int] | None = None
+    meta_pills: tuple[tuple[int, int, int, int], ...] = ()
+    category_pill: tuple[int, int, int, int] | None = None
+    badge_pill: tuple[int, int, int, int] | None = None
+    divider_y: int | None = None
+    fallback_glyph_box: tuple[int, int, int, int] | None = None
+    fallback_sprite_key: str | None = None
+
+
+def _banner_ribbon_gradient(
+    width: int,
+    height: int,
+    top_rgba: tuple[int, int, int, int],
+    bottom_rgba: tuple[int, int, int, int],
+    *,
+    fade_start_x: int,
+    ribbon_start_x: int | None = None,
+    ribbon_top: int = 0,
+    ribbon_bottom: int | None = None,
+):
+    """Build a borderless Petit Planet banner-ribbon RGBA surface.
+
+    When ``ribbon_start_x`` is supplied (the circular icon medallion center
+    ``icon_cx``), the colored translucent ribbon starts cleanly at ``x = icon_cx``
+    and spans ``[ribbon_top, ribbon_bottom)`` vertically so there is **exact 0%
+    alpha** behind and to the left of the circular icon head.  When omitted,
+    falls back to a semicircular left cap for icon-free cards.  The right tail
+    dissolves smoothly via a per-pixel cosine ease-out alpha ramp to exact 0%.
+    """
+    r_top = max(0, min(height - 1, int(ribbon_top)))
+    r_bot = height if ribbon_bottom is None else max(r_top + 1, min(height, int(ribbon_bottom)))
+    body_h = max(1, r_bot - r_top)
+
+    grad = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    px = ImageDraw.Draw(grad)
+    span = max(1, body_h - 1)
+    for y in range(r_top, r_bot):
+        color = blend_rgba(top_rgba, bottom_rgba, (y - r_top) / span)
+        px.line((0, y, width, y), fill=color)
+
+    shape_mask = Image.new("L", (width, height), 0)
+    sm_draw = ImageDraw.Draw(shape_mask)
+    if ribbon_start_x is not None:
+        sx = max(0, min(width - 1, int(ribbon_start_x)))
+        sm_draw.rectangle((sx, r_top, width - 1, r_bot - 1), fill=255)
+        fs_floor = sx
+    else:
+        radius = max(2, min(body_h // 2, width // 2))
+        sm_draw.ellipse((0, r_top, 2 * radius - 1, r_bot - 1), fill=255)
+        if width > radius:
+            sm_draw.rectangle((radius, r_top, width - 1, r_bot - 1), fill=255)
+        fs_floor = radius
+
+    # Smooth horizontal fade-out tail (gentle cosine ease-out reaching exact 0%
+    # transparent right up to the right edge so there is zero abrupt cut).
+    fs = max(fs_floor, min(width - 2, int(fade_start_x)))
+    zero_end = max(fs + 1, width - max(2, min(4, (width - fs) // 16)))
+    tail_span = max(1, zero_end - fs)
+    horiz_row = bytearray(width)
+    for x in range(width):
+        if x <= fs:
+            horiz_row[x] = 255
+        elif x >= zero_end:
+            horiz_row[x] = 0
+        else:
+            t = min(1.0, (x - fs) / tail_span)
+            ease = 0.5 * (1.0 + math.cos(math.pi * t))
+            horiz_row[x] = max(0, min(255, round(255.0 * (ease ** 1.45))))
+    horiz_strip = Image.frombytes("L", (width, 1), bytes(horiz_row))
+    horiz_mask = horiz_strip.resize((width, height), Image.Resampling.NEAREST)
+
+    from PIL import ImageChops
+    combined_mask = ImageChops.multiply(shape_mask, horiz_mask)
+    # Combine with grad's own base alpha (e.g. translucent body fill)
+    grad_alpha = ImageChops.multiply(grad.split()[3], combined_mask)
+    grad.putalpha(grad_alpha)
+    return grad, combined_mask
+
+
+def render_activity_card_image(
+    width: int,
+    height: int,
+    tokens: ThemeTokens,
+    *,
+    accent: str | None = None,
+    badge_bg: str | None = None,
+    scale: float = 1.0,
+    chrome: ActivityChromeLayout | None = None,
+    transparent_outer: bool = False,
+    asset_root: str | Path | None = None,
+    tier: str | None = None,
+    fade_start_x: int | None = None,
+    ribbon_inset: int = 0,
+):
+    """Render 2x-supersampled borderless Petit Planet banner-ribbon chrome as PIL RGBA.
+
+    Matches the in-game reward banner silhouette: large crisp circular white
+    icon head seamlessly joined to the colored translucent ribbon starting from
+    ``x = icon_cx`` rightward (zero background behind/left of the circle),
+    zero outer border stroke, unmistakable Trắng / Tím / Vàng ribbon fill, and
+    smooth horizontal opacity fade-out tail.  Status Bar chrome remains
+    completely separate and strictly zero-purple.
+    """
+    if not pil_available() or width <= 0 or height <= 0:
+        return None
+    s = _SUPERSAMPLE
+    W, H = width * s, height * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    tier_style = resolve_activity_tier_style(tier, is_dark=is_dark)
+    top_col = parse_hex_color(tier_style.surface_top if tier_style else tokens.surface_top, 255)
+    bot_col = parse_hex_color(tier_style.surface_bottom if tier_style else tokens.surface, 255)
+
+    outer_bg = (0, 0, 0, 0) if transparent_outer else bot_col
+    canvas = Image.new("RGBA", (W, H), outer_bg)
+
+    if fade_start_x is not None:
+        fs_2x = max(H // 2, min(W - 1, int(round(fade_start_x * s))))
+    else:
+        tail_w = min(W // 3, round(46 * scale * s))
+        fs_2x = max(H // 2, W - tail_w)
+
+    tile = (chrome.icon_tile or chrome.fallback_glyph_box) if chrome is not None else None
+    if transparent_outer:
+        ribbon_sx = round(((tile[0] + tile[2]) / 2.0) * s) if tile is not None else None
+        ri_2x = max(0, min(H // 4, int(round(ribbon_inset * s))))
+        ribbon_img, _ = _banner_ribbon_gradient(
+            W, H, top_col, bot_col,
+            fade_start_x=fs_2x,
+            ribbon_start_x=ribbon_sx,
+            ribbon_top=ri_2x,
+            ribbon_bottom=H - ri_2x,
+        )
+        canvas.alpha_composite(ribbon_img)
+    else:
+        radius_1x = max(2, min(height // 2, width // 2))
+        card_img = _rounded_vertical_gradient(W, H, radius_1x * s, top_col, bot_col)
+        canvas.alpha_composite(card_img)
+
+    draw = ImageDraw.Draw(canvas)
+
+    if chrome is not None:
+        # Pure borderless circular warm-white/ivory icon disc seamlessly joined to ribbon
+        if tile is not None:
+            tx1, ty1, tx2, ty2 = (v * s for v in tile)
+            tw, th = tx2 - tx1, ty2 - ty1
+            if tw > 8 and th > 8:
+                diam = min(tw, th)
+                cx, cy = (tx1 + tx2) / 2, (ty1 + ty2) / 2
+                ex1, ey1 = round(cx - diam / 2), round(cy - diam / 2)
+                ex2, ey2 = ex1 + diam - 1, ey1 + diam - 1
+                cream_rgba = (255, 254, 250, 255)
+                draw.ellipse((ex1, ey1, ex2, ey2), fill=cream_rgba)
+                if chrome.fallback_glyph_box is not None and chrome.icon_tile is None:
+                    if chrome.fallback_sprite_key:
+                        _draw_cozy_sprite(
+                            canvas, draw, chrome.fallback_sprite_key,
+                            cx, cy, diam * 0.80,
+                            is_dark=is_dark, asset_root=asset_root,
+                        )
+                    else:
+                        _draw_sparkle(draw, cx, cy, diam * 0.25, parse_hex_color(tokens.icon_tile_border, 220))
+
+        # Plump full-capsule quality pill (retained for optional non-fauna callers only)
+        if chrome.badge_pill is not None:
+            bx1, by1, bx2, by2 = (v * s for v in chrome.badge_pill)
+            bw, bh = bx2 - bx1, by2 - by1
+            if bw > 6 and bh > 6:
+                br = min(bh // 2, bw // 2)
+                pill_tint = parse_hex_color(badge_bg or tokens.highlight, 255)
+                if is_dark:
+                    bg_rgba = blend_rgba(parse_hex_color(tokens.surface_alt, 255), pill_tint, 0.28)
+                    out_rgba = (pill_tint[0], pill_tint[1], pill_tint[2], 185)
+                else:
+                    bg_rgba = blend_rgba((255, 252, 242, 255), pill_tint, 0.34)
+                    out_rgba = blend_rgba(pill_tint, parse_hex_color(tokens.foreground, 255), 0.20)
+                    out_rgba = (out_rgba[0], out_rgba[1], out_rgba[2], 190)
+                draw.rounded_rectangle(
+                    (bx1, by1, bx2 - 1, by2 - 1),
+                    radius=br,
+                    fill=bg_rgba,
+                    outline=out_rgba,
+                    width=max(1, round(0.9 * s)),
+                )
+
+        # Optional subtle category pill
+        if chrome.category_pill is not None:
+            cx1, cy1, cx2, cy2 = (v * s for v in chrome.category_pill)
+            cw, ch = cx2 - cx1, cy2 - cy1
+            if cw > 6 and ch > 6:
+                cr = min(ch // 2, cw // 2)
+                draw.rounded_rectangle(
+                    (cx1, cy1, cx2 - 1, cy2 - 1),
+                    radius=cr,
+                    fill=parse_hex_color(tokens.surface_alt, 180 if is_dark else 220),
+                    outline=parse_hex_color(tokens.pill_border, 110 if is_dark else 155),
+                    width=max(1, round(0.8 * s)),
+                )
+
+        # Whisper-thin warm hairline divider
+        if chrome.divider_y is not None:
+            dy = chrome.divider_y * s
+            draw.line(
+                (round(14 * scale * s), dy, W - round(14 * scale * s), dy),
+                fill=parse_hex_color(tokens.pill_border, 95 if is_dark else 150),
+                width=max(1, round(0.8 * s)),
+            )
+
+        # Optional minimal metadata pills (only when explicitly supplied)
+        for px1, py1, px2, py2 in chrome.meta_pills:
+            x1, y1, x2, y2 = px1 * s, py1 * s, px2 * s, py2 * s
+            pw, ph = x2 - x1, y2 - y1
+            if pw > 8 and ph > 6:
+                pr = min(ph // 2, pw // 2)
+                fill_rgba = parse_hex_color(tokens.surface_alt, 170 if is_dark else 205)
+                draw.rounded_rectangle(
+                    (x1, y1, x2 - 1, y2 - 1),
+                    radius=pr,
+                    fill=fill_rgba,
+                )
+
+    # Subtle floating Starsea glints near the ribbon fade shoulder (Purple: 1, Gold: 2)
+    if tier_style is not None and tier_style.sparkle_primary and width >= 120 and height >= 40:
+        sp_x = min(W - round(22 * scale * s), fs_2x + round(4 * scale * s))
+        _draw_sparkle(
+            draw,
+            sp_x,
+            round(11.0 * scale * s),
+            3.3 * scale * s,
+            parse_hex_color(tier_style.sparkle_primary, 220 if is_dark else 205),
+        )
+        if tier_style.sparkle_secondary:
+            _draw_sparkle(
+                draw,
+                sp_x + round(9.0 * scale * s),
+                round(17.5 * scale * s),
+                2.0 * scale * s,
+                parse_hex_color(tier_style.sparkle_secondary, 185 if is_dark else 175),
+            )
+
+    return canvas.resize((width, height), Image.Resampling.LANCZOS)
+
+
+def _load_pil_font(
+    size_px: int,
+    *,
+    asset_root: str | Path | None = None,
+    bold: bool = False,
+    locale: str | None = None,
+):
+    """Load ONLY a verified bundled SIL OFL TrueType/OpenType font for PIL rendering.
+
+    Never reads fonts from the user's game folder or ``C:\\Windows\\Fonts``.
+    Falls back safely to Pillow's built-in default font only if a bundled font
+    is missing or unreadable.
+    """
+    del bold  # All overlay typography uses crisp regular-weight bundled fonts.
+    if not pil_available() or ImageFont is None:
+        return None
+    px = max(8, int(round(size_px)))
+    font_path = resolve_font_asset(asset_root, locale=locale)
+    if font_path is not None and font_path.is_file():
+        cand = str(font_path.resolve())
+        face_index = resolve_font_face_index(font_path, locale=locale)
+        key = (cand, face_index, px)
+        cached = _PIL_FONT_CACHE.get(key)
+        if cached is not None:
+            return cached
+        try:
+            loaded = ImageFont.truetype(cand, px, index=face_index)
+            if len(_PIL_FONT_CACHE) >= 64:
+                _PIL_FONT_CACHE.clear()
+            _PIL_FONT_CACHE[key] = loaded
+            return loaded
+        except Exception:
+            _LOG.debug("bundled font load failed for %s (index=%d)", cand, face_index, exc_info=True)
+    try:
+        return ImageFont.load_default(size=px)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def measure_status_text_width(
+    text: str,
+    size_px: int,
+    *,
+    asset_root: str | Path | None = None,
+    tabular: bool = True,
+    locale: str | None = None,
+) -> int | None:
+    """Measure exact 2x-supersampled tabular PIL advance matching ``_draw_tabular_text``.
+
+    Guarantees 0px layout/render drift and 0px horizontal jitter on ticking
+    clocks, stamina numbers, coins, and fauna/gather counters.
+    """
+    if not pil_available() or Image is None or ImageDraw is None:
+        return None
+    if not text:
+        return 0
+    s = _SUPERSAMPLE
+    font = _load_pil_font(round(size_px * s), asset_root=asset_root, bold=False, locale=locale)
+    if font is None:
+        return None
+    try:
+        dummy = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        if not tabular or not any(ch.isdigit() for ch in text):
+            if hasattr(dummy, "textlength"):
+                adv = float(dummy.textlength(text, font=font))
+            else:
+                bb = dummy.textbbox((0, 0), text, font=font, stroke_width=0)
+                adv = max(0.0, float(bb[2] - min(0, bb[0])))
+            return max(0, math.ceil(adv / s))
+        digit_cell_w = max(
+            float(dummy.textlength(d, font=font)) if hasattr(dummy, "textlength")
+            else float(dummy.textbbox((0, 0), d, font=font, stroke_width=0)[2])
+            for d in "0123456789"
+        )
+        cursor = 0.0
+        idx = 0
+        n = len(text)
+        while idx < n:
+            if text[idx].isdigit():
+                cursor += digit_cell_w
+                idx += 1
+            else:
+                start = idx
+                while idx < n and not text[idx].isdigit():
+                    idx += 1
+                seg = text[start:idx]
+                if hasattr(dummy, "textlength"):
+                    cursor += float(dummy.textlength(seg, font=font))
+                else:
+                    sb = dummy.textbbox((0, 0), seg, font=font, stroke_width=0)
+                    cursor += max(0.0, float(sb[2] - sb[0]))
+        return max(0, math.ceil(cursor / s))
+    except Exception:
+        return None
+
+
+def measure_activity_text_width(
+    text: str,
+    size_px: int,
+    *,
+    asset_root: str | Path | None = None,
+    bold: bool = False,
+    scale: float = 1.0,
+    locale: str | None = None,
+) -> int | None:
+    """Measure exact 2x-supersampled regular-weight PIL text width in logical pixels.
+
+    Activity Overlay text strictly uses regular-weight bundled SIL OFL fonts with
+    ``stroke_width=0`` (no faux-bold bloat).
+    """
+    if not pil_available() or Image is None or ImageDraw is None:
+        return None
+    if not text:
+        return 0
+    s = _SUPERSAMPLE
+    font = _load_pil_font(round(size_px * s), asset_root=asset_root, bold=False, locale=locale)
+    if font is None:
+        return None
+    try:
+        dummy = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        bbox = dummy.textbbox((0, 0), text, font=font, stroke_width=0)
+        return max(0, math.ceil((bbox[2] - min(0, bbox[0])) / s))
+    except Exception:
+        return None
+
+
+def premultiply_rgba_to_bgra(image) -> bytes:
+    """Convert a PIL RGBA image into Win32 premultiplied 32-bit BGRA bytes.
+
+    Guaranteed invariant: every pixel with ``alpha == 0`` produces exact
+    ``(0, 0, 0, 0)`` BGRA bytes so ``UpdateLayeredWindow(ULW_ALPHA)`` has zero
+    corner halo, zero dark bleed, and silky-smooth anti-aliased edges.
+    """
+    if image is None:
+        return b""
+    rgba = image.convert("RGBA") if image.mode != "RGBA" else image
+    try:
+        import numpy as np
+
+        arr = np.asarray(rgba, dtype=np.uint8)
+        a = arr[:, :, 3:4].astype(np.uint16)
+        r_pre = ((arr[:, :, 0:1].astype(np.uint16) * a + 127) // 255).astype(np.uint8)
+        g_pre = ((arr[:, :, 1:2].astype(np.uint16) * a + 127) // 255).astype(np.uint8)
+        b_pre = ((arr[:, :, 2:3].astype(np.uint16) * a + 127) // 255).astype(np.uint8)
+        bgra = np.concatenate((b_pre, g_pre, r_pre, arr[:, :, 3:4]), axis=2)
+        return np.ascontiguousarray(bgra).tobytes()
+    except Exception:
+        raw = rgba.tobytes()
+        out = bytearray(len(raw))
+        for i in range(0, len(raw), 4):
+            a = raw[i + 3]
+            if a == 0:
+                continue
+            if a == 255:
+                out[i] = raw[i + 2]
+                out[i + 1] = raw[i + 1]
+                out[i + 2] = raw[i]
+                out[i + 3] = 255
+            else:
+                out[i] = (raw[i + 2] * a + 127) // 255
+                out[i + 1] = (raw[i + 1] * a + 127) // 255
+                out[i + 2] = (raw[i] * a + 127) // 255
+                out[i + 3] = a
+        return bytes(out)
+
+
+class Win32LayeredSurface:
+    """Reusable 32-bit premultiplied BGRA ``UpdateLayeredWindow`` surface cache.
+
+    Keeps one GDI memory DC + top-down 32-bit DIB section alive while the
+    card content is unchanged so 60 Hz slide/fade animations only call
+    ``UpdateLayeredWindow`` with updated ``(x, y)`` and ``SourceConstantAlpha``
+    — zero PIL redraws, zero DIB reallocations, and 0% GPU.
+    """
+
+    def __init__(self) -> None:
+        self._hdc_mem = None
+        self._hbmp = None
+        self._old_obj = None
+        self._bits_ptr = None
+        self._size: tuple[int, int] = (0, 0)
+        self._content_key: object = None
+        self._rgn_cleared_hwnd: int | None = None
+        self.last_error: int = 0
+
+    @property
+    def ready(self) -> bool:
+        return bool(self._hdc_mem and self._hbmp and self._size[0] > 0 and self._size[1] > 0)
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self._size
+
+    def _release_bitmap(self, gdi32) -> None:
+        if self._hdc_mem and self._old_obj:
+            try:
+                gdi32.SelectObject(self._hdc_mem, self._old_obj)
+            except Exception:
+                pass
+            self._old_obj = None
+        if self._hbmp:
+            try:
+                gdi32.DeleteObject(self._hbmp)
+            except Exception:
+                pass
+            self._hbmp = None
+        self._bits_ptr = None
+        self._size = (0, 0)
+        self._content_key = None
+
+    def close(self) -> None:
+        if sys.platform != "win32":
+            self._size = (0, 0)
+            self._content_key = None
+            return
+        try:
+            gdi32 = _private_win32_dll("gdi32")
+            gdi32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
+            gdi32.SelectObject.restype = wintypes.HGDIOBJ
+            gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+            gdi32.DeleteObject.restype = wintypes.BOOL
+            gdi32.DeleteDC.argtypes = (wintypes.HDC,)
+            gdi32.DeleteDC.restype = wintypes.BOOL
+            self._release_bitmap(gdi32)
+            if self._hdc_mem:
+                gdi32.DeleteDC(self._hdc_mem)
+                self._hdc_mem = None
+        except Exception:
+            self._hdc_mem = self._hbmp = self._old_obj = self._bits_ptr = None
+            self._size = (0, 0)
+            self._content_key = None
+        self._rgn_cleared_hwnd = None
+
+    def _configure_win32(self, user32, gdi32) -> None:
+        user32.GetDC.argtypes = (wintypes.HWND,)
+        user32.GetDC.restype = wintypes.HDC
+        user32.ReleaseDC.argtypes = (wintypes.HWND, wintypes.HDC)
+        user32.ReleaseDC.restype = ctypes.c_int
+        user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+        user32.GetWindowLongW.restype = wintypes.LONG
+        user32.SetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LONG)
+        user32.SetWindowLongW.restype = wintypes.LONG
+        user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, *([ctypes.c_int] * 4), wintypes.UINT)
+        user32.SetWindowPos.restype = wintypes.BOOL
+        user32.SetWindowRgn.argtypes = (wintypes.HWND, wintypes.HRGN, wintypes.BOOL)
+        user32.SetWindowRgn.restype = ctypes.c_int
+        user32.UpdateLayeredWindow.argtypes = (
+            wintypes.HWND,
+            wintypes.HDC,
+            ctypes.POINTER(_POINT),
+            ctypes.POINTER(_SIZE),
+            wintypes.HDC,
+            ctypes.POINTER(_POINT),
+            wintypes.COLORREF,
+            ctypes.POINTER(_BLENDFUNCTION),
+            wintypes.DWORD,
+        )
+        user32.UpdateLayeredWindow.restype = wintypes.BOOL
+        gdi32.CreateCompatibleDC.argtypes = (wintypes.HDC,)
+        gdi32.CreateCompatibleDC.restype = wintypes.HDC
+        gdi32.CreateDIBSection.argtypes = (
+            wintypes.HDC,
+            ctypes.POINTER(_BITMAPINFO),
+            wintypes.UINT,
+            ctypes.POINTER(ctypes.c_void_p),
+            wintypes.HANDLE,
+            wintypes.DWORD,
+        )
+        gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+        gdi32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
+        gdi32.SelectObject.restype = wintypes.HGDIOBJ
+        gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+        gdi32.DeleteObject.restype = wintypes.BOOL
+        gdi32.DeleteDC.argtypes = (wintypes.HDC,)
+        gdi32.DeleteDC.restype = wintypes.BOOL
+
+    def commit(
+        self,
+        hwnd: int | None,
+        image,
+        x: int,
+        y: int,
+        *,
+        alpha: float = 1.0,
+        content_key: object = None,
+    ) -> bool:
+        """Upload premultiplied BGRA pixels (if changed) and blit via ``UpdateLayeredWindow``."""
+        if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0 or image is None:
+            return False
+        w, h = image.size
+        if w <= 0 or h <= 0:
+            return False
+        try:
+            user32 = _private_win32_dll("user32")
+            gdi32 = _private_win32_dll("gdi32")
+            self._configure_win32(user32, gdi32)
+            hdc_screen = user32.GetDC(None)
+            if not hdc_screen:
+                return False
+            try:
+                if not self._hdc_mem:
+                    self._hdc_mem = gdi32.CreateCompatibleDC(hdc_screen)
+                    if not self._hdc_mem:
+                        return False
+                need_upload = (
+                    not self._hbmp
+                    or self._size != (w, h)
+                    or content_key is None
+                    or content_key != self._content_key
+                )
+                if need_upload:
+                    bgra = premultiply_rgba_to_bgra(image)
+                    if len(bgra) != w * h * 4:
+                        return False
+                    if self._size != (w, h) or not self._hbmp or not self._bits_ptr:
+                        self._release_bitmap(gdi32)
+                        bmi = _BITMAPINFO()
+                        bmi.bmiHeader.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
+                        bmi.bmiHeader.biWidth = w
+                        bmi.bmiHeader.biHeight = -h  # top-down DIB
+                        bmi.bmiHeader.biPlanes = 1
+                        bmi.bmiHeader.biBitCount = 32
+                        bmi.bmiHeader.biCompression = _BI_RGB
+                        bits_ptr = ctypes.c_void_p()
+                        hbmp = gdi32.CreateDIBSection(
+                            hdc_screen, ctypes.byref(bmi), _DIB_RGB_COLORS, ctypes.byref(bits_ptr), None, 0
+                        )
+                        if not hbmp or not bits_ptr.value:
+                            if hbmp:
+                                gdi32.DeleteObject(hbmp)
+                            return False
+                        self._hbmp = hbmp
+                        self._bits_ptr = bits_ptr
+                        self._old_obj = gdi32.SelectObject(self._hdc_mem, self._hbmp)
+                        self._size = (w, h)
+                    ctypes.memmove(self._bits_ptr.value, bgra, len(bgra))
+                    self._content_key = content_key
+
+                if self._rgn_cleared_hwnd != hwnd:
+                    user32.SetWindowRgn(wintypes.HWND(hwnd), None, False)
+                    self._rgn_cleared_hwnd = hwnd
+
+                pt_dst = _POINT(int(x), int(y))
+                sz = _SIZE(int(w), int(h))
+                pt_src = _POINT(0, 0)
+                byte_alpha = max(0, min(255, round(255.0 * float(alpha))))
+                blend = _BLENDFUNCTION(_AC_SRC_OVER, 0, byte_alpha, _AC_SRC_ALPHA)
+                ctypes.set_last_error(0)
+                ok = bool(
+                    user32.UpdateLayeredWindow(
+                        wintypes.HWND(hwnd),
+                        hdc_screen,
+                        ctypes.byref(pt_dst),
+                        ctypes.byref(sz),
+                        self._hdc_mem,
+                        ctypes.byref(pt_src),
+                        0,
+                        ctypes.byref(blend),
+                        _ULW_ALPHA,
+                    )
+                )
+                err = 0 if ok else int(ctypes.get_last_error())
+                if not ok and err == 87:
+                    # Recover if SetLayeredWindowAttributes previously switched this HWND
+                    # into LWA mode: toggle WS_EX_LAYERED off/on cleanly and retry once.
+                    ex = int(user32.GetWindowLongW(wintypes.HWND(hwnd), -20))
+                    user32.SetWindowLongW(wintypes.HWND(hwnd), -20, ex & ~0x00080000)
+                    user32.SetWindowLongW(wintypes.HWND(hwnd), -20, ex | 0x00080000)
+                    ctypes.set_last_error(0)
+                    ok = bool(
+                        user32.UpdateLayeredWindow(
+                            wintypes.HWND(hwnd),
+                            hdc_screen,
+                            ctypes.byref(pt_dst),
+                            ctypes.byref(sz),
+                            self._hdc_mem,
+                            ctypes.byref(pt_src),
+                            0,
+                            ctypes.byref(blend),
+                            _ULW_ALPHA,
+                        )
+                    )
+                    err = 0 if ok else int(ctypes.get_last_error())
+                self.last_error = err
+                if not ok:
+                    _LOG.warning(
+                        "UpdateLayeredWindow commit failed hwnd=0x%X rect=(%d,%d,%dx%d) alpha=%d err=%d",
+                        hwnd, int(x), int(y), int(w), int(h), byte_alpha, err,
+                    )
+                return ok
+            finally:
+                user32.ReleaseDC(None, hdc_screen)
+        except Exception:
+            _LOG.warning("UpdateLayeredWindow commit exception", exc_info=True)
+            return False
+
+    def update_transform(self, hwnd: int | None, x: int, y: int, *, alpha: float = 1.0) -> bool:
+        """Update position and master alpha of the cached DIB surface with zero redraws."""
+        if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0 or not self.ready:
+            return False
+        try:
+            user32 = _private_win32_dll("user32")
+            gdi32 = _private_win32_dll("gdi32")
+            self._configure_win32(user32, gdi32)
+            hdc_screen = user32.GetDC(None)
+            if not hdc_screen:
+                return False
+            try:
+                w, h = self._size
+                pt_dst = _POINT(int(x), int(y))
+                sz = _SIZE(int(w), int(h))
+                pt_src = _POINT(0, 0)
+                byte_alpha = max(0, min(255, round(255.0 * float(alpha))))
+                blend = _BLENDFUNCTION(_AC_SRC_OVER, 0, byte_alpha, _AC_SRC_ALPHA)
+                ctypes.set_last_error(0)
+                ok = bool(
+                    user32.UpdateLayeredWindow(
+                        wintypes.HWND(hwnd),
+                        hdc_screen,
+                        ctypes.byref(pt_dst),
+                        ctypes.byref(sz),
+                        self._hdc_mem,
+                        ctypes.byref(pt_src),
+                        0,
+                        ctypes.byref(blend),
+                        _ULW_ALPHA,
+                    )
+                )
+                self.last_error = 0 if ok else int(ctypes.get_last_error())
+                if not ok:
+                    _LOG.warning(
+                        "UpdateLayeredWindow transform failed hwnd=0x%X pos=(%d,%d) alpha=%d err=%d",
+                        hwnd, int(x), int(y), byte_alpha, self.last_error,
+                    )
+                return ok
+            finally:
+                user32.ReleaseDC(None, hdc_screen)
+        except Exception:
+            _LOG.warning("UpdateLayeredWindow transform exception", exc_info=True)
+            return False
+
+
+def render_activity_layered_image(
+    card_width: int,
+    card_height: int,
+    tokens: ThemeTokens,
+    *,
+    title: str,
+    meta_lines: Sequence[str] = (),
+    title_px: int = 15,
+    detail_px: int = 12,
+    header_left: int = 68,
+    text_top: int = 10,
+    line_gap: int = 3,
+    meta_gap: int = 2,
+    icon_tile: tuple[int, int, int, int] | None = None,
+    icon_path: str | None = None,
+    fallback_sprite_key: str | None = None,
+    accent: str | None = None,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    tier: str | None = None,
+    shadow_pad: int | None = None,
+    fade_start_x: int | None = None,
+    ribbon_inset: int = 0,
+    locale: str | None = None,
+):
+    """Render a 2x-supersampled borderless Petit Planet banner-ribbon RGBA surface.
+
+    Replicates the exact in-game reward banner silhouette:
+    - ZERO outer border stroke around the ribbon.
+    - Large crisp circular warm-white icon medallion on the left (diameter
+      matching or slightly proud of the ribbon body height) with **0% alpha**
+      empty space behind and to the left of the circular icon arc.
+    - Colored translucent ribbon body (Trắng / Tím / Vàng or warm espresso for
+      neutral gather cards) joined seamlessly from ``x = icon_cx`` rightward.
+    - Crisp regular-weight bundled SIL OFL typography (``stroke_width=0``, zero
+      faux-bold, zero double-draw shadow heaviness) vertically centered on the
+      icon medallion center ``cy``.
+    - Smooth per-pixel horizontal opacity fade-out tail dissolving cleanly to
+      0% transparent right up to the right edge via ``UpdateLayeredWindow``.
+    """
+    if not pil_available() or card_width <= 0 or card_height <= 0:
+        return None, 0
+    s = _SUPERSAMPLE
+    pad = 0 if shadow_pad is None else max(0, int(shadow_pad))
+    total_w = card_width + 2 * pad
+    total_h = card_height + 2 * pad
+    W, H = total_w * s, total_h * s
+    CW, CH = card_width * s, card_height * s
+    OX, OY = pad * s, pad * s
+
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    tier_style = resolve_activity_tier_style(tier, is_dark=is_dark)
+    norm_tier = (tier or "").strip().casefold()
+
+    top_rgb = parse_hex_color(tier_style.surface_top if tier_style else tokens.surface_top, 255)
+    bot_rgb = parse_hex_color(tier_style.surface_bottom if tier_style else tokens.surface, 255)
+    ribbon_is_light = (top_rgb[0] + top_rgb[1] + top_rgb[2]) > 384
+    # Bake translucent glass ribbon opacity directly into the ribbon pixels
+    # (~80-86%) while keeping the circular warm-white icon disc and crisp
+    # regular-weight typography fully legible over dark water & bright snow.
+    if is_dark:
+        if norm_tier == "gold":
+            body_alpha = 216
+        elif norm_tier == "purple":
+            body_alpha = 212
+        elif norm_tier == "white":
+            body_alpha = 208
+        else:
+            body_alpha = 204
+    else:
+        body_alpha = 226 if norm_tier in {"purple", "gold"} else 220
+    top_col = (top_rgb[0], top_rgb[1], top_rgb[2], body_alpha)
+    bot_col = (bot_rgb[0], bot_rgb[1], bot_rgb[2], body_alpha)
+
+    # Pre-load regular-weight bundled SIL OFL font (ZERO faux-bold, stroke_width=0,
+    # ZERO double-draw shadow) and measure exact ink boxes so:
+    # (a) fade_start_x ALWAYS starts strictly AFTER the rightmost text pixel;
+    # (b) full 1-, 2-, or 3-line text block centers precisely on medallion cy.
+    title_fill_hex = tier_style.title if tier_style is not None else tokens.foreground
+    detail_fill_hex = (
+        tier_style.metadata
+        if tier_style is not None
+        else (tokens.accent if is_dark else tokens.muted)
+    )
+    title_rgba = parse_hex_color(title_fill_hex, 255)
+    detail_rgba = parse_hex_color(detail_fill_hex, 245)
+
+    pil_title_font = _load_pil_font(round(title_px * s), asset_root=asset_root, bold=False, locale=locale)
+    pil_detail_font = _load_pil_font(round(detail_px * s), asset_root=asset_root, bold=False, locale=locale)
+
+    measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    try:
+        t_bbox = measure_draw.textbbox((0, 0), title, font=pil_title_font, stroke_width=0)
+    except Exception:
+        t_bbox = (0, 0, round(len(title) * title_px * 0.55 * s), round(title_px * s))
+    meta_bboxes: list[tuple[int, int, int, int]] = []
+    for m_text in meta_lines:
+        try:
+            meta_bboxes.append(measure_draw.textbbox((0, 0), m_text, font=pil_detail_font, stroke_width=0))
+        except Exception:
+            meta_bboxes.append((0, 0, round(len(m_text) * detail_px * 0.52 * s), round(detail_px * s)))
+
+    tx_rel = round(header_left * s)
+    actual_text_right_2x = tx_rel + int(t_bbox[2])
+    for mb in meta_bboxes:
+        actual_text_right_2x = max(actual_text_right_2x, tx_rel + int(mb[2]))
+    min_post_text_pad_2x = max(round(6 * scale * s), 6)
+    min_tail_room_2x = max(round(20 * scale * s), 12)
+    safe_fs_floor = min(CW - min_tail_room_2x, actual_text_right_2x + min_post_text_pad_2x)
+
+    ribbon_sx_2x: int | None = None
+    if icon_tile is not None:
+        ribbon_sx_2x = round(((icon_tile[0] + icon_tile[2]) / 2.0) * s)
+    ri_2x = max(0, min(CH // 4, int(round(ribbon_inset * s))))
+    ribbon_top_2x = ri_2x
+    ribbon_bot_2x = CH - ri_2x
+
+    fs_min_2x = ribbon_sx_2x if ribbon_sx_2x is not None else (CH // 2)
+    if fade_start_x is not None:
+        fs_2x = max(fs_min_2x, safe_fs_floor, min(CW - 2, int(round(fade_start_x * s))))
+    else:
+        tail_w = min(CW // 2, round(72 * scale * s))
+        fs_2x = max(fs_min_2x, safe_fs_floor, CW - tail_w)
+    fs_2x = min(CW - max(8, round(10 * scale * s)), fs_2x)
+
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+    # 1. Borderless translucent banner-ribbon body starting strictly at
+    #    x = icon_cx rightward so there is exact 0% alpha behind and to the
+    #    left of the circular white icon medallion (zero blurred outer halo).
+    ribbon_img, _ = _banner_ribbon_gradient(
+        CW, CH, top_col, bot_col,
+        fade_start_x=fs_2x,
+        ribbon_start_x=ribbon_sx_2x,
+        ribbon_top=ribbon_top_2x,
+        ribbon_bottom=ribbon_bot_2x,
+    )
+    canvas.alpha_composite(ribbon_img, (OX, OY))
+
+    draw = ImageDraw.Draw(canvas)
+
+    # 2. Large crisp circular warm-white/ivory icon medallion seamlessly
+    #    joined to the ribbon body (proud of or matching ribbon height, with
+    #    bold enlarged creature/gather sprite inside and 0% alpha outside its
+    #    left arc).
+    medallion_cy = OY + CH / 2.0
+    if icon_tile is not None:
+        tx1, ty1, tx2, ty2 = (OX + icon_tile[0] * s, OY + icon_tile[1] * s,
+                              OX + icon_tile[2] * s, OY + icon_tile[3] * s)
+        tw, th = tx2 - tx1, ty2 - ty1
+        if tw > 8 and th > 8:
+            diam = min(tw, th)
+            cx, cy = (tx1 + tx2) / 2.0, (ty1 + ty2) / 2.0
+            medallion_cy = cy
+            ex1, ey1 = round(cx - diam / 2.0), round(cy - diam / 2.0)
+            ex2, ey2 = ex1 + diam - 1, ey1 + diam - 1
+            disc_rgba = (255, 254, 251, 255)
+            draw.ellipse((ex1, ey1, ex2, ey2), fill=disc_rgba)
+
+            # Composite verified PNG icon (transparent-margin normalized so artwork
+            # uniformly fills ~76% of the circular medallion diameter) or 2x cozy sprite
+            icon_drawn = False
+            if icon_path:
+                loaded_icon = _load_cached_pil_icon(
+                    Path(icon_path), max(16, round(diam * 0.76)), normalize_bbox=True,
+                )
+                if loaded_icon is not None:
+                    ix = round(cx - loaded_icon.width / 2.0)
+                    iy = round(cy - loaded_icon.height / 2.0)
+                    canvas.alpha_composite(loaded_icon, (ix, iy))
+                    icon_drawn = True
+            if not icon_drawn and fallback_sprite_key:
+                _draw_cozy_sprite(
+                    canvas, draw, fallback_sprite_key,
+                    cx, cy, diam * 0.80,
+                    is_dark=is_dark, asset_root=asset_root,
+                )
+                icon_drawn = True
+            if not icon_drawn:
+                _draw_sparkle(draw, cx, cy, diam * 0.24, parse_hex_color(tokens.icon_tile_border, 220))
+            # Strictly borderless white circular medallion: no dark/colored outline ring.
+
+    # 3. Subtle floating Starsea glints near the fade shoulder on Purple (1) & Gold (2)
+    if tier_style is not None and tier_style.sparkle_primary and card_width >= 120 and card_height >= 40:
+        sp_x = OX + min(CW - round(22 * scale * s), fs_2x + round(4 * scale * s))
+        sp_y = OY + ribbon_top_2x + round(10.0 * scale * s)
+        _draw_sparkle(
+            draw,
+            sp_x,
+            sp_y,
+            3.3 * scale * s,
+            parse_hex_color(tier_style.sparkle_primary, 225 if is_dark else 208),
+        )
+        if tier_style.sparkle_secondary:
+            _draw_sparkle(
+                draw,
+                sp_x + round(9.0 * scale * s),
+                sp_y + round(6.5 * scale * s),
+                2.0 * scale * s,
+                parse_hex_color(tier_style.sparkle_secondary, 192 if is_dark else 182),
+            )
+
+    # 4. Crisp 2x-supersampled regular-weight bundled SIL OFL typography
+    #    (stroke_width=0, zero faux-bold, zero double-draw) centered precisely
+    #    on the circular white icon medallion center ``medallion_cy``.
+    lg_2x = max(round(5.5 * scale * s), round(line_gap * s)) if meta_lines else 0
+    mg_2x = max(round(4.5 * scale * s), round(meta_gap * s)) if len(meta_lines) > 1 else 0
+
+    t_ink_h = max(1, int(t_bbox[3] - t_bbox[1]))
+    rel_title_y = -int(t_bbox[1])
+    rel_cur_bottom = t_ink_h
+    rel_meta_ys: list[int] = []
+    for idx_m, mb in enumerate(meta_bboxes):
+        gap = lg_2x if idx_m == 0 else mg_2x
+        m_ink_top = rel_cur_bottom + gap
+        m_ink_h = max(1, int(mb[3] - mb[1]))
+        rel_meta_ys.append(m_ink_top - int(mb[1]))
+        rel_cur_bottom = m_ink_top + m_ink_h
+
+    block_ink_h = rel_cur_bottom
+    min_v_pad = max(2, round(3.0 * scale * s))
+    body_top_y = OY + ribbon_top_2x
+    body_bot_y = OY + ribbon_bot_2x
+    desired_ink_top = round(medallion_cy - block_ink_h / 2.0)
+    clamped_ink_top = max(body_top_y + min_v_pad, min(body_bot_y - min_v_pad - block_ink_h, desired_ink_top))
+
+    tx = OX + tx_rel
+    ty = clamped_ink_top + rel_title_y
+
+    draw.text((tx, ty), title, font=pil_title_font, fill=title_rgba, stroke_width=0)
+
+    for m_text, rel_my in zip(meta_lines, rel_meta_ys):
+        my = clamped_ink_top + rel_my
+        draw.text((tx, my), m_text, font=pil_detail_font, fill=detail_rgba, stroke_width=0)
+
+    final_img = canvas.resize((total_w, total_h), Image.Resampling.LANCZOS)
+    # Exact 2x2 box-filter alpha eliminates Lanczos-3 ringing lobes so pixels
+    # outside the circular icon left arc and ribbon edges stay exact alpha=0.
+    final_alpha = canvas.split()[3].resize((total_w, total_h), Image.Resampling.BOX)
+    final_img.putalpha(final_alpha)
+    return final_img, pad
+
+
+def is_tk_widget(obj) -> bool:
+    """Return True only for a real Tkinter widget, never for a MagicMock or None."""
+    return obj is not None and isinstance(getattr(obj, "_w", None), str)
+
+
+def pil_to_photoimage(image, *, master=None):
+    """Convert a PIL image to an ``ImageTk.PhotoImage`` bound to ``master``."""
+    if not pil_available() or image is None or not is_tk_widget(master):
+        return None
+    return ImageTk.PhotoImage(image, master=master)
+
+
+def load_crisp_icon_photo(asset_path: str, target_size: int, *, master=None, normalize_bbox: bool = True):
+    """Load, bbox-trim transparent margins, and LANCZOS-resize a verified PNG icon."""
+    if not pil_available() or not asset_path or not is_tk_widget(master):
+        return None
+    size = max(16, int(target_size))
+    with Image.open(asset_path) as opened:
+        rgba = opened.convert("RGBA")
+        if normalize_bbox:
+            rgba = _crop_transparent_margins(rgba, alpha_threshold=12)
+        w, h = rgba.size
+        if w <= 0 or h <= 0:
+            return None
+        scale = min(size / w, size / h)
+        new_w = max(1, round(w * scale))
+        new_h = max(1, round(h * scale))
+        if (new_w, new_h) != (w, h):
+            rgba = rgba.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        return ImageTk.PhotoImage(rgba, master=master)
+
+
+__all__ = [
+    "ActivityChromeLayout",
+    "STATUS_CATEGORY_MANIFEST_KEYS",
+    "StatusPillSpec",
+    "StatusTextRun",
+    "Win32LayeredSurface",
+    "apply_rounded_window_region",
+    "blend_rgba",
+    "is_purple_hex",
+    "is_tk_widget",
+    "load_crisp_icon_photo",
+    "measure_activity_text_width",
+    "measure_status_text_width",
+    "parse_hex_color",
+    "pil_available",
+    "pil_to_photoimage",
+    "premultiply_rgba_to_bgra",
+    "register_private_font",
+    "render_activity_card_image",
+    "render_activity_layered_image",
+    "render_status_bar_image",
+    "resolve_status_category_icon",
+    "resolve_tk_font_family",
+]
