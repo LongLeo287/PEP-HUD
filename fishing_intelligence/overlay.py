@@ -131,32 +131,35 @@ from .overlay_settings import (
 OVERLAY_LOG_MAX_BYTES = 2_000_000
 OVERLAY_LOG_BACKUP_COUNT = 2
 
-# Unified viewport/scene HUD scaling constants (1080p height = 1.0x reference,
-# 16:10-safe width guard = 1728px so 16:9 / 16:10 / 21:9 scale cleanly by
-# vertical viewport height while narrower windows scale down without overflow).
-# Upper clamp (3.0x) gives full headroom for 4K (2.0x) and 5K (2.67x).
-GAME_SCALE_REF_WIDTH = 1728.0
+# Unified viewport/scene HUD scaling constants aligned to Petit Planet's
+# Unity CanvasScaler (Expand 1920x1080) so HUD badges, typography, and pill
+# strips maintain a consistent 1:1 visual proportion against the in-game UI
+# across 720p, 900p, 1080p, 2K (1440p), 16:10 (1600p), 21:9, and 4K/5K.
+GAME_SCALE_REF_WIDTH = 1920.0
 GAME_SCALE_REF_HEIGHT = 1080.0
+GAME_SCALE_HUD_MULTIPLIER = 1.18
 MIN_GAME_SCALE = 0.60
-MAX_GAME_SCALE = 3.00
+MAX_GAME_SCALE = 3.50
 
 
 def compute_game_scale(viewport_width: int, viewport_height: int) -> float:
     """Compute unified HUD scale from the active game viewport or scene size.
 
-    Scales proportionally to the running game's physical client/scene dimensions
-    instead of Windows display DPI alone:
-      - 1280x720  (16:9)  -> 0.667
-      - 1600x900  (16:9)  -> 0.833
-      - 1920x1080 (16:9)  -> 1.000
-      - 2560x1440 (2K)    -> 1.333
-      - 2560x1600 (16:10) -> 1.481
-      - 3440x1440 (21:9)  -> 1.333
-      - 3840x2160 (4K)    -> 2.000
+    Tracks Petit Planet's Unity ``CanvasScaler`` (``Expand 1920x1080``)
+    UI factor ``min(w / 1920, h / 1080) * 1.18`` so HUD proportions match the
+    in-game reward banner and bottom HUD identically across aspect ratios:
+      - 1280x720  (16:9)  -> 0.787
+      - 1600x900  (16:9)  -> 0.983
+      - 1920x1080 (16:9)  -> 1.180
+      - 2560x1440 (2K)    -> 1.573
+      - 2560x1600 (16:10) -> 1.573
+      - 3440x1440 (21:9)  -> 1.573
+      - 3840x2160 (4K)    -> 2.360
     """
     if viewport_width <= 0 or viewport_height <= 0:
         return 1.0
-    raw = min(viewport_width / GAME_SCALE_REF_WIDTH, viewport_height / GAME_SCALE_REF_HEIGHT)
+    unity_scale = min(viewport_width / GAME_SCALE_REF_WIDTH, viewport_height / GAME_SCALE_REF_HEIGHT)
+    raw = unity_scale * GAME_SCALE_HUD_MULTIPLIER
     return max(MIN_GAME_SCALE, min(MAX_GAME_SCALE, raw))
 
 # Standard uniform Activity Overlay template dimensions per content tier (at scale=1.0).
@@ -2053,14 +2056,19 @@ def window_display_metrics(window_handle: int) -> tuple[Rect | None, int | None]
             work_region.right - work_region.left, work_region.bottom - work_region.top,
         )
         # Borderless/exclusive fullscreen games cover the taskbar across the
-        # entire monitor; use full monitor bounds so the Status Bar can sit
-        # cleanly near the true bottom edge while windowed mode keeps rcWork.
+        # entire monitor; full-width windowed games whose client extends to or
+        # past the monitor bottom also cover the taskbar while focused. Keep
+        # rcWork for smaller windowed frames so the bar never hides behind it.
         client_bounds = window_client_bounds(window_handle)
         if client_bounds is not None:
             cx, cy, cw, ch = client_bounds
             if (cx <= monitor_rect.x and cy <= monitor_rect.y
                     and cx + cw >= monitor_rect.right and cy + ch >= monitor_rect.bottom):
                 work = monitor_rect
+            elif (cw >= monitor_rect.width - 16
+                  and cy + ch >= monitor_rect.bottom
+                  and work is not None):
+                work = Rect(work.x, work.y, work.width, max(work.height, monitor_rect.bottom - work.y))
     if monitor:
         try:
             shcore = _private_win32_dll("shcore")
@@ -3099,7 +3107,8 @@ class DesktopOverlay:
             pad = int(getattr(self, "_activity_layered_pad", 0))
             lx, ly = int(x) - pad, int(y) - pad
             master_a = self._activity_master_alpha(alpha)
-            if upload or not surface.ready:
+            size_changed = getattr(layered_img, "size", None) != surface.size
+            if upload or not surface.ready or size_changed:
                 return surface.commit(
                     hwnd, layered_img, lx, ly,
                     alpha=master_a,
@@ -3300,7 +3309,8 @@ class DesktopOverlay:
         )
         if per_pixel:
             master_a = self._status_master_alpha(alpha)
-            if upload or not surface.ready:
+            size_changed = getattr(layered_img, "size", None) != surface.size
+            if upload or not surface.ready or size_changed:
                 return surface.commit(
                     hwnd, layered_img, int(x), int(y),
                     alpha=master_a,
@@ -3654,6 +3664,8 @@ class DesktopOverlay:
                     )
                 else:
                     scene_rect = Rect(int(sx), int(sy), int(sw), int(sh))
+        if bounds is not None:
+            self._last_display_metrics = (work, dpi)
         return OverlayLayout.fit_window(
             Rect(*(bounds or (0, 0, width, height))), work, dpi,
             getattr(self, "settings", OverlaySettings()),
@@ -3673,6 +3685,12 @@ class DesktopOverlay:
             card_x = min(max(0, card_x), max_x)
         x, y = origin_x + card_x, origin_y + layout.panel.y
         radius = min(h // 2, round(20 * layout.scale))
+        prev_rect = getattr(self, "_card_native_rect", None)
+        size_changed = prev_rect is not None and (prev_rect[2], prev_rect[3]) != (w, h)
+        viewport_sig = (layout.origin, layout.screen_width, layout.screen_height, round(layout.scale, 3))
+        prev_viewport_sig = getattr(self, "_card_viewport_sig", None)
+        viewport_changed = prev_viewport_sig is not None and prev_viewport_sig != viewport_sig
+        self._card_viewport_sig = viewport_sig
         self._card_native_rect = (x, y, w, h)
         self._card_round_radius = radius
         self._card_scale = layout.scale
@@ -3681,8 +3699,17 @@ class DesktopOverlay:
             and getattr(self, "_activity_layered_image", None) is not None
         )
         per_pixel = bool(has_layered and getattr(self, "_activity_per_pixel_active", False))
+        if viewport_changed:
+            cur_anim = getattr(self, "_activity_anim", None)
+            if isinstance(cur_anim, dict) and cur_anim.get("mode") != "hide":
+                self._cancel_activity_anim()
+            self._activity_recover_from = None
         if not has_layered:
             self.root.geometry(f"{w}x{h}+{x}+{y}")
+        elif viewport_changed or size_changed:
+            self.root.geometry(f"{w}x{h}+{x}+{y}")
+            if is_tk_widget(self.root):
+                self.root.update_idletasks()
         hwnd = getattr(self, "_native_hwnd", None)
         anim_pending = (
             getattr(self, "_activity_anim", None) is not None
@@ -3748,7 +3775,7 @@ class DesktopOverlay:
         prev_viewport_sig = getattr(self, "_status_viewport_sig", None)
         viewport_changed = prev_viewport_sig is not None and prev_viewport_sig != viewport_sig
         self._status_viewport_sig = viewport_sig
-        if geometry != getattr(self, "_status_geometry", None):
+        if geometry != getattr(self, "_status_geometry", None) or viewport_changed:
             self._status_geometry = geometry
             current_bottom = self._current_status_anim_bottom()
             height_changed = prev_h != height
@@ -3773,8 +3800,15 @@ class DesktopOverlay:
                 self._start_status_fade_anim(target_opacity * 0.78, target_opacity, hide_on_complete=False)
             else:
                 self._cancel_status_slide_anim()
+                if viewport_changed:
+                    cur_fade = getattr(self, "_status_fade_anim", None)
+                    if isinstance(cur_fade, dict) and not cur_fade.get("hide_on_complete"):
+                        self._cancel_status_fade_anim()
                 self._status_anim_bottom_y = float(target_bottom)
                 if per_pixel and getattr(self, "_status_visible", False):
+                    self.status_root.geometry(geometry)
+                    if is_tk_widget(self.status_root):
+                        self.status_root.update_idletasks()
                     self._commit_status_surface(x, y, target_opacity, upload=True)
                 else:
                     self.status_root.geometry(geometry)
@@ -6348,12 +6382,18 @@ class DesktopOverlay:
         layout, _ = last
         handle = self._target_handle() if hasattr(self, "_target_handle") else None
         live_bounds = window_client_bounds(handle) if handle else None
+        live_display = window_display_metrics(handle) if live_bounds is not None else None
+        prev_display = getattr(self, "_last_display_metrics", None)
+        display_changed = bool(
+            live_display is not None and prev_display is not None and live_display != prev_display
+        )
         bounds_changed = bool(
             live_bounds is not None
             and (
                 (live_bounds[0], live_bounds[1]) != layout.origin
                 or live_bounds[2] != layout.screen_width
                 or live_bounds[3] != layout.screen_height
+                or display_changed
             )
         )
         if clock_stamp is None and not playtime_rolled and not stamina_changed and not bounds_changed:
@@ -6367,6 +6407,7 @@ class DesktopOverlay:
             layout = self._layout_for(
                 FishingObservation(stamp, ObserverStatus.WAITING, frame_width=live_bounds[2], frame_height=live_bounds[3])
             )
+            self._published_snapshot = None
         dashboard = self._activity_dashboard(stamp, sampled_mono, observed_at=utcnow())
         # Rebuild all sections so an old view cannot resurrect cleared rows.
         view = OverlayViewModel.from_observation(
@@ -6376,7 +6417,11 @@ class DesktopOverlay:
         self._last_status_tick_key = (play_sec, dashboard.get("clock"))
         self._draw_status(self._render_status_model(layout, view))
         self._position_status_bar(layout)
-        if bounds_changed and getattr(self, "_visible", False) and getattr(self, "settings", OverlaySettings()).visible:
+        card = None
+        if (bounds_changed
+                and getattr(self, "_visible", False)
+                and not getattr(self, "_activity_idle_hidden", False)
+                and getattr(self, "settings", OverlaySettings()).visible):
             display, _held = self._catch_retention.current() if hasattr(self, "_catch_retention") else (None, False)
             if display is not None:
                 database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
@@ -6390,7 +6435,22 @@ class DesktopOverlay:
                 act_render = ActivityPanelRenderer(layout).render(
                     view, display, visual, burst=active_burst, locale=active_lang, database=database,
                 )
-                self._place_card(layout, act_render)
+                card = self._place_card(layout, act_render)
+        if bounds_changed and sys.platform == "win32" and handle:
+            actual = (
+                card,
+                getattr(self, "_status_rect", None) if getattr(self, "_status_visible", False) else None,
+                layout.status_dock_tier,
+            )
+            if actual != getattr(self, "_logged_layout", None):
+                _LOG.info(
+                    "layout target=0x%X scale=%.3f tier=%s panel=%s bar=%s reserved_overlap=%s/%s",
+                    handle, layout.scale, layout.status_dock_tier,
+                    actual[0], actual[1],
+                    *(bool(rect and any(rect.intersects(region) for region in layout.reserved.values()))
+                      for rect in actual[:2]),
+                )
+                self._logged_layout = actual
 
     def refresh(self) -> None:
         if self._stopped:
@@ -6915,6 +6975,7 @@ __all__ = [
     "StatusBarRenderer",
     "OverlayUnavailable",
     "OverlayViewModel",
+    "GAME_SCALE_HUD_MULTIPLIER",
     "GAME_SCALE_REF_HEIGHT",
     "GAME_SCALE_REF_WIDTH",
     "MAX_GAME_SCALE",
