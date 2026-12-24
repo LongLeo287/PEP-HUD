@@ -130,6 +130,10 @@
     "network": {
       "value": "Jaringan",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Laju",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -681,6 +685,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Laju",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1075,6 +1083,70 @@
     "game_language_hint": {
       "value": "Membaca banner sesuai bahasa game dan selalu menampilkannya dalam Bahasa Aplikasi.",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Laju Farm & Target Sesi",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3 tombol stopwatch laju (Ikan · Pantai · Serangga)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Tampilkan 3 tombol stopwatch di sisi Bilah Status (tahan Alt + klik, tanpa lepas fokus).",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Target Sesi",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Bilah progres tipis di Bilah Status; berubah hijau giok saat 100%.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Jenis target",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Target",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Terapkan",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Total makhluk",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Ikan",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Dough",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Stamina terpakai",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Posisi tombol",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Kiri",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Kanan",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Timer & Target",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1142,6 +1214,20 @@
     },
     "overlay_not_running": {
       "value": "Overlay sedang tidak berjalan.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}d/ekor",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}m {sec}d/ekor",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
       "origin": "app_ui"
     }
   }

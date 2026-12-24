@@ -129,6 +129,10 @@
     "network": {
       "value": "Réseau",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Rythme",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Rythme",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "Lit les bannières dans la langue du jeu et affiche tout dans la langue de l'application.",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Rythme & Objectif de session",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3 chronos de rythme (Poissons · Rivage · Insectes)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Affiche 3 boutons chrono à côté de la Barre d'état (Alt + clic, sans voler le focus).",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Objectif de session",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Fine barre de progression intégrée ; passe au vert jade à 100%.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Indicateur",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Objectif",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Appliquer",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Toutes les créatures",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Poissons",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Sous",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Endurance utilisée",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Côté des chronos",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Gauche",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Droite",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Chronos & Objectif",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "L'overlay n'est pas actif.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}s/prise",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}m {sec}s/prise",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
       "origin": "app_ui"
     }
   }

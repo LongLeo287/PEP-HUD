@@ -129,6 +129,10 @@
     "network": {
       "value": "เครือข่าย",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "อัตรา",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "อัตรา",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "อ่านแบนเนอร์ตามภาษาในเกมและแสดงผลทั้งหมดเป็นภาษาของแอปเสมอ",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "อัตราฟาร์ม & เป้าหมายรอบนี้",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "ปุ่มจับเวลา 3 กลุ่ม (ปลา · ชายฝั่ง · แมลง)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "แสดงปุ่มนาฬิกา 3 ปุ่มข้างแถบสถานะ (กด Alt + คลิก ไม่แย่งโฟกัสเกม)",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "เป้าหมายรอบนี้",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "แถบความคืบหน้าบางในแถบสถานะ เปลี่ยนเป็นสีเขียวหยกเมื่อครบ 100%",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "ตัวชี้วัด",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "เป้าหมาย",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "ใช้งาน",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "สิ่งมีชีวิตทั้งหมด",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "ปลา",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "เงินโด",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "พลังงานที่ใช้",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "ตำแหน่งปุ่ม",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "ด้านซ้าย",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "ด้านขวา",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "จับเวลา & เป้าหมาย",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "โอเวอร์เลย์ไม่ได้ทำงานอยู่",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}วิ/ตัว",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}น. {sec}วิ/ตัว",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count} ตัว",
       "origin": "app_ui"
     }
   }

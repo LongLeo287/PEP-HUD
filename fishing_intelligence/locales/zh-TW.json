@@ -129,6 +129,10 @@
     "network": {
       "value": "網路",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "效率",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "效率",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "依遊戲語言辨識橫幅，並始終以應用程式語言顯示介面與紀錄。",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "採集效率與本局目標",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3個採集計時按鈕（魚類 · 海濱 · 昆蟲）",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "在狀態列旁顯示3個計時按鈕（按住 Alt + 點擊，不搶占遊戲焦點）。",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "本局目標",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "狀態列底部纖細進度條，達成 100% 時轉為柔和翠綠。",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "目標類型",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "目標值",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "套用",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "全部生物",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "魚類",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "碎錢",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "消耗體力",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "計時按鈕位置",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "左側",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "右側",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "計時與目標",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "懸浮層目前未執行。",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}秒/隻",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}分{sec}秒/隻",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}隻",
       "origin": "app_ui"
     }
   }

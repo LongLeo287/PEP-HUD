@@ -129,6 +129,10 @@
     "network": {
       "value": "Сеть",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Темп",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Темп",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "Распознаёт баннеры на языке игры и всегда отображает данные на языке приложения.",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Темп фарма и Цель сессии",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3 таймера темпа (Рыбы · Берег · Насекомые)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Показывает 3 кнопки таймера рядом с панелью статуса (Alt + клик, без потери фокуса).",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Цель сессии",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Тонкая полоса прогресса в панели статуса; при 100% становится изумрудной.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Показатель",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Цель",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Применить",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Все существа",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Рыбы",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Монетки",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Расход энергии",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Сторона",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Слева",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Справа",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Таймеры и Цель",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "Оверлей сейчас не запущен.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}с/шт",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}м {sec}с/шт",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
       "origin": "app_ui"
     }
   }

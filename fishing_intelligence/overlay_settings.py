@@ -46,6 +46,30 @@ DEFAULT_STATUS_BAR_WIDTH, DEFAULT_STATUS_BAR_HEIGHT = 1600, 72
 STATUS_GATHER_CATEGORY_KEYS: tuple[str, ...] = (
     "wood", "sap", "ore", "fruit", "flower", "shell", "coral", "mushroom", "weed", "crop",
 )
+SESSION_GOAL_METRICS: tuple[str, ...] = ("creatures", "fish", "coins", "stamina")
+DEFAULT_SESSION_GOAL_METRIC = "creatures"
+DEFAULT_SESSION_GOAL_TARGET = 100
+MIN_SESSION_GOAL_TARGET, MAX_SESSION_GOAL_TARGET = 1, 999_999
+FARM_TIMER_SIDES: tuple[str, ...] = ("left", "right")
+DEFAULT_FARM_TIMER_SIDE = "right"
+
+
+def normalize_farm_timer_side(value: object) -> str:
+    """Normalize the side position of the 3 stopwatch buttons (``'left'`` or ``'right'``)."""
+    token = str(value or "").strip().casefold()
+    return token if token in FARM_TIMER_SIDES else DEFAULT_FARM_TIMER_SIDE
+
+
+def normalize_session_goal_metric(value: object) -> str:
+    """Normalize persisted or user-selected session goal metric."""
+    token = str(value or "").strip().casefold()
+    return token if token in SESSION_GOAL_METRICS else DEFAULT_SESSION_GOAL_METRIC
+
+
+def normalize_session_goal_target(value: object) -> int:
+    """Clamp session goal target to a positive integer in ``1..999_999``."""
+    parsed = _int_value(value, DEFAULT_SESSION_GOAL_TARGET)
+    return max(MIN_SESSION_GOAL_TARGET, min(MAX_SESSION_GOAL_TARGET, parsed))
 STATUS_GATHER_CATEGORY_LABELS_VI: dict[str, str] = {
     "wood": "Gỗ",
     "sap": "Nhựa cây",
@@ -210,6 +234,11 @@ class OverlaySettings:
     edition: str = DEFAULT_EDITION
     show_status_gather_row: bool = True
     status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
+    show_farm_rate_on_status: bool = False
+    farm_timer_side: str = DEFAULT_FARM_TIMER_SIDE
+    session_goal_enabled: bool = False
+    session_goal_metric: str = DEFAULT_SESSION_GOAL_METRIC
+    session_goal_target: int = DEFAULT_SESSION_GOAL_TARGET
 
     @property
     def app_language(self) -> str:
@@ -251,6 +280,11 @@ class OverlaySettings:
             edition=normalize_edition(self.edition, default=DEFAULT_EDITION),
             show_status_gather_row=bool(self.show_status_gather_row),
             status_gather_categories=normalize_status_gather_categories(self.status_gather_categories),
+            show_farm_rate_on_status=bool(self.show_farm_rate_on_status),
+            farm_timer_side=normalize_farm_timer_side(self.farm_timer_side),
+            session_goal_enabled=bool(self.session_goal_enabled),
+            session_goal_metric=normalize_session_goal_metric(self.session_goal_metric),
+            session_goal_target=normalize_session_goal_target(self.session_goal_target),
         )
 
     @classmethod
@@ -284,6 +318,11 @@ class OverlaySettings:
             edition=normalize_edition(value.get("edition", default.edition), default=default.edition),
             show_status_gather_row=value.get("show_status_gather_row", default.show_status_gather_row) is not False,
             status_gather_categories=normalize_status_gather_categories(value.get("status_gather_categories")),
+            show_farm_rate_on_status=value.get("show_farm_rate_on_status", default.show_farm_rate_on_status) is True,
+            farm_timer_side=normalize_farm_timer_side(value.get("farm_timer_side", default.farm_timer_side)),
+            session_goal_enabled=value.get("session_goal_enabled", default.session_goal_enabled) is True,
+            session_goal_metric=normalize_session_goal_metric(value.get("session_goal_metric", default.session_goal_metric)),
+            session_goal_target=normalize_session_goal_target(value.get("session_goal_target", default.session_goal_target)),
         )
         return settings.clamped()
 
@@ -317,6 +356,11 @@ class OverlaySettings:
             "edition": settings.edition,
             "show_status_gather_row": settings.show_status_gather_row,
             "status_gather_categories": dict(settings.status_gather_categories),
+            "show_farm_rate_on_status": settings.show_farm_rate_on_status,
+            "farm_timer_side": settings.farm_timer_side,
+            "session_goal_enabled": settings.session_goal_enabled,
+            "session_goal_metric": settings.session_goal_metric,
+            "session_goal_target": settings.session_goal_target,
         }
 
 

@@ -129,6 +129,10 @@
     "network": {
       "value": "Netz",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Rate",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Rate",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "Liest Spielbanner in der Spielsprache und zeigt alles in deiner App-Sprache an.",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Farm-Rate & Sitzungsziel",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3 Stoppuhren (Fische · Küste · Insekten)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Zeigt 3 Stoppuhr-Buttons neben der Statusleiste (Alt + Klick, ohne Fokusverlust).",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Sitzungsziel",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Schmaler Fortschrittsbalken in der Statusleiste; ab 100% jadegrün.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Zielmetrik",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Ziel",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Anwenden",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Alle Kreaturen",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Fische",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Moneten",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Verbrauchte Ausdauer",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Position",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Links",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Rechts",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Timer & Ziel",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "Overlay läuft derzeit nicht.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}s/Fang",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}m {sec}s/Fang",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
       "origin": "app_ui"
     }
   }

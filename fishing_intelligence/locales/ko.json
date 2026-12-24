@@ -129,6 +129,10 @@
     "network": {
       "value": "네트워크",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "효율",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "효율",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "게임 내 언어로 배너를 인식하고 항상 앱 언어로 표시합니다.",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "파밍 효율 및 세션 목표",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "파밍 속도 타이머 3종 (물고기 · 해안 · 곤충)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "상태 표시줄 옆에 3개의 타이머 버튼을 표시합니다 (Alt+클릭, 게임 포커스 유지).",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "세션 목표",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "상태 표시줄 하단의 얇은 진행률 바. 100% 달성 시 비취색으로 변경됩니다.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "목표 항목",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "목표치",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "적용",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "전체 생물",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "물고기",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "코인",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "소모 스태미나",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "타이머 위치",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "왼쪽",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "오른쪽",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "타이머 및 목표",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "오버레이가 현재 실행 중이 아닙니다.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}초/마리",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}분 {sec}초/마리",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}마리",
       "origin": "app_ui"
     }
   }

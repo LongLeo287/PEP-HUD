@@ -128,6 +128,10 @@
     "network": {
       "value": "Net",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Rate",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -659,6 +663,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Rate",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1053,6 +1061,70 @@
     "game_language_hint": {
       "value": "Reads game banners in the active game language and displays everything in your App Language.",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Farm Rate & Session Goal",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3 farm speed timers (Fish · Shore · Insects)",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Shows 3 stopwatch buttons beside Status Bar (hold Alt + click, no focus steal).",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Session Goal",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Slim progress bar inside the Status Bar; turns jade green at 100%.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Goal metric",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Target",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Apply",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "All creatures",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Fish",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Dough",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Stamina spent",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Timer side",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Left",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Right",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Timers & Goal",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1120,6 +1192,20 @@
     },
     "overlay_not_running": {
       "value": "Overlay is not currently running.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}s/ea",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}m {sec}s/ea",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
       "origin": "app_ui"
     }
   }

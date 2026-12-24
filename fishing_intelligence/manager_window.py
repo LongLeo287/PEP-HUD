@@ -113,10 +113,18 @@ from .overlay_control import (
 )
 from .overlay_history import OverlayHistory, os_local_time
 from .overlay_settings import (
+    DEFAULT_FARM_TIMER_SIDE,
+    DEFAULT_SESSION_GOAL_METRIC,
+    DEFAULT_SESSION_GOAL_TARGET,
+    FARM_TIMER_SIDES,
     OverlaySettings,
     OverlaySettingsStore,
+    SESSION_GOAL_METRICS,
     STATUS_GATHER_CATEGORY_KEYS,
     StatusBarSettingsStore,
+    normalize_farm_timer_side,
+    normalize_session_goal_metric,
+    normalize_session_goal_target,
 )
 from .tray import (
     CMD_CHECK_UPDATES,
@@ -393,6 +401,8 @@ class SessionSummaryRow:
     gather_counts: Mapping[str, int]
     items: tuple[dict[str, Any], ...]
     ended_at: str | None = None
+    duration_seconds: float | None = None
+    farm_timer_runs: tuple[dict[str, Any], ...] = ()
 
 
 _GROUP_ALIAS_MAP: dict[str, str] = {
@@ -693,6 +703,13 @@ def load_session_summaries(
                 if stamina_spent is None and has_event_stamina:
                     stamina_spent = event_stamina_sum
 
+                timer_runs: tuple[dict[str, Any], ...] = ()
+                if hasattr(hist, "farm_timer_runs"):
+                    try:
+                        timer_runs = tuple(hist.farm_timer_runs(sid))
+                    except Exception:
+                        timer_runs = ()
+
                 summaries.append(
                     SessionSummaryRow(
                         session_id=sid,
@@ -708,6 +725,12 @@ def load_session_summaries(
                         gather_counts=gather_counts,
                         items=tuple(sorted(grouped_items.values(), key=lambda x: (-x["quantity"], x["name"]))),
                         ended_at=str(row["ended_at"]) if row.get("ended_at") else None,
+                        duration_seconds=(
+                            float(row["duration_seconds"])
+                            if isinstance(row.get("duration_seconds"), (int, float))
+                            else None
+                        ),
+                        farm_timer_runs=timer_runs,
                     )
                 )
     except (OSError, sqlite3.Error) as exc:
@@ -2549,6 +2572,25 @@ class PepHudManagerWindow:
             cat: tk.BooleanVar(value=bool(self.status_settings.status_gather_categories.get(cat, True)))
             for cat in STATUS_GATHER_CATEGORY_KEYS
         }
+        self._show_farm_rate_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "show_farm_rate_on_status", False)),
+        )
+        self._farm_timer_side_code: str = normalize_farm_timer_side(
+            getattr(self.status_settings, "farm_timer_side", DEFAULT_FARM_TIMER_SIDE),
+        )
+        self._farm_timer_side_var = tk.StringVar(value="")
+        self._session_goal_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "session_goal_enabled", False)),
+        )
+        self._session_goal_metric_code: str = normalize_session_goal_metric(
+            getattr(self.status_settings, "session_goal_metric", DEFAULT_SESSION_GOAL_METRIC),
+        )
+        self._session_goal_metric_var = tk.StringVar(value="")
+        self._session_goal_target_var = tk.StringVar(
+            value=str(normalize_session_goal_target(
+                getattr(self.status_settings, "session_goal_target", DEFAULT_SESSION_GOAL_TARGET),
+            )),
+        )
         self._data_dir_var = tk.StringVar(value=str(self.data_dir))
         self._close_behavior_var = tk.StringVar(value="tray" if self.close_to_tray else "exit")
         self._start_windows_var = tk.BooleanVar(value=self.start_with_windows)
@@ -3412,6 +3454,35 @@ class PepHudManagerWindow:
             specs.append(("metric", "stamina", f"{self._t('history.col_stamina')} {row.stamina_spent}", None))
         if row.coins_total > 0:
             specs.append(("metric", "coins", f"{row.coins_total:,} {self._t('status_bar.coins')}", None))
+        # Persisted fauna stopwatch speed runs (Fish / Shore / Insects — seconds or min/sec per catch)
+        if row.farm_timer_runs:
+            from .overlay import format_pace_per_catch, format_timer_elapsed
+            agg: dict[str, list[float]] = {}
+            for trun in row.farm_timer_runs:
+                cat = str(trun.get("category") or "").strip().casefold()
+                if cat not in {"fish", "shore_creatures", "insects"}:
+                    continue
+                bucket = agg.setdefault(cat, [0.0, 0.0])
+                bucket[0] += max(0.0, float(trun.get("duration_seconds") or 0.0))
+                bucket[1] += max(0.0, float(trun.get("caught_count") or 0.0))
+            cat_meta = (
+                ("fish", "fish", self._t("fauna.fish")),
+                ("shore_creatures", "shellfish", "Biển" if self.language == "vi" else self._t("fauna.shellfish")),
+                ("insects", "insect", self._t("fauna.insect")),
+            )
+            for cat_key, icon_key, cat_label in cat_meta:
+                if cat_key not in agg:
+                    continue
+                tot_dur, tot_cnt_f = agg[cat_key]
+                tot_cnt = int(round(tot_cnt_f))
+                cnt_txt = self._t("farm_rate.count_unit", count=tot_cnt)
+                dur_txt = format_timer_elapsed(tot_dur)
+                pace_txt = (
+                    format_pace_per_catch(tot_dur / float(tot_cnt), locale=self.language)
+                    if (tot_cnt > 0 and tot_dur > 0.0)
+                    else None
+                ) or "—"
+                specs.append(("metric", icon_key, f"{cat_label}: {cnt_txt} · {dur_txt} · {pace_txt}", None))
         for fkey in ("fish", "shellfish", "insect"):
             cnt = int(row.fauna_counts.get(fkey, 0))
             if cnt > 0:
@@ -3506,6 +3577,7 @@ class PepHudManagerWindow:
         nav_items = (
             ("general", self._t("settings.nav_general")),
             ("row3", self._t("settings.nav_row3")),
+            ("farm_goal", self._t("settings.nav_farm_goal")),
             ("system", self._t("settings.nav_system")),
             ("updates", self._t("settings.nav_updates")),
             ("error_log", self._t("settings.nav_error_log")),
@@ -3535,9 +3607,10 @@ class PepHudManagerWindow:
         self._settings_right_host.pack(side="left", fill="both", expand=True)
         self._settings_right_host.bind("<Configure>", self._on_settings_right_resize)
 
-        # Build all 6 panels upfront so programmatic vars/buttons always exist
+        # Build all 7 panels upfront so programmatic vars/buttons always exist
         self._build_settings_general_panel()
         self._build_settings_row3_panel()
+        self._build_settings_farm_goal_panel()
         self._build_settings_system_panel()
         self._build_settings_updates_panel()
         self._build_settings_error_log_panel()
@@ -3558,7 +3631,10 @@ class PepHudManagerWindow:
                     lbl.configure(wraplength=wrap_w)
             except Exception:
                 pass
-        for attr in ("_update_status_lbl", "_auto_install_hint_lbl", "_row3_hint_lbl", "_edition_note_lbl"):
+        for attr in (
+            "_update_status_lbl", "_auto_install_hint_lbl", "_row3_hint_lbl",
+            "_edition_note_lbl", "_farm_rate_hint_lbl", "_session_goal_hint_lbl",
+        ):
             lbl = getattr(self, attr, None)
             if lbl is not None:
                 try:
@@ -3573,8 +3649,8 @@ class PepHudManagerWindow:
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_panels["general"] = panel
 
-        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
-        card.pack(fill="x")
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        card.pack(fill="x", pady=(0, 10))
         self._themed_cards.append(card)
 
         tk.Label(
@@ -3786,8 +3862,8 @@ class PepHudManagerWindow:
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_panels["row3"] = panel
 
-        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
-        card.pack(fill="x")
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        card.pack(fill="x", pady=(0, 10))
         self._themed_cards.append(card)
 
         hdr = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
@@ -3843,6 +3919,204 @@ class PepHudManagerWindow:
             self._themed_controls.append(pill)
         grid.bind("<Configure>", self._on_row3_grid_configure)
         self._reflow_row3_grid()
+
+    def _build_settings_farm_goal_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["farm_goal"] = panel
+
+        # Card 1: 3-Button Fauna Stopwatch Dock (Fish / Shore / Insects)
+        timer_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        timer_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(timer_card)
+
+        rate_row = tk.Frame(timer_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        rate_row.pack(fill="x")
+        rate_left = tk.Frame(rate_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        rate_left.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        tk.Label(
+            rate_left,
+            text=self._t("settings.show_farm_rate"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(anchor="w")
+        self._farm_rate_hint_lbl = tk.Label(
+            rate_left,
+            text=self._t("settings.show_farm_rate_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+        )
+        self._farm_rate_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self.farm_rate_toggle = self._ui["CozyToggleSwitch"](
+            rate_row,
+            variable=self._show_farm_rate_var,
+            command=self._on_status_extras_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.farm_rate_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.farm_rate_toggle)
+
+        tk.Frame(timer_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
+
+        side_row = tk.Frame(timer_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        side_row.pack(fill="x")
+        self._farm_timer_side_display_to_code: dict[str, str] = {}
+        self._farm_timer_side_code_to_display: dict[str, str] = {}
+        for s_code in FARM_TIMER_SIDES:
+            s_disp = self._t(f"settings.farm_timer_side_{s_code}")
+            self._farm_timer_side_display_to_code[s_disp] = s_code
+            self._farm_timer_side_code_to_display[s_code] = s_disp
+        self._suppress_settings_events = True
+        try:
+            self._farm_timer_side_var.set(
+                self._farm_timer_side_code_to_display.get(
+                    self._farm_timer_side_code,
+                    self._farm_timer_side_code_to_display[DEFAULT_FARM_TIMER_SIDE],
+                )
+            )
+        finally:
+            self._suppress_settings_events = False
+        tk.Label(
+            side_row,
+            text=self._t("settings.farm_timer_side"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 9),
+        ).pack(side="left", padx=(0, 8))
+        self.farm_timer_side_combo = self._ui["CozyDropdown"](
+            side_row,
+            textvariable=self._farm_timer_side_var,
+            values=tuple(self._farm_timer_side_display_to_code.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=155,
+            height=32,
+            on_select=self._on_farm_timer_side_changed,
+        )
+        self.farm_timer_side_combo.pack(side="right")
+        self._themed_controls.append(self.farm_timer_side_combo)
+
+        # Card 2: Opt-in Session Goal Progress Bar
+        goal_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        goal_card.pack(fill="x")
+        self._themed_cards.append(goal_card)
+
+        goal_row = tk.Frame(goal_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        goal_row.pack(fill="x")
+        goal_left = tk.Frame(goal_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        goal_left.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        tk.Label(
+            goal_left,
+            text=self._t("settings.session_goal_enabled"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(anchor="w")
+        self._session_goal_hint_lbl = tk.Label(
+            goal_left,
+            text=self._t("settings.session_goal_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+        )
+        self._session_goal_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self.session_goal_toggle = self._ui["CozyToggleSwitch"](
+            goal_row,
+            variable=self._session_goal_enabled_var,
+            command=self._on_status_extras_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.session_goal_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.session_goal_toggle)
+
+        tk.Frame(goal_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
+
+        # Metric selector row
+        metric_row = tk.Frame(goal_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        metric_row.pack(fill="x", pady=(0, 8))
+        self._goal_metric_display_to_code: dict[str, str] = {}
+        self._goal_metric_code_to_display: dict[str, str] = {}
+        for m_code in SESSION_GOAL_METRICS:
+            disp = self._t(f"settings.goal_metric_{m_code}")
+            self._goal_metric_display_to_code[disp] = m_code
+            self._goal_metric_code_to_display[m_code] = disp
+        self._suppress_settings_events = True
+        try:
+            cur_disp = self._goal_metric_code_to_display.get(
+                self._session_goal_metric_code,
+                self._goal_metric_code_to_display[DEFAULT_SESSION_GOAL_METRIC],
+            )
+            self._session_goal_metric_var.set(cur_disp)
+        finally:
+            self._suppress_settings_events = False
+        tk.Label(
+            metric_row,
+            text=self._t("settings.session_goal_metric"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 9),
+        ).pack(side="left", padx=(0, 8))
+        self.goal_metric_combo = self._ui["CozyDropdown"](
+            metric_row,
+            textvariable=self._session_goal_metric_var,
+            values=tuple(self._goal_metric_display_to_code.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=190,
+            height=32,
+            on_select=self._on_session_goal_metric_changed,
+        )
+        self.goal_metric_combo.pack(side="right")
+        self._themed_controls.append(self.goal_metric_combo)
+
+        # Target input + Apply row
+        target_row = tk.Frame(goal_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        target_row.pack(fill="x")
+        tk.Label(
+            target_row,
+            text=self._t("settings.session_goal_target"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 9),
+        ).pack(side="left", padx=(0, 8))
+        target_right = tk.Frame(target_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        target_right.pack(side="right")
+        self.goal_target_entry = self._ui["CozyEntry"](
+            target_right,
+            textvariable=self._session_goal_target_var,
+            palette=p,
+            parent_bg=p.card_bg,
+            width=10,
+            height=32,
+        )
+        self.goal_target_entry.configure(width=104)
+        self.goal_target_entry.pack(side="left", padx=(0, 8))
+        self.goal_target_entry.entry.bind("<Return>", lambda _e: self._on_session_goal_target_commit())
+        self.goal_target_entry.entry.bind("<FocusOut>", lambda _e: self._on_session_goal_target_commit())
+        self._themed_controls.append(self.goal_target_entry)
+
+        self.goal_apply_btn = self._ui["CozyCapsuleButton"](
+            target_right,
+            text=self._t("settings.session_goal_apply"),
+            command=self._on_session_goal_target_commit,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=84,
+            padx=14,
+        )
+        self.goal_apply_btn.pack(side="left")
+        self._themed_controls.append(self.goal_apply_btn)
 
     def _on_row3_grid_configure(self, event=None) -> None:
         w = int(getattr(event, "width", 0) or (
@@ -4018,8 +4292,8 @@ class PepHudManagerWindow:
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_panels["updates"] = panel
 
-        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
-        card.pack(fill="x")
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        card.pack(fill="x", pady=(0, 10))
         self._themed_cards.append(card)
 
         tk.Label(
@@ -5144,6 +5418,11 @@ class PepHudManagerWindow:
         opacity_val = max(0.20, min(1.0, float(self._opacity_var.get()) / 100.0))
         gather_map = {cat: bool(var.get()) for cat, var in self._gather_vars.items()}
         show_row3 = bool(self._show_row3_var.get())
+        show_farm_rate = bool(self._show_farm_rate_var.get())
+        farm_timer_side = normalize_farm_timer_side(self._farm_timer_side_code)
+        goal_enabled = bool(self._session_goal_enabled_var.get())
+        goal_metric = normalize_session_goal_metric(self._session_goal_metric_code)
+        goal_target = normalize_session_goal_target(self._session_goal_target_var.get())
         close_tray = self._close_behavior_var.get() != "exit"
         start_win = bool(self._start_windows_var.get())
         auto_check = bool(self._auto_check_updates_var.get())
@@ -5168,6 +5447,11 @@ class PepHudManagerWindow:
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
+                show_farm_rate_on_status=show_farm_rate,
+                farm_timer_side=farm_timer_side,
+                session_goal_enabled=goal_enabled,
+                session_goal_metric=goal_metric,
+                session_goal_target=goal_target,
             )
         )
         self.status_settings = self._status_store.save(
@@ -5186,6 +5470,11 @@ class PepHudManagerWindow:
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
+                show_farm_rate_on_status=show_farm_rate,
+                farm_timer_side=farm_timer_side,
+                session_goal_enabled=goal_enabled,
+                session_goal_metric=goal_metric,
+                session_goal_target=goal_target,
             )
         )
         if self.tray is not None:
@@ -5227,6 +5516,36 @@ class PepHudManagerWindow:
         if not code:
             return
         self.game_language = normalize_game_language(code, default=DEFAULT_GAME_LANGUAGE)
+        self._persist_overlay_and_status_settings()
+
+    def _on_status_extras_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        self._persist_overlay_and_status_settings()
+
+    def _on_farm_timer_side_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        code = self._farm_timer_side_display_to_code.get(self._farm_timer_side_var.get())
+        if not code:
+            return
+        self._farm_timer_side_code = normalize_farm_timer_side(code)
+        self._persist_overlay_and_status_settings()
+
+    def _on_session_goal_metric_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        code = self._goal_metric_display_to_code.get(self._session_goal_metric_var.get())
+        if not code:
+            return
+        self._session_goal_metric_code = normalize_session_goal_metric(code)
+        self._persist_overlay_and_status_settings()
+
+    def _on_session_goal_target_commit(self) -> None:
+        if self._suppress_settings_events:
+            return
+        clamped = normalize_session_goal_target(self._session_goal_target_var.get())
+        self._session_goal_target_var.set(str(clamped))
         self._persist_overlay_and_status_settings()
 
     def _on_appearance_changed(self) -> None:

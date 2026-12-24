@@ -613,6 +613,46 @@ class StatusTextRun:
     tabular_digits: bool = True
 
 
+@dataclass(frozen=True, slots=True)
+class StatusGoalBarSpec:
+    """Geometry and state for the optional slim Session Goal progress bar inside Status Bar."""
+
+    track_left: int
+    track_top: int
+    track_width: int
+    track_height: int
+    ratio: float
+    completed: bool
+    label: str
+    label_x: int
+    label_cy: float
+    label_px: int
+
+
+@dataclass(frozen=True, slots=True)
+class FarmTimerButtonSpec:
+    """Geometry and localized content for one side stopwatch button."""
+
+    category: str
+    left: int
+    top: int
+    width: int
+    height: int
+    active: bool = False
+    elapsed_text: str = ""
+    pace_text: str = ""
+    label: str = ""
+    icon_key: str = ""
+    clock_cx: int = 0
+    icon_cx: int = 0
+    text_x: int = 0
+    pace_x: int = 0
+    time_px: int = 0
+    pace_px: int = 0
+    label_px: int = 0
+    icon_px: int = 0
+
+
 _CLOCK_TEXT_RE = re.compile(r"^\d{1,2}(?::\d{2})+$")
 
 
@@ -691,6 +731,7 @@ def render_status_bar_image(
     text_px: int = 12,
     surface_alpha: int | None = None,
     locale: str | None = None,
+    goal_bar: StatusGoalBarSpec | None = None,
 ):
     """Render 2x-supersampled Petit Planet cozy Status Bar chrome as a PIL RGBA image.
 
@@ -865,9 +906,227 @@ def render_status_bar_image(
                     digit_cell_w=digit_cell_w, tabular=run.tabular_digits,
                 )
 
+    # Optional slim rounded Session Goal progress bar at bottom inner edge of capsule
+    if goal_bar is not None and goal_bar.track_width > 4 and goal_bar.track_height > 0:
+        tx1 = max(2, round(goal_bar.track_left * s))
+        ty1 = max(2, round(goal_bar.track_top * s))
+        tx2 = min(W - 3, round((goal_bar.track_left + goal_bar.track_width) * s))
+        ty2 = min(H - 3, round((goal_bar.track_top + goal_bar.track_height) * s))
+        tw_px = max(2, tx2 - tx1)
+        th_px = max(2, ty2 - ty1)
+        tr = max(2, th_px // 2)
+        track_fill = (255, 248, 232, 42) if is_dark else (110, 88, 66, 40)
+        track_border = (255, 236, 198, 56) if is_dark else (138, 114, 88, 62)
+        draw.rounded_rectangle(
+            (tx1, ty1, tx2, ty2),
+            radius=tr,
+            fill=track_fill,
+            outline=track_border,
+            width=max(1, round(0.65 * scale * s)),
+        )
+        clamped_ratio = max(0.0, min(1.0, float(goal_bar.ratio)))
+        if clamped_ratio > 0.0:
+            fill_w = max(th_px, round(tw_px * clamped_ratio))
+            fx2 = min(tx2, tx1 + fill_w)
+            if goal_bar.completed:
+                bar_fill = (79, 209, 148, 246) if is_dark else (43, 158, 103, 246)
+                bar_hi = (176, 245, 212, 115) if is_dark else (142, 230, 186, 100)
+            else:
+                bar_fill = (234, 179, 72, 246) if is_dark else (214, 152, 40, 246)
+                bar_hi = (255, 226, 150, 115) if is_dark else (250, 214, 128, 100)
+            draw.rounded_rectangle((tx1, ty1, fx2, ty2), radius=tr, fill=bar_fill)
+            if th_px >= 6 and (fx2 - tx1) > th_px:
+                hi_y2 = ty1 + max(1, th_px // 3)
+                draw.rounded_rectangle((tx1 + 1, ty1 + 1, fx2 - 1, hi_y2), radius=max(1, tr // 2), fill=bar_hi)
+        if goal_bar.label:
+            goal_font = _load_pil_font(round(goal_bar.label_px * s), asset_root=asset_root, bold=False, locale=locale)
+            if goal_font is not None:
+                if goal_bar.completed:
+                    lbl_col = (132, 236, 186, 255) if is_dark else (28, 126, 78, 255)
+                else:
+                    lbl_col = (248, 218, 134, 255) if is_dark else (146, 98, 16, 255)
+                g_digit_w = max(
+                    float(draw.textlength(d, font=goal_font)) if hasattr(draw, "textlength")
+                    else float(draw.textbbox((0, 0), d, font=goal_font, stroke_width=0)[2])
+                    for d in "0123456789"
+                )
+                _draw_tabular_text(
+                    draw, goal_bar.label_x * s, goal_bar.label_cy * s, goal_bar.label, goal_font, lbl_col,
+                    digit_cell_w=g_digit_w, tabular=True,
+                )
+
     final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
     if transparent_outer:
         # Exact 2x2 box-filter alpha eliminates Lanczos ringing outside rounded corners.
+        final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
+        final_img.putalpha(final_alpha)
+    return final_img
+
+
+_FARM_TIMER_ICON_FALLBACK: dict[str, str] = {
+    "fish": "fish",
+    "shore_creatures": "shellfish",
+    "insects": "insect",
+}
+
+
+def render_farm_timer_buttons_image(
+    width: int,
+    height: int,
+    buttons: Sequence[FarmTimerButtonSpec],
+    tokens: ThemeTokens,
+    *,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    locale: str | None = None,
+    transparent_outer: bool = False,
+):
+    """Render 2x-supersampled compact stopwatch buttons in Petit Planet cozy style.
+
+    Uses warm espresso/ivory/honey-gold chrome only (zero purple pixels). Active
+    buttons receive a honey-gold rim and show elapsed + pace text; idle buttons
+    show their localized fauna label.
+    """
+    if not pil_available() or width <= 0 or height <= 0:
+        return None
+    s = _SUPERSAMPLE
+    W, H = width * s, height * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    outer_bg = (0, 0, 0, 0) if transparent_outer else parse_hex_color(tokens.surface, 255)
+    canvas = Image.new("RGBA", (W, H), outer_bg)
+    draw = ImageDraw.Draw(canvas)
+
+    def _safe_hex(value: str | None, fallback: str) -> str:
+        if not value or is_purple_hex(value):
+            return fallback
+        return value
+
+    border_hex = _safe_hex(tokens.border, "#725f4e" if is_dark else "#d5c3a8")
+    pill_border_hex = _safe_hex(tokens.pill_border, "#635141" if is_dark else "#c9b596")
+    active_hex = _safe_hex(tokens.accent, "#f4ce6a" if is_dark else "#c9962a")
+    highlight_hex = _safe_hex(tokens.highlight, "#f6d469" if is_dark else "#e4b84c")
+    chip_hex = _safe_hex(
+        tokens.chip_tint_fauna,
+        _safe_hex(tokens.surface_alt, "#4a3c30" if is_dark else "#f7efe0"),
+    )
+
+    def _digit_width(font) -> float:
+        try:
+            if hasattr(draw, "textlength"):
+                return max(float(draw.textlength(d, font=font)) for d in "0123456789")
+            return max(float(draw.textbbox((0, 0), d, font=font, stroke_width=0)[2]) for d in "0123456789")
+        except Exception:
+            return float(font.size) if hasattr(font, "size") else 8.0
+
+    time_fonts: dict[int, object] = {}
+    pace_fonts: dict[int, object] = {}
+    label_fonts: dict[int, object] = {}
+
+    for button in buttons:
+        x1 = max(1, round(button.left * s))
+        y1 = max(1, round(button.top * s))
+        x2 = min(W - 2, round((button.left + button.width) * s) - 1)
+        y2 = min(H - 2, round((button.top + button.height) * s) - 1)
+        pw, ph = x2 - x1 + 1, y2 - y1 + 1
+        if pw <= 2 or ph <= 2:
+            continue
+        pr = max(2, ph // 2)
+        body_a = (206 if is_dark else 222) if transparent_outer else 255
+        base_rgba = parse_hex_color(chip_hex, body_a)
+        top_rgba = blend_rgba(parse_hex_color(tokens.surface_top, body_a), base_rgba, 0.55 if is_dark else 0.30)
+        bot_rgba = blend_rgba(parse_hex_color(tokens.surface, body_a), base_rgba, 0.70 if is_dark else 0.44)
+        pill = _rounded_vertical_gradient(pw, ph, pr, top_rgba, bot_rgba)
+        canvas.alpha_composite(pill, (x1, y1))
+        if button.active:
+            draw.rounded_rectangle(
+                (x1, y1, x2, y2),
+                radius=pr,
+                outline=parse_hex_color(active_hex, 255),
+                width=max(2, round(1.6 * scale * s)),
+            )
+            inset = max(2, round(1.6 * scale * s))
+            if pw > inset * 2 + 4 and ph > inset * 2 + 4:
+                draw.rounded_rectangle(
+                    (x1 + inset, y1 + inset, x2 - inset, y2 - inset),
+                    radius=max(1, pr - inset),
+                    outline=parse_hex_color(highlight_hex, 150),
+                    width=max(1, round(0.8 * scale * s)),
+                )
+        else:
+            draw.rounded_rectangle(
+                (x1, y1, x2, y2),
+                radius=pr,
+                outline=parse_hex_color(pill_border_hex, 140 if is_dark else 175),
+                width=max(1, round(0.8 * scale * s)),
+            )
+
+        cy = (button.top + button.height / 2.0) * s
+        icon_px = max(8, int(button.icon_px or round(12.0 * scale)))
+        clock_px = max(10, round(icon_px * 1.15))
+        if button.clock_cx > 0:
+            clock_cx = button.left + button.clock_cx
+        else:
+            clock_cx = button.left + button.height * 0.32
+        if button.icon_cx > 0:
+            icon_cx = button.left + button.icon_cx
+        else:
+            icon_cx = clock_cx + clock_px * 0.9
+        if button.text_x > 0:
+            text_x = button.left + button.text_x
+        else:
+            text_x = icon_cx + icon_px * 0.85
+        if button.pace_x > 0:
+            pace_x = button.left + button.pace_x
+        else:
+            pace_x = text_x + button.width * 0.42
+
+        _draw_cozy_sprite(
+            canvas, draw, "clock", clock_cx * s, cy, clock_px * s,
+            is_dark=is_dark, asset_root=asset_root,
+        )
+        icon_key = button.icon_key or _FARM_TIMER_ICON_FALLBACK.get(button.category, button.category)
+        _draw_cozy_sprite(
+            canvas, draw, icon_key, icon_cx * s, cy, icon_px * s,
+            is_dark=is_dark, asset_root=asset_root,
+        )
+
+        if button.active:
+            elapsed_text = button.elapsed_text or "00:00"
+            pace_text = button.pace_text or "—"
+            time_px = max(8, int(button.time_px or round(12.0 * scale)))
+            pace_px = max(8, int(button.pace_px or round(10.5 * scale)))
+            if time_px not in time_fonts:
+                time_fonts[time_px] = _load_pil_font(round(time_px * s), asset_root=asset_root, bold=False, locale=locale)
+            if pace_px not in pace_fonts:
+                pace_fonts[pace_px] = _load_pil_font(round(pace_px * s), asset_root=asset_root, bold=False, locale=locale)
+            time_font = time_fonts[time_px]
+            pace_font = pace_fonts[pace_px]
+            time_col = (249, 219, 138, 255) if is_dark else (146, 96, 14, 255)
+            pace_col = (235, 222, 192, 244) if is_dark else (112, 92, 68, 255)
+            if time_font is not None:
+                _draw_tabular_text(
+                    draw, text_x * s, cy, elapsed_text, time_font, time_col,
+                    digit_cell_w=_digit_width(time_font), tabular=True,
+                )
+            if pace_font is not None:
+                _draw_tabular_text(
+                    draw, pace_x * s, cy, pace_text, pace_font, pace_col,
+                    digit_cell_w=_digit_width(pace_font), tabular=False,
+                )
+        elif button.label:
+            label_px = max(8, int(button.label_px or round(11.0 * scale)))
+            if label_px not in label_fonts:
+                label_fonts[label_px] = _load_pil_font(round(label_px * s), asset_root=asset_root, bold=False, locale=locale)
+            label_font = label_fonts[label_px]
+            if label_font is not None:
+                _draw_tabular_text(
+                    draw, text_x * s, cy, button.label, label_font,
+                    parse_hex_color(tokens.foreground, 255),
+                    digit_cell_w=_digit_width(label_font), tabular=False,
+                )
+
+    final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
+    if transparent_outer:
         final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
         final_img.putalpha(final_alpha)
     return final_img
@@ -1907,7 +2166,9 @@ def load_crisp_icon_photo(asset_path: str, target_size: int, *, master=None, nor
 
 __all__ = [
     "ActivityChromeLayout",
+    "FarmTimerButtonSpec",
     "STATUS_CATEGORY_MANIFEST_KEYS",
+    "StatusGoalBarSpec",
     "StatusPillSpec",
     "StatusTextRun",
     "Win32LayeredSurface",
@@ -1926,6 +2187,7 @@ __all__ = [
     "register_private_font",
     "render_activity_card_image",
     "render_activity_layered_image",
+    "render_farm_timer_buttons_image",
     "render_status_bar_image",
     "resolve_status_category_icon",
     "resolve_tk_font_family",

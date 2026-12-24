@@ -129,6 +129,10 @@
     "network": {
       "value": "通信",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "効率",
+      "origin": "app_ui"
     }
   },
   "activity": {
@@ -680,6 +684,10 @@
     "kpi_empty": {
       "value": "No activity recorded in this session.",
       "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "効率",
+      "origin": "app_ui"
     }
   },
   "settings": {
@@ -1074,6 +1082,70 @@
     "game_language_hint": {
       "value": "ゲーム内言語でバナーを読み取り、常にアプリ言語で表示します。",
       "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "効率とセッション目標",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "3つの計測タイマー（魚・海辺・虫）",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "ステータスバー横に3つのタイマーボタンを表示（Alt+クリック、フォーカス奪取なし）。",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "セッション目標",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "ステータスバー内の細い進捗バー。100%達成で翡翠色に変化。",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "目標項目",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "目標数",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "適用",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "全生き物",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "魚",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "コイン",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "消費スタミナ",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "配置側",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "左側",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "右側",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "タイマーと目標",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1141,6 +1213,20 @@
     },
     "overlay_not_running": {
       "value": "オーバーレイは現在起動していません。",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}秒/匹",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}分{sec}秒/匹",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}匹",
       "origin": "app_ui"
     }
   }

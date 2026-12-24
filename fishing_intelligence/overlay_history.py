@@ -150,6 +150,7 @@ class OverlayHistory:
             self._uid_scoped_events = "accepted_events" in tables and any(
                 r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(accepted_events)")
             )
+            self._has_farm_timer_runs = "farm_timer_runs" in tables
             return
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -157,7 +158,7 @@ class OverlayHistory:
         self.connection.row_factory = sqlite3.Row
         tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         if tables - {"process_sessions", "accepted_events", "banner_continuity", "session_metrics",
-                     "status_sessions", "status_metrics", "uid_profiles"}:
+                     "status_sessions", "status_metrics", "uid_profiles", "farm_timer_runs"}:
             self.connection.close()
             raise ValueError("history path contains a different SQLite database")
         self.connection.execute("PRAGMA foreign_keys=ON")
@@ -208,6 +209,19 @@ class OverlayHistory:
                 server_region TEXT NOT NULL DEFAULT 'asia',
                 star_code TEXT
             );
+            CREATE TABLE IF NOT EXISTS farm_timer_runs (
+                run_id INTEGER PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES process_sessions(session_id),
+                uid TEXT,
+                category TEXT NOT NULL,
+                started_at TEXT NOT NULL,
+                ended_at TEXT NOT NULL,
+                duration_seconds REAL NOT NULL,
+                caught_count INTEGER NOT NULL,
+                seconds_per_catch REAL
+            );
+            CREATE INDEX IF NOT EXISTS idx_farm_timer_runs_session ON farm_timer_runs(session_id);
+            CREATE INDEX IF NOT EXISTS idx_farm_timer_runs_uid ON farm_timer_runs(uid, session_id);
         """)
         # Old receipts remain readable without guessing which day/session/UID owned them.
         with self.connection:
@@ -245,6 +259,7 @@ class OverlayHistory:
         self._uid_scoped_processes = True
         self._uid_scoped_sessions = True
         self._uid_scoped_events = True
+        self._has_farm_timer_runs = True
 
     def __enter__(self):
         return self
@@ -320,6 +335,72 @@ class OverlayHistory:
                 "UPDATE process_sessions SET end_source='exit_unavailable' "
                 "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL", (session_id,),
             )
+
+    def record_farm_timer(
+        self,
+        session: ProcessSession | str,
+        *,
+        category: str,
+        started_at: datetime,
+        ended_at: datetime,
+        duration_seconds: float,
+        caught_count: int,
+        uid: str | None = None,
+    ) -> dict:
+        """Persist one completed fauna stopwatch run scoped to ``session_id`` and optional ``uid``."""
+        valid_categories = {"fish", "shore_creatures", "insects"}
+        norm_cat = str(category or "").strip().casefold()
+        if norm_cat not in valid_categories:
+            raise ValueError(f"unsupported farm timer category: {category!r}")
+        session_id = session.session_id if isinstance(session, ProcessSession) else str(session)
+        norm_uid = _normalize_uid(uid) if uid is not None else None
+        dur = max(0.0, float(duration_seconds))
+        cnt = max(0, int(caught_count))
+        spc = round(dur / cnt, 2) if (cnt > 0 and dur > 0.0) else None
+        s_txt = utc_text(started_at)
+        e_txt = utc_text(ended_at)
+        with self.connection:
+            cur = self.connection.execute(
+                "INSERT INTO farm_timer_runs(session_id, uid, category, started_at, ended_at, "
+                "duration_seconds, caught_count, seconds_per_catch) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (session_id, norm_uid, norm_cat, s_txt, e_txt, round(dur, 2), cnt, spc),
+            )
+            run_id = int(cur.lastrowid or 0)
+        return {
+            "run_id": run_id,
+            "session_id": session_id,
+            "uid": norm_uid,
+            "category": norm_cat,
+            "started_at": s_txt,
+            "ended_at": e_txt,
+            "duration_seconds": round(dur, 2),
+            "caught_count": cnt,
+            "seconds_per_catch": spc,
+        }
+
+    def farm_timer_runs(
+        self,
+        session_id: str | None = None,
+        *,
+        uid: str | None = None,
+    ) -> list[dict]:
+        """Return persisted fauna stopwatch runs filtered by ``session_id`` and/or ``uid``."""
+        if not getattr(self, "_has_farm_timer_runs", False):
+            return []
+        clauses: list[str] = []
+        params: list[object] = []
+        if session_id is not None:
+            clauses.append("session_id=?")
+            params.append(str(session_id))
+        if uid is not None:
+            clauses.append("uid=?")
+            params.append(_normalize_uid(uid))
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self.connection.execute(
+            f"SELECT * FROM farm_timer_runs{where} ORDER BY started_at, run_id",
+            params,
+        )
+        return [dict(row) for row in rows]
 
     def sessions(self, *, recent_limit: int | None = None, uid: str | None = None) -> list[dict]:
         uid = _normalize_uid(uid)

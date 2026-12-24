@@ -15,7 +15,7 @@ import ctypes.wintypes as wintypes
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 import logging
 import logging.handlers
@@ -45,6 +45,8 @@ from .app_paths import (
 from .assets import resolve_asset_root, resolve_entity_icon
 from .hud_render import (
     ActivityChromeLayout,
+    FarmTimerButtonSpec,
+    StatusGoalBarSpec,
     StatusPillSpec,
     StatusTextRun,
     Win32LayeredSurface,
@@ -59,6 +61,7 @@ from .hud_render import (
     register_private_font,
     render_activity_card_image,
     render_activity_layered_image,
+    render_farm_timer_buttons_image,
     render_status_bar_image,
     resolve_tk_font_family,
 )
@@ -115,8 +118,11 @@ from .status_notification import (
     notification_from_snapshot_entry,
 )
 from .overlay_settings import (
+    DEFAULT_FARM_TIMER_SIDE,
     DEFAULT_PANEL_HEIGHT,
     DEFAULT_PANEL_WIDTH,
+    DEFAULT_SESSION_GOAL_METRIC,
+    DEFAULT_SESSION_GOAL_TARGET,
     DEFAULT_SETTINGS_PATH,
     DEFAULT_STATUS_BAR_HEIGHT,
     DEFAULT_STATUS_BAR_SETTINGS_PATH,
@@ -127,6 +133,9 @@ from .overlay_settings import (
     OverlaySettingsWindow,
     clamp_overlay_settings,
     default_status_bar_settings,
+    normalize_farm_timer_side,
+    normalize_session_goal_metric,
+    normalize_session_goal_target,
     safe_overlay_rect,
     safe_status_bar_rect,
     run_settings,
@@ -540,6 +549,310 @@ class OverlayLayout:
         return cls(width, height, panel, reserved, bar, scale, origin, tier, resolved_scene)
 
 
+FARM_TIMER_CATEGORIES: tuple[str, ...] = ("fish", "shore_creatures", "insects")
+
+
+def map_activity_to_farm_timer_category(
+    event_type: str | None,
+    category: str | None = None,
+) -> str | None:
+    """Map a verified local activity event to one of the 3 fauna stopwatch categories."""
+    et = str(event_type or "").strip().casefold()
+    cat = str(category or "").strip().casefold()
+    if et == "catch" or cat == "fish":
+        return "fish"
+    if et == "shellfish_pickup" or cat in {"shellfish", "sea_creatures", "shore_creatures", "shore_other", "crustacean"}:
+        return "shore_creatures"
+    if et == "insect_catch" or cat in {"insect", "insects", "bugs"}:
+        return "insects"
+    return None
+
+
+def format_timer_elapsed(seconds: float | None) -> str:
+    """Format stopwatch elapsed seconds as ``MM:SS`` (or ``H:MM:SS`` when >= 1 hour)."""
+    if seconds is None or not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not math.isfinite(seconds):
+        return "00:00"
+    total = max(0, int(seconds))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def format_pace_per_catch(
+    seconds_per_catch: float | None,
+    *,
+    locale: str = DEFAULT_LANGUAGE,
+) -> str | None:
+    """Format average time per catch: ``XX.Xs/con`` (<60s) or ``Xp YYs/con`` (>=60s)."""
+    if (
+        seconds_per_catch is None
+        or not isinstance(seconds_per_catch, (int, float))
+        or isinstance(seconds_per_catch, bool)
+        or not math.isfinite(seconds_per_catch)
+        or seconds_per_catch <= 0.0
+    ):
+        return None
+    lang = normalize_language(locale)
+    spc = float(seconds_per_catch)
+    if spc < 60.0:
+        return i18n_t("farm_rate.sec_per_catch", lang, sec=f"{spc:.1f}")
+    mins, secs = divmod(int(round(spc)), 60)
+    return i18n_t("farm_rate.min_sec_per_catch", lang, min=mins, sec=f"{secs:02d}")
+
+
+@dataclass(frozen=True, slots=True)
+class FarmTimerCompletedRun:
+    """Immutable completed fauna stopwatch run ready for SQLite persistence."""
+
+    category: str
+    started_at: datetime
+    ended_at: datetime
+    duration_seconds: float
+    caught_count: int
+    seconds_per_catch: float | None
+
+
+class FarmTimerController:
+    """Per-category fauna stopwatch state machine (Fish / Shore / Insects)."""
+
+    def __init__(self) -> None:
+        self.active_category: str | None = None
+        self.started_at: datetime | None = None
+        self.started_monotonic: float | None = None
+        self.caught_count: int = 0
+
+    def elapsed(self, now_monotonic: float) -> float:
+        if self.active_category is None or self.started_monotonic is None:
+            return 0.0
+        return max(0.0, float(now_monotonic) - float(self.started_monotonic))
+
+    def _finish_locked(self, now_wall: datetime, now_monotonic: float) -> FarmTimerCompletedRun | None:
+        if self.active_category is None or self.started_at is None or self.started_monotonic is None:
+            return None
+        dur = max(0.0, float(now_monotonic) - float(self.started_monotonic))
+        cnt = int(self.caught_count)
+        spc = round(dur / cnt, 2) if (cnt > 0 and dur > 0.0) else None
+        run = FarmTimerCompletedRun(
+            category=self.active_category,
+            started_at=self.started_at,
+            ended_at=now_wall,
+            duration_seconds=round(dur, 2),
+            caught_count=cnt,
+            seconds_per_catch=spc,
+        )
+        self.active_category = None
+        self.started_at = None
+        self.started_monotonic = None
+        self.caught_count = 0
+        return run
+
+    def toggle(
+        self,
+        category: str,
+        *,
+        now_wall: datetime,
+        now_monotonic: float,
+    ) -> FarmTimerCompletedRun | None:
+        """Start, stop, or switch stopwatch category; returns any completed run."""
+        norm = str(category or "").strip().casefold()
+        if norm not in FARM_TIMER_CATEGORIES:
+            return None
+        if self.active_category == norm:
+            return self._finish_locked(now_wall, now_monotonic)
+        completed = self._finish_locked(now_wall, now_monotonic) if self.active_category is not None else None
+        self.active_category = norm
+        self.started_at = now_wall
+        self.started_monotonic = float(now_monotonic)
+        self.caught_count = 0
+        return completed
+
+    def finish(self, *, now_wall: datetime, now_monotonic: float) -> FarmTimerCompletedRun | None:
+        """Finalize and clear any active stopwatch run (e.g. on exit/session close)."""
+        return self._finish_locked(now_wall, now_monotonic)
+
+    def record_event(self, event: ActivityEvent) -> bool:
+        """Increment ``caught_count`` when a verified local event matches the active category."""
+        if self.active_category is None or not getattr(event, "verified_local", False):
+            return False
+        mapped = map_activity_to_farm_timer_category(event.event_type, event.category)
+        if mapped != self.active_category:
+            return False
+        qty = event.quantity if (isinstance(event.quantity, int) and event.quantity > 0) else 1
+        self.caught_count += qty
+        return True
+
+    def active_display_parts(
+        self,
+        now_monotonic: float,
+        *,
+        locale: str = DEFAULT_LANGUAGE,
+    ) -> tuple[str, str]:
+        """Return ``(elapsed_mm_ss, pace_per_catch_or_dash)`` for the running timer."""
+        if self.active_category is None or self.started_monotonic is None:
+            return "", ""
+        dur = self.elapsed(now_monotonic)
+        elapsed_txt = format_timer_elapsed(dur)
+        pace_txt = (
+            format_pace_per_catch(dur / float(self.caught_count), locale=locale)
+            if (self.caught_count > 0 and dur > 0.0)
+            else None
+        )
+        return elapsed_txt, pace_txt or "—"
+
+
+def plan_farm_timer_buttons(
+    *,
+    scale: float = 1.0,
+    active_category: str | None = None,
+    elapsed_text: str = "",
+    pace_text: str = "",
+    asset_root: Path | None = None,
+    locale: str = DEFAULT_LANGUAGE,
+) -> tuple[int, int, tuple[FarmTimerButtonSpec, ...], dict[str, tuple[int, int, int, int]]]:
+    """Compute scaled geometry and hit rectangles for the 3 side stopwatch buttons."""
+    sc = max(0.55, float(scale))
+    pad = max(2, round(3.0 * sc))
+    btn_h = max(22, round(27.0 * sc))
+    gap = max(3, round(4.5 * sc))
+    icon_px = max(11, round(15.0 * sc))
+    clock_px = max(10, round(13.0 * sc))
+    time_px = max(9, round(11.5 * sc))
+    pace_px = max(8, round(10.5 * sc))
+    pad_x = max(5, round(6.5 * sc))
+    icon_gap = max(3, round(4.0 * sc))
+    text_gap = max(4, round(5.5 * sc))
+    pace_gap = max(5, round(6.5 * sc))
+
+    def _w(text: str, px: int) -> int:
+        if not text:
+            return 0
+        measured = measure_status_text_width(text, px, asset_root=asset_root, tabular=True, locale=locale)
+        return measured if measured is not None else max(12, round(len(text) * px * 0.56))
+
+    icon_map = {
+        "fish": "fish",
+        "shore_creatures": "shellfish",
+        "insects": "insect",
+    }
+    specs: list[FarmTimerButtonSpec] = []
+    hit_rects: dict[str, tuple[int, int, int, int]] = {}
+    cursor_x = pad
+    for cat in FARM_TIMER_CATEGORIES:
+        is_active = active_category == cat
+        clock_cx = pad_x + clock_px // 2
+        icon_cx = pad_x + clock_px + icon_gap + icon_px // 2
+        text_x = pad_x + clock_px + icon_gap + icon_px + text_gap
+        if is_active:
+            e_txt = elapsed_text or "00:00"
+            p_txt = pace_text or "—"
+            tw = _w(e_txt, time_px)
+            pw = _w(p_txt, pace_px)
+            pace_x = text_x + tw + pace_gap
+            btn_w = pace_x + pw + pad_x
+        else:
+            e_txt = ""
+            p_txt = ""
+            pace_x = 0
+            btn_w = pad_x + clock_px + icon_gap + icon_px + pad_x
+        spec = FarmTimerButtonSpec(
+            category=cat,
+            left=cursor_x,
+            top=pad,
+            width=btn_w,
+            height=btn_h,
+            active=is_active,
+            elapsed_text=e_txt,
+            pace_text=p_txt,
+            label="",
+            icon_key=icon_map[cat],
+            clock_cx=clock_cx,
+            icon_cx=icon_cx,
+            text_x=text_x,
+            pace_x=pace_x,
+            time_px=time_px,
+            pace_px=pace_px,
+            label_px=pace_px,
+            icon_px=icon_px,
+        )
+        specs.append(spec)
+        hit_rects[cat] = (cursor_x, pad, cursor_x + btn_w, pad + btn_h)
+        cursor_x += btn_w + gap
+    total_w = max(1, cursor_x - gap + pad)
+    total_h = btn_h + 2 * pad
+    return total_w, total_h, tuple(specs), hit_rects
+
+
+@dataclass(frozen=True, slots=True)
+class SessionGoalProgress:
+    """Verified progress snapshot for the optional Session Goal bar on the Status Bar."""
+
+    metric: str
+    current: int
+    target: int
+    ratio: float
+    completed: bool
+    label: str
+
+
+def compute_session_goal(
+    *,
+    metric: str,
+    target: int,
+    counts: Mapping[str, Any],
+    coins_total: int | None,
+    stamina_spent: int | None,
+    locale: str = DEFAULT_LANGUAGE,
+) -> SessionGoalProgress:
+    """Compute clamped progress and compact localized label for a Session Goal."""
+    norm_metric = normalize_session_goal_metric(metric)
+    norm_target = normalize_session_goal_target(target)
+    lang = normalize_language(locale)
+
+    def _count_sum(keys: tuple[str, ...]) -> int:
+        total = 0
+        for k in keys:
+            raw = str(counts.get(k, "")).strip()
+            if re.fullmatch(r"[0-9]+", raw):
+                total += int(raw)
+        return total
+
+    if norm_metric == "fish":
+        current = _count_sum(("fish",))
+    elif norm_metric == "coins":
+        current = coins_total if type(coins_total) is int and coins_total > 0 else 0
+    elif norm_metric == "stamina":
+        current = stamina_spent if type(stamina_spent) is int and stamina_spent > 0 else 0
+    else:
+        current = _count_sum(("fish", "shellfish", "sea_creatures", "insect", "insects"))
+
+    ratio = min(1.0, max(0.0, float(current) / float(norm_target)))
+    completed = current >= norm_target
+
+    def _fmt_num(val: int) -> str:
+        return f"{val:,}".replace(",", ".") if lang == "vi" else f"{val:,}"
+
+    if norm_metric == "coins":
+        if lang == "vi":
+            label = f"{_fmt_num(current)}/{_fmt_num(norm_target)} xu"
+        else:
+            label = f"{_fmt_num(current)}/{_fmt_num(norm_target)} {i18n_t('status_bar.coins', lang)}"
+    elif norm_metric == "stamina":
+        label = f"⚡ {_fmt_num(current)}/{_fmt_num(norm_target)}"
+    else:
+        label = f"{_fmt_num(current)}/{_fmt_num(norm_target)}"
+
+    return SessionGoalProgress(
+        metric=norm_metric,
+        current=current,
+        target=norm_target,
+        ratio=ratio,
+        completed=completed,
+        label=label,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class StatusSections:
     """Typed status-bar contract; each section has an independent source.
@@ -551,6 +864,7 @@ class StatusSections:
     clock: str = "not_observed"
     playtime: str = "not_observed"
     playtime_today: str = "not_observed"
+    elapsed_seconds: float | None = None
     stamina_spent: int | None = None
     stamina_current: int | None = None
     stamina_spent_today: int | None = None
@@ -618,6 +932,7 @@ class OverlayViewModel:
     activity_monitor_elapsed: str = "not_observed"
     activity_playtime: str = "not_observed"
     activity_playtime_today: str = "not_observed"
+    activity_elapsed_seconds: float | None = None
     activity_clock: str = "not_observed"
     activity_lifetime: str = "unavailable"
     activity_counts: Mapping[str, str] = field(default_factory=dict)
@@ -813,6 +1128,11 @@ class OverlayViewModel:
             activity_monitor_elapsed=str(dashboard.get("monitor_session_elapsed", dashboard.get("elapsed", "not_observed"))),
             activity_playtime=str(dashboard.get("playtime", "not_observed")),
             activity_playtime_today=str(dashboard.get("playtime_today", "not_observed")),
+            activity_elapsed_seconds=(
+                float(dashboard["elapsed_seconds"])
+                if isinstance(dashboard.get("elapsed_seconds"), (int, float)) and not isinstance(dashboard.get("elapsed_seconds"), bool)
+                else None
+            ),
             activity_clock=str(dashboard.get("clock", "not_observed")),
             activity_lifetime=str(dashboard.get("lifetime", "unavailable")),
             activity_counts=dict(dashboard.get("counts", {})),
@@ -831,6 +1151,11 @@ class OverlayViewModel:
                 clock=str(dashboard.get("clock", "not_observed")),
                 playtime=str(dashboard.get("playtime", "not_observed")),
                 playtime_today=str(dashboard.get("playtime_today", "not_observed")),
+                elapsed_seconds=(
+                    float(dashboard["elapsed_seconds"])
+                    if isinstance(dashboard.get("elapsed_seconds"), (int, float)) and not isinstance(dashboard.get("elapsed_seconds"), bool)
+                    else None
+                ),
                 stamina_spent=(dashboard.get("stamina", {}) or {}).get(
                     "spent_today", (dashboard.get("stamina", {}) or {}).get("spent")
                 ),
@@ -909,6 +1234,7 @@ class OverlayRender:
     # hosts must not reflow chips between these sections.  The flat
     # ``status_chips`` tuple above remains for older non-Tk consumers.
     status_rows: tuple[tuple[tuple[str, str, str, str], ...], ...] = ()
+    goal_progress: SessionGoalProgress | None = None
 
     def to_text(self) -> str:
         return "\n".join(self.logical_lines or self.lines)
@@ -1466,6 +1792,9 @@ class StatusBarRenderer:
         show_gather_row: bool = True,
         gather_categories: Mapping[str, bool] | None = None,
         locale: str = DEFAULT_LANGUAGE,
+        session_goal_enabled: bool = False,
+        session_goal_metric: str = DEFAULT_SESSION_GOAL_METRIC,
+        session_goal_target: int = DEFAULT_SESSION_GOAL_TARGET,
     ) -> OverlayRender:
         bar = self.layout.status_bar or Rect(0, 0, 0, 0)
         lang = normalize_language(locale)
@@ -1559,10 +1888,23 @@ class StatusBarRenderer:
         rows = tuple(row for row in (tuple(system_row), fauna_row, gather_row) if row)
         chips = tuple(chip for row in rows for chip in row)
         summaries = tuple(f"{label} {value}" for _, label, _, value in chips)
+        goal_progress = (
+            compute_session_goal(
+                metric=session_goal_metric,
+                target=session_goal_target,
+                counts=counts,
+                coins_total=coins_total if type(coins_total) is int else None,
+                stamina_spent=spent if type(spent) is int else None,
+                locale=lang,
+            )
+            if session_goal_enabled
+            else None
+        )
         return OverlayRender(bar, self.layout.reserved, summaries, summaries, "status_bar", chips,
                              accent=None,
                              status_notification=None,
-                             scale=self.layout.scale, status_rows=rows)
+                             scale=self.layout.scale, status_rows=rows,
+                             goal_progress=goal_progress)
 
 
 # Keep the public renderer name focused on the compact fishing surface.  The
@@ -1841,14 +2183,28 @@ def _single_overlay(kernel32, user32):
 _WM_ERASEBKGND = 0x0014
 _WM_MOUSEACTIVATE = 0x0021
 _WM_DISPLAYCHANGE = 0x007E
+_WM_NCHITTEST = 0x0084
+_WM_LBUTTONDOWN = 0x0201
+_WM_LBUTTONUP = 0x0202
 _WM_DPICHANGED = 0x02E0
 _MA_NOACTIVATE = 3
+_HTTRANSPARENT = -1
+_HTCLIENT = 1
 _GWLP_WNDPROC = -4
 _WNDPROC_TYPE = ctypes.WINFUNCTYPE(
     ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
 )
 _NOACTIVATE_SUBCLASSES: dict[int, tuple[object, int]] = {}
 _DISPLAY_CHANGE_CALLBACKS: dict[int, Callable[[], None]] = {}
+_CLICKABLE_HITTEST_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[int, int], None]]] = {}
+
+
+def _unpack_lparam_xy(lparam: int) -> tuple[int, int]:
+    """Decode signed 16-bit (x, y) coordinates from a Win32 LPARAM."""
+    raw = int(lparam)
+    x = ctypes.c_short(raw & 0xFFFF).value
+    y = ctypes.c_short((raw >> 16) & 0xFFFF).value
+    return int(x), int(y)
 
 
 def _install_noactivate_wndproc(
@@ -1856,23 +2212,30 @@ def _install_noactivate_wndproc(
     user32=None,
     *,
     on_display_change: Callable[[], None] | None = None,
+    hit_test_client: Callable[[int, int], bool] | None = None,
+    on_client_click: Callable[[int, int], None] | None = None,
 ) -> bool:
-    """Subclass an overlay HWND for no-activate, zero-erase-flicker, and display/DPI sync.
+    """Subclass an overlay HWND for no-activate, zero-erase-flicker, display sync, and optional Alt+Click.
 
     - ``WM_MOUSEACTIVATE`` -> ``MA_NOACTIVATE`` (never steals focus from game)
     - ``WM_ERASEBKGND`` -> ``1`` (prevents Tk/Windows background erase flashes on layered HWNDs)
     - ``WM_DISPLAYCHANGE`` / ``WM_DPICHANGED`` -> invokes optional ``on_display_change`` callback
+    - Optional ``hit_test_client`` + ``on_client_click``: allows Alt+Click on the 3 side
+      stopwatch buttons without ``WS_EX_TRANSPARENT`` and without stealing focus from the game.
     """
     if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
         return False
     if on_display_change is not None:
         _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
+    if hit_test_client is not None and on_client_click is not None:
+        _CLICKABLE_HITTEST_HANDLERS[hwnd] = (hit_test_client, on_client_click)
     if hwnd in _NOACTIVATE_SUBCLASSES:
         return True
     try:
         u32 = user32 or _private_win32_dll("user32")
         set_ptr = getattr(u32, "SetWindowLongPtrW", None) or getattr(u32, "SetWindowLongW", None)
         call_prev = getattr(u32, "CallWindowProcW", None)
+        screen_to_client = getattr(u32, "ScreenToClient", None)
         if set_ptr is None or call_prev is None:
             return False
         ptr_t = ctypes.c_ssize_t if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
@@ -1880,6 +2243,9 @@ def _install_noactivate_wndproc(
         set_ptr.restype = ptr_t
         call_prev.argtypes = (ptr_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         call_prev.restype = ctypes.c_ssize_t
+        if screen_to_client is not None:
+            screen_to_client.argtypes = (wintypes.HWND, ctypes.c_void_p)
+            screen_to_client.restype = wintypes.BOOL
 
         holder: list[int] = [0]
 
@@ -1889,6 +2255,31 @@ def _install_noactivate_wndproc(
                 return _MA_NOACTIVATE
             if msg == _WM_ERASEBKGND:
                 return 1
+            if msg == _WM_NCHITTEST:
+                handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
+                if handlers is not None and screen_to_client is not None:
+                    hit_fn, _click_fn = handlers
+                    sx, sy = _unpack_lparam_xy(lparam)
+                    pt = _Point(sx, sy)
+                    if screen_to_client(wintypes.HWND(h), ctypes.byref(pt)):
+                        try:
+                            return _HTCLIENT if hit_fn(int(pt.x), int(pt.y)) else _HTTRANSPARENT
+                        except Exception:
+                            return _HTTRANSPARENT
+                    return _HTTRANSPARENT
+            if msg == _WM_LBUTTONDOWN:
+                if int(h) in _CLICKABLE_HITTEST_HANDLERS:
+                    return 0
+            if msg == _WM_LBUTTONUP:
+                handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
+                if handlers is not None:
+                    _hit_fn, click_fn = handlers
+                    cx, cy = _unpack_lparam_xy(lparam)
+                    try:
+                        click_fn(cx, cy)
+                    except Exception:
+                        pass
+                    return 0
             if msg in (_WM_DISPLAYCHANGE, _WM_DPICHANGED):
                 cb = _DISPLAY_CHANGE_CALLBACKS.get(int(h))
                 if cb is not None:
@@ -1915,6 +2306,7 @@ def _remove_noactivate_wndproc(hwnd: int | None, user32=None) -> bool:
     if not isinstance(hwnd, int):
         return False
     _DISPLAY_CHANGE_CALLBACKS.pop(hwnd, None)
+    _CLICKABLE_HITTEST_HANDLERS.pop(hwnd, None)
     if hwnd not in _NOACTIVATE_SUBCLASSES:
         return False
     _cb, prev = _NOACTIVATE_SUBCLASSES.pop(hwnd)
@@ -2071,15 +2463,16 @@ def _show_windows_overlay(
     *,
     per_pixel_alpha: bool = False,
     show_window: bool = True,
+    clickable: bool = False,
 ) -> tuple[int, int]:
     """Style Tk's outer HWND while hidden, then optionally show it without activation.
 
     When ``per_pixel_alpha`` is True, ``SetLayeredWindowAttributes`` is skipped
     so the layered HWND remains eligible for true 32-bit premultiplied BGRA
-    ``UpdateLayeredWindow(ULW_ALPHA)`` compositing.  When ``show_window`` is
-    False, styles are applied while hidden so the caller can paint the first
-    atomic ``UpdateLayeredWindow`` frame BEFORE calling ``_reveal_windows_overlay``
-    (zero first-frame blank/stale flash!).
+    ``UpdateLayeredWindow(ULW_ALPHA)`` compositing.  When ``clickable`` is True
+    (3-button side stopwatch dock), ``WS_EX_TRANSPARENT`` is omitted so Alt+Click
+    hits the 3 buttons directly while ``WS_EX_NOACTIVATE`` + ``MA_NOACTIVATE``
+    keeps game focus 100% untouched.
     """
     root.update_idletasks()
     child = root.winfo_id()
@@ -2094,8 +2487,14 @@ def _show_windows_overlay(
     user32.SetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LONG)
     user32.SetWindowLongW.restype = wintypes.LONG
     current = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
-    user32.SetWindowLongW(hwnd, _GWL_EXSTYLE, current | _INPUT_PASSTHROUGH)
-    if user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & _INPUT_PASSTHROUGH != _INPUT_PASSTHROUGH:
+    if clickable:
+        desired_bits = _EX_LAYERED | _EX_TOOLWINDOW | _EX_NOACTIVATE
+        target_style = (current & ~_EX_TRANSPARENT) | desired_bits
+    else:
+        desired_bits = _INPUT_PASSTHROUGH
+        target_style = current | desired_bits
+    user32.SetWindowLongW(hwnd, _GWL_EXSTYLE, target_style)
+    if user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & desired_bits != desired_bits:
         raise OverlayUnavailable("Windows did not apply the overlay input styles")
     _install_noactivate_wndproc(hwnd, user32)
 
@@ -2106,10 +2505,10 @@ def _show_windows_overlay(
             raise OverlayUnavailable("Windows could not apply the requested opacity")
     if not show_window:
         return hwnd, int(user32.GetWindowLongW(hwnd, _GWL_EXSTYLE))
-    return _reveal_windows_overlay(root, hwnd, user32)
+    return _reveal_windows_overlay(root, hwnd, user32, clickable=clickable)
 
 
-def _reveal_windows_overlay(root, hwnd: int, user32) -> tuple[int, int]:
+def _reveal_windows_overlay(root, hwnd: int, user32, *, clickable: bool = False) -> tuple[int, int]:
     """Reveal an already-styled (and pre-painted) overlay HWND without activation."""
     user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
     user32.GetWindowLongW.restype = wintypes.LONG
@@ -2121,8 +2520,10 @@ def _reveal_windows_overlay(root, hwnd: int, user32) -> tuple[int, int]:
     if not user32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, 0x0073):
         raise OverlayUnavailable("Windows could not show the overlay without activation")
     style = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
-    if style & _REQUIRED_EXSTYLE != _REQUIRED_EXSTYLE:
-        if (style & _INPUT_PASSTHROUGH) == _INPUT_PASSTHROUGH and not (style & _EX_TOPMOST):
+    required = (_EX_LAYERED | _EX_TOOLWINDOW | _EX_NOACTIVATE | _EX_TOPMOST) if clickable else _REQUIRED_EXSTYLE
+    base_bits = (_EX_LAYERED | _EX_TOOLWINDOW | _EX_NOACTIVATE) if clickable else _INPUT_PASSTHROUGH
+    if style & required != required:
+        if (style & base_bits) == base_bits and not (style & _EX_TOPMOST):
             try:
                 root.attributes("-topmost", True)
                 root.update_idletasks()
@@ -2130,7 +2531,7 @@ def _reveal_windows_overlay(root, hwnd: int, user32) -> tuple[int, int]:
                 pass
             user32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, 0x0033)
             style = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
-    if style & _REQUIRED_EXSTYLE != _REQUIRED_EXSTYLE:
+    if style & required != required:
         raise OverlayUnavailable(
             f"Windows did not retain the required overlay styles "
             f"(got=0x{style & 0xFFFFFFFF:08X} required=0x{_REQUIRED_EXSTYLE:08X})"
@@ -2949,6 +3350,16 @@ class DesktopOverlay:
         self._status_layered_image = None
         self._status_layered_key: object = None
         self._status_per_pixel_active = False
+        self._farm_timer_controller = FarmTimerController()
+        self._farm_timer_layered_surface = Win32LayeredSurface()
+        self._farm_timer_layered_image = None
+        self._farm_timer_layered_key: object = None
+        self._farm_timer_native_hwnd: int | None = None
+        self._farm_timer_native_rect: tuple[int, int, int, int] | None = None
+        self._farm_timer_visible = False
+        self._farm_timer_per_pixel_active = False
+        self._farm_timer_hit_rects: dict[str, tuple[int, int, int, int]] = {}
+        self._farm_timer_last_tick_sec: int | None = None
         self._status_current_alpha = 0.0
         self._status_clock_after_id = None
         self._last_status_tick_key: tuple[int | None, str | None] | None = None
@@ -3112,6 +3523,30 @@ class DesktopOverlay:
             borderwidth=0,
         )
         self._status_canvas.pack(fill="both", expand=True)
+        # Dedicated clickable (NO WS_EX_TRANSPARENT, YES WS_EX_NOACTIVATE + MA_NOACTIVATE)
+        # side stopwatch dock so holding Alt + clicking Fish/Shore/Insects toggles timers
+        # instantly without stealing focus from Petit Planet.
+        self._farm_timer_root = tk.Toplevel(self.root)
+        self._farm_timer_root.withdraw()
+        self._farm_timer_root.protocol("WM_DELETE_WINDOW", self.stop)
+        self._farm_timer_root.title("Petit Planet Farm Timers")
+        self._farm_timer_root.overrideredirect(True)
+        self._farm_timer_root.resizable(False, False)
+        if sys.platform != "win32":
+            self._farm_timer_root.attributes("-topmost", True)
+        self._farm_timer_canvas = tk.Canvas(
+            self._farm_timer_root,
+            width=1,
+            height=1,
+            background=self._theme_tokens.surface,
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        self._farm_timer_canvas.pack(fill="both", expand=True)
+        self._farm_timer_canvas.bind(
+            "<ButtonRelease-1>",
+            lambda ev: self._handle_farm_timer_client_click(int(getattr(ev, "x", -1)), int(getattr(ev, "y", -1))),
+        )
         return canvas
 
     def _show(self) -> None:
@@ -3343,6 +3778,7 @@ class DesktopOverlay:
             self._status_anim_bottom_y = None
             self._status_applied_region = None
             self._status_current_alpha = 0.0
+        self._sync_farm_timer_dock()
 
     def _cancel_after(self, attr_name: str) -> None:
         after_id = getattr(self, attr_name, None)
@@ -3644,6 +4080,13 @@ class DesktopOverlay:
         else:
             hwnd = getattr(self, "_status_native_hwnd", None)
             _apply_native_window_bounds(hwnd, sx, cur_y, sw, sh)
+        if getattr(self, "_farm_timer_visible", False):
+            ft_rect = getattr(self, "_farm_timer_native_rect", None)
+            ft_hwnd = getattr(self, "_farm_timer_native_hwnd", None)
+            ft_surf = getattr(self, "_farm_timer_layered_surface", None)
+            if ft_rect is not None and ft_surf is not None and isinstance(ft_hwnd, int) and ft_hwnd > 0 and ft_surf.ready:
+                ft_y = round(cur_bottom) - int(ft_rect[3])
+                ft_surf.update_transform(ft_hwnd, int(ft_rect[0]), ft_y, alpha=self._status_master_alpha(alpha))
         if progress >= 1.0:
             self._status_anim_bottom_y = float(anim["target_bottom"])
             self._status_slide_anim = None
@@ -3743,6 +4186,214 @@ class DesktopOverlay:
                 self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
             finally:
                 self._status_visible = False
+        self._hide_farm_timer_dock()
+
+    def _hide_farm_timer_dock(self) -> None:
+        """Withdraw only the clickable 3-button side stopwatch dock."""
+        ft_root = getattr(self, "_farm_timer_root", None)
+        if ft_root is not None:
+            try:
+                self._withdraw(ft_root, getattr(self, "_farm_timer_native_hwnd", None))
+            except Exception:
+                pass
+        self._farm_timer_visible = False
+        self._farm_timer_native_rect = None
+
+    def _farm_timer_hit_test(self, cx: int, cy: int) -> bool:
+        """Return True if client coordinate ``(cx, cy)`` lands on one of the 3 stopwatch buttons."""
+        for x1, y1, x2, y2 in getattr(self, "_farm_timer_hit_rects", {}).values():
+            if x1 <= cx <= x2 and y1 <= cy <= y2:
+                return True
+        return False
+
+    def _farm_timer_category_at(self, cx: int, cy: int) -> str | None:
+        for cat, (x1, y1, x2, y2) in getattr(self, "_farm_timer_hit_rects", {}).items():
+            if x1 <= cx <= x2 and y1 <= cy <= y2:
+                return cat
+        return None
+
+    def _schedule_farm_timer_client_click(self, cx: int, cy: int) -> None:
+        """Dispatch Win32 WndProc click onto the Tk main thread without blocking WndProc."""
+        if getattr(self, "_stopped", False):
+            return
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            try:
+                root.after(0, lambda x=int(cx), y=int(cy): self._handle_farm_timer_client_click(x, y))
+                return
+            except Exception:
+                pass
+        self._handle_farm_timer_client_click(int(cx), int(cy))
+
+    def _handle_farm_timer_client_click(self, cx: int, cy: int) -> str | None:
+        cat = self._farm_timer_category_at(cx, cy)
+        if cat is None:
+            return None
+        self._on_farm_timer_click(cat)
+        return cat
+
+    def _persist_farm_timer_run(self, run: FarmTimerCompletedRun | None) -> bool:
+        if run is None:
+            return False
+        history = getattr(self, "_history", None)
+        session = getattr(self, "_process_session", None)
+        recorder = getattr(history, "record_farm_timer", None)
+        if history is None or session is None or not callable(recorder):
+            return False
+        if run.duration_seconds < 0.5 and run.caught_count == 0:
+            return False
+        active_uid = getattr(self, "_active_uid", None)
+        try:
+            recorder(
+                session,
+                category=run.category,
+                started_at=run.started_at,
+                ended_at=run.ended_at,
+                duration_seconds=run.duration_seconds,
+                caught_count=run.caught_count,
+                uid=active_uid,
+            )
+            return True
+        except Exception:
+            _LOG.debug("farm timer run persistence skipped", exc_info=True)
+            return False
+
+    def _finalize_farm_timer(self) -> FarmTimerCompletedRun | None:
+        controller = getattr(self, "_farm_timer_controller", None)
+        if controller is None or controller.active_category is None:
+            return None
+        run = controller.finish(now_wall=utcnow(), now_monotonic=self._now_monotonic())
+        self._persist_farm_timer_run(run)
+        self._farm_timer_last_tick_sec = None
+        return run
+
+    def _on_farm_timer_click(self, category: str) -> FarmTimerCompletedRun | None:
+        """Toggle or switch one of the 3 fauna stopwatches without stealing game focus."""
+        controller = getattr(self, "_farm_timer_controller", None)
+        if controller is None:
+            controller = self._farm_timer_controller = FarmTimerController()
+        completed = controller.toggle(
+            category,
+            now_wall=utcnow(),
+            now_monotonic=self._now_monotonic(),
+        )
+        if completed is not None:
+            self._persist_farm_timer_run(completed)
+        self._farm_timer_last_tick_sec = None
+        self._sync_farm_timer_dock()
+        return completed
+
+    def _sync_farm_timer_dock(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
+        """Render and atomically position/show/hide the 3-button side stopwatch dock."""
+        ft_root = getattr(self, "_farm_timer_root", None)
+        if ft_root is None or getattr(self, "_stopped", False):
+            return
+        status_cfg = getattr(self, "status_settings", None)
+        enabled = bool(getattr(status_cfg, "show_farm_rate_on_status", False)) if status_cfg is not None else False
+        status_rect = getattr(self, "_status_native_rect", None)
+        status_visible = bool(getattr(self, "_status_visible", False))
+        if not enabled or not status_visible or status_rect is None:
+            if getattr(self, "_farm_timer_visible", False):
+                self._hide_farm_timer_dock()
+            return
+
+        if layout is None:
+            last = getattr(self, "_last_view", None)
+            layout = last[0] if (last is not None and last[0] is not None) else None
+        scale = float(layout.scale if layout is not None else getattr(self, "_card_scale", 1.0))
+        origin_x = int(layout.origin[0]) if layout is not None else 0
+        screen_w = int(layout.screen_width) if layout is not None else 1920
+
+        controller = getattr(self, "_farm_timer_controller", None)
+        active_cat = controller.active_category if controller is not None else None
+        now_mono = self._now_monotonic() if now is None else float(now)
+        ui_locale = self._active_app_language()
+        elapsed_txt, pace_txt = (
+            controller.active_display_parts(now_mono, locale=ui_locale)
+            if (controller is not None and active_cat is not None)
+            else ("", "")
+        )
+        side = normalize_farm_timer_side(getattr(status_cfg, "farm_timer_side", DEFAULT_FARM_TIMER_SIDE))
+        status_tokens = resolve_theme(getattr(status_cfg, "theme", "system"))
+        asset_root = getattr(self, "_asset_root", None)
+
+        dw, dh, buttons, hit_rects = plan_farm_timer_buttons(
+            scale=scale,
+            active_category=active_cat,
+            elapsed_text=elapsed_txt,
+            pace_text=pace_txt,
+            asset_root=asset_root,
+            locale=ui_locale,
+        )
+        self._farm_timer_hit_rects = hit_rects
+
+        sx, sy, sw, sh = status_rect
+        cur_bottom = getattr(self, "_status_anim_bottom_y", None)
+        anchor_bottom = round(cur_bottom) if cur_bottom is not None else (sy + sh)
+        gap = max(5, round(8.0 * scale))
+        dx = (sx - gap - dw) if side == "left" else (sx + sw + gap)
+        if screen_w > 0:
+            dx = max(origin_x + 4, min(origin_x + screen_w - dw - 4, dx))
+        dy = anchor_bottom - dh
+        self._farm_timer_native_rect = (int(dx), int(dy), int(dw), int(dh))
+
+        cache_key = (
+            dw, dh, active_cat, elapsed_txt, pace_txt, side,
+            status_tokens, round(scale, 3), ui_locale,
+        )
+        if cache_key != getattr(self, "_farm_timer_layered_key", None) or getattr(self, "_farm_timer_layered_image", None) is None:
+            img = render_farm_timer_buttons_image(
+                dw, dh, buttons, status_tokens,
+                scale=scale,
+                asset_root=asset_root,
+                locale=ui_locale,
+                transparent_outer=True,
+            )
+            self._farm_timer_layered_image = img
+            self._farm_timer_layered_key = cache_key
+
+        img = getattr(self, "_farm_timer_layered_image", None)
+        status_opacity = float(getattr(status_cfg, "opacity", 0.80))
+        master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+
+        if sys.platform == "win32" and img is not None:
+            user32 = _private_win32_dll("user32")
+            surface = getattr(self, "_farm_timer_layered_surface", None)
+            if not getattr(self, "_farm_timer_visible", False):
+                hwnd, _ = _show_windows_overlay(
+                    ft_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=True,
+                )
+                _install_noactivate_wndproc(
+                    hwnd,
+                    user32,
+                    on_display_change=self._on_display_change,
+                    hit_test_client=self._farm_timer_hit_test,
+                    on_client_click=self._schedule_farm_timer_client_click,
+                )
+                _apply_display_affinity(
+                    hwnd,
+                    bool(getattr(status_cfg, "exclude_from_capture", True)),
+                    user32,
+                )
+                self._farm_timer_native_hwnd = hwnd
+                self._farm_timer_per_pixel_active = True
+                if surface is not None:
+                    surface.commit(hwnd, img, int(dx), int(dy), alpha=master_alpha, content_key=cache_key)
+                _reveal_windows_overlay(ft_root, hwnd, user32, clickable=True)
+                self._farm_timer_visible = True
+            else:
+                hwnd = getattr(self, "_farm_timer_native_hwnd", None)
+                if surface is not None and isinstance(hwnd, int) and hwnd > 0:
+                    surface.commit(hwnd, img, int(dx), int(dy), alpha=master_alpha, content_key=cache_key)
+        else:
+            ft_root.geometry(f"{dw}x{dh}+{int(dx)}+{int(dy)}")
+            if hasattr(self, "_farm_timer_canvas"):
+                self._farm_timer_canvas.configure(width=dw, height=dh)
+            if not getattr(self, "_farm_timer_visible", False):
+                ft_root.deiconify()
+                self._farm_timer_visible = True
+        if active_cat is not None and controller is not None:
+            self._farm_timer_last_tick_sec = int(controller.elapsed(now_mono))
 
     def _hide_activity(self) -> None:
         """Withdraw only the activity card; keep the independent status bar."""
@@ -4683,6 +5334,9 @@ class DesktopOverlay:
             status_render = self._render_status_model(layout, view)
             self._draw_status(status_render)
             self._position_status_bar(layout)
+            self._sync_farm_timer_dock(layout)
+        elif getattr(self, "_farm_timer_visible", False):
+            self._hide_farm_timer_dock()
         if (hasattr(self, "_canvas")
                 and getattr(self, "settings", OverlaySettings()).visible
                 and not getattr(self, "_activity_idle_hidden", False)):
@@ -4705,12 +5359,18 @@ class DesktopOverlay:
         status_cfg = getattr(self, "status_settings", None)
         show_gather = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
+        goal_enabled = bool(getattr(status_cfg, "session_goal_enabled", False)) if status_cfg is not None else False
+        goal_metric = getattr(status_cfg, "session_goal_metric", DEFAULT_SESSION_GOAL_METRIC) if status_cfg is not None else DEFAULT_SESSION_GOAL_METRIC
+        goal_target = getattr(status_cfg, "session_goal_target", DEFAULT_SESSION_GOAL_TARGET) if status_cfg is not None else DEFAULT_SESSION_GOAL_TARGET
         lang = self._active_app_language()
         return StatusBarRenderer(layout).render(
             view,
             show_gather_row=show_gather,
             gather_categories=gather_cats,
             locale=lang,
+            session_goal_enabled=goal_enabled,
+            session_goal_metric=goal_metric,
+            session_goal_target=goal_target,
         )
 
     def _draw_status(self, render: OverlayRender) -> None:
@@ -4729,7 +5389,10 @@ class DesktopOverlay:
         # Strict NO PURPLE BAR invariant: Status Bar chrome/accent must never
         # resolve to any purple color even if an unexpected accent is supplied.
         safe_accent = None if is_purple_hex(render.accent) else render.accent
-        cache_key = (lane.width, lane.height, render.scale, bar_rows, safe_accent, status_tokens, ui_font, ui_locale)
+        cache_key = (
+            lane.width, lane.height, render.scale, bar_rows, safe_accent,
+            status_tokens, ui_font, ui_locale, render.goal_progress,
+        )
         if cache_key == getattr(self, "_status_draw_key", None):
             return
         canvas = self._status_canvas
@@ -4835,9 +5498,19 @@ class DesktopOverlay:
             icon_text_gap = max(3, round(5.0 * scale)) if not attempt else max(2, round(3.0 * scale))
             fauna_gap = max(8, round(15.0 * scale)) if not attempt else max(4, round(7.0 * scale))
             gather_gap = max(6, round(13.0 * scale)) if not attempt else max(4, round(5.5 * scale))
+            reserved_goal_h = (
+                (max(3, round(4.0 * scale)) + max(12, round(15.0 * scale)))
+                if render.goal_progress is not None
+                else 0
+            )
+            plan_lane = (
+                replace(lane, height=max(18, lane.height - reserved_goal_h))
+                if reserved_goal_h > 0 and lane.height > reserved_goal_h + 18
+                else lane
+            )
 
             bar_plan = _status_plan(
-                bar_rows, lane, *self._status_metrics[fonts],
+                bar_rows, plan_lane, *self._status_metrics[fonts],
                 bar_pad_x, gap, compact, pad_y=pad_y, outer_pad=outer_pad,
                 sprite_px=sprite_px, charm_px=charm_px, row_gap=row_gap,
                 fauna_gap=fauna_gap, gather_gap=gather_gap, icon_text_gap=icon_text_gap,
@@ -4845,6 +5518,16 @@ class DesktopOverlay:
                 gem_gap=gem_gap, tier_gap=tier_gap,
                 require_icons=(not compact and density >= 0.74),
             )
+            if not bar_plan and plan_lane is not lane and attempt == len(attempts) - 1:
+                bar_plan = _status_plan(
+                    bar_rows, lane, *self._status_metrics[fonts],
+                    bar_pad_x, gap, compact, pad_y=pad_y, outer_pad=outer_pad,
+                    sprite_px=sprite_px, charm_px=charm_px, row_gap=row_gap,
+                    fauna_gap=fauna_gap, gather_gap=gather_gap, icon_text_gap=icon_text_gap,
+                    charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
+                    gem_gap=gem_gap, tier_gap=tier_gap,
+                    require_icons=False,
+                )
             if not bar_plan:
                 continue
             selected = (
@@ -4866,7 +5549,51 @@ class DesktopOverlay:
         measure_text = self._status_metrics[sel_fonts][0]
 
         width, height, bar_planned = bar_plan
-        single_bar_pill = len(bar_planned) == 1 and len(bar_planned[0][0]) == 1
+        goal_bar_spec: StatusGoalBarSpec | None = None
+        goal_prog = render.goal_progress
+        if goal_prog is not None:
+            goal_strip_h = max(12, round(15.0 * scale))
+            goal_top_gap = max(3, round(4.0 * scale))
+            extra_goal_h = goal_top_gap + goal_strip_h
+            if height + extra_goal_h <= lane.height:
+                goal_label_px = max(8, round(10.5 * scale))
+                measured_glw = (
+                    measure_status_text_width(
+                        goal_prog.label, goal_label_px, asset_root=asset_root, tabular=True, locale=ui_locale,
+                    )
+                    if use_cute_pil
+                    else None
+                )
+                goal_label_w = measured_glw if measured_glw is not None else measure_text(goal_prog.label)
+                pad_x_goal = outer_pad + max(4, round(6.0 * scale))
+                label_gap = max(6, round(8.0 * scale))
+                min_track_w = max(56, round(86.0 * scale))
+                min_goal_w = (2 * pad_x_goal) + min_track_w + label_gap + goal_label_w
+                if width < min_goal_w and lane.width >= min_goal_w:
+                    width = min_goal_w
+                elif width < min_goal_w:
+                    width = min(lane.width, max(width, min_goal_w))
+                strip_cy = float(height - outer_pad + goal_top_gap) + (goal_strip_h / 2.0)
+                height += extra_goal_h
+                track_h = max(4, round(5.5 * scale))
+                label_x = max(pad_x_goal + 24 + label_gap, width - pad_x_goal - goal_label_w)
+                track_left = pad_x_goal
+                track_w = max(20, label_x - label_gap - track_left)
+                track_top = round(strip_cy - (track_h / 2.0))
+                goal_bar_spec = StatusGoalBarSpec(
+                    track_left=track_left,
+                    track_top=track_top,
+                    track_width=track_w,
+                    track_height=track_h,
+                    ratio=goal_prog.ratio,
+                    completed=goal_prog.completed,
+                    label=goal_prog.label,
+                    label_x=label_x,
+                    label_cy=strip_cy,
+                    label_px=goal_label_px,
+                )
+
+        single_bar_pill = len(bar_planned) == 1 and len(bar_planned[0][0]) == 1 and goal_bar_spec is None
         bar_radius = (height // 2) if single_bar_pill else min(round(14 * render.scale), height // 2)
         bar_capsule = (0, 0, width, height, bar_radius)
 
@@ -4990,6 +5717,7 @@ class DesktopOverlay:
                 text_runs=tuple(layered_text_runs),
                 text_px=text_px,
                 locale=ui_locale,
+                goal_bar=goal_bar_spec,
             )
             self._status_layered_key = cache_key
             if (sys.platform == "win32"
@@ -5012,6 +5740,7 @@ class DesktopOverlay:
                 bar_capsule=bar_capsule,
                 asset_root=asset_root,
                 row_dividers=tuple(row_dividers),
+                goal_bar=goal_bar_spec,
             )
             bg_photo = pil_to_photoimage(bg_pil, master=getattr(self, "status_root", None))
         else:
@@ -5343,6 +6072,7 @@ class DesktopOverlay:
         if current == old:
             self._ledger.status_session_id = status_id
             return False
+        self._finalize_farm_timer()
         self._ledger.rollover_server_day(current, status_id)
         self._clear_current_status()
         _LOG.info("status_session_rollover old_server_day=%s new_server_day=%s", old, current)
@@ -5400,6 +6130,7 @@ class DesktopOverlay:
             "monitor_session_elapsed": duration(elapsed) if session or history is None else "unavailable",
             "playtime": duration(process_elapsed) if has_process_clock else "not_observed",
             "playtime_today": today,
+            "elapsed_seconds": max(0.0, float(process_elapsed)) if has_process_clock else None,
             "clock": local_at.strftime("%H:%M:%S"),
             "lifetime": getattr(self, "_lifetime", None),
             "counts": counts,
@@ -5827,6 +6558,8 @@ class DesktopOverlay:
                     self._withdraw(self.root, getattr(self, "_native_hwnd", None))
                     self._visible = False
                     self._card_available = False
+                if getattr(self, "_farm_timer_visible", False):
+                    self._hide_farm_timer_dock()
                 cur_fade = getattr(self, "_status_fade_anim", None)
                 if not (isinstance(cur_fade, dict) and cur_fade.get("hide_on_complete")):
                     cur_alpha = float(getattr(self, "_status_current_alpha", 0.0))
@@ -6171,7 +6904,11 @@ class DesktopOverlay:
         return True
 
     def _on_accepted_activity(self, event: ActivityEvent) -> None:
-        """Enrich accepted local activity asynchronously, never as event input."""
+        """Update active fauna stopwatch (if running) and trigger optional Gameta enrichment."""
+        controller = getattr(self, "_farm_timer_controller", None)
+        if controller is not None and controller.record_event(event):
+            if getattr(self, "_farm_timer_visible", False):
+                self._sync_farm_timer_dock()
         manager = getattr(self, "gameta_refresh", None)
         if manager is None or getattr(self, "_stopped", False):
             return
@@ -6983,7 +7720,16 @@ class DesktopOverlay:
                 or display_changed
             )
         )
+        ft_controller = getattr(self, "_farm_timer_controller", None)
+        ft_ticked = bool(
+            ft_controller is not None
+            and ft_controller.active_category is not None
+            and getattr(self, "_farm_timer_visible", False)
+            and int(ft_controller.elapsed(now_mono)) != getattr(self, "_farm_timer_last_tick_sec", None)
+        )
         if clock_stamp is None and not playtime_rolled and not stamina_changed and not bounds_changed:
+            if ft_ticked:
+                self._sync_farm_timer_dock(layout, now=now_mono)
             return
         stamp = (
             clock_stamp
@@ -7004,6 +7750,7 @@ class DesktopOverlay:
         self._last_status_tick_key = (play_sec, dashboard.get("clock"))
         self._draw_status(self._render_status_model(layout, view))
         self._position_status_bar(layout)
+        self._sync_farm_timer_dock(layout, now=now_mono)
         card = None
         if (bounds_changed
                 and getattr(self, "_visible", False)
@@ -7156,6 +7903,7 @@ class DesktopOverlay:
         try:
             ended = process.exit_time()
             if ended is not None:
+                self._finalize_farm_timer()
                 self._history.finish(self._process_session, ended, self._clock(), source="win32_process_exit")
         except (OSError, sqlite3.Error):
             _LOG.exception("process exit metadata unavailable on shutdown")
@@ -7165,6 +7913,7 @@ class DesktopOverlay:
     def stop(self) -> None:
         if self._stopped:
             return
+        self._finalize_farm_timer()
         self._stopped = True
         self._cancel_status_clock_timer()
         with ExitStack() as cleanup:
@@ -7175,11 +7924,16 @@ class DesktopOverlay:
                 cleanup.callback(self._activity_layered_surface.close)
             if getattr(self, "_status_layered_surface", None) is not None:
                 cleanup.callback(self._status_layered_surface.close)
+            if getattr(self, "_farm_timer_layered_surface", None) is not None:
+                cleanup.callback(self._farm_timer_layered_surface.close)
             cleanup.callback(self.root.destroy)
             if hasattr(self, "status_root"):
                 cleanup.callback(self.status_root.destroy)
+            if hasattr(self, "_farm_timer_root"):
+                cleanup.callback(self._farm_timer_root.destroy)
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_native_hwnd", None))
             capture = getattr(self.observer, "_capture", None)
             if getattr(capture, "close", None) is not None:
                 cleanup.callback(capture.close)
