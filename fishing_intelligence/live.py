@@ -75,6 +75,16 @@ _VALID_ROI_ANCHORS = frozenset({
 })
 
 
+def _unity_ui_scale(width: int, height: int) -> float:
+    """Petit Planet Unity CanvasScaler (1920x1080, ScreenMatchMode.Expand) scale factor.
+
+    Empirically verified on live 2560x1600 (16:10 -> 1.3333) and 1280x720
+    (16:9 -> 0.6667, exact 0.50x ratio to 2560x1600 across Esc, Q/C/Enter,
+    banner stack, stamina gauge/digits, food count, and UID watermark).
+    """
+    return min(width / 1920.0, height / 1080.0)
+
+
 @dataclass(frozen=True, slots=True)
 class RegionOfInterest:
     """A semantic ROI, optionally defined in a reference coordinate space.
@@ -82,8 +92,8 @@ class RegionOfInterest:
     ``rect`` is ``(x, y, width, height)``.  With ``reference_size`` it is
     scaled to the live frame; without it, coordinates are already pixels.
     When ``anchor`` is specified alongside ``reference_size``, coordinates are
-    mapped with uniform Unity-style UI scale ``min(W / ref_w, H / ref_h)``
-    pinned to that viewport edge/corner/center so HUD ROIs stay aligned across
+    mapped with Petit Planet's Unity ``Expand(1920x1080)`` UI scale pinned to
+    that viewport edge/corner/center so HUD ROIs stay pixel-accurate across
     16:10, 16:9 (720p/900p/1080p/2K/4K), 21:9 ultrawide, and custom windows.
     This is deliberately metadata-only: no game asset or template is bundled.
     """
@@ -136,21 +146,25 @@ class RegionOfInterest:
         x, y, width, height = self.rect
         if self.anchor is not None and self.reference_size is not None:
             ref_width, ref_height = self.reference_size
-            scale = min(frame_width / ref_width, frame_height / ref_height)
+            scale = _unity_ui_scale(frame_width, frame_height) / _unity_ui_scale(ref_width, ref_height)
             if self.anchor in {"top_right", "bottom_right"}:
-                x = round(frame_width - (ref_width - x) * scale)
+                x0 = frame_width - (ref_width - x) * scale
             elif self.anchor in {"bottom_center", "center"}:
-                x = round(frame_width / 2.0 + (x - ref_width / 2.0) * scale)
+                x0 = frame_width / 2.0 + (x - ref_width / 2.0) * scale
             else:
-                x = round(x * scale)
+                x0 = x * scale
             if self.anchor in {"bottom_left", "bottom_right", "bottom_center"}:
-                y = round(frame_height - (ref_height - y) * scale)
+                y0 = frame_height - (ref_height - y) * scale
             elif self.anchor in {"center_left", "center"}:
-                y = round(frame_height / 2.0 + (y - ref_height / 2.0) * scale)
+                y0 = frame_height / 2.0 + (y - ref_height / 2.0) * scale
             else:
-                y = round(y * scale)
-            width = max(1, round(width * scale))
-            height = max(1, round(height * scale))
+                y0 = y * scale
+            x1 = x0 + width * scale
+            y1 = y0 + height * scale
+            x = round(x0)
+            y = round(y0)
+            width = max(1, round(x1) - x)
+            height = max(1, round(y1) - y)
         elif self.normalized_rect is not None:
             nx, ny, nw, nh = self.normalized_rect
             x = round(nx * frame_width)
@@ -260,15 +274,19 @@ def _uid_watermark_present(frame: CaptureFrame) -> bool:
     b, g, r = crop.transpose(2, 0, 1)
     low = np.minimum(np.minimum(b, g), r)
     high = np.maximum(np.maximum(b, g), r)
-    light = (low >= 165) & (high.astype(np.int16) - low.astype(np.int16) <= 55)
+    small_strip = rect[3] <= 22
+    min_luma = 145 if small_strip else 165
+    min_ratio = 0.002 if small_strip else 0.008
+    min_trans = 4 if small_strip else 6
+    light = (low >= min_luma) & (high.astype(np.int16) - low.astype(np.int16) <= 55)
     light_ratio = float(light.mean())
-    if not (0.008 <= light_ratio <= 0.35):
+    if not (min_ratio <= light_ratio <= 0.35):
         return False
     gap = max(1, round(rect[2] / 90))
     if gap >= crop.shape[1]:
         return False
     transitions = (light[:, :-gap] ^ light[:, gap:]).sum(axis=1)
-    return bool(np.count_nonzero(transitions >= 6) >= max(2, round(rect[3] * 0.14)))
+    return bool(np.count_nonzero(transitions >= min_trans) >= max(2, round(rect[3] * 0.14)))
 
 # Petit Planet renders a MAXIMUM of 2 simultaneous left-side reward banners
 # (Slot 1 & Slot 2). Calibrated directly from live 16:10 gameplay captures
@@ -1099,6 +1117,24 @@ def _main_shortcuts(frame: CaptureFrame) -> int:
     return sum(_button_caption(frame, key) for key in _GAMEPLAY_KEYS)
 
 
+def _main_hud_present(frame: CaptureFrame, shortcut_count: int | None = None) -> bool:
+    """Confirm open-world gameplay HUD even when a top-left FPS overlay covers Esc.
+
+    Requires either ``Esc`` + at least 2 of ``Q/C/Enter``, OR all 3 bottom-left
+    gameplay keycaps (``Q``, ``C``, ``Enter``) together with the bottom-right
+    UID watermark (and never when the NPC/dialogue open-hand button is active).
+    Always run after ``_blocking_menu(frame)``.
+    """
+    count = _main_shortcuts(frame) if shortcut_count is None else shortcut_count
+    if count >= 2 and _button_caption(frame, _ESC_KEY):
+        return True
+    return (
+        count == len(_GAMEPLAY_KEYS)
+        and _uid_watermark_present(frame)
+        and GameplaySurfaceGate._TAB_ICON.inspect(frame).kind != "interaction"
+    )
+
+
 def _chat_surface(frame: CaptureFrame) -> bool:
     """The full contacts screen overlays the reward rows. Never OCR contacts."""
     if frame.payload is None or frame.pixel_format != "BGRA32" or min(frame.width, frame.height) < 180:
@@ -1161,7 +1197,7 @@ def _dialogue_glyphs(frame, panel):
     # crop contains toolbar/ability headers and world scenery. Native rewards
     # occupy the separate left 2-slot banner lane.
     if _supports_reward_ribbon(frame) and (
-        _button_caption(frame, _ESC_KEY) or GameplaySurfaceGate._precision_farming_landmarks(frame)
+        _main_hud_present(frame) or GameplaySurfaceGate._precision_farming_landmarks(frame)
     ):
         return False
     x, y, w, h = panel
@@ -1187,10 +1223,9 @@ def _pending_reward_rows(frame: CaptureFrame) -> tuple[int, float]:
     """Return an occupancy mask and a ranking hint, never an event."""
     if frame.width < 320 or frame.height < 180 or _blocking_menu(frame):
         return 0, 0.
-    is_16_10 = _uses_reward_ribbon(frame)
     ribbon = _supports_reward_ribbon(frame)
-    rows = _STACKED_BANNER_ROWS_16_10 if is_16_10 else _STACKED_BANNER_ROWS_16_9
-    reference = (2560, 1600) if is_16_10 else DEFAULT_REFERENCE_SIZE
+    rows = _STACKED_BANNER_ROWS_16_10 if ribbon else _STACKED_BANNER_ROWS_16_9
+    reference = (2560, 1600) if ribbon else DEFAULT_REFERENCE_SIZE
     mask = 0
     score = 0.
     for index, row in enumerate(rows):
@@ -1447,7 +1482,7 @@ class _GraphicsCaptureStream:
                     self._sample_fast_stamina(hint)
                     # Fast downsampled pixel-diff on the left banner stack ROI:
                     # skips redundant full row scoring when idle & pixels unchanged.
-                    stack_roi = (_BANNER_STACK_DIFF_16_10 if _uses_reward_ribbon(hint) else _BANNER_STACK_DIFF_16_9).for_frame(hint)
+                    stack_roi = (_BANNER_STACK_DIFF_16_10 if _supports_reward_ribbon(hint) else _BANNER_STACK_DIFF_16_9).for_frame(hint)
                     stack_crop = _bgr(hint, stack_roi)[::4, ::4, :]
                     stack_digest = hashlib.blake2s(stack_crop.tobytes(), digest_size=12).digest()
                     if self._last_rows == 0 and stack_digest == self._stack_digest:
@@ -1479,7 +1514,7 @@ class _GraphicsCaptureStream:
                 self.latest_dock_tier = detect_status_dock_tier(hint)
                 self.latest_dock_monotonic = now
                 self._sample_fast_stamina(hint)
-                stack_roi = (_BANNER_STACK_DIFF_16_10 if _uses_reward_ribbon(hint) else _BANNER_STACK_DIFF_16_9).for_frame(hint)
+                stack_roi = (_BANNER_STACK_DIFF_16_10 if _supports_reward_ribbon(hint) else _BANNER_STACK_DIFF_16_9).for_frame(hint)
                 stack_crop = _bgr(hint, stack_roi)[::4, ::4, :]
                 stack_digest = hashlib.blake2s(stack_crop.tobytes(), digest_size=12).digest()
                 if self._last_rows == 0 and stack_digest == self._stack_digest:
@@ -2397,7 +2432,7 @@ class GameplaySurfaceGate:
             self.reset()
             return GameplaySurfaceEvidence(False, 0., 0., 0, f"{menu} controls visible", tool_kind=menu)
         shortcut_count = _main_shortcuts(frame)
-        if shortcut_count < 2 or not _button_caption(frame, _ESC_KEY):
+        if not _main_hud_present(frame, shortcut_count):
             # Precision Farming ("Trồng Trọt Chính Xác") hides Q/C/Enter and
             # moves Esc to the top-right beside [X], replacing the bottom bar
             # with the 7-slot farming hotbar and left tool rail. Keep Status Bar
@@ -2475,7 +2510,7 @@ def share_prompt_present(frame: CaptureFrame) -> bool:
     if (frame.payload is None or frame.pixel_format != "BGRA32"
             or frame.width < 320 or frame.height < 180):
         return False
-    if not _button_caption(frame, _ESC_KEY) or _main_shortcuts(frame) < 2:
+    if not _main_hud_present(frame):
         return False
     import numpy as np
     for keycap_roi, text_roi in _SHARE_PROMPT_CANDIDATES:
@@ -3902,7 +3937,7 @@ class LiveCatchPanelAdapter:
         else:
             gameplay_hud = bool(
                 ribbon and not action
-                and ((_main_shortcuts(frame) >= 2 and _button_caption(frame, _ESC_KEY))
+                and (_main_hud_present(frame)
                      or GameplaySurfaceGate._precision_farming_landmarks(frame))
             )
         min_single_line_conf = 0.85 if vowel_repaired else 0.72
@@ -4000,7 +4035,7 @@ class LiveCatchPanelAdapter:
             if source.name not in {"catch_result_lower_left", "catch_result_panel"}:
                 rois.append(source)
                 continue
-            if _uses_reward_ribbon(frame):
+            if _supports_reward_ribbon(frame):
                 rows = _STACKED_BANNER_ROWS_16_10
                 reference = (2560, 1600)
             else:

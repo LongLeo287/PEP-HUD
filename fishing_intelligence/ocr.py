@@ -332,10 +332,11 @@ class HsvStaminaOcr:
         digits: list[str] = []
         min_corr = 1.0
         min_margin = 1.0
+        min_glyph_h = max(6, min(8, round(band.shape[0] * 0.25)))
         for x0, x1 in runs:
             sub = band[:, x0:x1]
             ry = np.nonzero(sub.any(axis=1))[0]
-            if len(ry) < 8:
+            if len(ry) < min_glyph_h:
                 return None, 0.0, f"{mode}:short-glyph"
             gy0, gy1 = int(ry[0]), int(ry[-1]) + 1
             glyph = sub[gy0:gy1, :]
@@ -387,11 +388,12 @@ class HsvStaminaOcr:
         white = (mx >= 0.76) & (df <= 0.25 * mx)
 
         templates, aspect_ref = self._ensure_templates()
+        min_px = max(14, min(36, round(36 * (arr.shape[0] * arr.shape[1]) / (54 * 82))))
         o_cnt = int(orange.sum())
         w_cnt = int(white.sum())
-        if o_cnt >= 36 and o_cnt >= w_cnt:
+        if o_cnt >= min_px and o_cnt >= w_cnt:
             return self._classify_mask(orange, "orange", templates, aspect_ref)
-        if w_cnt >= 36:
+        if w_cnt >= min_px:
             text, conf, info = self._classify_mask(white, "white", templates, aspect_ref)
             if text is not None:
                 return text, conf, info
@@ -400,7 +402,7 @@ class HsvStaminaOcr:
             # fallback, while still refusing uniform glare/snow.
             if info.endswith(":flood") or ":bad-h:" in info:
                 tight = (mx >= 0.87) & (df <= 0.14 * mx)
-                if int(tight.sum()) >= 36 and float(tight.mean()) <= 0.40:
+                if int(tight.sum()) >= min_px and float(tight.mean()) <= 0.40:
                     t_text, t_conf, t_info = self._classify_mask(tight, "white-tight", templates, aspect_ref)
                     if t_text is not None:
                         return t_text, t_conf, t_info
