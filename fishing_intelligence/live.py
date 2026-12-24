@@ -968,6 +968,38 @@ def _ribbon_score(frame: CaptureFrame, row: tuple[int, int, int, int]) -> float:
     return float(min(detail, .25) * ink.mean() * paper_ratio)
 
 
+def _stroke_filtered_glyph_ink(bgr):
+    """Return foreground banner glyph ink mask, rejecting wide bright waves/snow/scenery.
+
+    Real banner lettering consists of crisp bright neutral strokes bordered on
+    both left and right by darker ribbon backdrop within ``±half`` pixels
+    horizontally. Broad bright patches (ocean foam, snowbanks, sunlit walls,
+    bright NPC clothes) passing behind the translucent ribbon tail lack dark
+    backdrop on both sides and are excluded so moving scenery never shifts
+    ``x_max`` or triggers false re-arm pulses.
+    """
+    import numpy as np
+
+    b = bgr[:, :, 0]
+    g = bgr[:, :, 1]
+    r = bgr[:, :, 2]
+    low_ch = np.minimum(np.minimum(b, g), r)
+    high_ch = np.maximum(np.maximum(b, g), r)
+    raw = (low_ch >= 205) & ((high_ch.astype(np.int16) - low_ch.astype(np.int16)) <= 45)
+    if not raw.any():
+        return raw
+    w = raw.shape[1]
+    half = max(6, round(w * 0.042))
+    dark = low_ch < 175
+    padded = np.pad(dark.astype(np.int16), ((0, 0), (half, half)), mode="constant", constant_values=0)
+    csum = np.empty((dark.shape[0], padded.shape[1] + 1), dtype=np.int16)
+    csum[:, 0] = 0
+    np.cumsum(padded, axis=1, out=csum[:, 1:])
+    has_left_dark = (csum[:, half:half + w] - csum[:, :w]) > 0
+    has_right_dark = (csum[:, 2 * half + 1:2 * half + 1 + w] - csum[:, half + 1:half + 1 + w]) > 0
+    return raw & has_left_dark & has_right_dark
+
+
 def _same_sliding_label(old, new) -> bool:
     """Only suppress OCR for a translated copy of already-read lettering."""
     import numpy as np
@@ -4278,6 +4310,7 @@ class LiveCatchPanelAdapter:
             self._slot_ink_telemetry[slot_name] = {
                 "present": True,
                 "pulse_armed": False,
+                "pulse_reasons": set(),
                 "absent_pulse": False,
                 "absent_frames": 0,
                 "absent_since": None,
@@ -4289,9 +4322,11 @@ class LiveCatchPanelAdapter:
                 "last_seen_y": y_center,
                 "last_seen_count": count,
                 "last_seen_mono": monotonic,
+                "last_committed_cid": None,
             }
             return False, metrics
         pulse = bool(state.get("pulse_armed", False))
+        reasons = state.setdefault("pulse_reasons", set())
         roi_w, roi_h = max(1, roi_rect[2]), max(1, roi_rect[3])
         rest_x = int(state.get("resting_x_max", x_max))
         rest_y = float(state.get("resting_y", y_center))
@@ -4331,16 +4366,19 @@ class LiveCatchPanelAdapter:
             and monotonic is not None
             and 0.0 <= (float(monotonic) - float(last_epoch_at)) < 0.60
         )
-        motion_pulse = bool(
-            (sliding_edge and not in_initial_settle)
-            or (x_max - rest_x) <= -left_jump_thresh
-            or mid_scroll
-            or fade_dip
-            or (retained_ratio <= 0.58 and not rightward_settle_only)
-        )
-        if motion_pulse:
+        if sliding_edge and not in_initial_settle:
+            reasons.add("slide")
             pulse = True
-        elif not state.get("present", False) or state.get("absent_pulse", False):
+        if mid_scroll:
+            reasons.add("scroll")
+            pulse = True
+        if fade_dip:
+            reasons.add("fade")
+            pulse = True
+        if (x_max - rest_x) <= -left_jump_thresh or (retained_ratio <= 0.58 and not rightward_settle_only):
+            reasons.add("drift")
+            pulse = True
+        if not state.get("present", False) or state.get("absent_pulse", False):
             abs_since = state.get("absent_since")
             abs_elapsed = (
                 (float(monotonic) - float(abs_since))
@@ -4355,6 +4393,7 @@ class LiveCatchPanelAdapter:
                 and count >= int(0.80 * rest_ink)
             )
             if not brief_unchanged_flicker:
+                reasons.add("absent")
                 pulse = True
         # Settlement Gate: only hold genuinely mid-motion frames inside a
         # continuous live stream (active vertical scroll away from rest_y OR
@@ -4391,6 +4430,8 @@ class LiveCatchPanelAdapter:
         sliding_edge: bool,
         monotonic: float | None,
         visual_shift_continuation: bool = False,
+        canonical_id: str | None = None,
+        saturated_stack: bool = False,
     ) -> None:
         if not slot_name.startswith("activity_banner_row_"):
             return
@@ -4404,14 +4445,21 @@ class LiveCatchPanelAdapter:
                     state["resting_ink"] = metrics["count"]
                     state["resting_mask"] = metrics.get("mask")
                 state["pulse_armed"] = False
+                state.setdefault("pulse_reasons", set()).clear()
                 state["last_epoch_at"] = monotonic
+                if canonical_id:
+                    state["last_committed_cid"] = canonical_id
             return
         if state is None or sliding_edge:
             return
+        reasons: set[str] = state.setdefault("pulse_reasons", set())
         if visual_shift_continuation:
             # Slot 2 visually matches the exact icon + item that just shifted
             # up from Slot 1: absorb any motion pulse without bumping epoch.
             state["pulse_armed"] = False
+            reasons.clear()
+            if canonical_id:
+                state["last_committed_cid"] = canonical_id
             if metrics is not None:
                 state["resting_x_max"] = metrics["x_max"]
                 state["resting_y"] = metrics["y_center"]
@@ -4419,6 +4467,27 @@ class LiveCatchPanelAdapter:
                 state["resting_mask"] = metrics.get("mask")
             return
         if state.get("pulse_armed"):
+            # Wave/Snow/Camera-proof Anti-Dup Guard: when a continuous single
+            # non-saturated slot still shows the exact same item with NO real
+            # absence gap, NO left-edge slide-in, NO vertical scroll, and NO
+            # circular icon change, pure background pixel drift ("drift") or
+            # transient single-slot contrast jitter must NEVER bump slot_epochs
+            # into a false x2 (fixes live Nhánh San Hô / Cua Mặt Trăng / Cua Hoàng Đạo x2).
+            prev_cid = state.get("last_committed_cid")
+            same_continuous_item = bool(canonical_id and prev_cid and canonical_id == prev_cid)
+            genuine_rearm = bool(
+                (reasons & {"absent", "slide", "scroll", "icon_change"})
+                or ("fade" in reasons and saturated_stack)
+            )
+            if same_continuous_item and not genuine_rearm:
+                state["pulse_armed"] = False
+                reasons.clear()
+                if metrics is not None:
+                    state["resting_x_max"] = metrics["x_max"]
+                    state["resting_y"] = metrics["y_center"]
+                    state["resting_ink"] = metrics["count"]
+                    state["resting_mask"] = metrics.get("mask")
+                return
             # Require ink recovery before locking a new settled epoch so mid-fade
             # frames don't emit early before the new banner has landed.
             rest_ink = max(1, int(state.get("resting_ink", 1)))
@@ -4434,12 +4503,17 @@ class LiveCatchPanelAdapter:
                 self._slot_epochs[slot_name] = self._slot_epochs.get(slot_name, 1) + 1
                 state["last_epoch_at"] = monotonic
             state["pulse_armed"] = False
+            reasons.clear()
+            if canonical_id:
+                state["last_committed_cid"] = canonical_id
             if metrics is not None:
                 state["resting_x_max"] = metrics["x_max"]
                 state["resting_y"] = metrics["y_center"]
                 state["resting_ink"] = metrics["count"]
                 state["resting_mask"] = metrics.get("mask")
         elif metrics is not None:
+            if canonical_id:
+                state["last_committed_cid"] = canonical_id
             # Gently track resting position as an entering banner finishes sliding right.
             if int(metrics["x_max"]) > int(state.get("resting_x_max", 0)):
                 state["resting_x_max"] = metrics["x_max"]
@@ -4614,14 +4688,12 @@ class LiveCatchPanelAdapter:
                 # Use a luminance-neutral bright low-saturation glyph mask so
                 # icy-blue snow tint and HDR shifts never fracture glyph ink.
                 # Always measure foreground glyph telemetry on the pure text
-                # lane (excluding the circular icon disc) so vertical scroll &
-                # fade-dip detection are never drowned out by badge pixels.
+                # lane (excluding the circular icon disc) using stroke-edge
+                # filtering so wide moving beach waves/snowbanks/NPCs in the
+                # translucent tail never distort x_max or trigger false re-arms.
                 import numpy as np
                 ink_rect = _ribbon_row_rect(frame, rect, "name")
-                b, g, r = _bgr(frame, ink_rect).transpose(2, 0, 1)
-                low_ch = np.minimum(np.minimum(b, g), r)
-                high_ch = np.maximum(np.maximum(b, g), r)
-                ink = (low_ch >= 205) & ((high_ch.astype(np.int16) - low_ch.astype(np.int16)) <= 45)
+                ink = _stroke_filtered_glyph_ink(_bgr(frame, ink_rect))
                 slot_pulse_armed, slot_ink_metrics = self._inspect_slot_ink_pulse(
                     roi.name, ink, ink_rect,
                     sliding_edge=true_left_edge_slide,
@@ -4637,6 +4709,7 @@ class LiveCatchPanelAdapter:
                             st = self._slot_ink_telemetry.get(roi.name)
                             if st is not None:
                                 st["pulse_armed"] = True
+                                st.setdefault("pulse_reasons", set()).add("icon_change")
                 # Slot Settlement / Sharpness Gate: hold off OCR and event
                 # publication on mid-slide, mid-scroll, or mid-fade frames so
                 # blurred/partial glyphs never pollute Activity Overlay or Status Bar.
@@ -4943,11 +5016,17 @@ class LiveCatchPanelAdapter:
                     visual_shift_continuation = True
                     self._diag_visual_slot_shifts += 1
             if local and ribbon and has_text_evidence and not action_text and (ocr_confidence or 0) >= (0.85 if vowel_repaired else 0.72):
+                saturated_stack = bool(
+                    len(self._prev_local_ribbons) >= 2
+                    or sum(1 for st in self._slot_ink_telemetry.values() if st.get("present")) >= 2
+                )
                 self._commit_slot_epoch(
                     roi.name, slot_ink_metrics,
                     sliding_edge=true_left_edge_slide,
                     monotonic=frame.captured_monotonic,
                     visual_shift_continuation=visual_shift_continuation,
+                    canonical_id=canonical if isinstance(canonical, str) else None,
+                    saturated_stack=saturated_stack,
                 )
                 if isinstance(canonical, str) and canonical and live_icon_vec is not None:
                     self._slot_icon_sigs[roi.name] = (canonical, live_icon_vec, frame.captured_monotonic)

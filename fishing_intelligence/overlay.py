@@ -6030,7 +6030,29 @@ class DesktopOverlay:
                                  normalize_ocr_text(panel.activity_action), event.banner_id)
                 elif idx in recognized_fauna and fauna_queue is not None:
                     if idx not in new_fauna_by_idx:
-                        # Stationary fauna slot already accounted for in queue
+                        # Stationary fauna slot already accounted for in queue.
+                        # Radiant / New Codex upgrade mode: if a clearer tier or
+                        # New Codex tag arrives on the same visible slot 1-2
+                        # frames later, upgrade metadata in place WITHOUT
+                        # incrementing any counters.
+                        cand_ev = recognized_fauna[idx]
+                        upgraded = self._ledger.upgrade_active_metadata(
+                            cand_ev.canonical_id,
+                            tier=cand_ev.tier,
+                            quality_class=cand_ev.quality_class,
+                            tier_color=cand_ev.tier_color,
+                            tier_field=cand_ev.tier_field,
+                            tier_source_value=cand_ev.tier_source_value,
+                            is_new_codex=bool(
+                                cand_ev.is_new_codex
+                                or (isinstance(panel.signal_evidence, Mapping)
+                                    and bool(panel.signal_evidence.get("is_new_codex")))
+                            ),
+                        )
+                        if upgraded is not None:
+                            self._catch_retention.record(upgraded)
+                            self._publish_notification(notification_from_event(upgraded))
+                            accepted_new_activity = True
                         state = "result"
                         continue
                     restored_fence = (

@@ -19,6 +19,7 @@ from enum import Enum
 from typing import Any, Mapping, Protocol
 
 from .database import CHANGE_CATEGORIES, LocalDatabase
+from .ocr_corrections import normalize_banner_ocr_variants
 
 
 def normalize_ocr_text(value: str | None) -> str:
@@ -487,12 +488,19 @@ class CatchPanelRecognizer:
         if not normalized:
             return []
         self._rows_for_name(normalized, allow_vowel_repair=False)
+        found: dict[str, str] = {}
+        for variant in normalize_banner_ocr_variants(value):
+            v_norm = normalize_ocr_text(variant)
+            for row in self._rows_for_name(v_norm, allow_vowel_repair=False):
+                found.setdefault(str(row["canonical_id"]), str(row["canonical_name"]))
         rows = _candidate_vowel_drop_matches(
             normalized,
             getattr(self, "_catch_vowel_index", ()),
             getattr(self, "_invalid_catch_ids", frozenset()),
         )
-        return [(str(r["canonical_id"]), str(r["canonical_name"])) for r in rows]
+        for r in rows:
+            found.setdefault(str(r["canonical_id"]), str(r["canonical_name"]))
+        return list(found.items())
 
     def resolve_catalog_name(self, value: str | None) -> str | None:
         """Resolve a read-only observed label to one canonical catalog name.
@@ -626,6 +634,15 @@ class CatchPanelRecognizer:
             return [] if matches.keys() & self._invalid_catch_ids else list(matches.values())
         if not allow_vowel_repair:
             return []
+        # Curated fail-closed OCR glyph/word repair (requires unique verified
+        # catalog hit + >=0.85 confidence + Icon CV cross-verification).
+        corrected_hits: dict[str, dict[str, Any]] = {}
+        for variant in normalize_banner_ocr_variants(normalized_name):
+            for key in sorted(_comparison_keys(variant)):
+                corrected_hits.update(self._catch_lookup.get(key, {}))
+        if len(corrected_hits) == 1 and not (corrected_hits.keys() & self._invalid_catch_ids):
+            row = next(iter(corrected_hits.values()))
+            return [{**row, "_vowel_repaired": True, "_ocr_corrected": True}]
         return _unique_vowel_drop_match(
             normalized_name,
             getattr(self, "_catch_vowel_index", ()),

@@ -46,6 +46,7 @@ hiddenimports: list[str] = [
     "fishing_intelligence.live",
     "fishing_intelligence.hud_render",
     "fishing_intelligence.icon_matcher",
+    "fishing_intelligence.ocr_corrections",
     "fishing_intelligence.ui_theme",
     "fishing_intelligence.updater",
     "fishing_intelligence.i18n",

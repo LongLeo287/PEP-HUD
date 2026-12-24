@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone, tzinfo
 import math
 import os
@@ -23,6 +23,7 @@ from .catch_panel import (
     _unique_vowel_drop_match,
 )
 from .database import CHANGE_CATEGORIES
+from .ocr_corrections import normalize_banner_ocr_variants
 
 
 ACTIVITY_LABELS = {
@@ -538,6 +539,7 @@ class ActivityEvent:
     availability_constraints: tuple[str, ...] = ()
     quality_class: str | None = None
     sell_value: int | None = None
+    is_new_codex: bool = False
 
     def __post_init__(self) -> None:
         # Old receipts may carry catalogue rarity. Gather and coin pickups never use it.
@@ -690,6 +692,16 @@ class ActivityBannerRecognizer:
             return {COIN_PICKUP_CANONICAL_ID: dict(_VERIFIED_COIN_ROW)}
         if not allow_vowel_repair or not label:
             return {}
+        # Curated fail-closed OCR glyph/word repair (requires unique verified
+        # catalog hit + >=0.85 confidence + Icon CV cross-verification).
+        corrected_hits: dict[str, dict] = {}
+        for variant in normalize_banner_ocr_variants(label):
+            for key in _tokens(variant):
+                for cid, row in self._names.get(key, {}).items():
+                    corrected_hits[cid] = row
+        if len(corrected_hits) == 1 and not (corrected_hits.keys() & self._ambiguous):
+            cid, row = next(iter(corrected_hits.items()))
+            return {cid: {**row, "_vowel_repaired": True, "_ocr_corrected": True}}
         repaired = _unique_vowel_drop_match(label, self._vowel_index, self._ambiguous)
         if len(repaired) == 1:
             row = repaired[0]
@@ -711,8 +723,14 @@ class ActivityBannerRecognizer:
         if not label or not label.strip():
             return []
         self._refresh_index()
+        found: dict[str, str] = {}
+        for variant in normalize_banner_ocr_variants(label.strip()):
+            for cid, row in self._matches(variant, allow_vowel_repair=False).items():
+                found.setdefault(str(cid), str(row["canonical_name"]))
         rows = _candidate_vowel_drop_matches(label.strip(), self._vowel_index, self._ambiguous)
-        return [(str(r["canonical_id"]), str(r["canonical_name"])) for r in rows]
+        for r in rows:
+            found.setdefault(str(r["canonical_id"]), str(r["canonical_name"]))
+        return list(found.items())
 
     @staticmethod
     def _gather_categories(row: dict, names=()) -> set[str]:
@@ -1213,6 +1231,78 @@ class ActivityLedger:
                 self.quantities[key] += event.quantity
             if tier:
                 self.tier_counts[key][tier] += item_quantity
+
+    _TIER_RANK = {None: 0, "grey": 1, "purple": 2, "gold": 3, "vivid": 4}
+
+    def upgrade_active_metadata(
+        self,
+        canonical_id: str,
+        *,
+        tier: str | None = None,
+        quality_class: str | None = None,
+        tier_color: str | None = None,
+        tier_field: str | None = None,
+        tier_source_value: str | None = None,
+        is_new_codex: bool = False,
+    ) -> ActivityEvent | None:
+        """Upgrade tier/quality or New Codex metadata on the active fauna event in-place.
+
+        Never increments ``event_count``, ``counts``, ``status_counts``, or
+        ``coins``. When a visible banner reveals a higher verified tier
+        (e.g. ``None/grey -> purple -> gold -> vivid``/Radiant) or New Codex
+        flag 1-2 frames after initial admission, re-buckets the existing item's
+        tier count cleanly in place so it never double-counts.
+        """
+        cur = self.last_event
+        if (
+            cur is None
+            or cur.canonical_id != canonical_id
+            or cur.event_type in GATHER_EVENT_TYPES
+            or cur.event_type == "coin_pickup"
+        ):
+            return None
+        old_tier = activity_tier_token(cur.quality_class) or activity_tier_token(cur.tier)
+        new_tier = activity_tier_token(quality_class) or activity_tier_token(tier)
+        old_rank = self._TIER_RANK.get(old_tier, 0)
+        new_rank = self._TIER_RANK.get(new_tier, 0)
+        tier_upgraded = new_rank > old_rank
+        quality_enriched = (
+            new_rank >= old_rank
+            and bool(quality_class)
+            and quality_class != cur.quality_class
+        )
+        codex_upgraded = bool(is_new_codex) and not cur.is_new_codex
+        if not (tier_upgraded or quality_enriched or codex_upgraded):
+            return None
+        item_quantity = cur.quantity if cur.quantity is not None else 1
+        if tier_upgraded:
+            domain = activity_domain(cur.event_type, cur.category)
+            old_item_key = (domain, cur.canonical_id, old_tier)
+            if self.item_tiers.get(old_item_key, 0) >= item_quantity:
+                self.item_tiers[old_item_key] -= item_quantity
+                if self.item_tiers[old_item_key] <= 0:
+                    del self.item_tiers[old_item_key]
+            self.item_tiers[(domain, cur.canonical_id, new_tier)] += item_quantity
+            for key in cur.counter_keys:
+                if old_tier and self.tier_counts[key].get(old_tier, 0) >= item_quantity:
+                    self.tier_counts[key][old_tier] -= item_quantity
+                    if self.tier_counts[key][old_tier] <= 0:
+                        del self.tier_counts[key][old_tier]
+                if new_tier:
+                    self.tier_counts[key][new_tier] += item_quantity
+        upgraded = replace(
+            cur,
+            tier=(tier if tier_upgraded and tier else cur.tier),
+            quality_class=(quality_class if (tier_upgraded or quality_enriched) else cur.quality_class),
+            tier_color=(tier_color if (tier_upgraded or quality_enriched) and tier_color else cur.tier_color),
+            tier_field=(tier_field if (tier_upgraded or quality_enriched) and tier_field else cur.tier_field),
+            tier_source_value=(
+                tier_source_value if (tier_upgraded or quality_enriched) and tier_source_value else cur.tier_source_value
+            ),
+            is_new_codex=(cur.is_new_codex or bool(is_new_codex)),
+        )
+        self.last_event = upgraded
+        return upgraded
 
     def restore_presence(self, active: bool, visible_ids: set[str]) -> None:
         """Past receipts restore totals. Only still-visible occurrences block a new catch."""

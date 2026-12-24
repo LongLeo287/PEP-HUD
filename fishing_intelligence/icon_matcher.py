@@ -18,6 +18,7 @@ Used for three fail-closed banner reliability improvements:
 from __future__ import annotations
 
 from pathlib import Path
+import time
 from typing import Any, Sequence
 
 from .assets import resolve_asset_root, resolve_entity_icon
@@ -33,6 +34,121 @@ except ImportError:  # pragma: no cover - bare clean-install venvs
 
 _ICON_WORK_SIZE = 32
 _WARM_BADGE_BG = (246.0, 244.0, 238.0)
+
+
+def apply_illuminant_gains(rgb, gains: tuple[float, float, float] | None):
+    """Apply bounded RGB white-balance gains on CPU (<0.1ms) without mutating input."""
+    if not _CV_DEPS_AVAILABLE or rgb is None or gains is None:
+        return rgb
+    rg, gg, bg = float(gains[0]), float(gains[1]), float(gains[2])
+    if abs(rg - 1.0) <= 1e-3 and abs(gg - 1.0) <= 1e-3 and abs(bg - 1.0) <= 1e-3:
+        return rgb
+    arr = np.asarray(rgb, dtype=np.float32)
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        return rgb
+    out = arr[:, :, :3].copy()
+    out[:, :, 0] *= rg
+    out[:, :, 1] *= gg
+    out[:, :, 2] *= bg
+    return np.clip(np.round(out), 0.0, 255.0).astype(np.uint8)
+
+
+class IlluminantCache:
+    """Lightweight CPU ambient white-balance estimator cached with a 2s TTL.
+
+    Samples a strided 32x20 grid across a live BGRA32 frame (<0.2ms) and computes
+    bounded gray-world RGB gains ``(r_gain, g_gain, b_gain)`` so strong orange
+    sunset or cool blue night lighting does not degrade HSV stamina digits or
+    circular banner icon matching. Neutral daylight frames return ``(1.0, 1.0, 1.0)``.
+    """
+
+    def __init__(
+        self,
+        *,
+        ttl_seconds: float = 2.0,
+        min_gain: float = 0.72,
+        max_gain: float = 1.38,
+        neutral_deadband: float = 0.06,
+    ) -> None:
+        self.ttl_seconds = max(0.1, float(ttl_seconds))
+        self.min_gain = float(min_gain)
+        self.max_gain = float(max_gain)
+        self.neutral_deadband = max(0.0, float(neutral_deadband))
+        self._cached_at: float | None = None
+        self._cached_gains: tuple[float, float, float] = (1.0, 1.0, 1.0)
+        self.recomputes: int = 0
+
+    def reset(self) -> None:
+        self._cached_at = None
+        self._cached_gains = (1.0, 1.0, 1.0)
+
+    def estimate_rgb(self, rgb) -> tuple[float, float, float]:
+        """Estimate bounded ``(r_gain, g_gain, b_gain)`` from an HxWx3 RGB array."""
+        if not _CV_DEPS_AVAILABLE or rgb is None:
+            return (1.0, 1.0, 1.0)
+        arr = np.asarray(rgb, dtype=np.float32)
+        if arr.ndim != 3 or arr.shape[2] < 3 or arr.shape[0] < 4 or arr.shape[1] < 4:
+            return (1.0, 1.0, 1.0)
+        ys = np.linspace(0, arr.shape[0] - 1, min(20, arr.shape[0])).astype(np.intp)
+        xs = np.linspace(0, arr.shape[1] - 1, min(32, arr.shape[1])).astype(np.intp)
+        sample = arr[np.ix_(ys, xs)][:, :, :3].reshape(-1, 3)
+        mx = sample.max(axis=1)
+        mn = sample.min(axis=1)
+        mid = sample[(mx >= 18.0) & (mn <= 245.0)]
+        pts = mid if len(mid) >= 24 else sample
+        mean_r = float(pts[:, 0].mean())
+        mean_g = float(pts[:, 1].mean())
+        mean_b = float(pts[:, 2].mean())
+        lum = (mean_r + mean_g + mean_b) / 3.0
+        if lum < 12.0:
+            return (1.0, 1.0, 1.0)
+        max_dev = max(abs(mean_r - lum), abs(mean_g - lum), abs(mean_b - lum)) / lum
+        if max_dev <= self.neutral_deadband:
+            return (1.0, 1.0, 1.0)
+        rg = max(self.min_gain, min(self.max_gain, lum / max(mean_r, 1.0)))
+        gg = max(self.min_gain, min(self.max_gain, lum / max(mean_g, 1.0)))
+        bg = max(self.min_gain, min(self.max_gain, lum / max(mean_b, 1.0)))
+        return (round(rg, 4), round(gg, 4), round(bg, 4))
+
+    def gains_for_frame(self, frame: Any, *, now: float | None = None) -> tuple[float, float, float]:
+        """Return cached or freshly sampled RGB gains for a live BGRA32 frame."""
+        if not _CV_DEPS_AVAILABLE or frame is None:
+            return (1.0, 1.0, 1.0)
+        stamp = (
+            float(now) if now is not None
+            else (
+                float(frame.captured_monotonic)
+                if getattr(frame, "captured_monotonic", None) is not None
+                else time.monotonic()
+            )
+        )
+        if self._cached_at is not None and 0.0 <= (stamp - self._cached_at) < self.ttl_seconds:
+            return self._cached_gains
+        payload = getattr(frame, "payload", None)
+        if payload is None or getattr(frame, "pixel_format", None) != "BGRA32":
+            return (1.0, 1.0, 1.0)
+        fw = int(getattr(frame, "width", 0))
+        fh = int(getattr(frame, "height", 0))
+        if fw < 16 or fh < 16:
+            return (1.0, 1.0, 1.0)
+        stride = int(getattr(frame, "stride", None) or (fw * 4))
+        buf = np.frombuffer(payload, dtype=np.uint8)
+        if buf.size < (fh - 1) * stride + fw * 4:
+            return (1.0, 1.0, 1.0)
+        # Sample 20x32 scene grid across the central 80% viewport (skipping HUD rims)
+        y0, y1 = max(0, fh // 10), min(fh - 1, fh - max(1, fh // 10))
+        x0, x1 = max(0, fw // 10), min(fw - 1, fw - max(1, fw // 10))
+        ys = np.linspace(y0, y1, 20).astype(np.intp)
+        xs = np.linspace(x0, x1, 32).astype(np.intp)
+        rows = np.lib.stride_tricks.as_strided(
+            buf, shape=(fh, fw, 4), strides=(stride, 4, 1),
+        )
+        rgb_grid = rows[np.ix_(ys, xs)][:, :, 2::-1]
+        gains = self.estimate_rgb(rgb_grid)
+        self._cached_at = stamp
+        self._cached_gains = gains
+        self.recomputes += 1
+        return gains
 
 
 def _circular_interior_mask(size: int = _ICON_WORK_SIZE):
@@ -165,7 +281,12 @@ def extract_catalog_icon_descriptor(icon_path: str | Path) -> "np.ndarray | None
         return None
 
 
-def extract_live_icon_descriptor(frame: Any, icon_rect: tuple[int, int, int, int]) -> "np.ndarray | None":
+def extract_live_icon_descriptor(
+    frame: Any,
+    icon_rect: tuple[int, int, int, int],
+    *,
+    illuminant_gains: tuple[float, float, float] | None = None,
+) -> "np.ndarray | None":
     """Extract a 56-float visual descriptor from a live BGRA32 banner icon ROI (<0.4ms)."""
     if not _CV_DEPS_AVAILABLE or frame is None:
         return None
@@ -191,6 +312,8 @@ def extract_live_icon_descriptor(frame: Any, icon_rect: tuple[int, int, int, int
     ys = np.linspace(0, h - 1, _ICON_WORK_SIZE).astype(np.intp)
     xs = np.linspace(0, w - 1, _ICON_WORK_SIZE).astype(np.intp)
     rgb32 = rows[np.ix_(ys, xs)][:, :, 2::-1]
+    if illuminant_gains is not None:
+        rgb32 = apply_illuminant_gains(rgb32, illuminant_gains)
     # Reject nearly flat/empty crops (no badge/artwork contrast)
     if int(rgb32.max()) - int(rgb32.min()) < 18:
         return None
@@ -207,9 +330,10 @@ def cosine_similarity(vec_a: Any, vec_b: Any) -> float:
 class CatalogIconMatcher:
     """Lazy on-demand CPU circular icon verifier, diacritic rescuer, and shift tracker."""
 
-    def __init__(self, *, asset_root: str | Path | None = None) -> None:
+    def __init__(self, *, asset_root: str | Path | None = None, illuminant_ttl: float = 2.0) -> None:
         self._asset_root = resolve_asset_root(asset_root)
         self._cache: dict[str, Any] = {}
+        self.illuminant_cache = IlluminantCache(ttl_seconds=illuminant_ttl)
 
     @property
     def cache_size(self) -> int:
@@ -230,7 +354,8 @@ class CatalogIconMatcher:
         return vec
 
     def extract_live_signature(self, frame: Any, icon_rect: tuple[int, int, int, int]) -> Any:
-        return extract_live_icon_descriptor(frame, icon_rect)
+        gains = self.illuminant_cache.gains_for_frame(frame)
+        return extract_live_icon_descriptor(frame, icon_rect, illuminant_gains=gains)
 
     def similarity(self, live_vec: Any, canonical_id: str | None) -> float | None:
         if live_vec is None or not canonical_id:
@@ -298,6 +423,8 @@ class CatalogIconMatcher:
 
 __all__ = [
     "CatalogIconMatcher",
+    "IlluminantCache",
+    "apply_illuminant_gains",
     "cosine_similarity",
     "extract_catalog_icon_descriptor",
     "extract_live_icon_descriptor",

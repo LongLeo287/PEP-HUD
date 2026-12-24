@@ -231,10 +231,13 @@ class HsvStaminaOcr:
     MIN_CORRELATION = 0.72
     MIN_MARGIN = 0.08
 
-    def __init__(self, *, font_path: Path | None = None) -> None:
+    def __init__(self, *, font_path: Path | None = None, illuminant_ttl: float = 2.0) -> None:
+        from .icon_matcher import IlluminantCache
+
         self._font_path = font_path
         self._templates: dict[str, object] | None = None
         self._aspect_ref: dict[str, float] | None = None
+        self.illuminant_cache = IlluminantCache(ttl_seconds=illuminant_ttl)
         self.diagnostic = "provider=hsv-stamina-fastpath confidence=template-ncc"
 
     def _ensure_templates(self) -> tuple[dict[str, object], dict[str, float]]:
@@ -371,10 +374,18 @@ class HsvStaminaOcr:
             return text, conf, f"{mode}:corr={min_corr:.3f}:m={min_margin:.3f}"
         return None, max(0.0, min_corr), f"{mode}:ambig:{text}:corr={min_corr:.3f}:m={min_margin:.3f}"
 
-    def read_rgb(self, rgb) -> tuple[str | None, float, str]:
+    def read_rgb(
+        self,
+        rgb,
+        *,
+        illuminant_gains: tuple[float, float, float] | None = None,
+    ) -> tuple[str | None, float, str]:
         """Classify an RGB numpy array (or PIL RGB Image) into ``0..999`` or ``None``."""
         import numpy as np
 
+        if illuminant_gains is not None:
+            from .icon_matcher import apply_illuminant_gains
+            rgb = apply_illuminant_gains(rgb, illuminant_gains)
         arr = np.asarray(rgb, dtype=np.float32) * (1.0 / 255.0)
         if arr.ndim != 3 or arr.shape[2] < 3 or arr.shape[0] < 10 or arr.shape[1] < 10:
             return None, 0.0, "invalid-shape"
@@ -434,6 +445,12 @@ class HsvStaminaOcr:
             rgb = bgra[:, :, 2::-1]
 
         text, conf, info = self.read_rgb(rgb)
+        if text is None:
+            gains = self.illuminant_cache.gains_for_frame(frame)
+            if gains != (1.0, 1.0, 1.0):
+                wb_text, wb_conf, wb_info = self.read_rgb(rgb, illuminant_gains=gains)
+                if wb_text is not None:
+                    text, conf, info = wb_text, wb_conf, f"{wb_info}:wb"
         if text is None:
             return OcrResult({}, 0.0, diagnostic=f"{self.diagnostic} fallback={info}")
         return OcrResult(
