@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Any, Callable, Mapping, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -73,6 +74,25 @@ class ChecksumMismatchError(UpdaterError):
 
 class UnsafeArchiveError(UpdaterError):
     """Raised when a downloaded ZIP attempts path traversal (zip-slip)."""
+
+
+class UpdateCancelledError(UpdaterError):
+    """Raised when an in-progress update download or extraction is cancelled."""
+
+
+@dataclass(frozen=True, slots=True)
+class StagedUpdate:
+    """Metadata for a verified, extracted update ready to install on user confirmation."""
+
+    version: str
+    asset_name: str
+    sha256: str
+    work_dir: Path
+    content_root: Path
+    helper_script: Path
+    app_root: Path
+    relaunch_exe: Path | None = None
+    log_file: Path | None = None
 
 
 @total_ordering
@@ -353,47 +373,143 @@ def check_for_update(
     )
 
 
+def _check_cancelled(cancel_event: Any | None) -> None:
+    if cancel_event is not None and callable(getattr(cancel_event, "is_set", None)) and cancel_event.is_set():
+        raise UpdateCancelledError("update cancelled by user")
+
+
 def download_and_verify_update(
     result: UpdateCheckResult,
     dest_dir: Path,
     *,
-    timeout: float = 30.0,
+    timeout: float = 60.0,
     opener: Callable[[Request], Any] | None = None,
+    progress_callback: Callable[[int, int, float, float | None], None] | None = None,
+    phase_callback: Callable[[str], None] | None = None,
+    cancel_event: Any | None = None,
+    chunk_size: int = 65536,
 ) -> Path:
-    """Download the matched edition ZIP and fail closed unless ``SHA256SUMS.txt`` matches."""
+    """Stream the matched edition ZIP in 64 KB chunks to disk and fail closed unless SHA-256 matches.
+
+    Computes SHA-256 incrementally while streaming so large (100-150 MB) archives
+    never buffer in RAM and never block the Tk UI thread.
+    """
     if not result.update_available or result.asset is None or result.checksum_asset is None:
         raise UpdaterError("no verified downloadable update asset available")
+    _check_cancelled(cancel_event)
     dest = Path(dest_dir)
     dest.mkdir(parents=True, exist_ok=True)
+    if phase_callback is not None:
+        phase_callback("downloading")
     sums_raw = _http_get_bytes(
         result.checksum_asset.download_url,
         accept="text/plain",
-        timeout=timeout,
+        timeout=min(timeout, 30.0),
         opener=opener,
     ).decode("utf-8", errors="strict")
     checksums = parse_sha256sums(sums_raw)
     expected_sha = checksums.get(result.asset.name)
     if not expected_sha:
         raise ChecksumMismatchError(f"SHA256SUMS.txt does not contain an entry for {result.asset.name!r}")
+    _check_cancelled(cancel_event)
 
-    zip_bytes = _http_get_bytes(
-        result.asset.download_url,
-        accept="application/octet-stream",
-        timeout=timeout,
-        opener=opener,
-    )
+    url = result.asset.download_url
+    if not isinstance(url, str) or not url.startswith("https://"):
+        raise UpdaterError(f"refusing non-HTTPS URL: {url!r}")
+    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/octet-stream"})
+    cm = opener(req) if opener is not None else _default_opener(req, timeout)
+
+    read_chunk_size = max(4096, int(chunk_size))
     fd, tmp_name = tempfile.mkstemp(prefix=".pep_update_", suffix=".zip.part", dir=dest)
     tmp_path = Path(tmp_name)
+    hasher = hashlib.sha256()
+    downloaded = 0
+    total_bytes = max(0, int(result.asset.size or 0))
+    started_at = time.monotonic()
+    last_report_at = 0.0
+    ema_speed = 0.0
+    last_sample_at = started_at
+    last_sample_bytes = 0
+
+    def _emit_progress(force: bool = False) -> None:
+        nonlocal last_report_at, ema_speed, last_sample_at, last_sample_bytes
+        if progress_callback is None:
+            return
+        now = time.monotonic()
+        if not force and (now - last_report_at) < 0.08:
+            return
+        dt_window = now - last_sample_at
+        if dt_window >= 0.15:
+            inst_speed = max(0.0, (downloaded - last_sample_bytes) / dt_window)
+            ema_speed = inst_speed if ema_speed <= 0.0 else (0.35 * inst_speed + 0.65 * ema_speed)
+            last_sample_at = now
+            last_sample_bytes = downloaded
+        elif downloaded > 0:
+            elapsed = max(0.001, now - started_at)
+            if ema_speed <= 0.0:
+                ema_speed = downloaded / elapsed
+        speed_bps = ema_speed if ema_speed > 0.0 else (downloaded / max(0.001, now - started_at))
+        eta_seconds: float | None = None
+        if total_bytes > 0 and downloaded < total_bytes and speed_bps > 1.0:
+            eta_seconds = max(0.0, (total_bytes - downloaded) / speed_bps)
+        elif total_bytes > 0 and downloaded >= total_bytes:
+            eta_seconds = 0.0
+        last_report_at = now
+        progress_callback(downloaded, total_bytes, speed_bps, eta_seconds)
+
     try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(zip_bytes)
-            handle.flush()
-        if not verify_file_sha256(tmp_path, expected_sha):
+        with cm as resp:
+            headers = getattr(resp, "headers", None)
+            if headers is not None and hasattr(headers, "get"):
+                raw_len = headers.get("Content-Length")
+                if raw_len is not None:
+                    try:
+                        parsed_len = int(str(raw_len).strip())
+                        if parsed_len > 0:
+                            total_bytes = parsed_len
+                    except ValueError:
+                        pass
+            _emit_progress(force=True)
+            with os.fdopen(fd, "wb") as handle:
+                fd = -1
+                supports_chunk_arg = True
+                while True:
+                    _check_cancelled(cancel_event)
+                    if supports_chunk_arg:
+                        try:
+                            chunk = resp.read(read_chunk_size)
+                        except TypeError:
+                            supports_chunk_arg = False
+                            chunk = resp.read()
+                    else:
+                        chunk = b""
+                    if not chunk:
+                        break
+                    data = bytes(chunk)
+                    handle.write(data)
+                    hasher.update(data)
+                    downloaded += len(data)
+                    _emit_progress(force=False)
+                    if not supports_chunk_arg:
+                        break
+                handle.flush()
+            _emit_progress(force=True)
+
+        _check_cancelled(cancel_event)
+        if phase_callback is not None:
+            phase_callback("verifying")
+        actual_sha = hasher.hexdigest().lower()
+        if not hmac.compare_digest(actual_sha, expected_sha.strip().lower()):
             raise ChecksumMismatchError(f"SHA-256 verification failed for {result.asset.name}")
         final_path = dest / result.asset.name
         os.replace(tmp_path, final_path)
         return final_path
     except Exception:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         try:
             tmp_path.unlink()
         except OSError:
@@ -401,16 +517,34 @@ def download_and_verify_update(
         raise
 
 
-def extract_zip_safely(zip_path: Path, staging_dir: Path) -> Path:
+def extract_zip_safely(
+    zip_path: Path,
+    staging_dir: Path,
+    *,
+    progress_callback: Callable[[int, int], None] | None = None,
+    cancel_event: Any | None = None,
+) -> Path:
     """Extract a portable release ZIP into ``staging_dir`` while rejecting path traversal."""
     staging = Path(staging_dir).resolve()
     staging.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path, "r") as archive:
-        for info in archive.infolist():
+        infos = archive.infolist()
+        for info in infos:
             member_path = (staging / info.filename).resolve()
             if member_path != staging and staging not in member_path.parents:
                 raise UnsafeArchiveError(f"archive member escapes staging directory: {info.filename!r}")
-        archive.extractall(staging)
+        total = len(infos)
+        last_report = 0.0
+        if progress_callback is not None:
+            progress_callback(0, total)
+        for idx, info in enumerate(infos, start=1):
+            _check_cancelled(cancel_event)
+            archive.extract(info, staging)
+            if progress_callback is not None:
+                now = time.monotonic()
+                if idx == total or (now - last_report) >= 0.06:
+                    last_report = now
+                    progress_callback(idx, total)
     # If the archive wraps everything in a single top-level folder (e.g. PEP-HUD-v1.0.1/),
     # unwrap that single root directory cleanly.
     entries = list(staging.iterdir())
@@ -458,18 +592,26 @@ def write_update_helper_script(
     relaunch_exe: Path | None = None,
     script_dir: Path | None = None,
     cleanup_dir: Path | None = None,
+    log_file: Path | None = None,
 ) -> Path:
-    """Write a detached PowerShell helper script that waits, updates binaries, and relaunches.
+    """Write a detached PowerShell helper script that logs, waits, updates binaries, and relaunches.
 
     Strictly preserves ``./data/`` and ``pep-hud-bootstrap.json`` untouched.
     """
     out_dir = Path(script_dir) if script_dir is not None else Path(staging_root).parent
     out_dir.mkdir(parents=True, exist_ok=True)
     script_path = out_dir / "apply-pep-hud-update.ps1"
+    resolved_dst = Path(app_root).resolve()
+    resolved_log = (
+        Path(log_file).resolve()
+        if log_file is not None
+        else (resolved_dst / PORTABLE_DATA_DIR_NAME / "logs" / "updater.log")
+    )
     src = str(Path(staging_root).resolve()).replace("'", "''")
-    dst = str(Path(app_root).resolve()).replace("'", "''")
+    dst = str(resolved_dst).replace("'", "''")
     exe = str(Path(relaunch_exe).resolve()).replace("'", "''") if relaunch_exe is not None else ""
     cleanup = str(Path(cleanup_dir).resolve()).replace("'", "''") if cleanup_dir is not None else ""
+    log_path_ps = str(resolved_log).replace("'", "''")
     script = f"""# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
 # SPDX-License-Identifier: AGPL-3.0-or-later
 $ErrorActionPreference = 'Stop'
@@ -478,104 +620,235 @@ $srcRoot = '{src}'
 $dstRoot = '{dst}'
 $relaunchExe = '{exe}'
 $cleanupDir = '{cleanup}'
+$logFile = '{log_path_ps}'
 $preserved = @('{PORTABLE_DATA_DIR_NAME.lower()}', '{BOOTSTRAP_CONFIG_NAME.lower()}')
 $dstPrefix = ([System.IO.Path]::GetFullPath($dstRoot)).TrimEnd('\\') + '\\'
 
-# Wait for the exiting manager PID and any remaining PEP-HUD.exe running from $dstRoot
-for ($i = 0; $i -lt 120; $i++) {{
-    $pidAlive = $false
-    if ($targetPid -gt 0) {{
-        $pidAlive = [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
-    }}
-    $dirProcs = @(Get-Process -Name 'PEP-HUD' -ErrorAction SilentlyContinue | Where-Object {{
-        try {{
-            $p = $_.Path
-            $p -and $p.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)
-        }} catch {{
-            $false
+function Write-UpdaterLog {{
+    param([string]$Message)
+    $ts = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss.fff')
+    $line = "[$ts] $Message"
+    try {{
+        $logParent = Split-Path -Path $logFile -Parent
+        if ($logParent -and -not (Test-Path -LiteralPath $logParent)) {{
+            New-Item -ItemType Directory -Path $logParent -Force | Out-Null
         }}
-    }})
-    if (-not $pidAlive -and $dirProcs.Count -eq 0) {{ break }}
-    Start-Sleep -Milliseconds 250
+        Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8
+    }} catch {{
+        try {{
+            $fallback = Join-Path $env:TEMP 'pep-hud-updater.log'
+            Add-Content -LiteralPath $fallback -Value $line -Encoding UTF8
+        }} catch {{
+        }}
+    }}
 }}
 
 function Invoke-WithRetry {{
     param(
         [Parameter(Mandatory = $true)][scriptblock]$Action,
-        [int]$Attempts = 20,
-        [int]$DelayMs = 250
+        [int]$Attempts = 24,
+        [int]$DelayMs = 250,
+        [string]$Label = 'operation'
     )
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {{
         try {{
             & $Action
             return
         }} catch {{
-            if ($attempt -ge $Attempts) {{ throw }}
+            if ($attempt -ge $Attempts) {{
+                Write-UpdaterLog "ERROR $Label failed after $Attempts attempts: $($_.Exception.Message)"
+                throw
+            }}
+            if ($attempt -eq 1 -or ($attempt % 6 -eq 0)) {{
+                Write-UpdaterLog "RETRY $Label attempt $attempt/$Attempts`: $($_.Exception.Message)"
+            }}
             Start-Sleep -Milliseconds $DelayMs
         }}
     }}
 }}
 
-if (-not (Test-Path -LiteralPath $dstRoot)) {{
-    New-Item -ItemType Directory -Path $dstRoot -Force | Out-Null
-}}
+try {{
+    Write-UpdaterLog "=== PEP HUD Updater started (targetPid=$targetPid) ==="
+    Write-UpdaterLog "srcRoot=$srcRoot"
+    Write-UpdaterLog "dstRoot=$dstRoot"
+    Write-UpdaterLog "relaunchExe=$relaunchExe"
 
-# Replace application files cleanly while strictly preserving data/ and pep-hud-bootstrap.json.
-# For PyInstaller's _internal directory, stage-and-swap prevents stale .pyd/.dll/.pyc leftovers
-# and keeps the old _internal intact if copying fails mid-way.
-Get-ChildItem -LiteralPath $srcRoot -Force | ForEach-Object {{
-    $itemPath = $_.FullName
-    $itemName = $_.Name
-    $isDir = $_.PSIsContainer
-    $nameLower = $itemName.ToLowerInvariant()
-    if ($preserved -contains $nameLower) {{ return }}
-    $destPath = Join-Path $dstRoot $itemName
-    if ($isDir -and $nameLower -eq '_internal') {{
-        $stagedInternal = Join-Path $dstRoot '_internal.pep-hud-new'
-        $backupInternal = Join-Path $dstRoot '_internal.pep-hud-old'
-        if (Test-Path -LiteralPath $stagedInternal) {{
-            Invoke-WithRetry {{ Remove-Item -LiteralPath $stagedInternal -Recurse -Force }}
+    # Wait for the exiting manager PID and any remaining PEP-HUD.exe running from $dstRoot
+    $stillRunning = $false
+    for ($i = 0; $i -lt 180; $i++) {{
+        $pidAlive = $false
+        if ($targetPid -gt 0) {{
+            $pidAlive = [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
         }}
-        if (Test-Path -LiteralPath $backupInternal) {{
-            Invoke-WithRetry {{ Remove-Item -LiteralPath $backupInternal -Recurse -Force }}
-        }}
-        Invoke-WithRetry {{ Copy-Item -LiteralPath $itemPath -Destination $stagedInternal -Recurse -Force }}
-        $hadOld = Test-Path -LiteralPath $destPath
-        if ($hadOld) {{
-            Invoke-WithRetry {{ Move-Item -LiteralPath $destPath -Destination $backupInternal -Force }}
-        }}
-        try {{
-            Invoke-WithRetry {{ Move-Item -LiteralPath $stagedInternal -Destination $destPath -Force }}
-        }} catch {{
-            if ($hadOld -and (Test-Path -LiteralPath $backupInternal) -and -not (Test-Path -LiteralPath $destPath)) {{
-                Move-Item -LiteralPath $backupInternal -Destination $destPath -Force -ErrorAction SilentlyContinue
+        $dirProcs = @(Get-Process -Name 'PEP-HUD' -ErrorAction SilentlyContinue | Where-Object {{
+            try {{
+                $p = $_.Path
+                $p -and $p.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)
+            }} catch {{
+                $false
             }}
-            throw
+        }})
+        if (-not $pidAlive -and $dirProcs.Count -eq 0) {{
+            $stillRunning = $false
+            Write-UpdaterLog "Target processes exited cleanly after $($i * 250)ms"
+            break
         }}
-        if (Test-Path -LiteralPath $backupInternal) {{
-            Remove-Item -LiteralPath $backupInternal -Recurse -Force -ErrorAction SilentlyContinue
+        $stillRunning = $true
+        if ($i -eq 0 -or ($i % 8 -eq 0)) {{
+            $pids = @($dirProcs | ForEach-Object {{ $_.Id }}) -join ','
+            Write-UpdaterLog "Waiting for exit: pidAlive=$pidAlive dirPids=[$pids] (iter=$i)"
         }}
-    }} elseif ($isDir) {{
-        Invoke-WithRetry {{ Copy-Item -LiteralPath $itemPath -Destination $dstRoot -Recurse -Force }}
+        Start-Sleep -Milliseconds 250
+    }}
+    if ($stillRunning) {{
+        Write-UpdaterLog "WARNING: Target process still running after timeout; attempting file replacement with retry"
+    }}
+
+    if (-not (Test-Path -LiteralPath $srcRoot)) {{
+        throw "Staging source directory missing: $srcRoot"
+    }}
+    if (-not (Test-Path -LiteralPath $dstRoot)) {{
+        New-Item -ItemType Directory -Path $dstRoot -Force | Out-Null
+    }}
+
+    # Replace application files cleanly while strictly preserving data/ and pep-hud-bootstrap.json.
+    # For PyInstaller's _internal directory, stage-and-swap prevents stale .pyd/.dll/.pyc leftovers
+    # and keeps the old _internal intact if copying fails mid-way.
+    $updatedCount = 0
+    Get-ChildItem -LiteralPath $srcRoot -Force | ForEach-Object {{
+        $itemPath = $_.FullName
+        $itemName = $_.Name
+        $isDir = $_.PSIsContainer
+        $nameLower = $itemName.ToLowerInvariant()
+        if ($preserved -contains $nameLower) {{
+            Write-UpdaterLog "Preserved user entry: $itemName"
+            return
+        }}
+        $destPath = Join-Path $dstRoot $itemName
+        if ($isDir -and $nameLower -eq '_internal') {{
+            $stagedInternal = Join-Path $dstRoot '_internal.pep-hud-new'
+            $backupInternal = Join-Path $dstRoot '_internal.pep-hud-old'
+            if (Test-Path -LiteralPath $stagedInternal) {{
+                Invoke-WithRetry -Label 'remove stale _internal.pep-hud-new' -Action {{ Remove-Item -LiteralPath $stagedInternal -Recurse -Force }}
+            }}
+            if (Test-Path -LiteralPath $backupInternal) {{
+                Invoke-WithRetry -Label 'remove stale _internal.pep-hud-old' -Action {{ Remove-Item -LiteralPath $backupInternal -Recurse -Force }}
+            }}
+            Write-UpdaterLog "Copying staged _internal -> $stagedInternal"
+            Invoke-WithRetry -Label 'copy staged _internal' -Action {{ Copy-Item -LiteralPath $itemPath -Destination $stagedInternal -Recurse -Force }}
+            $hadOld = Test-Path -LiteralPath $destPath
+            if ($hadOld) {{
+                Write-UpdaterLog "Backing up old _internal -> $backupInternal"
+                Invoke-WithRetry -Label 'backup old _internal' -Action {{ Move-Item -LiteralPath $destPath -Destination $backupInternal -Force }}
+            }}
+            try {{
+                Write-UpdaterLog "Swapping staged _internal -> $destPath"
+                Invoke-WithRetry -Label 'swap new _internal' -Action {{ Move-Item -LiteralPath $stagedInternal -Destination $destPath -Force }}
+            }} catch {{
+                Write-UpdaterLog "Swap failed; rolling back _internal"
+                if ($hadOld -and (Test-Path -LiteralPath $backupInternal) -and -not (Test-Path -LiteralPath $destPath)) {{
+                    Move-Item -LiteralPath $backupInternal -Destination $destPath -Force -ErrorAction SilentlyContinue
+                }}
+                throw
+            }}
+            if (Test-Path -LiteralPath $backupInternal) {{
+                Remove-Item -LiteralPath $backupInternal -Recurse -Force -ErrorAction SilentlyContinue
+            }}
+            $updatedCount++
+            Write-UpdaterLog "Updated directory: _internal"
+        }} elseif ($isDir) {{
+            Invoke-WithRetry -Label "copy dir $itemName" -Action {{ Copy-Item -LiteralPath $itemPath -Destination $dstRoot -Recurse -Force }}
+            $updatedCount++
+            Write-UpdaterLog "Updated directory: $itemName"
+        }} else {{
+            Invoke-WithRetry -Label "copy file $itemName" -Action {{ Copy-Item -LiteralPath $itemPath -Destination $destPath -Force }}
+            $updatedCount++
+            Write-UpdaterLog "Updated file: $itemName"
+        }}
+    }}
+
+    Write-UpdaterLog "File replacement complete (entries updated: $updatedCount)"
+
+    if ($relaunchExe -ne '' -and (Test-Path -LiteralPath $relaunchExe)) {{
+        $launched = Start-Process -FilePath $relaunchExe -WorkingDirectory $dstRoot -PassThru
+        Write-UpdaterLog "Relaunched $relaunchExe (pid=$($launched.Id))"
     }} else {{
-        Invoke-WithRetry {{ Copy-Item -LiteralPath $itemPath -Destination $destPath -Force }}
+        Write-UpdaterLog "Relaunch skipped (relaunchExe='$relaunchExe')"
     }}
-}}
 
-if ($relaunchExe -ne '' -and (Test-Path -LiteralPath $relaunchExe)) {{
-    Start-Process -FilePath $relaunchExe -WorkingDirectory $dstRoot
-}}
-
-if ($cleanupDir -ne '' -and (Test-Path -LiteralPath $cleanupDir)) {{
-    $cleanFull = [System.IO.Path]::GetFullPath($cleanupDir).TrimEnd('\\')
-    $dstFull = [System.IO.Path]::GetFullPath($dstRoot).TrimEnd('\\')
-    if (-not $cleanFull.Equals($dstFull, [System.StringComparison]::OrdinalIgnoreCase)) {{
-        Remove-Item -LiteralPath $cleanupDir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($cleanupDir -ne '' -and (Test-Path -LiteralPath $cleanupDir)) {{
+        $cleanFull = [System.IO.Path]::GetFullPath($cleanupDir).TrimEnd('\\')
+        $dstFull = [System.IO.Path]::GetFullPath($dstRoot).TrimEnd('\\')
+        if (-not $cleanFull.Equals($dstFull, [System.StringComparison]::OrdinalIgnoreCase)) {{
+            $extractedSub = Join-Path $cleanupDir 'extracted'
+            if (Test-Path -LiteralPath $extractedSub) {{
+                Remove-Item -LiteralPath $extractedSub -Recurse -Force -ErrorAction SilentlyContinue
+            }}
+            Remove-Item -LiteralPath $cleanupDir -Recurse -Force -ErrorAction SilentlyContinue
+            Write-UpdaterLog "Cleaned up staging directory: $cleanupDir"
+        }}
     }}
+    Write-UpdaterLog "=== PEP HUD Updater finished successfully ==="
+}} catch {{
+    Write-UpdaterLog "FATAL: $($_.Exception.Message)"
+    if ($_.ScriptStackTrace) {{
+        Write-UpdaterLog "STACK: $($_.ScriptStackTrace)"
+    }}
+    exit 1
 }}
 """
     script_path.write_text(script, encoding="utf-8-sig", newline="\n")
     return script_path
+
+
+def launch_update_helper(
+    script_path: Path,
+    *,
+    log_file: Path | None = None,
+) -> subprocess.Popen | None:
+    """Launch the detached PowerShell update helper cleanly without breaking Windows PowerShell 5.1.
+
+    CRITICAL: Never combine ``DETACHED_PROCESS`` with ``powershell.exe`` — Windows
+    PowerShell 5.1 ConsoleHost silently exits with code 0 without executing
+    ``-File`` when launched under ``DETACHED_PROCESS``. Using
+    ``CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`` runs invisibly (zero console
+    flash) and survives parent process exit reliably.
+    """
+    if sys.platform != "win32":
+        return None
+    flags = (
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    )
+    out_stream: Any = subprocess.DEVNULL
+    err_stream: Any = subprocess.DEVNULL
+    log_handle = None
+    if log_file is not None:
+        try:
+            host_log = Path(log_file).with_name("updater-host.log")
+            host_log.parent.mkdir(parents=True, exist_ok=True)
+            log_handle = host_log.open("ab")
+            out_stream = log_handle
+            err_stream = log_handle
+        except OSError:
+            log_handle = None
+            out_stream = subprocess.DEVNULL
+            err_stream = subprocess.DEVNULL
+    try:
+        return subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(Path(script_path).resolve())],
+            stdin=subprocess.DEVNULL,
+            stdout=out_stream,
+            stderr=err_stream,
+            creationflags=flags,
+            close_fds=True,
+        )
+    finally:
+        if log_handle is not None:
+            try:
+                log_handle.close()
+            except OSError:
+                pass
 
 
 def stage_portable_update(
@@ -586,38 +859,46 @@ def stage_portable_update(
     current_pid: int | None = None,
     relaunch_exe: Path | None = None,
     launch_helper: bool = False,
+    progress_callback: Callable[[int, int], None] | None = None,
+    cancel_event: Any | None = None,
+    log_file: Path | None = None,
 ) -> tuple[Path, Path]:
-    """Verify SHA-256, extract into a clean staging folder, and prepare the detached helper.
+    """Verify SHA-256, extract into a clean staging folder, and prepare/optionally launch the helper.
 
     Returns ``(staging_content_root, helper_script_path)``.
     """
+    _check_cancelled(cancel_event)
     if not verify_file_sha256(zip_path, expected_sha256):
         raise ChecksumMismatchError(f"SHA-256 mismatch for {zip_path}")
     work_dir = Path(tempfile.mkdtemp(prefix="pep-hud-update-"))
-    content_root = extract_zip_safely(zip_path, work_dir / "extracted")
-    pid = os.getpid() if current_pid is None else int(current_pid)
-    script_path = write_update_helper_script(
-        content_root,
-        app_root,
-        current_pid=pid,
-        relaunch_exe=relaunch_exe,
-        script_dir=work_dir,
-        cleanup_dir=work_dir if launch_helper else None,
-    )
-    if launch_helper and sys.platform == "win32":
-        flags = (
-            getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    try:
+        content_root = extract_zip_safely(
+            zip_path,
+            work_dir / "extracted",
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
         )
-        subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=flags,
+        pid = os.getpid() if current_pid is None else int(current_pid)
+        resolved_log = (
+            Path(log_file).resolve()
+            if log_file is not None
+            else (Path(app_root).resolve() / PORTABLE_DATA_DIR_NAME / "logs" / "updater.log")
         )
-    return content_root, script_path
+        script_path = write_update_helper_script(
+            content_root,
+            app_root,
+            current_pid=pid,
+            relaunch_exe=relaunch_exe,
+            script_dir=work_dir,
+            cleanup_dir=work_dir,
+            log_file=resolved_log,
+        )
+        if launch_helper:
+            launch_update_helper(script_path, log_file=resolved_log)
+        return content_root, script_path
+    except Exception:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        raise
 
 
 __all__ = [
@@ -631,8 +912,10 @@ __all__ = [
     "PRESERVED_ROOT_ENTRIES",
     "ReleaseAsset",
     "SemVer",
+    "StagedUpdate",
     "USER_AGENT",
     "UnsafeArchiveError",
+    "UpdateCancelledError",
     "UpdateCheckResult",
     "UpdaterError",
     "apply_staged_update_files",
@@ -642,6 +925,7 @@ __all__ = [
     "extract_zip_safely",
     "find_checksum_asset",
     "is_newer_version",
+    "launch_update_helper",
     "match_edition_asset",
     "parse_sha256sums",
     "sha256_file",

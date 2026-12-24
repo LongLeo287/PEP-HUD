@@ -121,9 +121,12 @@ from .ui_theme import (
     resolve_manager_palette,
 )
 from .updater import (
+    StagedUpdate,
+    UpdateCancelledError,
     UpdateCheckResult,
     check_for_update,
     download_and_verify_update,
+    launch_update_helper,
     sha256_file,
     stage_portable_update,
 )
@@ -2184,6 +2187,98 @@ def _build_ui_primitives(tk_mod):
             if hit is not None:
                 self.select(hit)
 
+    class CozyProgressBar(tk_mod.Canvas):
+        """Petit Planet cozy rounded capsule progress bar (determinate & indeterminate)."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            height: int = 12,
+        ) -> None:
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._height = max(8, int(height))
+            self._fraction: float = 0.0
+            self._indeterminate: bool = False
+            self._pulse_pos: float = 0.0
+            self._pulse_job: str | None = None
+            bg = parent_bg or palette.card_bg
+            super().__init__(master, height=self._height, bg=bg, bd=0, highlightthickness=0)
+            self.bind("<Configure>", lambda _e: self._redraw())
+            self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def _on_destroy(self, _e=None) -> None:
+            self._stop_pulse()
+
+        def _stop_pulse(self) -> None:
+            if self._pulse_job is not None:
+                try:
+                    self.after_cancel(self._pulse_job)
+                except Exception:
+                    pass
+                self._pulse_job = None
+
+        def set_progress(self, fraction: float, *, indeterminate: bool = False) -> None:
+            self._fraction = max(0.0, min(1.0, float(fraction)))
+            self._indeterminate = bool(indeterminate)
+            if self._indeterminate:
+                if self._pulse_job is None:
+                    self._tick_pulse()
+            else:
+                self._stop_pulse()
+            self._redraw()
+
+        def _tick_pulse(self) -> None:
+            self._pulse_job = None
+            try:
+                if not self.winfo_exists() or not self._indeterminate:
+                    return
+            except Exception:
+                return
+            self._pulse_pos = (self._pulse_pos + 0.045) % 1.35
+            self._redraw()
+            try:
+                self._pulse_job = self.after(45, self._tick_pulse)
+            except Exception:
+                self._pulse_job = None
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.card_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            actual_w = int(self.winfo_width())
+            w = actual_w if actual_w > 2 else 460
+            h = self._height
+            cy = h / 2.0
+            pad = cy
+            span = max(1.0, w - 2.0 * pad)
+            self.delete("all")
+            # Background rounded capsule track
+            self.create_line(pad, cy, w - pad, cy, fill=p.card_border, width=h, capstyle="round")
+            inner_h = max(4.0, h - 2.0)
+            self.create_line(pad, cy, w - pad, cy, fill=p.toggle_off_bg, width=inner_h, capstyle="round")
+            if self._indeterminate:
+                bar_w = max(h * 2.0, span * 0.28)
+                x1 = pad + (self._pulse_pos - 0.30) * span
+                x2 = x1 + bar_w
+                cx1 = max(pad, x1)
+                cx2 = min(w - pad, x2)
+                if cx2 > cx1:
+                    self.create_line(cx1, cy, cx2, cy, fill=p.accent_gold, width=inner_h, capstyle="round")
+                return
+            if self._fraction > 0.0:
+                tx = pad + span * self._fraction
+                self.create_line(pad, cy, max(pad + 0.5, tx), cy, fill=p.accent_gold, width=inner_h, capstyle="round")
+
     return {
         "RoundedCard": RoundedCard,
         "CozyCapsuleButton": CozyCapsuleButton,
@@ -2193,6 +2288,7 @@ def _build_ui_primitives(tk_mod):
         "CozyEntry": CozyEntry,
         "CozyDropdown": CozyDropdown,
         "CozySlider": CozySlider,
+        "CozyProgressBar": CozyProgressBar,
         "LiveStatusPill": LiveStatusPill,
         "SegmentedTabBar": SegmentedTabBar,
     }
@@ -2219,6 +2315,7 @@ class PepHudManagerWindow:
         check_updates_fn: Callable[..., UpdateCheckResult] | None = None,
         download_update_fn: Callable[..., Path] | None = None,
         apply_update_fn: Callable[..., tuple[Path, Path]] | None = None,
+        confirm_update_fn: Callable[[UpdateCheckResult], bool] | None = None,
         game_running_fn: Callable[[], bool] | None = None,
         overlay_running_fn: Callable[[], bool] | None = None,
         rescan_uid_fn: Callable[[], bool] | None = None,
@@ -2251,6 +2348,7 @@ class PepHudManagerWindow:
         self._check_updates_fn = check_updates_fn or check_for_update
         self._download_update_fn = download_update_fn or download_and_verify_update
         self._apply_update_fn = apply_update_fn
+        self._confirm_update_fn = confirm_update_fn
         self._game_running_fn = game_running_fn or is_game_running
         self._overlay_running_fn = overlay_running_fn or is_overlay_running
         self._rescan_uid_fn = rescan_uid_fn or request_overlay_uid_rescan
@@ -2324,6 +2422,11 @@ class PepHudManagerWindow:
         self._selected_session: SessionSummaryRow | None = None
         self._last_update_result: UpdateCheckResult | None = None
         self._update_in_progress = False
+        self._update_cancel_event: threading.Event | None = None
+        self._staged_update: StagedUpdate | None = None
+        self._pending_apply_payload: tuple[UpdateCheckResult, Path, Path, str] | None = None
+        self._update_confirm_dialog = None
+        self._update_progress_visible = False
         self._selected_uid: str | None = None
         self._active_live_uid: str | None = None
         self._live_status_error: bool = False
@@ -2378,6 +2481,7 @@ class PepHudManagerWindow:
         self._auto_check_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_check_updates))
         self._auto_install_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_install_updates))
         self._update_status_var = tk.StringVar(value="")
+        self._update_progress_meta_var = tk.StringVar(value="")
 
         self._style = ttk.Style(self.window)
         try:
@@ -3820,9 +3924,14 @@ class PepHudManagerWindow:
         self.check_updates_btn.pack(side="left", padx=(0, 10))
         self._themed_controls.append(self.check_updates_btn)
 
+        apply_label = (
+            self._t("settings.install_restart_now")
+            if self._has_ready_staged_update()
+            else self._t("settings.apply_update")
+        )
         self.apply_update_btn = self._ui["CozyCapsuleButton"](
             btn_row,
-            text=self._t("settings.apply_update"),
+            text=apply_label,
             command=self.apply_update_async,
             palette=p,
             variant="primary",
@@ -3832,8 +3941,47 @@ class PepHudManagerWindow:
             state="normal" if (can_apply and not self._update_in_progress) else "disabled",
             badge_dot=can_apply,
         )
-        self.apply_update_btn.pack(side="left")
+        self.apply_update_btn.pack(side="left", padx=(0, 10))
         self._themed_controls.append(self.apply_update_btn)
+
+        self.cancel_update_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.cancel_update"),
+            command=self.cancel_update,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=36,
+            min_width=88,
+            state="normal" if self._update_in_progress else "disabled",
+        )
+        self._themed_controls.append(self.cancel_update_btn)
+        if self._update_in_progress and self._update_cancel_event is not None:
+            self.cancel_update_btn.pack(side="left")
+
+        # Collapsible progress bar + transfer telemetry (hidden when idle)
+        self._update_progress_frame = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._update_progress_bar = self._ui["CozyProgressBar"](
+            self._update_progress_frame,
+            palette=p,
+            parent_bg=p.card_bg,
+            height=12,
+        )
+        self._update_progress_bar.pack(fill="x", pady=(10, 4))
+        self._themed_controls.append(self._update_progress_bar)
+        self._update_progress_meta_lbl = tk.Label(
+            self._update_progress_frame,
+            textvariable=self._update_progress_meta_var,
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 8),
+            anchor="w",
+            justify="left",
+            wraplength=540,
+        )
+        self._update_progress_meta_lbl.pack(anchor="w")
+        if self._update_progress_visible:
+            self._update_progress_frame.pack(fill="x")
 
         # Collapsible update status row — hidden when empty (ZERO blank dead line!)
         self._update_status_lbl = tk.Label(
@@ -3845,10 +3993,11 @@ class PepHudManagerWindow:
             wraplength=540,
             justify="left",
         )
-        self._sync_update_status_visibility()
 
         # Auto-check & auto-install HoYoPlay toggle switches
-        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=14)
+        self._update_divider = tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0)
+        self._update_divider.pack(fill="x", pady=14)
+        self._sync_update_status_visibility()
 
         auto_chk_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         auto_chk_row.pack(fill="x", pady=(0, 10))
@@ -4165,10 +4314,23 @@ class PepHudManagerWindow:
         return dlg
 
     def _sync_update_status_visibility(self) -> None:
+        divider = getattr(self, "_update_divider", None)
+        use_before = False
+        if divider is not None:
+            try:
+                use_before = bool(divider.winfo_exists())
+            except Exception:
+                use_before = False
+        pack_before = {"before": divider} if use_before else {}
+        if hasattr(self, "_update_progress_frame"):
+            if self._update_progress_visible:
+                self._update_progress_frame.pack(fill="x", **pack_before)
+            else:
+                self._update_progress_frame.pack_forget()
         if not hasattr(self, "_update_status_lbl"):
             return
         if self._update_status_var.get().strip():
-            self._update_status_lbl.pack(anchor="w", pady=(10, 0))
+            self._update_status_lbl.pack(anchor="w", pady=(8, 0), **pack_before)
         else:
             self._update_status_lbl.pack_forget()
 
@@ -4811,8 +4973,68 @@ class PepHudManagerWindow:
             and result.checksum_asset is not None
         )
 
+    @staticmethod
+    def _format_transfer_mb(num_bytes: int) -> str:
+        return f"{max(0, int(num_bytes)) / (1024.0 * 1024.0):.1f} MB"
+
+    @staticmethod
+    def _format_eta(seconds: float | None) -> str:
+        if seconds is None or seconds < 0:
+            return ""
+        secs = int(round(seconds))
+        if secs < 60:
+            return f"{secs}s"
+        mins, rem = divmod(secs, 60)
+        return f"{mins}m {rem:02d}s"
+
+    def _has_ready_staged_update(self) -> bool:
+        staged = getattr(self, "_staged_update", None)
+        if staged is not None:
+            return staged.helper_script.is_file() and staged.content_root.is_dir()
+        pending = getattr(self, "_pending_apply_payload", None)
+        return pending is not None and pending[1].is_file()
+
+    def _cleanup_staged_update(self) -> None:
+        staged = getattr(self, "_staged_update", None)
+        self._staged_update = None
+        if staged is not None:
+            shutil.rmtree(staged.work_dir, ignore_errors=True)
+        pending = getattr(self, "_pending_apply_payload", None)
+        self._pending_apply_payload = None
+        if pending is not None:
+            shutil.rmtree(pending[2], ignore_errors=True)
+
+    def _close_update_confirm_dialog(self) -> None:
+        dlg = getattr(self, "_update_confirm_dialog", None)
+        self._update_confirm_dialog = None
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    dlg.grab_release()
+                    dlg.destroy()
+            except Exception:
+                pass
+
+    def _set_update_progress(
+        self,
+        *,
+        visible: bool,
+        fraction: float = 0.0,
+        indeterminate: bool = False,
+        meta_text: str = "",
+    ) -> None:
+        self._update_progress_visible = bool(visible)
+        self._update_progress_meta_var.set(meta_text)
+        if hasattr(self, "_update_progress_bar"):
+            try:
+                self._update_progress_bar.set_progress(fraction, indeterminate=indeterminate)
+            except Exception:
+                pass
+        self._sync_update_status_visibility()
+
     def _set_update_buttons_state(self, *, busy: bool) -> None:
         can_apply = self._can_apply_update(self._last_update_result)
+        has_staged = self._has_ready_staged_update()
         if hasattr(self, "check_updates_btn"):
             try:
                 self.check_updates_btn.configure(
@@ -4824,9 +5046,24 @@ class PepHudManagerWindow:
         if hasattr(self, "apply_update_btn"):
             try:
                 self.apply_update_btn.configure(
+                    text=(
+                        self._t("settings.install_restart_now")
+                        if has_staged
+                        else self._t("settings.apply_update")
+                    ),
                     state="normal" if (can_apply and not busy) else "disabled",
                     badge_dot=can_apply,
                 )
+            except Exception:
+                pass
+        if hasattr(self, "cancel_update_btn"):
+            try:
+                show_cancel = bool(busy and self._update_cancel_event is not None)
+                self.cancel_update_btn.configure(state="normal" if show_cancel else "disabled")
+                if show_cancel:
+                    self.cancel_update_btn.pack(side="left")
+                else:
+                    self.cancel_update_btn.pack_forget()
             except Exception:
                 pass
         if hasattr(self, "_update_new_badge"):
@@ -4912,11 +5149,86 @@ class PepHudManagerWindow:
 
     def _on_update_failed(self, error: str) -> None:
         self._update_in_progress = False
+        self._update_cancel_event = None
+        self._set_update_progress(visible=False)
         self._update_status_var.set(self._t("settings.update_apply_error", error=error))
         self._set_update_buttons_state(busy=False)
 
+    def _on_update_cancelled(self) -> None:
+        self._update_in_progress = False
+        self._update_cancel_event = None
+        self._set_update_progress(visible=False)
+        self._update_status_var.set(self._t("settings.update_cancelled"))
+        self._set_update_buttons_state(busy=False)
+
+    def cancel_update(self) -> bool:
+        """Cancel an in-progress update download or extraction cleanly."""
+        ev = self._update_cancel_event
+        if not self._update_in_progress or ev is None:
+            return False
+        ev.set()
+        self._update_status_var.set(self._t("settings.update_cancelled"))
+        self._sync_update_status_visibility()
+        return True
+
+    def _on_download_progress_ui(
+        self,
+        latest: str,
+        downloaded: int,
+        total: int,
+        speed_bps: float,
+        eta_seconds: float | None,
+    ) -> None:
+        if self._closed or not self._update_in_progress:
+            return
+        self._update_status_var.set(self._t("settings.downloading_update", latest=latest))
+        speed_mb = speed_bps / (1024.0 * 1024.0)
+        parts: list[str] = []
+        if total > 0:
+            frac = max(0.0, min(1.0, downloaded / total))
+            pct = int(round(frac * 100))
+            parts.append(f"{pct}%")
+            parts.append(f"{self._format_transfer_mb(downloaded)} / {self._format_transfer_mb(total)}")
+            if speed_mb >= 0.05:
+                parts.append(f"{speed_mb:.1f} MB/s")
+            eta_str = self._format_eta(eta_seconds)
+            if eta_str:
+                parts.append(self._t("settings.update_eta_remaining", eta=eta_str))
+            self._set_update_progress(
+                visible=True, fraction=frac, indeterminate=False, meta_text=" · ".join(parts),
+            )
+        else:
+            parts.append(self._format_transfer_mb(downloaded))
+            if speed_mb >= 0.05:
+                parts.append(f"{speed_mb:.1f} MB/s")
+            self._set_update_progress(
+                visible=True, fraction=0.0, indeterminate=True, meta_text=" · ".join(parts),
+            )
+
+    def _on_extract_progress_ui(self, latest: str, extracted: int, total: int) -> None:
+        if self._closed or not self._update_in_progress:
+            return
+        self._update_status_var.set(self._t("settings.extracting_update", latest=latest))
+        if total > 0:
+            frac = max(0.0, min(1.0, extracted / total))
+            pct = int(round(frac * 100))
+            meta = f"{pct}% · {extracted:,} / {total:,}"
+            self._set_update_progress(visible=True, fraction=frac, indeterminate=False, meta_text=meta)
+        else:
+            self._set_update_progress(visible=True, fraction=0.0, indeterminate=True, meta_text="")
+
+    def _on_update_phase_ui(self, latest: str, phase: str) -> None:
+        if self._closed or not self._update_in_progress:
+            return
+        if phase == "verifying":
+            self._update_status_var.set(self._t("settings.verifying_update", latest=latest))
+            self._set_update_progress(visible=True, fraction=1.0, indeterminate=True, meta_text="SHA-256")
+        elif phase == "extracting":
+            self._update_status_var.set(self._t("settings.extracting_update", latest=latest))
+            self._set_update_progress(visible=True, fraction=0.0, indeterminate=False, meta_text="0%")
+
     def apply_update_async(self) -> bool:
-        """Download, SHA-256 verify, stop overlay, stage update, and restart cleanly."""
+        """Download, SHA-256 verify, and extract off the UI thread, then prompt user to install."""
         if self._update_in_progress:
             return False
         result = self._last_update_result
@@ -4933,26 +5245,315 @@ class PepHudManagerWindow:
             self._sync_update_status_visibility()
             return False
 
+        # If this exact version is already staged & verified ("Later" clicked earlier),
+        # open the confirmation prompt immediately without re-downloading.
+        latest_ver = str(result.latest_version or "")
+        if self._has_ready_staged_update():
+            staged_ver = (
+                self._staged_update.version
+                if self._staged_update is not None
+                else str(self._pending_apply_payload[0].latest_version or "")
+            )
+            if staged_ver == latest_ver:
+                self._prompt_install_staged_update(result)
+                return True
+            self._cleanup_staged_update()
+
+        cancel_event = threading.Event()
+        self._update_cancel_event = cancel_event
         self._update_in_progress = True
-        self._update_status_var.set(
-            self._t("settings.downloading_update", latest=result.latest_version or "")
-        )
+        self._update_status_var.set(self._t("settings.downloading_update", latest=latest_ver))
+        self._set_update_progress(visible=True, fraction=0.0, indeterminate=False, meta_text="0%")
         self._set_update_buttons_state(busy=True)
+
+        relaunch_exe = Path(sys.executable).resolve() if getattr(sys, "frozen", False) else None
+        log_file = self.data_dir / "logs" / "updater.log"
+        custom_apply = self._apply_update_fn
+        download_fn = self._download_update_fn
+        app_root = self.app_root
+        current_pid = os.getpid()
 
         def _worker() -> None:
             dl_dir = Path(tempfile.mkdtemp(prefix="pep-hud-dl-"))
             try:
-                zip_path = Path(self._download_update_fn(result, dl_dir))
+                def _on_dl_progress(dl_bytes: int, tot_bytes: int, spd: float, eta: float | None) -> None:
+                    self._dispatch_to_ui(
+                        lambda d=dl_bytes, tot=tot_bytes, s=spd, e=eta: self._on_download_progress_ui(
+                            latest_ver, d, tot, s, e,
+                        )
+                    )
+
+                def _on_phase(ph: str) -> None:
+                    self._dispatch_to_ui(lambda p=ph: self._on_update_phase_ui(latest_ver, p))
+
+                if download_fn is download_and_verify_update:
+                    zip_path = Path(download_fn(
+                        result,
+                        dl_dir,
+                        progress_callback=_on_dl_progress,
+                        phase_callback=_on_phase,
+                        cancel_event=cancel_event,
+                    ))
+                else:
+                    zip_path = Path(download_fn(result, dl_dir))
+                if cancel_event.is_set():
+                    raise UpdateCancelledError("update cancelled by user")
                 expected_sha = sha256_file(zip_path)
+                if cancel_event.is_set():
+                    raise UpdateCancelledError("update cancelled by user")
+
+                if custom_apply is not None:
+                    # Custom apply hook injected (e.g. unit tests); stage payload and prompt UI.
+                    self._dispatch_to_ui(
+                        lambda zp=zip_path, dd=dl_dir, sha=expected_sha: self._on_update_ready_custom(
+                            result, zp, dd, sha,
+                        )
+                    )
+                    return
+
+                _on_phase("extracting")
+
+                def _on_ext_progress(done: int, total_items: int) -> None:
+                    self._dispatch_to_ui(
+                        lambda dn=done, tt=total_items: self._on_extract_progress_ui(latest_ver, dn, tt)
+                    )
+
+                content_root, helper_script = stage_portable_update(
+                    zip_path,
+                    app_root,
+                    expected_sha256=expected_sha,
+                    current_pid=current_pid,
+                    relaunch_exe=relaunch_exe,
+                    launch_helper=False,
+                    progress_callback=_on_ext_progress,
+                    cancel_event=cancel_event,
+                    log_file=log_file,
+                )
+                shutil.rmtree(dl_dir, ignore_errors=True)
+                staged = StagedUpdate(
+                    version=latest_ver,
+                    asset_name=result.asset.name,
+                    sha256=expected_sha,
+                    work_dir=helper_script.parent,
+                    content_root=content_root,
+                    helper_script=helper_script,
+                    app_root=app_root,
+                    relaunch_exe=relaunch_exe,
+                    log_file=log_file,
+                )
+                self._dispatch_to_ui(lambda st=staged: self._on_update_staged(result, st))
+            except UpdateCancelledError:
+                shutil.rmtree(dl_dir, ignore_errors=True)
+                self._dispatch_to_ui(self._on_update_cancelled)
             except Exception as exc:
                 shutil.rmtree(dl_dir, ignore_errors=True)
                 self._dispatch_to_ui(lambda err=str(exc): self._on_update_failed(err))
-                return
-            self._dispatch_to_ui(
-                lambda zp=zip_path, dd=dl_dir, sha=expected_sha: self._finalize_verified_update(result, zp, dd, sha)
-            )
 
         threading.Thread(target=_worker, name="pep-hud-update-download", daemon=True).start()
+        return True
+
+    def _on_update_staged(self, result: UpdateCheckResult, staged: StagedUpdate) -> None:
+        self._update_in_progress = False
+        self._update_cancel_event = None
+        if self._closed:
+            shutil.rmtree(staged.work_dir, ignore_errors=True)
+            return
+        self._cleanup_staged_update()
+        self._staged_update = staged
+        self._set_update_progress(visible=True, fraction=1.0, indeterminate=False, meta_text="100%")
+        self._update_status_var.set(self._t("settings.update_ready_status", latest=staged.version))
+        self._set_update_buttons_state(busy=False)
+        self._prompt_install_staged_update(result)
+
+    def _on_update_ready_custom(
+        self,
+        result: UpdateCheckResult,
+        zip_path: Path,
+        download_dir: Path,
+        expected_sha: str,
+    ) -> None:
+        self._update_in_progress = False
+        self._update_cancel_event = None
+        if self._closed:
+            shutil.rmtree(download_dir, ignore_errors=True)
+            return
+        self._cleanup_staged_update()
+        self._pending_apply_payload = (result, zip_path, download_dir, expected_sha)
+        self._set_update_progress(visible=True, fraction=1.0, indeterminate=False, meta_text="100%")
+        self._update_status_var.set(
+            self._t("settings.update_ready_status", latest=result.latest_version or "")
+        )
+        self._set_update_buttons_state(busy=False)
+        self._prompt_install_staged_update(result)
+
+    def _prompt_install_staged_update(self, result: UpdateCheckResult) -> None:
+        """Ask the user to confirm installing the verified, staged update (never abrupt-exit)."""
+        if self._closed or not self._has_ready_staged_update():
+            return
+        if self._confirm_update_fn is not None:
+            if bool(self._confirm_update_fn(result)):
+                self.confirm_install_staged_update()
+            else:
+                self.defer_staged_update()
+            return
+        self._open_update_confirm_dialog(result)
+
+    def _open_update_confirm_dialog(self, result: UpdateCheckResult):
+        """Show a cozy Petit Planet confirmation dialog to Install & Restart Now or Later."""
+        self._close_update_confirm_dialog()
+        tk = self._tk
+        p = self._palette
+        latest = str(result.latest_version or "")
+        asset_name = result.asset.name if result.asset is not None else ""
+
+        dlg = tk.Toplevel(self.window)
+        self._update_confirm_dialog = dlg
+        dlg.withdraw()
+        dlg.title(self._t("settings.update_confirm_title", latest=latest))
+        dlg.configure(bg=p.window_bg)
+        dlg.resizable(False, False)
+        dlg.transient(self.window)
+        dlg.protocol("WM_DELETE_WINDOW", self.defer_staged_update)
+        try:
+            ico = self._branding_ico or resolve_branding_icon(self._asset_root)
+            if ico is not None and ico.is_file():
+                dlg.iconbitmap(default=str(ico))
+        except Exception:
+            pass
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=20, pady=18)
+
+        tk.Label(
+            outer,
+            text=self._t("settings.update_confirm_title", latest=latest),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 12, "bold"),
+            anchor="w",
+            justify="left",
+        ).pack(anchor="w")
+
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        card.pack(fill="x", pady=(12, 16))
+        tk.Label(
+            card.body,
+            text=self._t(
+                "settings.update_confirm_body",
+                latest=latest,
+                asset=asset_name,
+                app_root=str(self.app_root),
+            ),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+            wraplength=460,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w")
+
+        footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x")
+
+        later_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.update_later"),
+            command=self.defer_staged_update,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=104,
+            padx=16,
+        )
+        later_btn.pack(side="left")
+
+        install_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.install_restart_now"),
+            command=self.confirm_install_staged_update,
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=184,
+            padx=18,
+        )
+        install_btn.pack(side="right")
+
+        dlg.bind("<Escape>", lambda _e: self.defer_staged_update())
+        _apply_win32_dark_titlebar(dlg, p.is_dark)
+        dlg.update_idletasks()
+        dw = max(510, dlg.winfo_reqwidth() + 12)
+        dh = max(250, dlg.winfo_reqheight() + 8)
+        try:
+            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
+            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
+            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
+        except Exception:
+            dlg.geometry(f"{dw}x{dh}")
+        dlg.deiconify()
+        dlg.lift()
+        try:
+            dlg.grab_set()
+        except Exception:
+            pass
+        return dlg
+
+    def defer_staged_update(self) -> None:
+        """Close the install prompt while keeping the verified staged update ready for later."""
+        self._close_update_confirm_dialog()
+        self._set_update_buttons_state(busy=False)
+
+    def confirm_install_staged_update(self) -> bool:
+        """Launch the detached PowerShell helper for the verified staged update and exit cleanly."""
+        self._close_update_confirm_dialog()
+        if self._closed or not self._has_ready_staged_update():
+            return False
+        if not is_directory_writable(self.app_root):
+            self._on_update_failed(self._t("settings.update_readonly_error"))
+            return False
+
+        staged = self._staged_update
+        pending = self._pending_apply_payload
+        try:
+            was_overlay_running = bool(self._overlay_running_fn())
+            self._update_status_var.set(self._t("settings.applying_update"))
+            self._sync_update_status_visibility()
+            if was_overlay_running:
+                try:
+                    self._stop_overlay_fn()
+                except OSError:
+                    pass
+            if self._guard is not None:
+                self._guard.release()
+            if pending is not None and self._apply_update_fn is not None:
+                _res, zip_path, download_dir, expected_sha = pending
+                relaunch_exe = Path(sys.executable).resolve() if getattr(sys, "frozen", False) else None
+                try:
+                    self._apply_update_fn(
+                        zip_path,
+                        self.app_root,
+                        expected_sha256=expected_sha,
+                        current_pid=os.getpid(),
+                        relaunch_exe=relaunch_exe,
+                        launch_helper=True,
+                    )
+                finally:
+                    shutil.rmtree(download_dir, ignore_errors=True)
+                    self._pending_apply_payload = None
+            elif staged is not None:
+                launch_update_helper(staged.helper_script, log_file=staged.log_file)
+                # Leave staged.work_dir intact so the detached helper script can copy & clean it up.
+                self._staged_update = None
+            else:
+                return False
+        except Exception as exc:
+            self._on_update_failed(str(exc))
+            return False
+
+        self._update_in_progress = False
+        self.exit_application(stop_running_overlay=False, cleanup_staged_update=False)
         return True
 
     def _finalize_verified_update(
@@ -4962,41 +5563,8 @@ class PepHudManagerWindow:
         download_dir: Path,
         expected_sha: str,
     ) -> None:
-        if self._closed:
-            shutil.rmtree(download_dir, ignore_errors=True)
-            return
-        try:
-            if not is_directory_writable(self.app_root):
-                self._on_update_failed(self._t("settings.update_readonly_error"))
-                return
-            was_overlay_running = bool(self._overlay_running_fn())
-            self._update_status_var.set(self._t("settings.applying_update"))
-            self._sync_update_status_visibility()
-            if was_overlay_running:
-                try:
-                    self._stop_overlay_fn()
-                except OSError:
-                    pass
-            relaunch_exe = Path(sys.executable).resolve() if getattr(sys, "frozen", False) else None
-            apply_fn = self._apply_update_fn or stage_portable_update
-            apply_fn(
-                zip_path,
-                self.app_root,
-                expected_sha256=expected_sha,
-                current_pid=os.getpid(),
-                relaunch_exe=relaunch_exe,
-                launch_helper=True,
-            )
-        except Exception as exc:
-            self._on_update_failed(str(exc))
-            return
-        finally:
-            shutil.rmtree(download_dir, ignore_errors=True)
-
-        self._update_in_progress = False
-        if self._guard is not None:
-            self._guard.release()
-        self.exit_application(stop_running_overlay=False)
+        """Legacy helper preserved for direct callers: stages update and prompts for confirmation."""
+        self._on_update_ready_custom(result, zip_path, download_dir, expected_sha)
 
     # ------------------------------------------------------------------
     # Overlay Process Lifecycle + Custom Tray Popup & Window Visibility
@@ -5183,11 +5751,22 @@ class PepHudManagerWindow:
         else:
             self.exit_application()
 
-    def exit_application(self, *, stop_running_overlay: bool = True) -> None:
+    def exit_application(
+        self,
+        *,
+        stop_running_overlay: bool = True,
+        cleanup_staged_update: bool = True,
+    ) -> None:
         """Cleanly shut down overlay, System Tray, single-instance guard, and Tk window."""
         if self._closed:
             return
         self._closed = True
+        if self._update_cancel_event is not None:
+            self._update_cancel_event.set()
+            self._update_cancel_event = None
+        self._close_update_confirm_dialog()
+        if cleanup_staged_update:
+            self._cleanup_staged_update()
         self._close_donate_dialog()
         self._tray_popup.close()
         for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job"):

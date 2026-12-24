@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "İptal",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Güncelleme iptal edildi.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "v{latest} için SHA-256 doğrulanıyor...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "v{latest} güncellemesi çıkarılıyor...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} SHA-256 ile doğrulandı ve kuruluma hazır.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Kur ve Yeniden Başlat",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Sonra",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "~{eta} kaldı",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "PEP HUD v{latest} Kuruluma Hazır",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest} ({asset}) indirildi, SHA-256 ile doğrulandı ve ayıklandı.\n\nGüncelleme şu klasöre kurulacak:\n{app_root}\n\n./data/ klasörünüz (profiller, geçmiş, ayarlar) %100 korunur. PEP HUD kısa süreliğine kapanıp yeni sürümle otomatik yeniden açılacaktır.",
+      "origin": "app_ui"
     }
   },
   "tray": {

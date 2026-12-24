@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "취소",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "업데이트가 취소되었습니다.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "v{latest} SHA-256 검증 중...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "업데이트 v{latest} 압축 해제 중...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} SHA-256 검증 완료, 설치 준비가 끝났습니다.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "지금 설치 및 재시작",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "나중에",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "약 {eta} 남음",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "PEP HUD v{latest} 설치 준비 완료",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest}({asset}) 다운로드, SHA-256 검증 및 압축 해제가 완료되었습니다.\n\n업데이트 설치 경로:\n{app_root}\n\n./data/ 폴더(프로필, 기록, 설정)는 100% 보존됩니다. 앱이 잠시 종료된 후 새 버전으로 자동 재시작됩니다.",
+      "origin": "app_ui"
     }
   },
   "tray": {

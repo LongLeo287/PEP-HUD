@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Обновление отменено.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Проверка SHA-256 для v{latest}...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Распаковка обновления v{latest}...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "Версия v{latest} проверена по SHA-256 и готова к установке.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Установить и перезапустить",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Позже",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "осталось ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Готово к установке PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest} ({asset}) загружен, проверен по SHA-256 и распакован.\n\nОбновление будет установлено в:\n{app_root}\n\nПапка ./data/ (профили, история, настройки) полностью сохранится. Приложение ненадолго закроется и автоматически перезапустится в новой версии.",
+      "origin": "app_ui"
     }
   },
   "tray": {

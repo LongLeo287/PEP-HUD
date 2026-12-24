@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "ยกเลิก",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "ยกเลิกการอัปเดตแล้ว",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "กำลังตรวจสอบ SHA-256 ของ v{latest}...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "กำลังแตกไฟล์อัปเดต v{latest}...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "ดาวน์โหลดและยืนยัน SHA-256 ของ v{latest} แล้ว พร้อมติดตั้ง",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "ติดตั้งและรีสตาร์ททันที",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "ภายหลัง",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "เหลืออีก ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "พร้อมติดตั้ง PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "ดาวน์โหลด ตรวจสอบ SHA-256 และแตกไฟล์ PEP HUD v{latest} ({asset}) เรียบร้อยแล้ว\n\nจะติดตั้งอัปเดตลงในโฟลเดอร์:\n{app_root}\n\nข้อมูลทั้งหมดใน ./data/ (โปรไฟล์ ประวัติ การตั้งค่า) จะถูกเก็บรักษาไว้ 100% แอปจะปิดชั่วคราวและเปิดใหม่เป็นเวอร์ชันล่าสุดโดยอัตโนมัติ",
+      "origin": "app_ui"
     }
   },
   "tray": {

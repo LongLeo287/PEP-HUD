@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Annuler",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Mise à jour annulée.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Vérification SHA-256 de v{latest}...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Extraction de la mise à jour v{latest}...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} vérifiée par SHA-256 et prête à installer.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Installer et redémarrer",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Plus tard",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "~{eta} restant",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Prêt à installer PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest} ({asset}) a été téléchargé, vérifié par SHA-256 et extrait.\n\nLa mise à jour sera installée dans :\n{app_root}\n\nVotre dossier ./data/ (profils, historique, paramètres) est préservé à 100 %. PEP HUD va se fermer brièvement puis redémarrer automatiquement.",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "取消",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "已取消更新。",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "正在驗證 v{latest} 的 SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "正在解壓縮更新套件 v{latest}...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} 已下載並通過 SHA-256 驗證，準備安裝。",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "立即安裝並重新啟動",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "稍後",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "剩餘約 {eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "準備安裝 PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest}（{asset}）已完成下載、SHA-256 驗證與解壓縮。\n\n將直接更新至目前資料夾：\n{app_root}\n\n./data/ 中的所有資料（設定檔、紀錄、設定）將 100% 保留。應用程式將短暫關閉並自動重新啟動為新版本。",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -908,6 +908,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Đã hủy cập nhật.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Đang kiểm tra SHA-256 cho v{latest}...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Đang giải nén bản cập nhật v{latest}...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "Bản v{latest} đã tải & xác minh SHA-256 an toàn, sẵn sàng cài đặt.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Cài đặt & Khởi động lại",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Để sau",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "còn ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Sẵn sàng cài đặt PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "Bản cập nhật PEP HUD v{latest} ({asset}) đã tải xuống, xác minh SHA-256 an toàn và giải nén hoàn tất.\n\nCập nhật sẽ áp dụng trực tiếp vào thư mục hiện tại:\n{app_root}\n\nToàn bộ dữ liệu trong ./data/ (hồ sơ, lịch sử, cài đặt) sẽ được giữ nguyên 100%. PEP HUD sẽ tạm đóng và tự động mở lại ở phiên bản mới.",
+      "origin": "app_ui"
     }
   },
   "tray": {

@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "アップデートをキャンセルしました。",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "v{latest} の SHA-256 を検証中...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "アップデート v{latest} を展開中...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} の SHA-256 検証が完了し、インストール可能です。",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "今すぐインストールして再起動",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "後で",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "残り約 {eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "PEP HUD v{latest} をインストールする準備ができました",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest}（{asset}）のダウンロード、SHA-256 検証、展開が完了しました。\n\nインストール先フォルダ：\n{app_root}\n\n./data/ 内のデータ（プロファイル・履歴・設定）は 100% 保持されます。アプリはいったん終了し、新しいバージョンで自動的に再起動します。",
+      "origin": "app_ui"
     }
   },
   "tray": {

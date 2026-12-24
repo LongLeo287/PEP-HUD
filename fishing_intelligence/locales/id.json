@@ -959,6 +959,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Batal",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Pembaruan dibatalkan.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Memverifikasi SHA-256 untuk v{latest}...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Mengekstrak pembaruan v{latest}...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} terverifikasi SHA-256 dan siap dipasang.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Pasang & Mulai Ulang",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Nanti",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "sisa ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Siap Memasang PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest} ({asset}) telah diunduh, diverifikasi SHA-256, dan diekstrak dengan aman.\n\nPembaruan akan dipasang langsung ke:\n{app_root}\n\nFolder ./data/ Anda (profil, riwayat, pengaturan) tetap aman 100%. PEP HUD akan menutup sebentar lalu terbuka otomatis di versi baru.",
+      "origin": "app_ui"
     }
   },
   "tray": {

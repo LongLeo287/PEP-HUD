@@ -958,6 +958,46 @@
     "edition_note": {
       "value": "{edition} · {langs}",
       "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Abbrechen",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Update abgebrochen.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "SHA-256-Prüfung für v{latest}...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Update v{latest} wird entpackt...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} wurde per SHA-256 geprüft und ist bereit zur Installation.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Installieren & Neu starten",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Später",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "noch ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Bereit zur Installation von PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "PEP HUD v{latest} ({asset}) wurde heruntergeladen, per SHA-256 verifiziert und entpackt.\n\nDas Update wird installiert in:\n{app_root}\n\nDein Ordner ./data/ (Profile, Verlauf, Einstellungen) bleibt zu 100 % erhalten. PEP HUD schließt sich kurz und startet automatisch in der neuen Version.",
+      "origin": "app_ui"
     }
   },
   "tray": {
