@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   verify-and-build:
@@ -44,6 +45,80 @@ jobs:
           .\tools\build_portable.ps1 -Edition latin
           .\tools\build_portable.ps1 -Edition cjk
           .\tools\build_portable.ps1 -WriteChecksumsOnly
+
+      - name: Stage unsigned PEP-HUD.exe binaries for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        env:
+          SIGNPATH_HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          SIGNPATH_HAS_ORG: ${{ (secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID) != '' }}
+        run: |
+          if ($env:SIGNPATH_HAS_TOKEN -ne 'true') {
+            throw 'SIGNPATH_ENABLED is true, but repository secret SIGNPATH_API_TOKEN is missing.'
+          }
+          if ($env:SIGNPATH_HAS_ORG -ne 'true') {
+            throw 'SIGNPATH_ENABLED is true, but SIGNPATH_ORGANIZATION_ID (secret or variable) is missing.'
+          }
+          $stageRoot = Join-Path $env:RUNNER_TEMP 'signpath-unsigned'
+          if (Test-Path -LiteralPath $stageRoot) {
+            Remove-Item -LiteralPath $stageRoot -Recurse -Force
+          }
+          foreach ($ed in @('latin', 'cjk')) {
+            $exe = Get-ChildItem -LiteralPath "build/pyi-dist-$ed" -Filter 'PEP-HUD.exe' -Recurse -File | Select-Object -First 1
+            if (-not $exe) {
+              throw "Built PEP-HUD.exe not found under build/pyi-dist-$ed"
+            }
+            $targetDir = Join-Path $stageRoot $ed
+            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+            Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $targetDir 'PEP-HUD.exe') -Force
+          }
+          Get-ChildItem -LiteralPath $stageRoot -Recurse -File | ForEach-Object {
+            Write-Output ("Staged for SignPath: {0} ({1:N2} MiB)" -f $_.FullName, ($_.Length / 1MB))
+          }
+
+      - name: Upload unsigned executables artifact for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: upload-unsigned-executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: pep-hud-unsigned-executables
+          path: ${{ runner.temp }}/signpath-unsigned
+          retention-days: 1
+
+      - name: Sign PEP-HUD.exe binaries via SignPath.io
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: signpath-sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'pep-hud' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'portable-executables' }}
+          github-artifact-id: ${{ steps.upload-unsigned-executables.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ${{ runner.temp }}/signpath-signed
+
+      - name: Verify Authenticode signatures & repackage signed Portable ZIPs
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signedRoot = Join-Path $env:RUNNER_TEMP 'signpath-signed'
+          foreach ($ed in @('latin', 'cjk')) {
+            $signedExe = Join-Path $signedRoot "$ed/PEP-HUD.exe"
+            if (-not (Test-Path -LiteralPath $signedExe)) {
+              throw "Signed executable missing from SignPath output: $signedExe"
+            }
+            $sig = Get-AuthenticodeSignature -LiteralPath $signedExe
+            $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '<none>' }
+            $ts = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { '<none>' }
+            Write-Output ("[{0}] Authenticode Status={1} | Signer={2} | Timestamp={3}" -f $ed, $sig.Status, $signer, $ts)
+            if ($sig.Status -ne 'Valid') {
+              throw "Authenticode signature verification failed for $signedExe (Status=$($sig.Status), Message=$($sig.StatusMessage))"
+            }
+          }
+          .\tools\build_portable.ps1 -Edition all -RepackageOnly -SignedRootDir $signedRoot
 
       - name: Smoke-test both built portable EXEs
         shell: pwsh

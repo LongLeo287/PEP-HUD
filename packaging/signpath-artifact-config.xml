@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  SignPath.io Artifact Configuration (schema v1)
+  Slug: portable-executables
+
+  Signs strictly the two first-party PEP-HUD.exe binaries staged inside the
+  lightweight GitHub Actions upload artifact (latin/PEP-HUD.exe and
+  cjk/PEP-HUD.exe), in full compliance with SignPath Foundation's
+  "Sign Your Own Binaries Only" rule. Third-party DLLs, ONNX models, and
+  open-source fonts are intentionally excluded from this upload and never
+  re-signed.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://signpath.io/artifact-configuration/v1 https://app.signpath.io/Web/artifact-configuration/v1.xsd">
+  <zip-file>
+    <pe-file path="latin/PEP-HUD.exe">
+      <authenticode-sign description="PEP HUD (Standard / Latin Edition)"
+                         description-url="https://github.com/LongLeo287/PEP-HUD" />
+    </pe-file>
+    <pe-file path="cjk/PEP-HUD.exe">
+      <authenticode-sign description="PEP HUD (Extended / CJK Edition)"
+                         description-url="https://github.com/LongLeo287/PEP-HUD" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

@@ -17,7 +17,7 @@ Overlay hiển thị chỉ số & nhật ký phiên chơi siêu nhẹ, 100% ch�
 
 Thuần Native Windows (không Electron, không WebView2), chỉ quan sát khung hình hiển thị bằng Windows Graphics Capture (WGC) và OCR ngoại tuyến trên CPU — tự động thống kê câu cá, bắt côn trùng, nhặt sinh vật biển, thu thập tài nguyên, thể lực và lịch sử phiên chơi cho 15 ngôn ngữ.
 
-[Trang chủ](https://pep-hud.vercel.app) · [Tải bản mới nhất](https://github.com/LongLeo287/PEP-HUD/releases) · [Xem trước](#preview) · [Tính năng](#features) · [Hướng dẫn nhanh](#quick-start) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
+[Trang chủ](https://pep-hud.vercel.app) · [Tải bản mới nhất](https://github.com/LongLeo287/PEP-HUD/releases) · [Xem trước](#preview) · [Tính năng](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
 
 </div>
 
@@ -44,6 +44,17 @@ Tải bản **Portable `.zip`** phù hợp với ngôn ngữ game Petit Planet c
 | **Bản Mở Rộng** *(CJK & Không phải Latin)* | `PEP-HUD-v1.0.0-win64-cjk-portable.zip` | **6 ngôn ngữ:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + bộ nhận diện `ch`, `korean`, `eslav`, `th` |
 
 > **Lưu trữ di động 100% (`./data/`):** Toàn bộ lịch sử chơi, hồ sơ UID và cài đặt được lưu gọn trong thư mục **`./data/`** ngay cạnh `PEP-HUD.exe` (không làm rác `%LOCALAPPDATA%`). Khi cập nhật bản mới, thư mục `./data/` luôn được giữ nguyên. Bạn cũng có thể đổi thư mục dữ liệu bất kỳ lúc nào trong **Cài đặt → Thư mục dữ liệu**.
+
+---
+
+<a id="code-signing"></a>
+
+## Chữ ký số (Code Signing)
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- **Lộ trình áp dụng minh bạch:** Chữ ký số Authenticode tự động qua **SignPath.io** (xây dựng trực tiếp trên GitHub Actions từ mã nguồn mở của dự án) được kích hoạt cho các bản phát hành chính thức từ **`v1.1.0`** trở đi. Các bản **`v1.0.x`** được phát hành kèm tệp **`SHA256SUMS.txt`** để người dùng tự đối chiếu toàn vẹn tệp tải về.
+- **Chính sách ký số:** Xem đầy đủ phạm vi ký, vai trò phê duyệt và quy trình bảo mật tại [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ---
 

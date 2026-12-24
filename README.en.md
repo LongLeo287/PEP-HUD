@@ -17,7 +17,7 @@ Ultra-lightweight 100% read-only native HUD overlay & session tracker for **Peti
 
 Pure-native Windows companion (zero Electron, zero WebView2) using read-only Windows Graphics Capture (WGC) and offline CPU OCR — automatically tracking catches, insects, shore creatures, gathering, stamina, coins, and per-UID session history across 15 languages.
 
-[Website](https://pep-hud.vercel.app) · [Latest Release](https://github.com/LongLeo287/PEP-HUD/releases) · [Preview](#preview) · [Features](#features) · [Quick Start](#quick-start) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
+[Website](https://pep-hud.vercel.app) · [Latest Release](https://github.com/LongLeo287/PEP-HUD/releases) · [Preview](#preview) · [Features](#features) · [Quick Start](#quick-start) · [Code Signing](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
 
 </div>
 
@@ -44,6 +44,17 @@ Download the **Portable `.zip`** matching your Petit Planet in-game language fro
 | **Extended** *(CJK & Non-Latin)* | `PEP-HUD-v1.0.0-win64-cjk-portable.zip` | **6 languages:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + `ch`, `korean`, `eslav`, `th` recognizers |
 
 > **100% Portable Storage (`./data/`):** All session history, UID profiles, and settings live cleanly inside **`./data/`** right beside `PEP-HUD.exe` (never polluting `%LOCALAPPDATA%`). Updating PEP HUD keeps `./data/` completely intact, and you can relocate it anytime from **Settings → Data Folder**.
+
+---
+
+<a id="code-signing"></a>
+
+## Code Signing
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- **Rollout Transparency:** Automated Authenticode code signing via **SignPath.io** (built on public GitHub Actions runners directly from this repository) is enabled for official releases starting from **`v1.1.0`** onwards. Releases in the **`v1.0.x`** series are distributed with **`SHA256SUMS.txt`** for integrity verification.
+- **Signing Policy:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing scope, maintainer approval controls, verification commands, and security reporting procedures.
 
 ---
 

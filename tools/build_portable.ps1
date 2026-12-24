@@ -8,7 +8,9 @@ param(
     [ValidateSet('latin', 'cjk', 'all')]
     [string]$Edition = 'latin',
     [string]$Python = '',
-    [switch]$WriteChecksumsOnly
+    [switch]$WriteChecksumsOnly,
+    [switch]$RepackageOnly,
+    [string]$SignedRootDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,12 +42,77 @@ function Write-Sha256Sums {
     Get-Content -LiteralPath $sumsPath
 }
 
+function Compress-PortableBundle {
+    param(
+        [Parameter(Mandatory = $true)][string]$BundleDir,
+        [Parameter(Mandatory = $true)][string]$ZipPath,
+        [Parameter(Mandatory = $true)][string]$EditionLabel
+    )
+
+    if (Test-Path -LiteralPath $ZipPath) {
+        Remove-Item -LiteralPath $ZipPath -Force
+    }
+    & $Python -X utf8 -c @"
+import pathlib, sys, zipfile
+
+bundle = pathlib.Path(sys.argv[1])
+out_zip = pathlib.Path(sys.argv[2])
+top_name = bundle.name
+with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    for item in sorted(bundle.rglob('*')):
+        if item.is_file():
+            arcname = f'{top_name}/{item.relative_to(bundle).as_posix()}'
+            zf.write(item, arcname)
+print(f'Created {out_zip} ({out_zip.stat().st_size / (1024*1024):.2f} MiB)')
+"@ $BundleDir $ZipPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "ZIP packaging failed for $EditionLabel"
+    }
+}
+
 if ($WriteChecksumsOnly) {
     Write-Sha256Sums
     return
 }
 
 $editions = if ($Edition -eq 'all') { @('latin', 'cjk') } else { @($Edition) }
+
+if ($RepackageOnly) {
+    foreach ($ed in $editions) {
+        Write-Output "=== Repackaging PEP HUD v$version Portable ($ed) ==="
+        $pyiDist = Join-Path $root "build\pyi-dist-$ed"
+        $bundleDir = Join-Path $pyiDist "PEP-HUD-v$version-win64-$ed"
+        if (-not (Test-Path -LiteralPath $bundleDir)) {
+            $fallback = Get-ChildItem -LiteralPath $pyiDist -Directory -Filter "PEP-HUD-v*-win64-$ed" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($fallback) {
+                $bundleDir = $fallback.FullName
+            } else {
+                throw "Staged bundle directory missing for $ed under $pyiDist"
+            }
+        }
+        $targetExe = Join-Path $bundleDir 'PEP-HUD.exe'
+        if (-not [string]::IsNullOrWhiteSpace($SignedRootDir)) {
+            $signedExe = Join-Path $SignedRootDir "$ed\PEP-HUD.exe"
+            if (-not (Test-Path -LiteralPath $signedExe)) {
+                throw "Signed executable missing: $signedExe"
+            }
+            $srcHash = (Get-FileHash -LiteralPath $signedExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            Copy-Item -LiteralPath $signedExe -Destination $targetExe -Force
+            $dstHash = (Get-FileHash -LiteralPath $targetExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($srcHash -ne $dstHash) {
+                throw "Signed executable copy hash mismatch for $ed ($srcHash != $dstHash)"
+            }
+            Write-Output "Replaced $targetExe with signed binary (SHA-256: $dstHash)"
+        }
+        if (-not (Test-Path -LiteralPath $targetExe)) {
+            throw "Expected PEP-HUD.exe missing in $bundleDir"
+        }
+        $zipPath = Join-Path $distDir "$((Split-Path -Leaf $bundleDir))-portable.zip"
+        Compress-PortableBundle -BundleDir $bundleDir -ZipPath $zipPath -EditionLabel $ed
+    }
+    Write-Sha256Sums
+    return
+}
 
 foreach ($ed in $editions) {
     Write-Output "=== Building PEP HUD v$version Portable ($ed) ==="
@@ -188,27 +255,13 @@ print(f'Staged {edition} cleanly in {stage}')
     }
 
     # Include AGPL-3.0 legal & documentation files right next to PEP-HUD.exe
-    foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'CHANGELOG.md')) {
+    foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'CODE_SIGNING_POLICY.md', 'README.md', 'CHANGELOG.md')) {
         Copy-Item -LiteralPath (Join-Path $root $doc) -Destination (Join-Path $bundleDir $doc) -Force
     }
 
     # Package clean portable ZIP with deterministic UTF-8 archive layout
     $zipPath = Join-Path $distDir "PEP-HUD-v$version-win64-$ed-portable.zip"
-    if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-    & $Python -X utf8 -c @"
-import pathlib, sys, zipfile
-
-bundle = pathlib.Path(sys.argv[1])
-out_zip = pathlib.Path(sys.argv[2])
-top_name = bundle.name
-with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-    for item in sorted(bundle.rglob('*')):
-        if item.is_file():
-            arcname = f'{top_name}/{item.relative_to(bundle).as_posix()}'
-            zf.write(item, arcname)
-print(f'Created {out_zip} ({out_zip.stat().st_size / (1024*1024):.2f} MiB)')
-"@ $bundleDir $zipPath
-    if ($LASTEXITCODE -ne 0) { throw "ZIP packaging failed for $ed" }
+    Compress-PortableBundle -BundleDir $bundleDir -ZipPath $zipPath -EditionLabel $ed
 }
 
 Write-Sha256Sums
