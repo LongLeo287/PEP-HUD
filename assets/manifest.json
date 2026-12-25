@@ -42781,19 +42781,19 @@
       "filename": "branding/pep-hud-logo.png",
       "kind": "branding",
       "mime_type": "image/png",
-      "sha256": "bf07fcdb2b226eef400cddec8f5340f702008391ee15ae9c0dcef3ea212fae4e",
-      "size_bytes": 125416,
+      "sha256": "1cf29d6fbe2abfee030ef0c77386f869c893f30a55cd9d47f8f7f07eee3be55d",
+      "size_bytes": 231477,
       "license": "AGPL-3.0-or-later",
-      "provenance_note": "PEP HUD original application logo (Copyright (c) 2026 LongLeo)."
+      "provenance_note": "PEP HUD official Logo A1 application emblem (512x512 RGBA, Copyright (c) 2026 LongLeo)."
     },
     "branding_ico": {
       "filename": "branding/pep-hud.ico",
       "kind": "branding",
       "mime_type": "image/x-icon",
-      "sha256": "ad5e633ec2cc426ba06d8f3e2c99a38cc0d11391ad2262361c574587b8b87074",
-      "size_bytes": 100133,
+      "sha256": "ab6ecbef8e9d4d834dde99f167100af1bfec58a52bd9ce3188f4440aa09e4ea8",
+      "size_bytes": 109956,
       "license": "AGPL-3.0-or-later",
-      "provenance_note": "PEP HUD multi-resolution Windows icon (16..256px, Copyright (c) 2026 LongLeo)."
+      "provenance_note": "PEP HUD official Logo A1 multi-resolution Windows icon (16..256px, Copyright (c) 2026 LongLeo)."
     },
     "font_noto_sans": {
       "filename": "fonts/NotoSans-Regular.ttf",
