@@ -23,7 +23,7 @@ import sys
 from typing import Any, Mapping
 
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 DEFAULT_LANGUAGE = "vi"
 GAME_LANGUAGE_AUTO = "auto"
 DEFAULT_GAME_LANGUAGE = GAME_LANGUAGE_AUTO

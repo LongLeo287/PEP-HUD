@@ -3,6 +3,22 @@
 All notable changes to **PEP HUD** are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.0.3] - 2026-12-26
+
+### Added
+- **Full Windows 10 & Windows 11 Capture Compatibility (Issue #2)**: Implemented a 4-tier Windows Graphics Capture (WGC) capability ladder (gracefully degrading `minimum_update_interval`, `draw_border`, and `cursor_capture` across Windows 11 24H2+, 21H2–23H2, and Windows 10 1903–22H2) plus an automatic read-only `PrintWindow(PW_RENDERFULLCONTENT)` → `BitBlt` fallback stream when WGC is unavailable or yields blank/zero frames, alongside Win10-safe DPI, display-affinity, DWM attribute, and client-crop guards.
+- **3-Button Fauna Speed Timers & Session Goal Bar**: Added opt-in side buttons on the Status Bar (`Fish` / `Shellfish` / `Insects`, configurable left or right) clickable via `Alt+Click` (`WS_EX_NOACTIVATE` / `MA_NOACTIVATE` without stealing game focus), recording per-catch pace (`XXs/catch` or `Xm YYs/catch`) in SQLite and displaying run breakdowns inside **History → Session Details**, plus an optional thin **Session Goal** progress bar across all 15 languages.
+- **Streamer Mode & Capture Privacy**: Added a dedicated Streamer Mode toggle (`WDA_EXCLUDEFROMCAPTURE` across Overlay and Manager windows plus clean UID masking) so streamers can hide PEP HUD from OBS/capture sources and mask UIDs safely.
+- **Separate App & Game Languages with Auto-Detect Hot-Reload**: Decoupled UI language from in-game OCR language with automatic hot-reload when switching languages.
+- **Official Logo A1 Branding, Taskbar Icon & Slim Watermark**: Upgraded branding to Logo A1 (`pep-hud-logo.png` and 7-size `pep-hud.ico`), added a subtle bottom-right Logo A1 watermark left of the UID, set explicit Win32 `AppUserModelID` (`LongLeo.PEPHUD.Desktop`) + `WM_SETICON` (`ICON_BIG` / `ICON_SMALL`) so Windows 10/11 Taskbar always displays Logo A1, and cleaned the Manager window title and header to `PEP HUD` (moving the version label cleanly to **Settings → Updates & About**).
+- **Expanded Offline Catalog & Backpack Planner Foundation**: Synced the bundled catalog to **3,779 entities** (42,285 localized entries across 15 languages, 309 crafting recipes, 164 cooking recipes) and **2,474 verified 64×64 offline icons**, alongside the read-only backpack scanner & planner engine.
+- **FP16-B ONNX OCR Model Compression**: Compressed bundled PP-OCRv5 ONNX models (~49.6% smaller) while preserving verified CPU recognition accuracy and latency.
+
+### Fixed
+- **Session History Lifecycle, Auto-Reconcile & `06:00` Server Reset Split**: Enforced the 1-session = 1 game launch-to-exit rule with clean closure on `PetitPlanet.exe` exit, automatic session splitting across the `06:00` server daily reset boundary, and automatic startup reconciliation of any orphaned `ended_at IS NULL` / `exit_unavailable` rows so stale sessions never remain stuck as `"Running"` while preserving 100% of recorded events.
+- **P0 Banner Accuracy (Icon Veto, Anti-Dup, Quantity Sync & Snow Island Gate)**: Added CPU circular icon CV cross-verification + Settlement Gate, prevented wave/scenery/mid-slide double-counting (`1` counted as `x2`), synced `xN` quantity parsing, and stabilized Snow Island gameplay-gate detection.
+- **P0 Tk GIL Re-entrancy Crash in Win32 Hooks**: Made Win32 `WinEventHook` Alt-Tab foreground tracking and custom `WndProc` callbacks thread/GIL-safe to eliminate rare Tcl/Tk re-entrancy crashes, plus 45s playtime heartbeat and tray RAM trim.
+
 ## [1.0.2] - 2026-12-24
 
 ### Fixed

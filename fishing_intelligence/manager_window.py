@@ -106,6 +106,7 @@ from .error_log import (
 )
 from .overlay_control import (
     OverlayChildJob,
+    find_running_game_pid,
     is_game_running,
     is_overlay_running,
     request_overlay_stop,
@@ -611,128 +612,225 @@ def load_session_summaries(
                 sid = str(row["session_id"])
                 row_uid = row.get("uid")
                 proc_statuses = status_by_proc.get(sid, [])
-                day_key = None
-                if proc_statuses:
-                    day_key = str(proc_statuses[-1].get("server_day_key") or "")
-                if not day_key:
+
+                # Group status_sessions by server_day_key so a single continuous
+                # game run spanning the 06:00 server reset splits cleanly into
+                # separate per-server-day sessions at the exact reset boundary.
+                day_groups: list[tuple[str, list[dict[str, Any]]]] = []
+                day_index: dict[str, list[dict[str, Any]]] = {}
+                for st_row in proc_statuses:
+                    dk = str(st_row.get("server_day_key") or "").strip()
+                    if not dk:
+                        continue
+                    if dk not in day_index:
+                        bucket_list: list[dict[str, Any]] = []
+                        day_index[dk] = bucket_list
+                        day_groups.append((dk, bucket_list))
+                    day_index[dk].append(st_row)
+
+                if not day_groups:
                     try:
                         started_dt = datetime.fromisoformat(str(row["started_at"]))
-                        day_key = server_reset_day_key(started_dt, DEFAULT_SERVER_REGION)
+                        fallback_dk = server_reset_day_key(started_dt, DEFAULT_SERVER_REGION)
                     except ValueError:
-                        day_key = str(row["started_at"])[:10]
-                all_dates.add(day_key)
-                if server_day and day_key != server_day:
-                    continue
-                events = hist.history(sid, uid=uid)
-                fauna_counts = {"fish": 0, "shellfish": 0, "insect": 0}
-                fauna_purple = 0
-                fauna_gold = 0
-                gather_counts = {cat: 0 for cat in GATHER_CATEGORIES}
-                coins_total = 0
-                stamina_spent: int | None = None
-                for st_row in proc_statuses:
-                    st_metrics = hist.status_metrics(str(st_row["status_session_id"]))
-                    spent_val = st_metrics.get("stamina_spent_today", st_metrics.get("stamina_spent"))
-                    if isinstance(spent_val, int) and spent_val >= 0:
-                        stamina_spent = (stamina_spent or 0) + spent_val
-                if stamina_spent is None:
-                    sm = hist.session_metrics(sid)
-                    if isinstance(sm.get("stamina_spent"), int):
-                        stamina_spent = sm["stamina_spent"]
+                        fallback_dk = str(row["started_at"])[:10]
+                    day_groups = [(fallback_dk, [])]
 
-                grouped_items: dict[tuple[str, str, str | None], dict[str, Any]] = {}
-                event_stamina_sum = 0
-                has_event_stamina = False
-                for ev in events:
-                    etype = str(ev.get("event_type") or "")
-                    cat = str(ev.get("category") or "").strip().casefold()
-                    if cat == "coral_branch":
-                        cat = "coral"
-                    qty = ev.get("quantity")
-                    qty_int = int(qty) if isinstance(qty, int) and qty > 0 else 1
-                    ev_stam = ev.get("stamina_spent")
-                    if isinstance(ev_stam, int) and ev_stam > 0:
-                        event_stamina_sum += ev_stam
-                        has_event_stamina = True
-                    if etype == "coin_pickup":
-                        coins_total += qty_int
-                    elif etype in {"catch", "shellfish_pickup", "insect_catch"}:
-                        fkey = "fish" if etype == "catch" else ("shellfish" if etype == "shellfish_pickup" else "insect")
-                        fauna_counts[fkey] += 1
-                        tier = activity_tier_token(ev.get("tier"))
-                        if tier == "purple":
-                            fauna_purple += 1
-                        elif tier == "gold":
-                            fauna_gold += 1
-                        sell = valid_coin_value(ev.get("sell_value"))
-                        if sell is not None:
-                            coins_total += sell * qty_int
-                    elif etype in {"gather", "flower_harvest", "fruit_harvest", "crop_harvest"}:
-                        gcat = cat
-                        if etype == "flower_harvest":
-                            gcat = "flower"
-                        elif etype == "fruit_harvest":
-                            gcat = "fruit"
-                        elif etype == "crop_harvest":
-                            gcat = "crop"
-                        if gcat in gather_counts:
-                            gather_counts[gcat] += qty_int
+                multi_day = len(day_groups) > 1
+                all_proc_events = hist.history(sid, uid=uid)
+                raw_status_by_event: dict[str, str | None] = {}
+                if multi_day:
+                    for erow in hist.connection.execute(
+                        "SELECT event_id, status_session_id FROM accepted_events WHERE session_id=?",
+                        (sid,),
+                    ).fetchall():
+                        raw_status_by_event[str(erow["event_id"])] = (
+                            str(erow["status_session_id"]) if erow["status_session_id"] else None
+                        )
 
-                    raw_cid = str(ev.get("canonical_id") or "").strip()
-                    fallback_name = str(ev.get("name") or raw_cid or "—")
-                    if raw_cid and active_catalog is not None:
-                        cached_loc_name = name_cache.get(raw_cid)
-                        if cached_loc_name is None:
-                            resolved_loc = resolve_localized_entity_name(
-                                active_catalog, raw_cid, locale, fallback=fallback_name,
+                row_closed = bool(row.get("ended_at") or row.get("end_source"))
+
+                # Iterate newest server day first within a multi-day process session
+                for grp_pos in range(len(day_groups) - 1, -1, -1):
+                    day_key, grp_statuses = day_groups[grp_pos]
+                    is_first_day = grp_pos == 0
+                    is_last_day = grp_pos == len(day_groups) - 1
+                    all_dates.add(day_key)
+                    if server_day and day_key != server_day:
+                        continue
+
+                    if multi_day:
+                        grp_sids = {str(s["status_session_id"]) for s in grp_statuses}
+                        events = [
+                            ev for ev in all_proc_events
+                            if (raw_status_by_event.get(str(ev.get("event_id") or "")) in grp_sids)
+                            or (is_first_day and raw_status_by_event.get(str(ev.get("event_id") or "")) is None)
+                        ]
+                        seg_started = str(row["started_at"]) if is_first_day else str(grp_statuses[0]["started_at"])
+                        if not is_last_day:
+                            next_statuses = day_groups[grp_pos + 1][1]
+                            seg_ended = (
+                                str(grp_statuses[-1]["ended_at"])
+                                if grp_statuses[-1].get("ended_at")
+                                else str(next_statuses[0]["started_at"])
                             )
-                            cached_loc_name = resolved_loc or fallback_name
-                            name_cache[raw_cid] = cached_loc_name
-                        item_name = cached_loc_name
+                        else:
+                            seg_ended = str(row["ended_at"]) if row.get("ended_at") else (
+                                str(grp_statuses[-1]["ended_at"]) if grp_statuses[-1].get("ended_at") else None
+                            )
+                        seg_closed = (not is_last_day) or row_closed
                     else:
-                        item_name = fallback_name
-                    item_tier = activity_tier_token(ev.get("tier")) if etype in {"catch", "shellfish_pickup", "insect_catch"} else None
-                    item_cat = normalize_item_group_key(cat or etype)
-                    gkey = (item_name, item_cat, item_tier)
-                    bucket = grouped_items.setdefault(
-                        gkey,
-                        {"name": item_name, "category": item_cat, "tier": item_tier, "quantity": 0},
+                        events = all_proc_events
+                        seg_started = str(row["started_at"])
+                        seg_ended = str(row["ended_at"]) if row.get("ended_at") else None
+                        seg_closed = row_closed
+
+                    # Never display "Ongoing" for closed/orphan sessions even on read-only DBs
+                    if seg_closed and not seg_ended:
+                        cand_iso = [seg_started]
+                        for ev in events:
+                            occ = ev.get("occurred_at")
+                            if isinstance(occ, str) and occ:
+                                cand_iso.append(occ)
+                        for st_r in grp_statuses:
+                            for k in ("ended_at", "started_at"):
+                                v = st_r.get(k)
+                                if isinstance(v, str) and v:
+                                    cand_iso.append(v)
+                        seg_ended = max(cand_iso)
+
+                    seg_duration: float | None
+                    if seg_ended:
+                        try:
+                            sdt = datetime.fromisoformat(seg_started)
+                            edt = datetime.fromisoformat(seg_ended)
+                            seg_duration = max(0.0, (edt - sdt).total_seconds())
+                        except ValueError:
+                            seg_duration = (
+                                float(row["duration_seconds"])
+                                if (not multi_day and isinstance(row.get("duration_seconds"), (int, float)))
+                                else 0.0
+                            )
+                    elif not multi_day and isinstance(row.get("duration_seconds"), (int, float)):
+                        seg_duration = float(row["duration_seconds"])
+                    else:
+                        seg_duration = None
+
+                    fauna_counts = {"fish": 0, "shellfish": 0, "insect": 0}
+                    fauna_purple = 0
+                    fauna_gold = 0
+                    gather_counts = {cat: 0 for cat in GATHER_CATEGORIES}
+                    coins_total = 0
+                    stamina_spent: int | None = None
+                    for st_row in grp_statuses:
+                        st_metrics = hist.status_metrics(str(st_row["status_session_id"]))
+                        spent_val = st_metrics.get("stamina_spent_today", st_metrics.get("stamina_spent"))
+                        if isinstance(spent_val, int) and spent_val >= 0:
+                            stamina_spent = (stamina_spent or 0) + spent_val
+                    if stamina_spent is None and not multi_day:
+                        sm = hist.session_metrics(sid)
+                        if isinstance(sm.get("stamina_spent"), int):
+                            stamina_spent = sm["stamina_spent"]
+
+                    grouped_items: dict[tuple[str, str, str | None], dict[str, Any]] = {}
+                    event_stamina_sum = 0
+                    has_event_stamina = False
+                    for ev in events:
+                        etype = str(ev.get("event_type") or "")
+                        cat = str(ev.get("category") or "").strip().casefold()
+                        if cat == "coral_branch":
+                            cat = "coral"
+                        qty = ev.get("quantity")
+                        qty_int = int(qty) if isinstance(qty, int) and qty > 0 else 1
+                        ev_stam = ev.get("stamina_spent")
+                        if isinstance(ev_stam, int) and ev_stam > 0:
+                            event_stamina_sum += ev_stam
+                            has_event_stamina = True
+                        if etype == "coin_pickup":
+                            coins_total += qty_int
+                        elif etype in {"catch", "shellfish_pickup", "insect_catch"}:
+                            fkey = "fish" if etype == "catch" else ("shellfish" if etype == "shellfish_pickup" else "insect")
+                            fauna_counts[fkey] += 1
+                            tier = activity_tier_token(ev.get("tier"))
+                            if tier == "purple":
+                                fauna_purple += 1
+                            elif tier == "gold":
+                                fauna_gold += 1
+                            sell = valid_coin_value(ev.get("sell_value"))
+                            if sell is not None:
+                                coins_total += sell * qty_int
+                        elif etype in {"gather", "flower_harvest", "fruit_harvest", "crop_harvest"}:
+                            gcat = cat
+                            if etype == "flower_harvest":
+                                gcat = "flower"
+                            elif etype == "fruit_harvest":
+                                gcat = "fruit"
+                            elif etype == "crop_harvest":
+                                gcat = "crop"
+                            if gcat in gather_counts:
+                                gather_counts[gcat] += qty_int
+
+                        raw_cid = str(ev.get("canonical_id") or "").strip()
+                        fallback_name = str(ev.get("name") or raw_cid or "—")
+                        if raw_cid and active_catalog is not None:
+                            cached_loc_name = name_cache.get(raw_cid)
+                            if cached_loc_name is None:
+                                resolved_loc = resolve_localized_entity_name(
+                                    active_catalog, raw_cid, locale, fallback=fallback_name,
+                                )
+                                cached_loc_name = resolved_loc or fallback_name
+                                name_cache[raw_cid] = cached_loc_name
+                            item_name = cached_loc_name
+                        else:
+                            item_name = fallback_name
+                        item_tier = activity_tier_token(ev.get("tier")) if etype in {"catch", "shellfish_pickup", "insect_catch"} else None
+                        item_cat = normalize_item_group_key(cat or etype)
+                        gkey = (item_name, item_cat, item_tier)
+                        bucket = grouped_items.setdefault(
+                            gkey,
+                            {"name": item_name, "category": item_cat, "tier": item_tier, "quantity": 0},
+                        )
+                        bucket["quantity"] += qty_int
+
+                    if stamina_spent is None and has_event_stamina:
+                        stamina_spent = event_stamina_sum
+
+                    timer_runs: tuple[dict[str, Any], ...] = ()
+                    if hasattr(hist, "farm_timer_runs"):
+                        try:
+                            raw_runs = hist.farm_timer_runs(sid)
+                            if multi_day:
+                                filtered_runs = []
+                                for tr in raw_runs:
+                                    r_start = str(tr.get("started_at") or "")
+                                    if r_start and r_start >= seg_started and (not seg_ended or r_start <= seg_ended):
+                                        filtered_runs.append(tr)
+                                timer_runs = tuple(filtered_runs)
+                            else:
+                                timer_runs = tuple(raw_runs)
+                        except Exception:
+                            timer_runs = ()
+
+                    summary_sid = f"{sid}:{day_key}" if multi_day else sid
+                    summaries.append(
+                        SessionSummaryRow(
+                            session_id=summary_sid,
+                            uid=str(row_uid) if row_uid else None,
+                            server_day_key=day_key,
+                            time_range=_format_time_range(seg_started, seg_ended, ongoing_label=ongoing_label),
+                            duration_text=_format_duration(seg_duration, ongoing_label=ongoing_label),
+                            stamina_spent=stamina_spent,
+                            coins_total=coins_total,
+                            fauna_counts=fauna_counts,
+                            fauna_purple=fauna_purple,
+                            fauna_gold=fauna_gold,
+                            gather_counts=gather_counts,
+                            items=tuple(sorted(grouped_items.values(), key=lambda x: (-x["quantity"], x["name"]))),
+                            ended_at=seg_ended,
+                            duration_seconds=seg_duration,
+                            farm_timer_runs=timer_runs,
+                        )
                     )
-                    bucket["quantity"] += qty_int
-
-                if stamina_spent is None and has_event_stamina:
-                    stamina_spent = event_stamina_sum
-
-                timer_runs: tuple[dict[str, Any], ...] = ()
-                if hasattr(hist, "farm_timer_runs"):
-                    try:
-                        timer_runs = tuple(hist.farm_timer_runs(sid))
-                    except Exception:
-                        timer_runs = ()
-
-                summaries.append(
-                    SessionSummaryRow(
-                        session_id=sid,
-                        uid=str(row_uid) if row_uid else None,
-                        server_day_key=day_key,
-                        time_range=_format_time_range(str(row["started_at"]), row.get("ended_at"), ongoing_label=ongoing_label),
-                        duration_text=_format_duration(row.get("duration_seconds"), ongoing_label=ongoing_label),
-                        stamina_spent=stamina_spent,
-                        coins_total=coins_total,
-                        fauna_counts=fauna_counts,
-                        fauna_purple=fauna_purple,
-                        fauna_gold=fauna_gold,
-                        gather_counts=gather_counts,
-                        items=tuple(sorted(grouped_items.values(), key=lambda x: (-x["quantity"], x["name"]))),
-                        ended_at=str(row["ended_at"]) if row.get("ended_at") else None,
-                        duration_seconds=(
-                            float(row["duration_seconds"])
-                            if isinstance(row.get("duration_seconds"), (int, float))
-                            else None
-                        ),
-                        farm_timer_runs=timer_runs,
-                    )
-                )
     except (OSError, sqlite3.Error) as exc:
         _LOG.debug("load_session_summaries read failed: %s", exc)
         return [], []
@@ -748,6 +846,126 @@ def load_session_summaries(
 # ---------------------------------------------------------------------------
 # Pure-Native Cozy PIL / Canvas Widget Primitives (Zero Hover Glare)
 # ---------------------------------------------------------------------------
+
+
+APP_USER_MODEL_ID = "LongLeo.PEPHUD.Desktop"
+_WM_SETICON = 0x0080
+_ICON_SMALL = 0
+_ICON_BIG = 1
+_IMAGE_ICON = 1
+_LR_LOADFROMFILE = 0x0010
+_GA_ROOT = 2
+
+
+def set_windows_app_user_model_id(app_id: str = APP_USER_MODEL_ID) -> bool:
+    """Bind the process to PEP HUD's own Windows 10/11 Taskbar AppUserModelID.
+
+    Must be called BEFORE creating any Tk root window so Windows Taskbar displays
+    PEP HUD's Logo A1 icon instead of grouping under python.exe's default icon.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        fn = getattr(shell32, "SetCurrentProcessExplicitAppUserModelID", None)
+        if fn is None:
+            return False
+        fn.argtypes = (wintypes.LPCWSTR,)
+        fn.restype = ctypes.c_long
+        return int(fn(str(app_id))) == 0
+    except Exception:
+        return False
+
+
+def _destroy_win32_hicons(handles: Sequence[int]) -> None:
+    if sys.platform != "win32" or not handles:
+        return
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.DestroyIcon.argtypes = (wintypes.HICON,)
+        user32.DestroyIcon.restype = wintypes.BOOL
+        for h in handles:
+            if isinstance(h, int) and h > 0:
+                user32.DestroyIcon(wintypes.HICON(h))
+    except Exception:
+        pass
+
+
+def _apply_win32_window_icons(
+    window,
+    ico_path: Path | None,
+    logo_png_path: Path | None = None,
+) -> tuple[int, int, object | None]:
+    """Apply Logo A1 to both Titlebar (ICON_SMALL) and Windows Taskbar (ICON_BIG)."""
+    photo = None
+    if logo_png_path is not None and logo_png_path.is_file():
+        try:
+            from PIL import Image, ImageTk
+
+            with Image.open(logo_png_path) as raw:
+                icon_img = raw.convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+                photo = ImageTk.PhotoImage(icon_img, master=window)
+            window.iconphoto(True, photo)
+        except Exception:
+            photo = None
+    if sys.platform != "win32" or ico_path is None or not ico_path.is_file():
+        return 0, 0, photo
+    try:
+        try:
+            window.iconbitmap(default=str(ico_path))
+        except Exception:
+            try:
+                window.iconbitmap(str(ico_path))
+            except Exception:
+                pass
+        window.update_idletasks()
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.LoadImageW.argtypes = (
+            wintypes.HINSTANCE,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        )
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.SendMessageW.restype = ctypes.c_ssize_t
+        user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+        user32.GetAncestor.restype = wintypes.HWND
+
+        ico_str = str(ico_path.resolve())
+        h_big = int(user32.LoadImageW(None, ico_str, _IMAGE_ICON, 48, 48, _LR_LOADFROMFILE) or 0)
+        if not h_big:
+            h_big = int(user32.LoadImageW(None, ico_str, _IMAGE_ICON, 32, 32, _LR_LOADFROMFILE) or 0)
+        h_small = int(user32.LoadImageW(None, ico_str, _IMAGE_ICON, 16, 16, _LR_LOADFROMFILE) or 0)
+
+        target_hwnds: list[int] = []
+        try:
+            frame_hwnd = int(window.wm_frame(), 16)
+            if frame_hwnd > 0:
+                target_hwnds.append(frame_hwnd)
+        except Exception:
+            pass
+        try:
+            inner_hwnd = int(window.winfo_id())
+            if inner_hwnd > 0:
+                root_hwnd = int(user32.GetAncestor(wintypes.HWND(inner_hwnd), _GA_ROOT) or 0)
+                if root_hwnd > 0 and root_hwnd not in target_hwnds:
+                    target_hwnds.append(root_hwnd)
+                if inner_hwnd not in target_hwnds:
+                    target_hwnds.append(inner_hwnd)
+        except Exception:
+            pass
+
+        for hwnd in target_hwnds:
+            if h_big:
+                user32.SendMessageW(wintypes.HWND(hwnd), _WM_SETICON, _ICON_BIG, h_big)
+            if h_small:
+                user32.SendMessageW(wintypes.HWND(hwnd), _WM_SETICON, _ICON_SMALL, h_small)
+        return h_big, h_small, photo
+    except Exception:
+        return 0, 0, photo
 
 
 def _apply_win32_dark_titlebar(window, is_dark: bool) -> None:
@@ -2459,13 +2677,15 @@ class PepHudManagerWindow:
         self.start_with_windows = bool(self._startup_getter())
 
         self._owns_root = master is None
+        if self._owns_root:
+            set_windows_app_user_model_id()
         self.root = master or tk.Tk()
         try:
             self.root.report_callback_exception = self._handle_tk_exception
         except Exception:
             pass
         self.window = self.root if self._owns_root else tk.Toplevel(self.root)
-        self.window.title(t("app.title", self.language, version=APP_VERSION))
+        self.window.title(t("app.name", self.language))
         wa_l, wa_t, wa_r, wa_b = _primary_monitor_work_area(self.window)
         work_w = max(860, wa_r - wa_l)
         work_h = max(600, wa_b - wa_t)
@@ -2485,14 +2705,10 @@ class PepHudManagerWindow:
         self.window.protocol("WM_DELETE_WINDOW", self.handle_close_button)
         self._asset_root = resolve_asset_root()
         self._branding_ico = resolve_branding_icon(self._asset_root)
-        if sys.platform == "win32" and self._branding_ico is not None and self._branding_ico.is_file():
-            try:
-                self.window.iconbitmap(default=str(self._branding_ico))
-            except Exception:
-                try:
-                    self.window.iconbitmap(str(self._branding_ico))
-                except Exception:
-                    pass
+        self._branding_logo = resolve_branding_logo(self._asset_root)
+        self._win32_hicons: list[int] = []
+        self._window_icon_photo = None
+        self._apply_window_icons()
 
         self._closed = False
         self._hidden_to_tray = False
@@ -2617,6 +2833,7 @@ class PepHudManagerWindow:
         self.refresh_profiles()
         self.refresh_history()
         self._fit_initial_window_geometry()
+        self._apply_window_icons()
 
         # System Tray
         if enable_tray and sys.platform == "win32":
@@ -2653,6 +2870,20 @@ class PepHudManagerWindow:
                 self._startup_update_job = self.root.after(400, self._run_startup_update_check)
             except Exception:
                 pass
+
+    def _apply_window_icons(self) -> None:
+        """Set Logo A1 on titlebar and Windows Taskbar (WM_SETICON ICON_BIG + ICON_SMALL)."""
+        old_handles = list(getattr(self, "_win32_hicons", []))
+        h_big, h_small, photo = _apply_win32_window_icons(
+            self.window,
+            getattr(self, "_branding_ico", None),
+            getattr(self, "_branding_logo", None),
+        )
+        self._win32_hicons = [h for h in (h_big, h_small) if h]
+        if photo is not None:
+            self._window_icon_photo = photo
+        if old_handles:
+            _destroy_win32_hicons(old_handles)
 
     def _fit_initial_window_geometry(self) -> None:
         """Ensure initial window height fits every card comfortably inside the monitor work area."""
@@ -2753,7 +2984,7 @@ class PepHudManagerWindow:
         self._row3_grid_cols = 0
         self._kpi_last_avail_w = 0
 
-        self.window.title(self._t("app.title", version=APP_VERSION))
+        self.window.title(self._t("app.name"))
         self.window.configure(bg=p.window_bg)
 
         # Top header bar (subtle lifted surface)
@@ -2762,7 +2993,7 @@ class PepHudManagerWindow:
         header_inner = tk.Frame(self._header_bar, bg=p.header_bg, bd=0, highlightthickness=0)
         header_inner.pack(fill="x", padx=20, pady=(12, 11))
 
-        # Brand left: Logo + "PEP HUD" + crisp "v1.0.0" pill (NO Latin/CJK, NO Read-Only subtitle)
+        # Brand left: clean Logo A1 + "PEP HUD" (no version pill on header)
         brand_row = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
         brand_row.pack(side="left")
 
@@ -2794,14 +3025,7 @@ class PepHudManagerWindow:
             fg=p.fg,
             font=(p.font_family, 15, "bold"),
         )
-        self._brand_title_lbl.pack(side="left", padx=(0, 8))
-
-        self._version_pill_canvas = tk.Canvas(
-            brand_row, width=54, height=22, bg=p.header_bg, bd=0, highlightthickness=0,
-        )
-        self._version_pill_canvas.pack(side="left", pady=(2, 0))
-        self._version_pill_photo = None
-        self._draw_version_pill()
+        self._brand_title_lbl.pack(side="left")
 
         # Top-Right: Live Status Pill with colored dot + compact Overlay state directly beneath
         status_col = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
@@ -2894,23 +3118,6 @@ class PepHudManagerWindow:
         self._build_profiles_tab()
         self._build_history_tab()
         self._build_settings_tab()
-
-    def _draw_version_pill(self) -> None:
-        p = self._palette
-        c = self._version_pill_canvas
-        ver_txt = f"v{APP_VERSION}"
-        w = max(56, _measure_text_px(c, ver_txt, p.font_family, 8, bold=True) + 20)
-        h = 22
-        c.configure(width=w, height=h, bg=p.header_bg)
-        c.delete("all")
-        self._version_pill_photo = _render_rounded_photo(
-            c, w, h, h // 2, fill=p.badge_bg, outline=p.badge_border, bg_fill=p.header_bg, outline_width=1,
-        )
-        if self._version_pill_photo is not None:
-            c.create_image(0, 0, anchor="nw", image=self._version_pill_photo)
-        else:
-            _draw_canvas_rounded_box(c, 1, 1, w - 1, h - 1, h / 2, fill=p.badge_bg, outline=p.badge_border)
-        c.create_text(w / 2.0, h / 2.0, text=ver_txt, fill=p.badge_fg, font=(p.font_family, 8, "bold"))
 
     # ------------------------------------------------------------------
     # Tab 1 — Profiles
@@ -5113,7 +5320,6 @@ class PepHudManagerWindow:
             self._footer_status_lbl.configure(bg=p.header_bg, fg=p.muted)
             if hasattr(self, "_footer_watermark_lbl"):
                 self._footer_watermark_lbl.configure(bg=p.header_bg, fg=p.muted)
-            self._draw_version_pill()
 
         for card in getattr(self, "_themed_cards", ()):
             try:
@@ -5348,7 +5554,30 @@ class PepHudManagerWindow:
     # Tab 2 — Session History Actions
     # ------------------------------------------------------------------
 
+    def _reconcile_orphan_history_sessions(self) -> int:
+        """Auto-close any stale/orphan open sessions in SQLite without losing data."""
+        if not self.history_db_path.is_file():
+            return 0
+        try:
+            game_running = bool(self._game_running_fn())
+            active_pid: int | None = None
+            keep_newest_open = False
+            if game_running:
+                if self._game_running_fn is is_game_running:
+                    active_pid = find_running_game_pid()
+                else:
+                    keep_newest_open = True
+            with OverlayHistory(self.history_db_path) as hist:
+                return hist.reconcile_orphan_sessions(
+                    active_pid=active_pid,
+                    keep_newest_open=keep_newest_open,
+                )
+        except (OSError, sqlite3.Error) as exc:
+            _LOG.debug("reconcile_orphan_sessions skipped: %s", exc)
+            return 0
+
     def refresh_history(self) -> list[SessionSummaryRow]:
+        self._reconcile_orphan_history_sessions()
         all_uids_label = self._t("history.all_uids")
         all_dates_label = self._t("history.all_dates")
 
@@ -5577,6 +5806,7 @@ class PepHudManagerWindow:
         selected_tab = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
         self._build_ui()
         self._apply_theme_styles()
+        self._apply_window_icons()
         self._refresh_status_indicators()
         self._set_update_buttons_state(busy=self._update_in_progress)
         self.refresh_profiles()
@@ -6608,6 +6838,8 @@ class PepHudManagerWindow:
         try:
             self.window.deiconify()
             self.window.state("normal")
+            self._apply_window_icons()
+            _apply_win32_dark_titlebar(self.window, self._palette.is_dark)
             self.window.lift()
             self.window.focus_force()
         except Exception:
@@ -6657,6 +6889,8 @@ class PepHudManagerWindow:
             self.tray = None
         if self._guard is not None:
             self._guard.release()
+        _destroy_win32_hicons(getattr(self, "_win32_hicons", ()))
+        self._win32_hicons = []
         close_manager_error_logging(self.data_dir)
         try:
             if self._owns_root:
@@ -6683,6 +6917,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    set_windows_app_user_model_id()
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
@@ -6709,6 +6944,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 __all__ = [
+    "APP_USER_MODEL_ID",
     "DONATE_URL",
     "GITHUB_ISSUES_URL",
     "GITHUB_RELEASES_URL",
@@ -6728,6 +6964,7 @@ __all__ = [
     "normalize_item_group_key",
     "relocate_data_folder",
     "set_start_with_windows",
+    "set_windows_app_user_model_id",
 ]
 
 

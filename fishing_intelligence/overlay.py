@@ -4924,19 +4924,12 @@ class DesktopOverlay:
             except OSError:
                 _LOG.exception("exit watcher unavailable; tracking continues in overlay")
         if self._history.path != ":memory:":
-            for historical in self._history.sessions():
-                if historical["session_id"] == session.session_id or historical["end_source"] is not None:
-                    continue
-                if historical["pid"] == session.pid:
-                    self._history.finish_untracked(historical["session_id"])
-                    continue
-                try:
-                    previous = WindowsProcess(historical["pid"])
-                except OSError as exc:
-                    if getattr(exc, "winerror", None) == 87:
-                        self._history.finish_untracked(historical["session_id"])
-                else:
-                    previous.close()
+            try:
+                self._history.reconcile_orphan_sessions(
+                    active_session_id=session.session_id, now=observed_at,
+                )
+            except (OSError, sqlite3.Error):
+                _LOG.debug("orphan session reconcile skipped", exc_info=True)
 
     def _sync_process(self) -> None:
         if getattr(self, "_history", None) is None or self.target_validator is None:
@@ -4946,6 +4939,7 @@ class DesktopOverlay:
             ended = self._process.exit_time()
             if ended is None:
                 return
+            self._finalize_farm_timer()
             self._history.finish(session, ended, self._clock(), source="win32_process_exit")
             self._process.close()
             self._process = None
@@ -6402,7 +6396,8 @@ class DesktopOverlay:
             self._discard = True
 
     def _open_status_session(self, process: ProcessSession | None, day_key: date | None,
-                             started_at: datetime, *, uid: str | None = None) -> str | None:
+                             started_at: datetime, *, uid: str | None = None,
+                             close_previous_at: datetime | None = None) -> str | None:
         if day_key is None:
             return None
         profile = self.stamina_profile
@@ -6414,6 +6409,7 @@ class DesktopOverlay:
                 server_day_key=str(day_key), server_region=profile.normalized_region,
                 server_timezone=profile.timezone_name, reset_hour=profile.reset_hour,
                 started_at=started_at, uid=effective_uid,
+                close_previous_at=close_previous_at,
             )
         else:
             status_id = f"standalone:{day_key}:uid:{effective_uid}" if effective_uid else f"standalone:{day_key}"
@@ -6474,7 +6470,22 @@ class DesktopOverlay:
             return False
         if old == current and getattr(self, "_status_session_id", None) is not None:
             return False
-        status_id = self._open_status_session(process, current, observed_at)
+        # When playing across the server daily reset (06:00 in the UID's server
+        # timezone), close the previous day's session cleanly at the exact reset
+        # boundary and start the new day's session at that same reset boundary.
+        rollover_boundary = observed_at
+        close_prev_at = None
+        if old is not None and current > old:
+            try:
+                reset_dt = profile.day_start(current)
+                if reset_dt <= observed_at:
+                    rollover_boundary = reset_dt
+                    close_prev_at = reset_dt
+            except Exception:
+                pass
+        status_id = self._open_status_session(
+            process, current, rollover_boundary, close_previous_at=close_prev_at,
+        )
         self._status_session_id = status_id
         self._status_session_started_monotonic = self._clock()
         if current == old:
@@ -6483,7 +6494,8 @@ class DesktopOverlay:
         self._finalize_farm_timer()
         self._ledger.rollover_server_day(current, status_id)
         self._clear_current_status()
-        _LOG.info("status_session_rollover old_server_day=%s new_server_day=%s", old, current)
+        _LOG.info("status_session_rollover old_server_day=%s new_server_day=%s reset_at=%s",
+                  old, current, rollover_boundary.isoformat())
         return True
 
     def _activity_dashboard(self, local_at: datetime, sampled_at: float | None = None,

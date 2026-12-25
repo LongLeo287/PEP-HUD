@@ -289,13 +289,13 @@ class _PROCESSENTRY32W(ctypes.Structure):
     ]
 
 
-def is_game_running(process_name: str = "PetitPlanet.exe") -> bool:
-    """Read-only Toolhelp32 process check (zero memory access, zero game activation)."""
+def find_running_game_pid(process_name: str = "PetitPlanet.exe") -> int | None:
+    """Read-only Toolhelp32 lookup returning the running game PID or ``None``."""
     if sys.platform != "win32":
-        return False
+        return None
     target = process_name.strip().casefold()
     if not target:
-        return False
+        return None
     try:
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
@@ -309,26 +309,32 @@ def is_game_running(process_name: str = "PetitPlanet.exe") -> bool:
 
         snap = kernel.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
         if not snap or snap == _INVALID_HANDLE_VALUE:
-            return False
+            return None
         try:
             entry = _PROCESSENTRY32W()
             entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
             ok = kernel.Process32FirstW(snap, ctypes.byref(entry))
             while ok:
                 if str(entry.szExeFile).casefold() == target:
-                    return True
+                    return int(entry.th32ProcessID)
                 ok = kernel.Process32NextW(snap, ctypes.byref(entry))
-            return False
+            return None
         finally:
             kernel.CloseHandle(snap)
     except OSError:
-        return False
+        return None
+
+
+def is_game_running(process_name: str = "PetitPlanet.exe") -> bool:
+    """Read-only Toolhelp32 process check (zero memory access, zero game activation)."""
+    return find_running_game_pid(process_name) is not None
 
 
 __all__ = [
     "GLOBAL_OVERLAY_STOP_EVENT",
     "OVERLAY_INSTANCE_MUTEX",
     "OverlayChildJob",
+    "find_running_game_pid",
     "is_game_running",
     "is_overlay_running",
     "overlay_stop_listener",

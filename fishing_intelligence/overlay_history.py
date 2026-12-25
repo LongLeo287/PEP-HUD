@@ -329,12 +329,186 @@ class OverlayHistory:
                     (utc_text(ended_at), session.session_id),
                 )
 
-    def finish_untracked(self, session_id: str) -> None:
+    def _infer_session_end(
+        self,
+        session_id: str,
+        started_at: datetime,
+        existing_duration: float | None,
+        *,
+        now: datetime | None = None,
+    ) -> tuple[datetime, float]:
+        """Infer a truthful non-null ``(ended_at, duration_seconds)`` from recorded activity."""
+        candidates: list[datetime] = []
+
+        def _add_iso(raw: object) -> None:
+            if not isinstance(raw, str) or not raw.strip():
+                return
+            try:
+                dt = datetime.fromisoformat(raw)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                candidates.append(dt.astimezone(timezone.utc))
+            except ValueError:
+                pass
+
+        ev_row = self.connection.execute(
+            "SELECT max(occurred_at) AS ts FROM accepted_events WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        if ev_row:
+            _add_iso(ev_row["ts"])
+
+        st_row = self.connection.execute(
+            "SELECT max(coalesce(ended_at, started_at)) AS ts FROM status_sessions WHERE process_session_id=?",
+            (session_id,),
+        ).fetchone()
+        if st_row:
+            _add_iso(st_row["ts"])
+
+        if getattr(self, "_has_farm_timer_runs", False):
+            ft_row = self.connection.execute(
+                "SELECT max(ended_at) AS ts FROM farm_timer_runs WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+            if ft_row:
+                _add_iso(ft_row["ts"])
+
+        sm_row = self.connection.execute(
+            "SELECT updated_at AS ts FROM session_metrics WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        if sm_row:
+            _add_iso(sm_row["ts"])
+
+        start_utc = (
+            started_at.replace(tzinfo=timezone.utc)
+            if started_at.tzinfo is None
+            else started_at.astimezone(timezone.utc)
+        )
+        if isinstance(existing_duration, (int, float)) and existing_duration > 0:
+            candidates.append(start_utc + timedelta(seconds=float(existing_duration)))
+
+        upper = None
+        if now is not None:
+            upper = (
+                now.replace(tzinfo=timezone.utc)
+                if now.tzinfo is None
+                else now.astimezone(timezone.utc)
+            )
+        valid = [dt for dt in candidates if dt >= start_utc and (upper is None or dt <= upper)]
+        ended_at = max(valid) if valid else start_utc
+        elapsed = max(0.0, (ended_at - start_utc).total_seconds())
+        if isinstance(existing_duration, (int, float)) and existing_duration > elapsed:
+            elapsed = float(existing_duration)
+        return ended_at, elapsed
+
+    def finish_untracked(self, session_id: str, *, now: datetime | None = None) -> None:
+        row = self.connection.execute(
+            "SELECT started_at, ended_at, duration_seconds, end_source FROM process_sessions WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            return
+        if row["ended_at"] is not None:
+            return
+        try:
+            started_at = datetime.fromisoformat(str(row["started_at"]))
+        except ValueError:
+            started_at = now or utcnow()
+        ended_at, duration = self._infer_session_end(
+            session_id, started_at, row["duration_seconds"], now=now,
+        )
+        ended_txt = utc_text(ended_at)
         with self.connection:
             self.connection.execute(
-                "UPDATE process_sessions SET end_source='exit_unavailable' "
-                "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL", (session_id,),
+                "UPDATE process_sessions SET ended_at=?, duration_seconds=?, "
+                "end_source=coalesce(end_source, 'exit_unavailable') "
+                "WHERE session_id=? AND ended_at IS NULL",
+                (ended_txt, duration, session_id),
             )
+            self.connection.execute(
+                "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                (ended_txt, session_id),
+            )
+
+    def reconcile_orphan_sessions(
+        self,
+        *,
+        active_session_id: str | None = None,
+        active_pid: int | None = None,
+        keep_newest_open: bool = False,
+        now: datetime | None = None,
+    ) -> int:
+        """Close all orphaned ``ended_at IS NULL`` sessions safely, preserving 100% of events.
+
+        Enforces the single-live-session invariant: at most ONE session may
+        remain open (the session matching ``active_session_id``, or the newest
+        ``end_source IS NULL`` session matching ``active_pid``, or when
+        ``keep_newest_open=True`` the newest ``end_source IS NULL`` session).
+        All older or untracked ``exit_unavailable`` rows are closed using their
+        last observed activity timestamp so History never displays ``Ongoing``
+        on past sessions.
+        """
+        rows = self.connection.execute(
+            "SELECT session_id, pid, started_at, duration_seconds, end_source "
+            "FROM process_sessions WHERE ended_at IS NULL "
+            "ORDER BY started_at DESC, rowid DESC",
+        ).fetchall()
+        keep_id: str | None = None
+        if active_session_id:
+            keep_id = str(active_session_id)
+        elif active_pid is not None and active_pid > 0:
+            for row in rows:
+                if int(row["pid"]) == int(active_pid) and row["end_source"] is None:
+                    keep_id = str(row["session_id"])
+                    break
+        elif keep_newest_open:
+            for row in rows:
+                if row["end_source"] is None:
+                    keep_id = str(row["session_id"])
+                    break
+
+        reconciled = 0
+        for row in rows:
+            sid = str(row["session_id"])
+            if keep_id is not None and sid == keep_id:
+                continue
+            try:
+                started_at = datetime.fromisoformat(str(row["started_at"]))
+            except ValueError:
+                started_at = now or utcnow()
+            ended_at, duration = self._infer_session_end(
+                sid, started_at, row["duration_seconds"], now=now,
+            )
+            ended_txt = utc_text(ended_at)
+            with self.connection:
+                self.connection.execute(
+                    "UPDATE process_sessions SET ended_at=?, duration_seconds=?, "
+                    "end_source=coalesce(end_source, 'reconciled_orphan') "
+                    "WHERE session_id=? AND ended_at IS NULL",
+                    (ended_txt, duration, sid),
+                )
+                self.connection.execute(
+                    "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                    (ended_txt, sid),
+                )
+            reconciled += 1
+
+        # Also close any stray open status_sessions whose parent process is already closed.
+        stray_rows = self.connection.execute(
+            """SELECT s.status_session_id, p.ended_at AS p_ended
+               FROM status_sessions s
+               JOIN process_sessions p ON p.session_id = s.process_session_id
+               WHERE s.ended_at IS NULL AND p.ended_at IS NOT NULL""",
+        ).fetchall()
+        if stray_rows:
+            with self.connection:
+                for sr in stray_rows:
+                    self.connection.execute(
+                        "UPDATE status_sessions SET ended_at=? WHERE status_session_id=? AND ended_at IS NULL",
+                        (sr["p_ended"], sr["status_session_id"]),
+                    )
+        return reconciled
 
     def record_farm_timer(
         self,
@@ -705,10 +879,12 @@ class OverlayHistory:
 
     def open_status_session(self, process_session_id: str | None, *, server_day_key: str,
                             server_region: str | None, server_timezone: str | None,
-                            reset_hour: int, started_at: datetime, uid: str | None = None) -> str:
+                            reset_hour: int, started_at: datetime, uid: str | None = None,
+                            close_previous_at: datetime | None = None) -> str:
         """Resume this day (and optional UID) or close/open in one transaction, leaving closed rows intact."""
         uid = _normalize_uid(uid)
         stamp = utc_text(started_at)
+        close_stamp = utc_text(close_previous_at) if close_previous_at is not None else stamp
         with self.connection:
             if self.connection.execute(
                 "SELECT 1 FROM process_sessions WHERE session_id=? AND (ended_at IS NOT NULL OR end_source IS NOT NULL)",
@@ -765,7 +941,7 @@ class OverlayHistory:
                     return status_id
             self.connection.execute(
                 "UPDATE status_sessions SET ended_at=? WHERE process_session_id IS ? AND ended_at IS NULL",
-                (stamp, process_session_id),
+                (close_stamp, process_session_id),
             )
             base = f"{process_session_id or 'standalone'}:{server_day_key}"
             prefix = f"{base}:uid:{uid}" if uid else base

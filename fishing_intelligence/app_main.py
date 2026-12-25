@@ -323,8 +323,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["ok"] else 1
 
-    from .manager_window import main as manager_main
+    from .manager_window import main as manager_main, set_windows_app_user_model_id
 
+    set_windows_app_user_model_id()
     mgr_argv: list[str] = []
     if args.data_dir is not None:
         mgr_argv.extend(["--data-dir", str(args.data_dir)])

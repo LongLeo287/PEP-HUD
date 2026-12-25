@@ -40,8 +40,8 @@ Tải bản **Portable `.zip`** phù hợp với ngôn ngữ game Petit Planet c
 
 | Phiên bản | Tệp tải về | Ngôn ngữ game hỗ trợ | Mô hình OCR tích hợp (PP-OCRv5 · Apache-2.0) |
 | --- | --- | --- | --- |
-| **Bản Thường** *(Khuyên dùng cho Tiếng Việt & Tiếng Anh)* | `PEP-HUD-v1.0.0-win64-latin-portable.zip` | **9 ngôn ngữ Latin:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
-| **Bản Mở Rộng** *(CJK & Không phải Latin)* | `PEP-HUD-v1.0.0-win64-cjk-portable.zip` | **6 ngôn ngữ:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + bộ nhận diện `ch`, `korean`, `eslav`, `th` |
+| **Bản Thường** *(Khuyên dùng cho Tiếng Việt & Tiếng Anh)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 ngôn ngữ Latin:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
+| **Bản Mở Rộng** *(CJK & Không phải Latin)* | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 ngôn ngữ:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + bộ nhận diện `ch`, `korean`, `eslav`, `th` |
 
 > **Lưu trữ di động 100% (`./data/`):** Toàn bộ lịch sử chơi, hồ sơ UID và cài đặt được lưu gọn trong thư mục **`./data/`** ngay cạnh `PEP-HUD.exe` (không làm rác `%LOCALAPPDATA%`). Khi cập nhật bản mới, thư mục `./data/` luôn được giữ nguyên. Bạn cũng có thể đổi thư mục dữ liệu bất kỳ lúc nào trong **Cài đặt → Thư mục dữ liệu**.
 
@@ -103,11 +103,12 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
   - **Hàng 1**: Đồng hồ hiện tại, thời gian chơi, thể lực hiện tại & tổng thể lực đã dùng trong ngày (xử lý `<1ms`), tổng xu kiếm được.
   - **Hàng 2**: Đếm sinh vật đã bắt (**Cá**, **Sinh vật biển**, **Côn trùng**) kèm tách riêng số lượng phẩm chất **Tím** & **Vàng**.
   - **Hàng 3**: **10 nhóm thu thập** bật/tắt tùy ý (**Gỗ**, **Nhựa cây**, **Quặng**, **Trái cây**, **Hoa**, **Vỏ sò**, **San hô**, **Nấm**, **Cỏ dại**, **Cây trồng**).
-- 🎴 **Thẻ hoạt động (Activity Overlay)**: Tự động hiển thị thông tin chi tiết ngay khi bạn câu cá hoặc thu thập (môi trường sống, khu vực độc quyền, mùa, thời gian/thời tiết, khung phẩm chất Trắng/Tím/Vàng cùng **1.774 icon 64×64 ngoại tuyến**). Banner của người chơi khác ghé thăm tự động bị bỏ qua (fail-closed) để không làm sai lệch bộ đếm của bạn.
-- 🖥️ **Cửa sổ Quản lý 3 thẻ & Khay hệ thống (System Tray)**: 3 tab trực quan (**Hồ sơ**, **Lịch sử**, **Cài đặt**), tự ngăn mở trùng ứng dụng, hỗ trợ giao diện Sáng/Tối và tùy chọn khởi động cùng Windows (không cần quyền Quản trị viên).
+- 🎴 **Thẻ hoạt động (Activity Overlay)**: Tự động hiển thị thông tin chi tiết ngay khi bạn câu cá hoặc thu thập (môi trường sống, khu vực độc quyền, mùa, thời gian/thời tiết, khung phẩm chất Trắng/Tím/Vàng cùng **2.474 icon 64×64 ngoại tuyến**). Banner của người chơi khác ghé thăm tự động bị bỏ qua (fail-closed) để không làm sai lệch bộ đếm của bạn.
+- ⏱️ **Đo tốc độ farm & Mục tiêu phiên**: Tùy chọn 3 nút bấm giờ gọn bên hông Status Bar (**Cá**, **Sinh vật biển**, **Côn trùng** — hỗ trợ `Alt+Click` không cướp focus game) lưu chi tiết tốc độ mỗi con (`giây/con`) vào Lịch sử phiên, kèm thanh **Mục tiêu phiên** tùy chọn và **Chế độ Streamer** (ẩn HUD khỏi OBS/quay màn hình & che UID).
+- 🖥️ **Cửa sổ Quản lý 3 thẻ & Khay hệ thống (System Tray)**: 3 tab trực quan (**Hồ sơ**, **Lịch sử**, **Cài đặt**), tự ngăn mở trùng ứng dụng, hỗ trợ giao diện Sáng/Tối, tự tách phiên theo mốc reset **`06:00`**, và tương thích đầy đủ **Windows 10 & Windows 11** (bậc thang WGC + fallback chỉ đọc `PrintWindow`/`BitBlt`).
 - 🪪 **Tự nhận diện nhiều UID & Giờ Reset Server `06:00`**: Đọc UID góc phải dưới (chỉ đọc) để tự tách nhật ký theo từng tài khoản, đồng thời tính chính xác mốc reset ngày mới **`06:00`** theo từng máy chủ (`Asia`, `America`, `Europe`, `TW / HK / MO`).
 - 🔄 **Cập nhật tự động 1-Click**: Tự kiểm tra phiên bản mới từ GitHub Releases (SemVer 2.0.0), chọn đúng bản Thường/Mở Rộng, xác thực mã SHA-256 bắt buộc trước khi cập nhật và giữ nguyên dữ liệu `./data/`.
-- 🌍 **Hỗ trợ 15 ngôn ngữ & Bộ font mở đóng gói sẵn**: Danh mục ngoại tuyến gồm **1.979 mục đồng bộ từ Gameta** trên 15 ngôn ngữ (tự động hiển thị tiếng Anh chuẩn cho 21 vật phẩm thu thập chưa có bản dịch khác ngoài `vi`/`en`, tuyệt đối không dịch máy). Đóng gói sẵn font mở **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (SIL OFL 1.1), không lấy font từ thư mục game.
+- 🌍 **Hỗ trợ 15 ngôn ngữ & Bộ font mở đóng gói sẵn**: Danh mục ngoại tuyến gồm **3.779 mục (42.285 bản dịch trên 15 ngôn ngữ)** kết hợp mô hình OCR PP-OCRv5 nén FP16-B siêu nhẹ. Đóng gói sẵn font mở **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (SIL OFL 1.1), không lấy font từ thư mục game.
 
 <details>
 <summary>🌐 Xem danh sách đầy đủ 15 ngôn ngữ hỗ trợ</summary>
@@ -138,7 +139,7 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ## Hướng dẫn nhanh
 
-1. Tải `PEP-HUD-v1.0.0-win64-latin-portable.zip` *(hoặc bản `-cjk-portable.zip`)* tại [Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Tải `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(hoặc bản `-cjk-portable.zip`)* tại [Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Giải nén vào một thư mục bình thường có quyền ghi (ví dụ: `D:\Games\PEP-HUD\`).
 3. Mở **`PEP-HUD.exe`** — Cửa sổ Quản lý và biểu tượng dưới Khay hệ thống sẽ xuất hiện ngay lập tức.
 4. Nhấn **Bắt đầu Overlay**, chọn ngôn ngữ & máy chủ nếu cần, rồi vào chơi **Petit Planet** như bình thường.

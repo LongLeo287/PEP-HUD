@@ -40,8 +40,8 @@ Download the **Portable `.zip`** matching your Petit Planet in-game language fro
 
 | Edition | Download Archive | Supported In-Game Languages | Bundled PP-OCRv5 ONNX Models (Apache-2.0) |
 | --- | --- | --- | --- |
-| **Standard** *(Latin Languages)* | `PEP-HUD-v1.0.0-win64-latin-portable.zip` | **9 languages:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
-| **Extended** *(CJK & Non-Latin)* | `PEP-HUD-v1.0.0-win64-cjk-portable.zip` | **6 languages:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + `ch`, `korean`, `eslav`, `th` recognizers |
+| **Standard** *(Latin Languages)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 languages:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
+| **Extended** *(CJK & Non-Latin)* | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 languages:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + `ch`, `korean`, `eslav`, `th` recognizers |
 
 > **100% Portable Storage (`./data/`):** All session history, UID profiles, and settings live cleanly inside **`./data/`** right beside `PEP-HUD.exe` (never polluting `%LOCALAPPDATA%`). Updating PEP HUD keeps `./data/` completely intact, and you can relocate it anytime from **Settings → Data Folder**.
 
@@ -103,11 +103,12 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
   - **Row 1**: Clock, playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.
   - **Row 2**: Fauna counters (**Fish**, **Shellfish**, **Insects**) with separate **Purple** & **Gold** rarity highlights.
   - **Row 3**: **10 toggleable Gather categories** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**, **Crop**).
-- 🎴 **Activity Overlay Card**: Displays verified catches and gathers with habitat, exclusive regions, season, time/weather, tier styling (White / Purple / Gold), and **1,774 offline 64×64 icons**. Foreign or guest-owned banners fail closed and never pollute your counters.
-- 🖥️ **3-Tab Management Window & System Tray**: Clean **Profiles**, **History**, and **Settings** tabs, single-instance guard, Cozy Dark & Light modes, and optional Windows startup (`HKCU`, no admin rights needed).
+- 🎴 **Activity Overlay Card**: Displays verified catches and gathers with habitat, exclusive regions, season, time/weather, tier styling (White / Purple / Gold), and **2,474 offline 64×64 icons**. Foreign or guest-owned banners fail closed and never pollute your counters.
+- ⏱️ **Fauna Speed Timers, Session Goal & Streamer Mode**: Opt-in 3-button side stopwatches (**Fish**, **Shellfish**, **Insects** — clickable via `Alt+Click` without stealing game focus) logging per-catch pace (`s/catch`) into Session History, plus an optional **Session Goal** progress bar and **Streamer Mode** (hides PEP HUD from OBS/capture and masks UID).
+- 🖥️ **3-Tab Management Window & System Tray**: Clean **Profiles**, **History**, and **Settings** tabs, single-instance guard, Cozy Dark & Light modes, automatic `06:00` server-reset session splitting, and full **Windows 10 & Windows 11** capture compatibility (tiered WGC + read-only `PrintWindow`/`BitBlt` fallback).
 - 🪪 **Multi-Account UID Tracking & `06:00` Server Reset**: Automatically detects your bottom-right UID read-only, isolates history per account, and resets daily stats accurately at **`06:00` server time** (`Asia`, `America`, `Europe`, `TW / HK / MO`).
 - 🔄 **1-Click Auto-Updater**: Checks GitHub Releases (SemVer 2.0.0), downloads the matching Standard/Extended edition, enforces mandatory SHA-256 verification before updating, and preserves `./data/`.
-- 🌍 **15-Language Support & Bundled Open-Source Fonts**: Offline catalog of **1,979 Gameta-synced entities** across 15 locales (with automatic verified English fallback for the 21 additional gather items lacking non-VI/non-EN translations — zero machine translation). Bundles **Be Vietnam Pro** and **Noto Sans / Noto Sans CJK** (SIL OFL 1.1) — never reads fonts from your game directory.
+- 🌍 **15-Language Support & Bundled Open-Source Fonts**: Offline catalog of **3,779 entities (42,285 localized rows across 15 locales)** paired with FP16-B compressed PP-OCRv5 ONNX models. Bundles **Be Vietnam Pro** and **Noto Sans / Noto Sans CJK** (SIL OFL 1.1) — never reads fonts from your game directory.
 
 <details>
 <summary>🌐 View full 15-language coverage table</summary>
@@ -138,7 +139,7 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ## Quick Start
 
-1. Download `PEP-HUD-v1.0.0-win64-latin-portable.zip` *(or `-cjk-portable.zip`)* from [Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Download `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(or `-cjk-portable.zip`)* from [Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Extract to any writable folder (e.g. `D:\Games\PEP-HUD\`).
 3. Double-click **`PEP-HUD.exe`** — the Management Window and System Tray icon open immediately.
 4. Click **Start Overlay**, pick your language & server if needed, and launch **Petit Planet**.
