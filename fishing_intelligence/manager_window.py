@@ -4380,10 +4380,40 @@ class PepHudManagerWindow:
                 w.bind("<Enter>", lambda _e, k=sec_key: self._on_settings_nav_hover(k, True))
                 w.bind("<Leave>", lambda _e, k=sec_key: self._on_settings_nav_hover(k, False))
 
-        # Right panel host
-        self._settings_right_host = tk.Frame(split, bg=p.window_bg, bd=0, highlightthickness=0)
-        self._settings_right_host.pack(side="left", fill="both", expand=True)
-        self._settings_right_host.bind("<Configure>", self._on_settings_right_resize)
+        # Right panel host with its own scroll surface. This keeps long Settings
+        # sections usable at 100/125/150% DPI without changing panel logic.
+        ttk = self._ttk
+        right_view = tk.Frame(split, bg=p.window_bg, bd=0, highlightthickness=0)
+        right_view.pack(side="left", fill="both", expand=True)
+        self._settings_right_canvas = tk.Canvas(
+            right_view, bg=p.window_bg, bd=0, highlightthickness=0,
+        )
+        self._settings_right_canvas.pack(side="left", fill="both", expand=True)
+        settings_scroll = ttk.Scrollbar(
+            right_view,
+            orient="vertical",
+            command=self._settings_right_canvas.yview,
+            style="PEP.Vertical.TScrollbar",
+        )
+        settings_scroll.pack(side="right", fill="y", padx=(8, 0))
+        self._settings_right_canvas.configure(yscrollcommand=settings_scroll.set)
+        self._settings_right_host = tk.Frame(self._settings_right_canvas, bg=p.window_bg, bd=0, highlightthickness=0)
+        settings_window_id = self._settings_right_canvas.create_window(
+            (0, 0), window=self._settings_right_host, anchor="nw",
+        )
+        self._settings_right_host.bind(
+            "<Configure>",
+            lambda _e: self._settings_right_canvas.configure(
+                scrollregion=self._settings_right_canvas.bbox("all")
+            ),
+        )
+        self._settings_right_canvas.bind(
+            "<Configure>",
+            lambda event: self._settings_right_canvas.itemconfigure(
+                settings_window_id, width=max(1, int(event.width))
+            ),
+        )
+        self._settings_right_host.bind("<Configure>", self._on_settings_right_resize, add="+")
 
         # Build all 7 panels upfront so programmatic vars/buttons always exist
         self._build_settings_general_panel()
