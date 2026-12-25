@@ -751,6 +751,14 @@
       "value": "Durum çubuğu ve etkinlik katmanını ekran görüntüsü, OBS ve WGC yakalamasından hariç tutar (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Yayıncı Modu",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Tüm PEP HUD panellerini ekran görüntüsü/OBS/yayınlardan gizler ve köşedeki UID’yi UID: •••••••• olarak örter.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Satır 3'ü Göster (Toplama)",
       "origin": "app_ui"

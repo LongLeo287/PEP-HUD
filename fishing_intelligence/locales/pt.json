@@ -751,6 +751,14 @@
       "value": "Exclui a barra de status e a sobreposição de capturas de tela, OBS e WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Modo Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Oculta todo o PEP HUD em capturas/OBS/transmissões e cobre o UID do canto como UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Mostrar linha 3 (Coleta)",
       "origin": "app_ui"

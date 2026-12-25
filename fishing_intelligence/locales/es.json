@@ -751,6 +751,14 @@
       "value": "Excluye la barra de estado y la superposición de capturas, OBS y WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Modo Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Oculta todo el PEP HUD en capturas/OBS/directos y cubre el UID de la esquina como UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Mostrar fila 3 (Recolección)",
       "origin": "app_ui"

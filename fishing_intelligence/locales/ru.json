@@ -751,6 +751,14 @@
       "value": "Исключает панель статуса и оверлей из скриншотов, OBS и захвата WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Режим стримера",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Скрывает весь PEP HUD на скриншотах/записи/OBS и закрывает UID в углу маской UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Показывать строку 3 (Сбор)",
       "origin": "app_ui"

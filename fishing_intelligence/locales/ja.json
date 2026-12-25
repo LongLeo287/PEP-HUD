@@ -751,6 +751,14 @@
       "value": "ステータスバーとアクティビティオーバーレイを撮影・配信・WGCから除外します（Win10 2004以降）。",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "ストリーマーモード",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "スクリーンショット・録画・OBS配信から PEP HUD をすべて非表示にし、右下の UID を UID: •••••••• で覆います。",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "3行目を表示 (採集)",
       "origin": "app_ui"

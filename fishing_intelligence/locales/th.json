@@ -751,6 +751,14 @@
       "value": "ยกเว้นแถบสถานะและโอเวอร์เลย์กิจกรรมจากการจับภาพหน้าจอ OBS และ WGC (Win10 2004+)",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "โหมดสตรีมเมอร์",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "ซ่อน PEP HUD ทั้งหมดจากการแคปจอ/OBS/ไลฟ์สด และปิดบัง UID มุมขวาล่างเป็น UID: ••••••••",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "แสดงแถวที่ 3 (เก็บเกี่ยว)",
       "origin": "app_ui"

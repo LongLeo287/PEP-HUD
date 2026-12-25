@@ -751,6 +751,14 @@
       "value": "상태 표시줄과 활동 오버레이를 화면 캡처, OBS 및 WGC에서 제외합니다(Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "스트리머 모드",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "스크린샷/녹화/OBS 방송에서 모든 PEP HUD를 숨기고 우측 하단 UID를 UID: •••••••• 로 가립니다.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "3행 표시 (채집)",
       "origin": "app_ui"

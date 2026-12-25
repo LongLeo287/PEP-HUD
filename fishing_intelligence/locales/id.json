@@ -752,6 +752,14 @@
       "value": "Kecualikan Status Bar dan Activity Overlay dari tangkapan layar, OBS, dan WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Mode Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Sembunyikan seluruh PEP HUD dari tangkapan layar/OBS/siaran langsung dan tutup sudut UID menjadi UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Tampilkan Baris 3 (Kumpul)",
       "origin": "app_ui"

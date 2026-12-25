@@ -751,6 +751,14 @@
       "value": "Esclude barra di stato e overlay da screenshot, OBS e cattura WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Modalità Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Nasconde tutto il PEP HUD da screenshot/OBS/dirette e copre l’UID nell’angolo come UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Mostra riga 3 (Raccolta)",
       "origin": "app_ui"

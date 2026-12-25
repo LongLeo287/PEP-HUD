@@ -2566,6 +2566,10 @@ class PepHudManagerWindow:
         self._exclude_capture_var = tk.BooleanVar(
             value=bool(getattr(self.overlay_settings, "exclude_from_capture", True)),
         )
+        self._streamer_mode_var = tk.BooleanVar(
+            value=bool(getattr(self.overlay_settings, "streamer_mode", False)),
+        )
+        self._hist_selected_uid: str | None = None
         self._tray_memory_trimmed: bool = False
         self._show_row3_var = tk.BooleanVar(value=bool(self.status_settings.show_status_gather_row))
         self._gather_vars = {
@@ -3145,6 +3149,32 @@ class PepHudManagerWindow:
         p_scroll.pack(side="right", fill="y")
         self.profiles_tree.configure(yscrollcommand=p_scroll.set)
 
+    def _is_streamer_mode(self) -> bool:
+        var = getattr(self, "_streamer_mode_var", None)
+        if var is not None:
+            try:
+                return bool(var.get())
+            except Exception:
+                pass
+        return bool(getattr(self.overlay_settings, "streamer_mode", False))
+
+    def _format_uid_for_ui(self, uid: str | None) -> str:
+        text = str(uid or "").strip()
+        if not text:
+            return ""
+        if self._is_streamer_mode():
+            return "••••••••"
+        return text
+
+    def _mask_label_for_ui(self, label: str | None, uid: str | None) -> str:
+        clean_label = str(label or "").strip()
+        clean_uid = str(uid or "").strip()
+        if not self._is_streamer_mode() or not clean_label:
+            return clean_label
+        if clean_uid and clean_uid in clean_label:
+            return clean_label.replace(clean_uid, "••••••••")
+        return clean_label
+
     def _draw_account_pill(self) -> None:
         if not hasattr(self, "_account_pill_canvas"):
             return
@@ -3152,11 +3182,13 @@ class PepHudManagerWindow:
         c = self._account_pill_canvas
         uid = self._active_live_uid
         if uid:
+            disp_uid = self._format_uid_for_ui(uid)
             prof = next((item for item in self._profiles_cache if item.uid == uid), None)
             if prof is not None and prof.label and prof.label not in (uid, f"UID {uid}"):
-                text = f"{prof.label} · {uid}"
+                disp_label = self._mask_label_for_ui(prof.label, uid)
+                text = f"{disp_label} · {disp_uid}"
             else:
-                text = f"UID · {uid}"
+                text = f"UID · {disp_uid}"
             locked = True
             dot_col = p.status_green_dot if self._live_status_state == "connected" else p.status_amber_dot
             fill, border, fg = p.card_alt, p.accent_gold, p.fg
@@ -3847,6 +3879,38 @@ class PepHudManagerWindow:
         )
         self.exclude_capture_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.exclude_capture_toggle)
+
+        # Streamer Mode: hide all PEP HUD windows from capture/OBS + opaque UID mask
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+        streamer_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        streamer_row.pack(fill="x", pady=2)
+        streamer_text_col = tk.Frame(streamer_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        streamer_text_col.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            streamer_text_col,
+            text=self._t("settings.streamer_mode"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w")
+        tk.Label(
+            streamer_text_col,
+            text=self._t("settings.streamer_mode_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
+        self.streamer_mode_toggle = self._ui["CozyToggleSwitch"](
+            streamer_row,
+            variable=self._streamer_mode_var,
+            command=self._on_streamer_mode_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.streamer_mode_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.streamer_mode_toggle)
 
     def _sync_lang_note_visibility(self) -> None:
         if not hasattr(self, "_lang_note_lbl"):
@@ -5119,7 +5183,7 @@ class PepHudManagerWindow:
         active_uid = self._sync_detected_uids_from_history()
         self._active_live_uid = active_uid
         self._active_uid_var.set(
-            self._t("status.uid_locked", uid=active_uid) if active_uid else self._t("status.uid_waiting")
+            self._t("status.uid_locked", uid=self._format_uid_for_ui(active_uid)) if active_uid else self._t("status.uid_waiting")
         )
         self._profiles_cache = self.profile_store.list()
         if hasattr(self, "_prof_count_lbl"):
@@ -5132,7 +5196,9 @@ class PepHudManagerWindow:
             server_disp = self._server_code_to_display.get(prof.server_region, prof.server_region)
             masked_code = prof.star_code or "—"
             tag = "even" if idx % 2 == 0 else "odd"
-            self.profiles_tree.insert("", "end", iid=prof.uid, values=(prof.uid, prof.label, server_disp, masked_code), tags=(tag,))
+            disp_uid = self._format_uid_for_ui(prof.uid)
+            disp_label = self._mask_label_for_ui(prof.label, prof.uid)
+            self.profiles_tree.insert("", "end", iid=prof.uid, values=(disp_uid, disp_label, server_disp, masked_code), tags=(tag,))
         if self._profiles_cache:
             target_uid = self._selected_uid if any(p.uid == self._selected_uid for p in self._profiles_cache) else (
                 active_uid if any(p.uid == active_uid for p in self._profiles_cache) else self._profiles_cache[0].uid
@@ -5158,8 +5224,8 @@ class PepHudManagerWindow:
         if prof is None:
             return
         self._selected_uid = prof.uid
-        self._prof_uid_var.set(prof.uid)
-        self._prof_name_var.set(prof.label)
+        self._prof_uid_var.set(self._format_uid_for_ui(prof.uid))
+        self._prof_name_var.set(self._mask_label_for_ui(prof.label, prof.uid))
         self._prof_server_var.set(self._server_code_to_display.get(prof.server_region, self._server_code_to_display[DEFAULT_SERVER_REGION]))
         self._prof_star_code_var.set(prof.star_code or "")
         self._update_server_reset_hint()
@@ -5178,11 +5244,14 @@ class PepHudManagerWindow:
         )
 
     def save_selected_profile(self) -> LauncherProfile | None:
-        uid = self._prof_uid_var.get().strip()
+        raw_uid_field = self._prof_uid_var.get().strip()
+        uid = self._selected_uid or ("" if raw_uid_field == "••••••••" else raw_uid_field)
         if not uid:
             self._status_bar_var.set(self._t("profiles.select_prompt"))
             return None
         display_name = self._prof_name_var.get().strip()
+        if self._is_streamer_mode() and display_name in {"••••••••", "UID ••••••••"}:
+            display_name = ""
         server_code = self._server_display_to_code.get(self._prof_server_var.get(), DEFAULT_SERVER_REGION)
         star_code_raw = self._prof_star_code_var.get().strip()
         try:
@@ -5204,7 +5273,7 @@ class PepHudManagerWindow:
                         )
                 except (OSError, sqlite3.Error):
                     pass
-            self._status_bar_var.set(self._t("profiles.saved_profile", uid=uid))
+            self._status_bar_var.set(self._t("profiles.saved_profile", uid=self._format_uid_for_ui(uid)))
             self.refresh_profiles()
             self.refresh_history()
             return updated
@@ -5213,18 +5282,20 @@ class PepHudManagerWindow:
             return None
 
     def delete_selected_profile(self, *, confirm: bool = True) -> bool:
-        uid = self._prof_uid_var.get().strip()
+        raw_uid_field = self._prof_uid_var.get().strip()
+        uid = self._selected_uid or ("" if raw_uid_field == "••••••••" else raw_uid_field)
         if not uid:
             self._status_bar_var.set(self._t("profiles.select_prompt"))
             return False
         live_uid = self._active_live_uid
+        disp_uid = self._format_uid_for_ui(uid)
         if self._overlay_running_fn() and live_uid and uid == live_uid:
-            self._status_bar_var.set(self._t("profiles.delete_active_blocked", uid=uid))
+            self._status_bar_var.set(self._t("profiles.delete_active_blocked", uid=disp_uid))
             return False
         if confirm:
             approved = self._messagebox.askyesno(
                 self._t("profiles.delete_confirm_title"),
-                self._t("profiles.delete_confirm_body", uid=uid),
+                self._t("profiles.delete_confirm_body", uid=disp_uid),
                 parent=self.window,
             )
             if not approved:
@@ -5242,7 +5313,7 @@ class PepHudManagerWindow:
                     _LOG.debug("delete_uid_profile history cleanup failed: %s", exc)
             if self._selected_uid == uid:
                 self._selected_uid = None
-            self._status_bar_var.set(self._t("profiles.deleted_profile", uid=uid))
+            self._status_bar_var.set(self._t("profiles.deleted_profile", uid=disp_uid))
             self.refresh_profiles()
             self.refresh_history()
             return True
@@ -5281,12 +5352,30 @@ class PepHudManagerWindow:
         all_uids_label = self._t("history.all_uids")
         all_dates_label = self._t("history.all_dates")
 
-        uid_choices = [all_uids_label] + [f"{p.label} ({p.uid})" for p in self._profiles_cache]
-        uid_map = {f"{p.label} ({p.uid})": p.uid for p in self._profiles_cache}
+        uid_choices = [all_uids_label]
+        uid_map: dict[str, str] = {}
+        uid_to_choice: dict[str, str] = {}
+        for idx, p in enumerate(self._profiles_cache, start=1):
+            disp_label = self._mask_label_for_ui(p.label, p.uid)
+            disp_uid = self._format_uid_for_ui(p.uid)
+            choice = f"{disp_label} ({disp_uid})"
+            if choice in uid_map:
+                choice = f"{disp_label} #{idx} ({disp_uid})"
+            uid_choices.append(choice)
+            uid_map[choice] = p.uid
+            uid_to_choice[p.uid] = choice
         self.hist_uid_combo.configure(values=tuple(uid_choices))
-        if self._hist_uid_var.get() not in uid_choices:
+        cur_uid_val = self._hist_uid_var.get()
+        if cur_uid_val in uid_choices:
+            selected_uid = uid_map.get(cur_uid_val)
+            self._hist_selected_uid = selected_uid
+        elif self._hist_selected_uid and self._hist_selected_uid in uid_to_choice:
+            self._hist_uid_var.set(uid_to_choice[self._hist_selected_uid])
+            selected_uid = self._hist_selected_uid
+        else:
             self._hist_uid_var.set(all_uids_label)
-        selected_uid = uid_map.get(self._hist_uid_var.get())
+            selected_uid = None
+            self._hist_selected_uid = None
 
         cur_date_sel = self._hist_date_var.get()
         date_filter = None if cur_date_sel in ("", all_dates_label) else cur_date_sel
@@ -5428,6 +5517,7 @@ class PepHudManagerWindow:
         auto_check = bool(self._auto_check_updates_var.get())
         auto_install = bool(self._auto_install_updates_var.get())
         exclude_cap = bool(self._exclude_capture_var.get())
+        streamer_mode = bool(self._streamer_mode_var.get())
 
         self.close_to_tray = close_tray
         self.start_with_windows = start_win
@@ -5444,6 +5534,7 @@ class PepHudManagerWindow:
                 auto_check_updates=auto_check,
                 auto_install_updates=auto_install,
                 exclude_from_capture=exclude_cap,
+                streamer_mode=streamer_mode,
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
@@ -5467,6 +5558,7 @@ class PepHudManagerWindow:
                 auto_check_updates=auto_check,
                 auto_install_updates=auto_install,
                 exclude_from_capture=exclude_cap,
+                streamer_mode=streamer_mode,
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
@@ -5569,6 +5661,11 @@ class PepHudManagerWindow:
 
     def _on_exclude_capture_changed(self) -> None:
         self._persist_overlay_and_status_settings()
+
+    def _on_streamer_mode_changed(self) -> None:
+        self._persist_overlay_and_status_settings()
+        self.refresh_profiles()
+        self.refresh_history()
 
     def _on_start_with_windows_changed(self) -> None:
         enabled = bool(self._start_windows_var.get())

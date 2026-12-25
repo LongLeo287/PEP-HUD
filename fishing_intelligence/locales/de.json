@@ -751,6 +751,14 @@
       "value": "Schließt Statusleiste und Aktivitäts-Overlay von Screenshots, OBS und WGC aus (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Streamer-Modus",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Blendet das gesamte PEP HUD in Screenshots/OBS/Streams aus und verdeckt die UID in der Ecke als UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Zeile 3 anzeigen (Sammeln)",
       "origin": "app_ui"

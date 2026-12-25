@@ -701,6 +701,14 @@
       "value": "Loại trừ Status Bar và Activity Overlay khỏi ảnh chụp, quay màn hình và WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Chế độ Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Ẩn toàn bộ PEP HUD khỏi ảnh chụp/quay màn hình/livestream và che góc UID thành UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Hiện Hàng 3 (Phần nhặt)",
       "origin": "app_ui"

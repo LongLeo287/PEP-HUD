@@ -751,6 +751,14 @@
       "value": "Exclut la barre détat et loverlay dactivité des captures, dOBS et de WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Mode Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Masque tout le PEP HUD dans les captures/OBS/streams et recouvre l’UID en bas à droite par UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Afficher la ligne 3 (Récolte)",
       "origin": "app_ui"

@@ -1106,6 +1106,110 @@ def render_status_watermark_image(
     return final_img
 
 
+_UID_MASK_LABEL = "UID: ••••••••"
+
+
+def render_uid_mask_image(
+    width: int,
+    height: int,
+    tokens: ThemeTokens,
+    *,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    transparent_outer: bool = True,
+    label: str = _UID_MASK_LABEL,
+):
+    """Render a 100%-opaque Streamer Mode ``UID: ••••••••`` privacy cover pill.
+
+    Uses ``alpha=255`` across the pill interior so zero real UID pixels can ever
+    bleed through in screenshots, OBS recordings, or livestreams, while matching
+    the Petit Planet Dark Cozy / Light Sunlit warm palette (zero purple chrome).
+    """
+    if not pil_available() or width <= 0 or height <= 0:
+        return None
+    sc = max(0.55, float(scale))
+    s = _SUPERSAMPLE
+    W, H = width * s, height * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    outer_bg = (0, 0, 0, 0) if transparent_outer else parse_hex_color(tokens.background, 255)
+    canvas = Image.new("RGBA", (W, H), outer_bg)
+
+    border_hex = tokens.border
+    if is_purple_hex(border_hex):
+        border_hex = "#725f4e" if is_dark else "#d5c3a8"
+    # Soft corner radius keeps the entire UID glyph area covered at solid alpha=255
+    radius = min(H // 2, max(4, round(6.5 * sc * s)))
+    top_col = parse_hex_color(tokens.surface_top, 255)
+    bot_col = parse_hex_color(tokens.surface, 255)
+    shell = _rounded_vertical_gradient(W, H, radius, top_col, bot_col)
+    canvas.alpha_composite(shell, (0, 0))
+
+    rim_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    rim_draw = ImageDraw.Draw(rim_layer)
+    border_w = max(1, round(0.85 * sc * s))
+    sheen_col = (255, 238, 196, 42) if is_dark else (255, 255, 255, 165)
+    inner_inset = max(1, border_w)
+    if W > 2 * inner_inset + 4 and H > 2 * inner_inset + 4:
+        rim_draw.rounded_rectangle(
+            (inner_inset, inner_inset, W - 1 - inner_inset, H - 1 - inner_inset),
+            radius=max(1, radius - inner_inset),
+            outline=sheen_col,
+            width=max(1, round(0.6 * sc * s)),
+        )
+    rim_draw.rounded_rectangle(
+        (0, 0, W - 1, H - 1),
+        radius=radius,
+        outline=parse_hex_color(border_hex, 210 if is_dark else 220),
+        width=border_w,
+    )
+    canvas.alpha_composite(rim_layer, (0, 0))
+
+    text_px = max(9, min(height - 4, round(12.2 * sc)))
+    pil_font = _load_pil_font(round(text_px * s), asset_root=asset_root, bold=False, locale="en")
+    if pil_font is not None:
+        # Draw onto a separate transparent layer and alpha_composite onto canvas so
+        # the opaque pill interior remains strictly alpha=255 (never degraded by
+        # PIL ImageDraw's direct-replace RGBA semantics).
+        txt_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(txt_layer)
+        text_col = (244, 235, 214, 255) if is_dark else (68, 52, 38, 255)
+        dot_col = (244, 216, 134, 255) if is_dark else (128, 92, 46, 255)
+        cy = H * 0.50
+        bullet_count = label.count("•")
+        if bullet_count > 0 and label.rstrip("•").endswith((" ", ":")):
+            prefix = label.rstrip("•").rstrip()
+            prefix_w = float(draw.textlength(prefix, font=pil_font)) if hasattr(draw, "textlength") else float(
+                draw.textbbox((0, 0), prefix, font=pil_font)[2]
+            )
+            dot_r = max(2.2, round(2.25 * sc * s, 2))
+            dot_step = max(dot_r * 2.9, round(7.2 * sc * s, 2))
+            gap_after_prefix = max(4.0, round(6.5 * sc * s, 2))
+            dots_total_w = (bullet_count - 1) * dot_step + 2.0 * dot_r
+            total_w = prefix_w + gap_after_prefix + dots_total_w
+            start_x = max(6.0 * s, (W - total_w) / 2.0)
+            _draw_tabular_text(draw, start_x, cy, prefix, pil_font, text_col, digit_cell_w=0.0, tabular=False)
+            first_cx = start_x + prefix_w + gap_after_prefix + dot_r
+            for i in range(bullet_count):
+                dcx = first_cx + i * dot_step
+                draw.ellipse(
+                    (dcx - dot_r, cy - dot_r, dcx + dot_r, cy + dot_r),
+                    fill=dot_col,
+                )
+        else:
+            tw = float(draw.textlength(label, font=pil_font)) if hasattr(draw, "textlength") else float(
+                draw.textbbox((0, 0), label, font=pil_font)[2]
+            )
+            tx = max(6.0 * s, (W - tw) / 2.0)
+            _draw_tabular_text(draw, tx, cy, label, pil_font, text_col, digit_cell_w=0.0, tabular=False)
+        canvas.alpha_composite(txt_layer, (0, 0))
+
+    final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
+    if transparent_outer:
+        final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
+        final_img.putalpha(final_alpha)
+    return final_img
+
+
 _FARM_TIMER_ICON_FALLBACK: dict[str, str] = {
     "fish": "fish",
     "shore_creatures": "shellfish",
@@ -2334,6 +2438,7 @@ __all__ = [
     "render_farm_timer_buttons_image",
     "render_status_bar_image",
     "render_status_watermark_image",
+    "render_uid_mask_image",
     "resolve_status_category_icon",
     "resolve_tk_font_family",
 ]

@@ -231,6 +231,7 @@ class OverlaySettings:
     auto_check_updates: bool = True
     auto_install_updates: bool = False
     exclude_from_capture: bool = True
+    streamer_mode: bool = False
     edition: str = DEFAULT_EDITION
     show_status_gather_row: bool = True
     status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
@@ -277,6 +278,7 @@ class OverlaySettings:
             auto_check_updates=bool(self.auto_check_updates),
             auto_install_updates=bool(self.auto_install_updates),
             exclude_from_capture=bool(self.exclude_from_capture),
+            streamer_mode=bool(self.streamer_mode),
             edition=normalize_edition(self.edition, default=DEFAULT_EDITION),
             show_status_gather_row=bool(self.show_status_gather_row),
             status_gather_categories=normalize_status_gather_categories(self.status_gather_categories),
@@ -315,6 +317,7 @@ class OverlaySettings:
             auto_check_updates=value.get("auto_check_updates", default.auto_check_updates) is not False,
             auto_install_updates=value.get("auto_install_updates", default.auto_install_updates) is True,
             exclude_from_capture=value.get("exclude_from_capture", default.exclude_from_capture) is not False,
+            streamer_mode=value.get("streamer_mode", default.streamer_mode) is True,
             edition=normalize_edition(value.get("edition", default.edition), default=default.edition),
             show_status_gather_row=value.get("show_status_gather_row", default.show_status_gather_row) is not False,
             status_gather_categories=normalize_status_gather_categories(value.get("status_gather_categories")),
@@ -353,6 +356,7 @@ class OverlaySettings:
             "auto_check_updates": settings.auto_check_updates,
             "auto_install_updates": settings.auto_install_updates,
             "exclude_from_capture": settings.exclude_from_capture,
+            "streamer_mode": settings.streamer_mode,
             "edition": settings.edition,
             "show_status_gather_row": settings.show_status_gather_row,
             "status_gather_categories": dict(settings.status_gather_categories),

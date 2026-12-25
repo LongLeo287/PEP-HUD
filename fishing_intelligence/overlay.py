@@ -65,6 +65,7 @@ from .hud_render import (
     render_farm_timer_buttons_image,
     render_status_bar_image,
     render_status_watermark_image,
+    render_uid_mask_image,
     resolve_tk_font_family,
 )
 from .icon_matcher import CatalogIconMatcher
@@ -837,6 +838,43 @@ def plan_status_watermark_rect(
     max_y = max(min_y, int(origin_y + sc_rect.y + sc_rect.height) - wm_h - 2)
     wy = max(min_y, min(max_y, wy))
     return int(wx), int(wy), int(wm_w), int(wm_h)
+
+
+def plan_uid_mask_rect(
+    *,
+    origin_x: int = 0,
+    origin_y: int = 0,
+    screen_width: int = 1920,
+    screen_height: int = 1080,
+    scene_rect: Rect | None = None,
+    uid_roi_rect: tuple[int, int, int, int] | None = None,
+) -> tuple[int, int, int, int]:
+    """Return screen-space ``(x, y, width, height)`` covering 100% of the bottom-right UID ROI.
+
+    Uses the exact ``bottom_right`` Unity CanvasScaler ``Expand`` mapping of
+    ``default_uid_roi()`` so the opaque ``UID: ••••••••`` pill completely covers
+    real UID digits at every resolution while never touching the Watermark to its
+    left or the action icons above.
+    """
+    sc_rect = scene_rect if scene_rect is not None else Rect(0, 0, max(1, int(screen_width)), max(1, int(screen_height)))
+    if uid_roi_rect is None:
+        from .live import default_uid_roi
+
+        ux, uy, uw, uh = default_uid_roi().map_to(max(1, sc_rect.width), max(1, sc_rect.height))
+        mx = int(origin_x + sc_rect.x + ux)
+        my = int(origin_y + sc_rect.y + uy)
+        mw = max(1, int(uw))
+        mh = max(1, int(uh))
+    else:
+        mx, my, mw, mh = (int(uid_roi_rect[0]), int(uid_roi_rect[1]), max(1, int(uid_roi_rect[2])), max(1, int(uid_roi_rect[3])))
+
+    min_x = int(origin_x + sc_rect.x)
+    max_x = max(min_x, int(origin_x + sc_rect.x + sc_rect.width) - mw)
+    mx = max(min_x, min(max_x, mx))
+    min_y = int(origin_y + sc_rect.y)
+    max_y = max(min_y, int(origin_y + sc_rect.y + sc_rect.height) - mh)
+    my = max(min_y, min(max_y, my))
+    return int(mx), int(my), int(mw), int(mh)
 
 
 @dataclass(frozen=True, slots=True)
@@ -3422,6 +3460,13 @@ class DesktopOverlay:
         self._watermark_native_rect: tuple[int, int, int, int] | None = None
         self._watermark_visible = False
         self._watermark_per_pixel_active = False
+        self._uid_mask_layered_surface = Win32LayeredSurface()
+        self._uid_mask_layered_image = None
+        self._uid_mask_layered_key: object = None
+        self._uid_mask_native_hwnd: int | None = None
+        self._uid_mask_native_rect: tuple[int, int, int, int] | None = None
+        self._uid_mask_visible = False
+        self._uid_mask_per_pixel_active = False
         self._pending_fg_hide = False
         self._pending_fg_return = False
         self._pending_display_change = False
@@ -3456,6 +3501,7 @@ class DesktopOverlay:
                 locale=self.settings.language,
                 language=self.settings.language,
                 game_language=self.settings.game_language,
+                streamer_mode=self.settings.streamer_mode,
             )
         self._detected_game_language: str | None = None
         self._sync_recognizer_game_language()
@@ -3624,6 +3670,16 @@ class DesktopOverlay:
         self._watermark_root.resizable(False, False)
         if sys.platform != "win32":
             self._watermark_root.attributes("-topmost", True)
+        # Streamer Mode opaque "UID: ••••••••" cover window (WDA_NONE so screenshots/OBS
+        # ALWAYS see the cover while all PEP HUD surfaces stay excluded via 0x11).
+        self._uid_mask_root = tk.Toplevel(self.root)
+        self._uid_mask_root.withdraw()
+        self._uid_mask_root.protocol("WM_DELETE_WINDOW", self.stop)
+        self._uid_mask_root.title("Petit Planet UID Mask")
+        self._uid_mask_root.overrideredirect(True)
+        self._uid_mask_root.resizable(False, False)
+        if sys.platform != "win32":
+            self._uid_mask_root.attributes("-topmost", True)
         return canvas
 
     def _show(self) -> None:
@@ -3674,7 +3730,7 @@ class DesktopOverlay:
                         _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
-                            bool(getattr(getattr(self, "settings", None), "exclude_from_capture", True)),
+                            self._effective_hud_exclude(getattr(self, "settings", None)),
                             user32,
                         )
                         first_init = self._native_hwnd is None
@@ -3694,7 +3750,7 @@ class DesktopOverlay:
                         _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
-                            bool(getattr(getattr(self, "settings", None), "exclude_from_capture", True)),
+                            self._effective_hud_exclude(getattr(self, "settings", None)),
                             user32,
                         )
                         if self._native_hwnd is None:
@@ -3783,7 +3839,7 @@ class DesktopOverlay:
                         _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
-                            bool(getattr(getattr(self, "status_settings", None), "exclude_from_capture", True)),
+                            self._effective_hud_exclude(getattr(self, "status_settings", None)),
                             user32,
                         )
                         first_init = getattr(self, "_status_native_hwnd", None) is None
@@ -3804,7 +3860,7 @@ class DesktopOverlay:
                         _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
                             hwnd,
-                            bool(getattr(getattr(self, "status_settings", None), "exclude_from_capture", True)),
+                            self._effective_hud_exclude(getattr(self, "status_settings", None)),
                             user32,
                         )
                         if getattr(self, "_status_native_hwnd", None) is None:
@@ -3857,6 +3913,7 @@ class DesktopOverlay:
             self._status_current_alpha = 0.0
         self._sync_farm_timer_dock()
         self._sync_status_watermark()
+        self._sync_uid_mask()
 
     def _cancel_after(self, attr_name: str) -> None:
         after_id = getattr(self, attr_name, None)
@@ -4273,6 +4330,126 @@ class DesktopOverlay:
                 self._status_visible = False
         self._hide_farm_timer_dock()
         self._hide_status_watermark()
+        self._hide_uid_mask()
+
+    def _streamer_mode_active(self) -> bool:
+        return bool(
+            getattr(getattr(self, "status_settings", None), "streamer_mode", False)
+            or getattr(getattr(self, "settings", None), "streamer_mode", False)
+        )
+
+    def _effective_hud_exclude(self, cfg=None) -> bool:
+        if self._streamer_mode_active():
+            return True
+        if cfg is None:
+            cfg = getattr(self, "status_settings", None) or getattr(self, "settings", None)
+        return bool(getattr(cfg, "exclude_from_capture", True))
+
+    def _uid_scan_in_progress(self) -> bool:
+        """Return True while single-shot UID OCR is waiting to lock/rescan."""
+        uid_adapter = getattr(self, "uid_adapter", None)
+        if uid_adapter is None:
+            return False
+        if getattr(uid_adapter, "locked_uid", None) is None:
+            return True
+        return bool(getattr(uid_adapter, "_rescan_armed", False))
+
+    def _hide_uid_mask(self) -> None:
+        """Withdraw only the Streamer Mode opaque UID cover window."""
+        mask_root = getattr(self, "_uid_mask_root", None)
+        if mask_root is not None:
+            try:
+                self._withdraw(mask_root, getattr(self, "_uid_mask_native_hwnd", None))
+            except Exception:
+                pass
+        self._uid_mask_visible = False
+        self._uid_mask_native_rect = None
+
+    def _sync_uid_mask(self, layout: OverlayLayout | None = None) -> None:
+        """Show/hide the opaque ``UID: ••••••••`` privacy cover when Streamer Mode is active.
+
+        Always applies ``WDA_NONE (0x0)`` so screenshots, OBS, and livestreams capture
+        the opaque cover over the real UID while all PEP HUD panels stay hidden (0x11).
+        Temporarily stays hidden during single-shot UID lock or manual UID rescan.
+        """
+        mask_root = getattr(self, "_uid_mask_root", None)
+        if mask_root is None or getattr(self, "_stopped", False):
+            return
+        if (not self._streamer_mode_active()
+                or getattr(self, "_focus_cutoff", None) is not None
+                or self._uid_scan_in_progress()):
+            if getattr(self, "_uid_mask_visible", False):
+                self._hide_uid_mask()
+            return
+        validator = getattr(self, "target_validator", None)
+        if validator is not None and getattr(self, "_validated_target", None) is None:
+            if getattr(self, "_uid_mask_visible", False):
+                self._hide_uid_mask()
+            return
+
+        if layout is None:
+            last = getattr(self, "_last_view", None)
+            layout = last[0] if (last is not None and last[0] is not None) else None
+        if layout is None:
+            return
+        origin_x = int(layout.origin[0])
+        origin_y = int(layout.origin[1])
+        screen_w = int(layout.screen_width)
+        screen_h = int(layout.screen_height)
+        scene = layout.scene_rect or Rect(0, 0, screen_w, screen_h)
+
+        mx, my, mw, mh = plan_uid_mask_rect(
+            origin_x=origin_x,
+            origin_y=origin_y,
+            screen_width=screen_w,
+            screen_height=screen_h,
+            scene_rect=scene,
+        )
+        self._uid_mask_native_rect = (int(mx), int(my), int(mw), int(mh))
+        mask_scale = max(0.55, float(mh) / 27.0)
+        status_cfg = getattr(self, "status_settings", None)
+        status_tokens = resolve_theme(getattr(status_cfg, "theme", "system"))
+        asset_root = getattr(self, "_asset_root", None)
+
+        cache_key = (mw, mh, status_tokens, round(mask_scale, 3), str(asset_root or ""))
+        if cache_key != getattr(self, "_uid_mask_layered_key", None) or getattr(self, "_uid_mask_layered_image", None) is None:
+            self._uid_mask_layered_image = render_uid_mask_image(
+                mw,
+                mh,
+                status_tokens,
+                scale=mask_scale,
+                asset_root=asset_root,
+                transparent_outer=True,
+            )
+            self._uid_mask_layered_key = cache_key
+
+        img = getattr(self, "_uid_mask_layered_image", None)
+        if sys.platform == "win32" and img is not None:
+            user32 = _private_win32_dll("user32")
+            surface = getattr(self, "_uid_mask_layered_surface", None)
+            if not getattr(self, "_uid_mask_visible", False):
+                hwnd, _ = _show_windows_overlay(
+                    mask_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=False,
+                )
+                _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
+                # WDA_NONE (exclude_from_capture=False) so OBS/screenshots ALWAYS capture the cover!
+                _apply_display_affinity(hwnd, False, user32)
+                self._uid_mask_native_hwnd = hwnd
+                self._uid_mask_per_pixel_active = True
+                if surface is not None:
+                    surface.commit(hwnd, img, int(mx), int(my), alpha=1.0, content_key=cache_key)
+                _reveal_windows_overlay(mask_root, hwnd, user32, clickable=False)
+                self._uid_mask_visible = True
+            else:
+                hwnd = getattr(self, "_uid_mask_native_hwnd", None)
+                if surface is not None and isinstance(hwnd, int) and hwnd > 0:
+                    _apply_display_affinity(hwnd, False, user32)
+                    surface.commit(hwnd, img, int(mx), int(my), alpha=1.0, content_key=cache_key)
+        else:
+            mask_root.geometry(f"{mw}x{mh}+{int(mx)}+{int(my)}")
+            if not getattr(self, "_uid_mask_visible", False):
+                mask_root.deiconify()
+                self._uid_mask_visible = True
 
     def _hide_status_watermark(self) -> None:
         """Withdraw only the click-through slim watermark pill."""
@@ -4362,7 +4539,7 @@ class DesktopOverlay:
                 _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                 _apply_display_affinity(
                     hwnd,
-                    bool(getattr(status_cfg, "exclude_from_capture", True)),
+                    self._effective_hud_exclude(status_cfg),
                     user32,
                 )
                 self._watermark_native_hwnd = hwnd
@@ -4572,7 +4749,7 @@ class DesktopOverlay:
                 )
                 _apply_display_affinity(
                     hwnd,
-                    bool(getattr(status_cfg, "exclude_from_capture", True)),
+                    self._effective_hud_exclude(status_cfg),
                     user32,
                 )
                 self._farm_timer_native_hwnd = hwnd
@@ -5537,9 +5714,13 @@ class DesktopOverlay:
             self._position_status_bar(layout)
             self._sync_farm_timer_dock(layout)
             self._sync_status_watermark(layout)
+            self._sync_uid_mask(layout)
         elif getattr(self, "_farm_timer_visible", False) or getattr(self, "_watermark_visible", False):
             self._hide_farm_timer_dock()
             self._hide_status_watermark()
+            self._sync_uid_mask(layout)
+        else:
+            self._sync_uid_mask(layout)
         if (hasattr(self, "_canvas")
                 and getattr(self, "settings", OverlaySettings()).visible
                 and not getattr(self, "_activity_idle_hidden", False)):
@@ -6079,8 +6260,17 @@ class DesktopOverlay:
                 self.root.attributes("-alpha", settings.opacity)
         except Exception:
             pass
-        if sys.platform == "win32" and getattr(self, "_native_hwnd", None):
-            _apply_display_affinity(self._native_hwnd, bool(getattr(settings, "exclude_from_capture", True)))
+        if sys.platform == "win32":
+            excl = self._effective_hud_exclude(settings)
+            if getattr(self, "_native_hwnd", None):
+                _apply_display_affinity(self._native_hwnd, excl)
+            if getattr(self, "_status_native_hwnd", None):
+                _apply_display_affinity(self._status_native_hwnd, excl)
+            if getattr(self, "_farm_timer_native_hwnd", None):
+                _apply_display_affinity(self._farm_timer_native_hwnd, excl)
+            if getattr(self, "_watermark_native_hwnd", None):
+                _apply_display_affinity(self._watermark_native_hwnd, excl)
+        self._sync_uid_mask()
         if not settings.visible:
             if sys.platform == "win32" and self._native_hwnd:
                 user32 = _private_win32_dll("user32")
@@ -6124,9 +6314,12 @@ class DesktopOverlay:
                     self.status_root.attributes("-alpha", settings.opacity)
             except Exception:
                 pass
-            if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
-                excl = bool(getattr(settings, "exclude_from_capture", True))
-                _apply_display_affinity(self._status_native_hwnd, excl)
+            if sys.platform == "win32":
+                excl = self._effective_hud_exclude(settings)
+                if getattr(self, "_native_hwnd", None):
+                    _apply_display_affinity(self._native_hwnd, excl)
+                if getattr(self, "_status_native_hwnd", None):
+                    _apply_display_affinity(self._status_native_hwnd, excl)
                 if getattr(self, "_farm_timer_native_hwnd", None):
                     _apply_display_affinity(self._farm_timer_native_hwnd, excl)
                 if getattr(self, "_watermark_native_hwnd", None):
@@ -6141,6 +6334,7 @@ class DesktopOverlay:
                 self._status_visible = False
                 self._hide_farm_timer_dock()
                 self._hide_status_watermark()
+                self._sync_uid_mask()
             else:
                 self._rerender_visible_surfaces_for_settings()
 
@@ -6709,6 +6903,8 @@ class DesktopOverlay:
         if clear_lock:
             self._active_uid = None
             self._active_player_name = None
+        if getattr(self, "_uid_mask_visible", False):
+            self._hide_uid_mask()
 
     def _reset_vision_evidence(self):
         if getattr(self, "current_fish_adapter", None):
@@ -6781,6 +6977,10 @@ class DesktopOverlay:
                     )
             else:
                 self._hide()
+        if self._streamer_mode_active() and getattr(self, "_validated_target", None) is not None and getattr(self, "_focus_cutoff", None) is None:
+            # Keep the opaque UID privacy cover active across in-game menus (Backpack/Map/Cooking)
+            # where the game still displays the bottom-right UID on stream!
+            self._sync_uid_mask()
         self._last_state = "non_gameplay_surface"
 
     def _recognize_activity(self, panel, *, visual_only: bool = False) -> ActivityEvent | None:
@@ -7023,6 +7223,7 @@ class DesktopOverlay:
             panel_adapter = getattr(self, "catch_panel_adapter", None)
             if mapped_name and panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
                 panel_adapter.set_local_player_name(mapped_name)
+            self._sync_uid_mask()
         elif clean_discovered and clean_discovered != getattr(self, "_active_player_name", None):
             self._active_player_name = clean_discovered
             if history is not None:
@@ -7822,7 +8023,7 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
             user32.ShowWindow.restype = wintypes.BOOL
-            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_watermark_native_hwnd"):
+            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_watermark_native_hwnd", "_uid_mask_native_hwnd"):
                 hwnd = getattr(self, attr, None)
                 if isinstance(hwnd, int) and hwnd > 0:
                     user32.ShowWindow(wintypes.HWND(hwnd), 0)
@@ -7882,7 +8083,9 @@ class DesktopOverlay:
             if getattr(self, "_focus_cutoff", None) is None:
                 self._focus_cutoff = self._clock()
             self._discard = True
-            if getattr(self, "_visible", False) or getattr(self, "_status_visible", False):
+            if (getattr(self, "_visible", False)
+                    or getattr(self, "_status_visible", False)
+                    or getattr(self, "_uid_mask_visible", False)):
                 if real_tk:
                     # Pure Win32 immediate hide; defer Tk withdraw() to _pump_win32_callbacks
                     # so _tkinter.c is never re-entered while Tcl_DoOneEvent holds no GIL.
@@ -8023,6 +8226,7 @@ class DesktopOverlay:
         self._position_status_bar(layout)
         self._sync_farm_timer_dock(layout, now=now_mono)
         self._sync_status_watermark(layout)
+        self._sync_uid_mask(layout)
         card = None
         if (bounds_changed
                 and getattr(self, "_visible", False)
@@ -8086,7 +8290,8 @@ class DesktopOverlay:
                 if getattr(self, "_focus_cutoff", None) is None:
                     self._focus_cutoff = self._clock()
                 self._discard = True
-                if self._visible or self._status_visible:
+                if (self._visible or self._status_visible
+                        or getattr(self, "_uid_mask_visible", False)):
                     self._hide()
                     _LOG.info("hidden during sample: target lost")
             if not pending.done():
@@ -8119,7 +8324,9 @@ class DesktopOverlay:
             _LOG.exception("process lifecycle metadata unavailable")
             target = None
         if target is None:
-            if self._visible or getattr(self, "_status_visible", False):
+            if (self._visible
+                    or getattr(self, "_status_visible", False)
+                    or getattr(self, "_uid_mask_visible", False)):
                 self._hide()
                 _LOG.info("hidden: target lost or disabled")
             capture = getattr(self.observer, "_capture", None)
@@ -8202,6 +8409,8 @@ class DesktopOverlay:
                 cleanup.callback(self._farm_timer_layered_surface.close)
             if getattr(self, "_watermark_layered_surface", None) is not None:
                 cleanup.callback(self._watermark_layered_surface.close)
+            if getattr(self, "_uid_mask_layered_surface", None) is not None:
+                cleanup.callback(self._uid_mask_layered_surface.close)
             cleanup.callback(self.root.destroy)
             if hasattr(self, "status_root"):
                 cleanup.callback(self.status_root.destroy)
@@ -8209,10 +8418,13 @@ class DesktopOverlay:
                 cleanup.callback(self._farm_timer_root.destroy)
             if hasattr(self, "_watermark_root"):
                 cleanup.callback(self._watermark_root.destroy)
+            if hasattr(self, "_uid_mask_root"):
+                cleanup.callback(self._uid_mask_root.destroy)
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_watermark_native_hwnd", None))
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_uid_mask_native_hwnd", None))
             capture = getattr(self.observer, "_capture", None)
             if getattr(capture, "close", None) is not None:
                 cleanup.callback(capture.close)

@@ -751,6 +751,14 @@
       "value": "将状态栏和活动浮窗从截图、录屏及 WGC 捕获中排除（需 Win10 2004+）。",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "主播模式",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "在截图/录屏/OBS直播中隐藏全部 PEP HUD，并将右下角 UID 遮挡为 UID: ••••••••。",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "显示第 3 行 (采集)",
       "origin": "app_ui"

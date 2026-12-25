@@ -730,6 +730,14 @@
       "value": "Exclude Status Bar and Activity Overlay from screenshots, OBS capture, and WGC (Win10 2004+).",
       "origin": "app_ui"
     },
+    "streamer_mode": {
+      "value": "Streamer Mode",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Hide all PEP HUD panels from screenshots/OBS/livestreams and mask the corner UID as UID: ••••••••.",
+      "origin": "app_ui"
+    },
     "show_row3": {
       "value": "Show Row 3 (Gather)",
       "origin": "app_ui"
