@@ -570,6 +570,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Timpa UID pelacakan aktif",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Atur sebagai UID pelacakan aktif",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1154,6 +1162,26 @@
     },
     "nav_farm_goal": {
       "value": "Timer & Target",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Sembunyikan Baris 3 saat diam",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Sembunyikan Baris 3 setelah tidak ada item baru (hitungan tetap berjalan).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Selalu tampil)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Mulai Overlay otomatis bersama game",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Memulai Overlay saat PetitPlanet.exe terdeteksi (baca-saja); tetap menghormati tombol Hentikan.",
       "origin": "app_ui"
     }
   },

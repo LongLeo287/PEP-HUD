@@ -632,8 +632,21 @@ class OverlayHistory:
                        name_source, updated_at, server_region, star_code
                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(uid) DO UPDATE SET
-                       display_name=COALESCE(excluded.display_name, uid_profiles.display_name),
-                       name_source=CASE WHEN excluded.display_name IS NOT NULL THEN excluded.name_source ELSE uid_profiles.name_source END,
+                       display_name=CASE
+                           WHEN uid_profiles.name_source='user_setting'
+                                AND COALESCE(excluded.name_source, '') != 'user_setting'
+                                AND uid_profiles.display_name IS NOT NULL
+                                AND TRIM(uid_profiles.display_name) != ''
+                           THEN uid_profiles.display_name
+                           ELSE COALESCE(excluded.display_name, uid_profiles.display_name)
+                       END,
+                       name_source=CASE
+                           WHEN uid_profiles.name_source='user_setting'
+                                AND COALESCE(excluded.name_source, '') != 'user_setting'
+                           THEN uid_profiles.name_source
+                           WHEN excluded.display_name IS NOT NULL THEN excluded.name_source
+                           ELSE uid_profiles.name_source
+                       END,
                        last_seen_at=excluded.last_seen_at,
                        total_sessions=uid_profiles.total_sessions + ?,
                        updated_at=excluded.updated_at,
@@ -706,6 +719,72 @@ class OverlayHistory:
             item["event_count"] = counts.get(item["uid"], 0)
             result.append(item)
         return result
+
+    def rename_uid_profile(self, old_uid: str, new_uid: str, *, display_name: str | None = None) -> dict[str, object]:
+        """Safely migrate a UID profile and all scoped history rows to ``new_uid``."""
+        src = _normalize_uid(old_uid)
+        dst = _normalize_uid(new_uid)
+        if src is None or dst is None:
+            raise ValueError("Invalid UID.")
+        if src == dst:
+            return {"old_uid": src, "new_uid": dst, "migrated": False, "events_updated": 0, "sessions_updated": 0}
+        events_updated = 0
+        sessions_updated = 0
+        with self.connection:
+            if self._has_uid_profiles:
+                existing_dst = self.connection.execute("SELECT 1 FROM uid_profiles WHERE uid=?", (dst,)).fetchone()
+                src_row = self.connection.execute("SELECT * FROM uid_profiles WHERE uid=?", (src,)).fetchone()
+                if existing_dst is not None:
+                    if src_row is not None:
+                        self.connection.execute("DELETE FROM uid_profiles WHERE uid=?", (src,))
+                elif src_row is not None:
+                    new_name = (
+                        display_name.strip()
+                        if isinstance(display_name, str) and display_name.strip()
+                        else src_row["display_name"]
+                    )
+                    new_source = "user_setting" if (isinstance(display_name, str) and display_name.strip()) else src_row["name_source"]
+                    self.connection.execute(
+                        "UPDATE uid_profiles SET uid=?, display_name=?, name_source=?, updated_at=? WHERE uid=?",
+                        (dst, new_name, new_source, utc_text(utcnow()), src),
+                    )
+            if self._uid_scoped_events:
+                rows = self.connection.execute(
+                    "SELECT event_id, payload_json FROM accepted_events WHERE uid=?",
+                    (src,),
+                ).fetchall()
+                for row in rows:
+                    try:
+                        payload = json.loads(row["payload_json"])
+                    except (TypeError, ValueError):
+                        payload = None
+                    if isinstance(payload, dict):
+                        payload["uid"] = dst
+                        self.connection.execute(
+                            "UPDATE accepted_events SET uid=?, payload_json=? WHERE event_id=?",
+                            (dst, json.dumps(payload, ensure_ascii=False), row["event_id"]),
+                        )
+                    else:
+                        self.connection.execute(
+                            "UPDATE accepted_events SET uid=? WHERE event_id=?",
+                            (dst, row["event_id"]),
+                        )
+                events_updated = len(rows)
+            if self._uid_scoped_sessions:
+                cur_s = self.connection.execute("UPDATE status_sessions SET uid=? WHERE uid=?", (dst, src))
+                sessions_updated += max(0, cur_s.rowcount)
+            if self._uid_scoped_processes:
+                cur_p = self.connection.execute("UPDATE process_sessions SET uid=? WHERE uid=?", (dst, src))
+                sessions_updated += max(0, cur_p.rowcount)
+            if getattr(self, "_has_farm_timer_runs", False):
+                self.connection.execute("UPDATE farm_timer_runs SET uid=? WHERE uid=?", (dst, src))
+        return {
+            "old_uid": src,
+            "new_uid": dst,
+            "migrated": True,
+            "events_updated": events_updated,
+            "sessions_updated": sessions_updated,
+        }
 
     def delete_uid_profile(
         self,

@@ -46,12 +46,27 @@ DEFAULT_STATUS_BAR_WIDTH, DEFAULT_STATUS_BAR_HEIGHT = 1600, 72
 STATUS_GATHER_CATEGORY_KEYS: tuple[str, ...] = (
     "wood", "sap", "ore", "fruit", "flower", "shell", "coral", "mushroom", "weed", "crop",
 )
+ROW3_AUTO_HIDE_OPTIONS: tuple[int, ...] = (0, 10, 15, 30, 45, 60)
+DEFAULT_ROW3_AUTO_HIDE_SECONDS = 0
 SESSION_GOAL_METRICS: tuple[str, ...] = ("creatures", "fish", "coins", "stamina")
 DEFAULT_SESSION_GOAL_METRIC = "creatures"
 DEFAULT_SESSION_GOAL_TARGET = 100
 MIN_SESSION_GOAL_TARGET, MAX_SESSION_GOAL_TARGET = 1, 999_999
 FARM_TIMER_SIDES: tuple[str, ...] = ("left", "right")
 DEFAULT_FARM_TIMER_SIDE = "right"
+
+
+def normalize_row3_auto_hide_seconds(value: object) -> int:
+    """Normalize Row 3 auto-hide delay to one of ``0, 10, 15, 30, 45, 60`` seconds."""
+    if isinstance(value, bool):
+        return DEFAULT_ROW3_AUTO_HIDE_SECONDS
+    try:
+        parsed = int(float(str(value).strip().rstrip("sS")))
+    except (TypeError, ValueError):
+        return DEFAULT_ROW3_AUTO_HIDE_SECONDS
+    if parsed in ROW3_AUTO_HIDE_OPTIONS:
+        return parsed
+    return DEFAULT_ROW3_AUTO_HIDE_SECONDS
 
 
 def normalize_farm_timer_side(value: object) -> str:
@@ -228,6 +243,8 @@ class OverlaySettings:
     game_language: str = DEFAULT_GAME_LANGUAGE
     close_to_tray: bool = True
     start_with_windows: bool = False
+    auto_start_overlay_with_game: bool = False
+    tracking_uid_override: str | None = None
     auto_check_updates: bool = True
     auto_install_updates: bool = False
     exclude_from_capture: bool = True
@@ -235,6 +252,7 @@ class OverlaySettings:
     edition: str = DEFAULT_EDITION
     show_status_gather_row: bool = True
     status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
+    row3_auto_hide_seconds: int = DEFAULT_ROW3_AUTO_HIDE_SECONDS
     show_farm_rate_on_status: bool = False
     farm_timer_side: str = DEFAULT_FARM_TIMER_SIDE
     session_goal_enabled: bool = False
@@ -275,6 +293,14 @@ class OverlaySettings:
             game_language=normalized_game_lang,
             close_to_tray=bool(self.close_to_tray),
             start_with_windows=bool(self.start_with_windows),
+            auto_start_overlay_with_game=bool(self.auto_start_overlay_with_game),
+            tracking_uid_override=(
+                str(self.tracking_uid_override).strip()
+                if isinstance(self.tracking_uid_override, str) and str(self.tracking_uid_override).strip().isdigit()
+                and 1 <= len(str(self.tracking_uid_override).strip()) <= 32
+                and str(self.tracking_uid_override).strip().strip("0")
+                else None
+            ),
             auto_check_updates=bool(self.auto_check_updates),
             auto_install_updates=bool(self.auto_install_updates),
             exclude_from_capture=bool(self.exclude_from_capture),
@@ -282,6 +308,7 @@ class OverlaySettings:
             edition=normalize_edition(self.edition, default=DEFAULT_EDITION),
             show_status_gather_row=bool(self.show_status_gather_row),
             status_gather_categories=normalize_status_gather_categories(self.status_gather_categories),
+            row3_auto_hide_seconds=normalize_row3_auto_hide_seconds(self.row3_auto_hide_seconds),
             show_farm_rate_on_status=bool(self.show_farm_rate_on_status),
             farm_timer_side=normalize_farm_timer_side(self.farm_timer_side),
             session_goal_enabled=bool(self.session_goal_enabled),
@@ -314,6 +341,8 @@ class OverlaySettings:
             game_language=normalized_game_lang,
             close_to_tray=value.get("close_to_tray", default.close_to_tray) is not False,
             start_with_windows=value.get("start_with_windows", default.start_with_windows) is True,
+            auto_start_overlay_with_game=value.get("auto_start_overlay_with_game", default.auto_start_overlay_with_game) is not False,
+            tracking_uid_override=value.get("tracking_uid_override"),
             auto_check_updates=value.get("auto_check_updates", default.auto_check_updates) is not False,
             auto_install_updates=value.get("auto_install_updates", default.auto_install_updates) is True,
             exclude_from_capture=value.get("exclude_from_capture", default.exclude_from_capture) is not False,
@@ -321,6 +350,9 @@ class OverlaySettings:
             edition=normalize_edition(value.get("edition", default.edition), default=default.edition),
             show_status_gather_row=value.get("show_status_gather_row", default.show_status_gather_row) is not False,
             status_gather_categories=normalize_status_gather_categories(value.get("status_gather_categories")),
+            row3_auto_hide_seconds=normalize_row3_auto_hide_seconds(
+                value.get("row3_auto_hide_seconds", default.row3_auto_hide_seconds),
+            ),
             show_farm_rate_on_status=value.get("show_farm_rate_on_status", default.show_farm_rate_on_status) is True,
             farm_timer_side=normalize_farm_timer_side(value.get("farm_timer_side", default.farm_timer_side)),
             session_goal_enabled=value.get("session_goal_enabled", default.session_goal_enabled) is True,
@@ -353,6 +385,8 @@ class OverlaySettings:
             "game_language": settings.game_language,
             "close_to_tray": settings.close_to_tray,
             "start_with_windows": settings.start_with_windows,
+            "auto_start_overlay_with_game": settings.auto_start_overlay_with_game,
+            "tracking_uid_override": settings.tracking_uid_override,
             "auto_check_updates": settings.auto_check_updates,
             "auto_install_updates": settings.auto_install_updates,
             "exclude_from_capture": settings.exclude_from_capture,
@@ -360,6 +394,7 @@ class OverlaySettings:
             "edition": settings.edition,
             "show_status_gather_row": settings.show_status_gather_row,
             "status_gather_categories": dict(settings.status_gather_categories),
+            "row3_auto_hide_seconds": settings.row3_auto_hide_seconds,
             "show_farm_rate_on_status": settings.show_farm_rate_on_status,
             "farm_timer_side": settings.farm_timer_side,
             "session_goal_enabled": settings.session_goal_enabled,
@@ -780,7 +815,10 @@ __all__ = [
     "MAX_HEIGHT", "MAX_OPACITY", "MAX_WIDTH", "MIN_HEIGHT", "MIN_OPACITY", "MIN_WIDTH",
     "STATUS_GATHER_CATEGORY_KEYS", "STATUS_GATHER_CATEGORY_LABELS_VI",
     "OverlaySettings", "OverlaySettingsStore", "OverlaySettingsWindow", "clamp_overlay_settings",
+    "DEFAULT_ROW3_AUTO_HIDE_SECONDS",
+    "ROW3_AUTO_HIDE_OPTIONS",
     "default_overlay_settings", "default_status_bar_settings", "default_status_gather_categories",
+    "normalize_row3_auto_hide_seconds",
     "normalize_status_gather_categories", "run_settings", "safe_overlay_rect", "safe_status_bar_rect",
     "StatusBarSettingsStore",
 ]

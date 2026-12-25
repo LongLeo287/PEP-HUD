@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "手动覆盖当前追踪 UID",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "设为当前追踪 UID",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "计时与目标",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "无拾取时自动隐藏第3行",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "一段时间内无新拾取时隐藏第3行（后台仍继续累计）。",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0秒（始终显示）",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "随游戏自动启动悬浮窗",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "检测到 PetitPlanet.exe（只读）时自动启动悬浮窗；手动停止后不会强制重启。",
       "origin": "app_ui"
     }
   },

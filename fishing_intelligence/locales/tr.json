@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Aktif izleme UID’sini geçersiz kıl",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Aktif izleme UID’si yap",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "Sayaç ve Hedef",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Boşta Satır 3'ü otomatik gizle",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Yeni toplama yoksa Satır 3'ü gizler (sayaç arka planda devam eder).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0sn (Her zaman göster)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Oyunla birlikte Overlay’i otomatik başlat",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "PetitPlanet.exe algılandığında (salt okunur) başlatır; manuel durdurmaya uyar.",
       "origin": "app_ui"
     }
   },

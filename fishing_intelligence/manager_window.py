@@ -95,7 +95,7 @@ from .i18n import (
     resolve_localized_entity_name,
     t,
 )
-from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code
+from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code, validate_uid
 from .error_log import (
     clear_error_logs,
     close_manager_error_logging,
@@ -115,15 +115,18 @@ from .overlay_control import (
 from .overlay_history import OverlayHistory, os_local_time
 from .overlay_settings import (
     DEFAULT_FARM_TIMER_SIDE,
+    DEFAULT_ROW3_AUTO_HIDE_SECONDS,
     DEFAULT_SESSION_GOAL_METRIC,
     DEFAULT_SESSION_GOAL_TARGET,
     FARM_TIMER_SIDES,
     OverlaySettings,
     OverlaySettingsStore,
+    ROW3_AUTO_HIDE_OPTIONS,
     SESSION_GOAL_METRICS,
     STATUS_GATHER_CATEGORY_KEYS,
     StatusBarSettingsStore,
     normalize_farm_timer_side,
+    normalize_row3_auto_hide_seconds,
     normalize_session_goal_metric,
     normalize_session_goal_target,
 )
@@ -162,6 +165,15 @@ _RUN_REG_VALUE = "PEPHUD"
 _ERROR_ALREADY_EXISTS = 183
 _EVENT_MODIFY_STATE = 0x0002
 _SYNCHRONIZE = 0x00100000
+_GWL_STYLE = -16
+_WS_CAPTION = 0x00C00000
+_WS_THICKFRAME = 0x00040000
+_WS_MINIMIZEBOX = 0x00020000
+_WS_SYSMENU = 0x00080000
+_SWP_NOSIZE = 0x0001
+_SWP_NOMOVE = 0x0002
+_SWP_NOZORDER = 0x0004
+_SWP_FRAMECHANGED = 0x0020
 _DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 _DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
 _SPI_GETWORKAREA = 0x0030
@@ -966,6 +978,55 @@ def _apply_win32_window_icons(
         return h_big, h_small, photo
     except Exception:
         return 0, 0, photo
+
+
+def _apply_win32_frameless_chrome(window) -> bool:
+    """Remove only the native OS caption bar while keeping Taskbar, Alt-Tab, minimize, and resize.
+
+    Stripping ``WS_CAPTION`` on a normal (non-``overrideredirect``) Win32 window
+    preserves ``WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME``, ``WM_SETICON``,
+    and ``AppUserModelID`` so the custom PEP HUD header is the single titlebar.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        window.update_idletasks()
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        get_style = getattr(user32, "GetWindowLongPtrW", None) or user32.GetWindowLongW
+        set_style = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
+        get_style.argtypes = (wintypes.HWND, ctypes.c_int)
+        get_style.restype = ctypes.c_ssize_t
+        set_style.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
+        set_style.restype = ctypes.c_ssize_t
+        user32.SetWindowPos.argtypes = (
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT,
+        )
+        user32.SetWindowPos.restype = wintypes.BOOL
+        user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+        user32.GetAncestor.restype = wintypes.HWND
+        hwnd = 0
+        try:
+            hwnd = int(window.wm_frame(), 16)
+        except Exception:
+            pass
+        if hwnd <= 0:
+            inner = int(window.winfo_id())
+            if inner > 0:
+                hwnd = int(user32.GetAncestor(wintypes.HWND(inner), _GA_ROOT) or inner)
+        if hwnd <= 0:
+            return False
+        cur = int(get_style(wintypes.HWND(hwnd), _GWL_STYLE))
+        nxt = (cur & ~_WS_CAPTION) | _WS_SYSMENU | _WS_MINIMIZEBOX | _WS_THICKFRAME
+        if nxt != cur:
+            set_style(wintypes.HWND(hwnd), _GWL_STYLE, nxt)
+        user32.SetWindowPos(
+            wintypes.HWND(hwnd), None, 0, 0, 0, 0,
+            _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER | _SWP_FRAMECHANGED,
+        )
+        return True
+    except Exception:
+        return False
 
 
 def _apply_win32_dark_titlebar(window, is_dark: bool) -> None:
@@ -2787,7 +2848,12 @@ class PepHudManagerWindow:
         )
         self._hist_selected_uid: str | None = None
         self._tray_memory_trimmed: bool = False
+        self._history_live_signature: tuple[Any, ...] | None = None
         self._show_row3_var = tk.BooleanVar(value=bool(self.status_settings.show_status_gather_row))
+        self._row3_auto_hide_seconds: int = normalize_row3_auto_hide_seconds(
+            getattr(self.status_settings, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS),
+        )
+        self._row3_auto_hide_var = tk.StringVar(value="")
         self._gather_vars = {
             cat: tk.BooleanVar(value=bool(self.status_settings.status_gather_categories.get(cat, True)))
             for cat in STATUS_GATHER_CATEGORY_KEYS
@@ -2814,6 +2880,12 @@ class PepHudManagerWindow:
         self._data_dir_var = tk.StringVar(value=str(self.data_dir))
         self._close_behavior_var = tk.StringVar(value="tray" if self.close_to_tray else "exit")
         self._start_windows_var = tk.BooleanVar(value=self.start_with_windows)
+        self._auto_start_game_var = tk.BooleanVar(
+            value=bool(getattr(self.overlay_settings, "auto_start_overlay_with_game", False)),
+        )
+        self._tracking_uid_override: str | None = getattr(self.overlay_settings, "tracking_uid_override", None)
+        self._manual_stopped_game_pid: int | None = None
+        self._drag_origin: tuple[int, int] | None = None
         self._auto_check_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_check_updates))
         self._auto_install_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_install_updates))
         self._update_status_var = tk.StringVar(value="")
@@ -2833,6 +2905,7 @@ class PepHudManagerWindow:
         self.refresh_profiles()
         self.refresh_history()
         self._fit_initial_window_geometry()
+        _apply_win32_frameless_chrome(self.window)
         self._apply_window_icons()
 
         # System Tray
@@ -3027,9 +3100,12 @@ class PepHudManagerWindow:
         )
         self._brand_title_lbl.pack(side="left")
 
-        # Top-Right: Live Status Pill with colored dot + compact Overlay state directly beneath
-        status_col = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
-        status_col.pack(side="right")
+        # Top-Right: Live Status Pill + Minimize/Close frameless chrome controls
+        right_chrome = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
+        right_chrome.pack(side="right")
+
+        status_col = tk.Frame(right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
+        status_col.pack(side="left", padx=(0, 12))
 
         self.live_status_pill = self._ui["LiveStatusPill"](
             status_col, palette=p, parent_bg=p.header_bg,
@@ -3045,6 +3121,32 @@ class PepHudManagerWindow:
             font=(p.font_family, 8),
         )
         self._overlay_state_lbl.pack(anchor="e", pady=(3, 0))
+
+        win_ctrl_row = tk.Frame(right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
+        win_ctrl_row.pack(side="right", anchor="n", pady=(0, 12))
+        self.minimize_btn = tk.Label(
+            win_ctrl_row, text="—", bg=p.header_bg, fg=p.fg_secondary,
+            font=(p.font_family, 10, "bold"), width=3, height=1, cursor="hand2",
+        )
+        self.minimize_btn.pack(side="left", padx=(0, 2))
+        self.minimize_btn.bind("<ButtonRelease-1>", lambda _e: self.minimize_window())
+        self.minimize_btn.bind("<Enter>", lambda _e: self.minimize_btn.configure(bg=p.btn_sec_hover, fg=p.fg))
+        self.minimize_btn.bind("<Leave>", lambda _e: self.minimize_btn.configure(bg=p.header_bg, fg=p.fg_secondary))
+
+        self.close_btn = tk.Label(
+            win_ctrl_row, text="✕", bg=p.header_bg, fg=p.fg_secondary,
+            font=(p.font_family, 10, "bold"), width=3, height=1, cursor="hand2",
+        )
+        self.close_btn.pack(side="left")
+        self.close_btn.bind("<ButtonRelease-1>", lambda _e: self.handle_close_button())
+        self.close_btn.bind("<Enter>", lambda _e: self.close_btn.configure(bg="#b84a42", fg="#ffffff"))
+        self.close_btn.bind("<Leave>", lambda _e: self.close_btn.configure(bg=p.header_bg, fg=p.fg_secondary))
+
+        # Bind smooth click-drag movement onto the single custom header bar
+        for drag_w in (self._header_bar, header_inner, brand_row, self._brand_title_lbl):
+            drag_w.bind("<ButtonPress-1>", self._on_header_drag_start)
+            drag_w.bind("<B1-Motion>", self._on_header_drag_move)
+            drag_w.bind("<ButtonRelease-1>", self._on_header_drag_end)
 
         # Crisp 1px header divider
         self._header_divider = tk.Frame(self.window, bg=p.divider, height=1, bd=0, highlightthickness=0)
@@ -3088,7 +3190,7 @@ class PepHudManagerWindow:
 
         self._footer_watermark_lbl = tk.Label(
             footer_inner,
-            text="© 2026 LongLeo",
+            text=f"v{APP_VERSION} · © 2026 LongLeo",
             bg=p.header_bg,
             fg=p.muted,
             anchor="e",
@@ -3213,7 +3315,7 @@ class PepHudManagerWindow:
             row=0, column=0, sticky="w", padx=(0, 10), pady=4,
         )
         uid_entry = self._ui["CozyEntry"](
-            grid, textvariable=self._prof_uid_var, palette=p, parent_bg=p.card_bg, readonly=True, width=18,
+            grid, textvariable=self._prof_uid_var, palette=p, parent_bg=p.card_bg, readonly=False, width=18,
         )
         uid_entry.grid(row=0, column=1, sticky="ew", padx=(0, 18), pady=4)
         self._themed_controls.append(uid_entry)
@@ -3285,6 +3387,19 @@ class PepHudManagerWindow:
 
         btn_group = tk.Frame(act_row, bg=p.card_bg, bd=0, highlightthickness=0)
         btn_group.pack(side="right")
+
+        self.set_tracking_uid_btn = self._ui["CozyCapsuleButton"](
+            btn_group,
+            text=self._t("profiles.set_tracking_uid"),
+            command=self.set_selected_profile_as_tracking_uid,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=132,
+        )
+        self.set_tracking_uid_btn.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.set_tracking_uid_btn)
 
         self.delete_profile_btn = self._ui["CozyCapsuleButton"](
             btn_group,
@@ -4191,6 +4306,56 @@ class PepHudManagerWindow:
         grid.bind("<Configure>", self._on_row3_grid_configure)
         self._reflow_row3_grid()
 
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        auto_hide_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_hide_row.pack(fill="x")
+        auto_hide_left = tk.Frame(auto_hide_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_hide_left.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        tk.Label(
+            auto_hide_left,
+            text=self._t("settings.row3_auto_hide"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            auto_hide_left,
+            text=self._t("settings.row3_auto_hide_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
+        self._row3_auto_hide_display_to_val: dict[str, int] = {}
+        self._row3_auto_hide_val_to_display: dict[int, str] = {}
+        for sec in ROW3_AUTO_HIDE_OPTIONS:
+            disp = self._t("settings.row3_auto_hide_always") if sec == 0 else f"{sec}s"
+            self._row3_auto_hide_display_to_val[disp] = sec
+            self._row3_auto_hide_val_to_display[sec] = disp
+        self._suppress_settings_events = True
+        try:
+            self._row3_auto_hide_var.set(
+                self._row3_auto_hide_val_to_display.get(
+                    self._row3_auto_hide_seconds,
+                    self._row3_auto_hide_val_to_display[DEFAULT_ROW3_AUTO_HIDE_SECONDS],
+                )
+            )
+        finally:
+            self._suppress_settings_events = False
+        self.row3_auto_hide_combo = self._ui["CozyDropdown"](
+            auto_hide_row,
+            textvariable=self._row3_auto_hide_var,
+            values=tuple(self._row3_auto_hide_display_to_val.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=180,
+            height=32,
+            on_select=self._on_row3_auto_hide_changed,
+        )
+        self.row3_auto_hide_combo.pack(side="right", anchor="center")
+        self._themed_controls.append(self.row3_auto_hide_combo)
+
     def _build_settings_farm_goal_panel(self) -> None:
         tk = self._tk
         p = self._palette
@@ -4556,6 +4721,38 @@ class PepHudManagerWindow:
         )
         self.start_windows_toggle.pack(side="right")
         self._themed_controls.append(self.start_windows_toggle)
+
+        tk.Frame(beh_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
+
+        auto_game_row = tk.Frame(beh_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_game_row.pack(fill="x")
+        auto_game_left = tk.Frame(auto_game_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        auto_game_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            auto_game_left,
+            text=self._t("settings.auto_start_with_game"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w")
+        tk.Label(
+            auto_game_left,
+            text=self._t("settings.auto_start_with_game_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
+        self.auto_start_game_toggle = self._ui["CozyToggleSwitch"](
+            auto_game_row,
+            variable=self._auto_start_game_var,
+            command=self._on_behavior_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+        )
+        self.auto_start_game_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.auto_start_game_toggle)
 
     def _build_settings_updates_panel(self) -> None:
         tk = self._tk
@@ -5449,9 +5646,28 @@ class PepHudManagerWindow:
             )
         )
 
-    def save_selected_profile(self) -> LauncherProfile | None:
+    def set_selected_profile_as_tracking_uid(self) -> str | None:
+        """Persist the selected profile's UID as the manual active tracking override."""
         raw_uid_field = self._prof_uid_var.get().strip()
         uid = self._selected_uid or ("" if raw_uid_field == "••••••••" else raw_uid_field)
+        if not uid:
+            self._status_bar_var.set(self._t("profiles.select_prompt"))
+            return None
+        try:
+            clean_uid = validate_uid(uid)
+        except ValueError as exc:
+            self._status_bar_var.set(str(exc))
+            return None
+        self._tracking_uid_override = clean_uid
+        self._persist_overlay_and_status_settings()
+        self._status_bar_var.set(self._t("profiles.saved_profile", uid=self._format_uid_for_ui(clean_uid)))
+        return clean_uid
+
+    def save_selected_profile(self) -> LauncherProfile | None:
+        raw_uid_field = self._prof_uid_var.get().strip()
+        old_uid = self._selected_uid
+        edited_uid = "" if raw_uid_field == "••••••••" else raw_uid_field
+        uid = edited_uid or old_uid or ""
         if not uid:
             self._status_bar_var.set(self._t("profiles.select_prompt"))
             return None
@@ -5461,25 +5677,51 @@ class PepHudManagerWindow:
         server_code = self._server_display_to_code.get(self._prof_server_var.get(), DEFAULT_SERVER_REGION)
         star_code_raw = self._prof_star_code_var.get().strip()
         try:
+            clean_uid = validate_uid(uid)
             clean_code = validate_star_code(star_code_raw)
-            updated = self.profile_store.update_profile_settings(
-                uid,
-                display_name=display_name or f"UID {uid}",
-                server_region=server_code,
-                star_code=clean_code,
-            )
-            if self.history_db_path.is_file():
-                try:
-                    with OverlayHistory(self.history_db_path) as hist:
-                        hist.update_uid_profile(
-                            uid,
-                            display_name=updated.label,
-                            server_region=updated.server_region,
-                            star_code=updated.star_code,
-                        )
-                except (OSError, sqlite3.Error):
-                    pass
-            self._status_bar_var.set(self._t("profiles.saved_profile", uid=self._format_uid_for_ui(uid)))
+            if old_uid and edited_uid and edited_uid != old_uid:
+                updated = self.profile_store.rename_uid(
+                    old_uid,
+                    clean_uid,
+                    display_name=display_name or f"UID {clean_uid}",
+                    server_region=server_code,
+                    star_code=clean_code,
+                )
+                if self.history_db_path.is_file():
+                    try:
+                        with OverlayHistory(self.history_db_path) as hist:
+                            hist.rename_uid_profile(old_uid, clean_uid, display_name=updated.label)
+                            hist.update_uid_profile(
+                                clean_uid,
+                                display_name=updated.label,
+                                server_region=updated.server_region,
+                                star_code=updated.star_code,
+                            )
+                    except (OSError, sqlite3.Error):
+                        pass
+                if self._tracking_uid_override == old_uid:
+                    self._tracking_uid_override = clean_uid
+                    self._persist_overlay_and_status_settings()
+                self._selected_uid = clean_uid
+            else:
+                updated = self.profile_store.update_profile_settings(
+                    clean_uid,
+                    display_name=display_name or f"UID {clean_uid}",
+                    server_region=server_code,
+                    star_code=clean_code,
+                )
+                if self.history_db_path.is_file():
+                    try:
+                        with OverlayHistory(self.history_db_path) as hist:
+                            hist.update_uid_profile(
+                                clean_uid,
+                                display_name=updated.label,
+                                server_region=updated.server_region,
+                                star_code=updated.star_code,
+                            )
+                    except (OSError, sqlite3.Error):
+                        pass
+            self._status_bar_var.set(self._t("profiles.saved_profile", uid=self._format_uid_for_ui(clean_uid)))
             self.refresh_profiles()
             self.refresh_history()
             return updated
@@ -5576,8 +5818,83 @@ class PepHudManagerWindow:
             _LOG.debug("reconcile_orphan_sessions skipped: %s", exc)
             return 0
 
+    def _history_db_signature(self) -> tuple[Any, ...] | None:
+        """Cheap read-only SQLite signature so realtime History polling skips unchanged redraws."""
+        path = Path(self.history_db_path)
+        if not path.is_file():
+            return None
+        try:
+            with OverlayHistory(path, read_only=True) as hist:
+                conn = hist.connection
+                ev = conn.execute("SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM accepted_events").fetchone()
+                ps = conn.execute(
+                    "SELECT COUNT(*), COALESCE(MAX(ended_at), ''), "
+                    "ROUND(COALESCE(SUM(CASE WHEN ended_at IS NULL THEN duration_seconds ELSE 0 END), 0), 0), "
+                    "SUM(CASE WHEN ended_at IS NULL THEN 1 ELSE 0 END) "
+                    "FROM process_sessions"
+                ).fetchone()
+                ss = conn.execute(
+                    "SELECT COUNT(*), COALESCE(MAX(ended_at), '') FROM status_sessions"
+                ).fetchone()
+                sm = conn.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(LENGTH(metrics_json)), 0), COALESCE(MAX(rowid), 0) FROM status_metrics"
+                ).fetchone()
+                sm_tail = conn.execute(
+                    "SELECT COALESCE(metrics_json, '') FROM status_metrics ORDER BY rowid DESC LIMIT 1"
+                ).fetchone()
+                ft = conn.execute("SELECT COUNT(*) FROM farm_timer_runs").fetchone()
+                # Also advance every ~2s while a live session is open so Thời lượng stays live.
+                has_open = int((ps[3] if ps else 0) or 0) > 0
+                st = path.stat()
+                return (
+                    int(ev[0]), int(ev[1]),
+                    int(ps[0]), str(ps[1]), float(ps[2]), int(ps[3] or 0),
+                    int(ss[0]), str(ss[1]),
+                    int(sm[0]), int(sm[1]), int(sm[2]),
+                    str(sm_tail[0])[:1024] if sm_tail else "",
+                    int(ft[0]),
+                    int(st.st_mtime_ns),
+                    int(datetime.now().timestamp() // 2) if has_open else 0,
+                )
+        except (OSError, sqlite3.Error):
+            return None
+
+    def _is_history_tab_active(self) -> bool:
+        if self._closed or getattr(self, "_hidden_to_tray", False):
+            return False
+        if not hasattr(self, "notebook"):
+            return False
+        try:
+            return int(self.notebook.index(self.notebook.select())) == 1
+        except Exception:
+            return False
+
+    def _maybe_auto_refresh_history(self) -> bool:
+        """Refresh the History tab read-only when visible and DB/duration changed."""
+        if not self._is_history_tab_active():
+            return False
+        sig = self._history_db_signature()
+        if sig is None or sig == self._history_live_signature:
+            return False
+        self.refresh_history()
+        return True
+
     def refresh_history(self) -> list[SessionSummaryRow]:
         self._reconcile_orphan_history_sessions()
+        prev_selected = getattr(self, "_selected_session", None)
+        prev_key = (
+            (prev_selected.session_id, prev_selected.server_day_key)
+            if prev_selected is not None else None
+        )
+        try:
+            prev_hist_yview = self.history_tree.yview()
+        except Exception:
+            prev_hist_yview = None
+        try:
+            prev_items_yview = self.items_tree.yview() if hasattr(self, "items_tree") else None
+        except Exception:
+            prev_items_yview = None
+
         all_uids_label = self._t("history.all_uids")
         all_dates_label = self._t("history.all_dates")
 
@@ -5642,8 +5959,25 @@ class PepHudManagerWindow:
                 tags=(tag,),
             )
         if summaries:
-            self.history_tree.selection_set("0")
-            self._show_session_detail(summaries[0])
+            target_idx = 0
+            if prev_key is not None:
+                for idx, row in enumerate(summaries):
+                    if (row.session_id, row.server_day_key) == prev_key:
+                        target_idx = idx
+                        break
+            target_iid = str(target_idx)
+            self.history_tree.selection_set(target_iid)
+            self._show_session_detail(summaries[target_idx])
+            if prev_hist_yview is not None and len(prev_hist_yview) == 2:
+                try:
+                    self.history_tree.yview_moveto(prev_hist_yview[0])
+                except Exception:
+                    pass
+            if prev_items_yview is not None and len(prev_items_yview) == 2 and hasattr(self, "items_tree"):
+                try:
+                    self.items_tree.yview_moveto(prev_items_yview[0])
+                except Exception:
+                    pass
         else:
             self._selected_session = None
             self._hist_fauna_summary_var.set(self._t("history.empty_sessions"))
@@ -5652,6 +5986,7 @@ class PepHudManagerWindow:
                 self._detail_session_meta_lbl.configure(text="")
             self._build_kpi_pills(None)
             self._apply_history_item_filters()
+        self._history_live_signature = self._history_db_signature()
         return summaries
 
     def _on_session_selected(self, _event=None) -> None:
@@ -5736,6 +6071,7 @@ class PepHudManagerWindow:
         opacity_val = max(0.20, min(1.0, float(self._opacity_var.get()) / 100.0))
         gather_map = {cat: bool(var.get()) for cat, var in self._gather_vars.items()}
         show_row3 = bool(self._show_row3_var.get())
+        row3_auto_hide_s = normalize_row3_auto_hide_seconds(getattr(self, "_row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS))
         show_farm_rate = bool(self._show_farm_rate_var.get())
         farm_timer_side = normalize_farm_timer_side(self._farm_timer_side_code)
         goal_enabled = bool(self._session_goal_enabled_var.get())
@@ -5743,6 +6079,8 @@ class PepHudManagerWindow:
         goal_target = normalize_session_goal_target(self._session_goal_target_var.get())
         close_tray = self._close_behavior_var.get() != "exit"
         start_win = bool(self._start_windows_var.get())
+        auto_game = bool(self._auto_start_game_var.get()) if hasattr(self, "_auto_start_game_var") else False
+        tracking_override = getattr(self, "_tracking_uid_override", None)
         auto_check = bool(self._auto_check_updates_var.get())
         auto_install = bool(self._auto_install_updates_var.get())
         exclude_cap = bool(self._exclude_capture_var.get())
@@ -5760,6 +6098,8 @@ class PepHudManagerWindow:
                 game_language=self.game_language,
                 close_to_tray=close_tray,
                 start_with_windows=start_win,
+                auto_start_overlay_with_game=auto_game,
+                tracking_uid_override=tracking_override,
                 auto_check_updates=auto_check,
                 auto_install_updates=auto_install,
                 exclude_from_capture=exclude_cap,
@@ -5767,6 +6107,7 @@ class PepHudManagerWindow:
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
+                row3_auto_hide_seconds=row3_auto_hide_s,
                 show_farm_rate_on_status=show_farm_rate,
                 farm_timer_side=farm_timer_side,
                 session_goal_enabled=goal_enabled,
@@ -5784,6 +6125,8 @@ class PepHudManagerWindow:
                 game_language=self.game_language,
                 close_to_tray=close_tray,
                 start_with_windows=start_win,
+                auto_start_overlay_with_game=auto_game,
+                tracking_uid_override=tracking_override,
                 auto_check_updates=auto_check,
                 auto_install_updates=auto_install,
                 exclude_from_capture=exclude_cap,
@@ -5791,6 +6134,7 @@ class PepHudManagerWindow:
                 edition=self.edition,
                 show_status_gather_row=show_row3,
                 status_gather_categories=gather_map,
+                row3_auto_hide_seconds=row3_auto_hide_s,
                 show_farm_rate_on_status=show_farm_rate,
                 farm_timer_side=farm_timer_side,
                 session_goal_enabled=goal_enabled,
@@ -5881,6 +6225,15 @@ class PepHudManagerWindow:
         self._persist_overlay_and_status_settings()
 
     def _on_gather_toggles_changed(self) -> None:
+        self._persist_overlay_and_status_settings()
+
+    def _on_row3_auto_hide_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        val = self._row3_auto_hide_display_to_val.get(self._row3_auto_hide_var.get())
+        if val is None:
+            return
+        self._row3_auto_hide_seconds = normalize_row3_auto_hide_seconds(val)
         self._persist_overlay_and_status_settings()
 
     def _on_behavior_changed(self) -> None:
@@ -6694,10 +7047,55 @@ class PepHudManagerWindow:
             return None
 
     def stop_overlay(self) -> bool:
+        if self._game_running_fn is is_game_running:
+            self._manual_stopped_game_pid = find_running_game_pid()
+        else:
+            self._manual_stopped_game_pid = -1 if self._game_running_fn() else None
         stopped = self._terminate_owned_overlay(timeout=2.5)
         self._status_bar_var.set(self._t("controls.overlay_stopped_ok" if stopped else "controls.overlay_not_running"))
         self._refresh_status_indicators()
         return stopped
+
+    def _maybe_auto_start_overlay_with_game(self) -> bool:
+        """Read-only auto-launch Overlay when PetitPlanet.exe appears, honoring manual Stop."""
+        if not bool(getattr(self, "_auto_start_game_var", None) and self._auto_start_game_var.get()):
+            return False
+        if not self._game_running_fn():
+            self._manual_stopped_game_pid = None
+            return False
+        if self._overlay_running_fn():
+            return False
+        current_pid = find_running_game_pid() if self._game_running_fn is is_game_running else -1
+        if current_pid is not None and self._manual_stopped_game_pid == current_pid:
+            return False
+        return self.start_overlay() is not None
+
+    def _on_header_drag_start(self, event) -> None:
+        try:
+            self._drag_origin = (int(event.x_root) - int(self.window.winfo_x()), int(event.y_root) - int(self.window.winfo_y()))
+        except Exception:
+            self._drag_origin = None
+
+    def _on_header_drag_move(self, event) -> None:
+        origin = getattr(self, "_drag_origin", None)
+        if origin is None:
+            return
+        try:
+            nx = int(event.x_root) - origin[0]
+            ny = int(event.y_root) - origin[1]
+            self.window.geometry(f"+{nx}+{ny}")
+        except Exception:
+            pass
+
+    def _on_header_drag_end(self, _event=None) -> None:
+        self._drag_origin = None
+
+    def minimize_window(self) -> None:
+        """Minimize the frameless ManagerWindow cleanly to the Windows Taskbar."""
+        try:
+            self.window.iconify()
+        except Exception:
+            pass
 
     def toggle_overlay(self) -> bool:
         """Start overlay if stopped, or stop it if running (wired to System Tray)."""
@@ -6795,6 +7193,8 @@ class PepHudManagerWindow:
             if self._guard is not None and self._guard.poll_wake_requested():
                 self.show_window()
             self._refresh_status_indicators()
+            self._maybe_auto_start_overlay_with_game()
+            self._maybe_auto_refresh_history()
             self._poll_job = self.root.after(1500, self._schedule_poll)
         except Exception:
             pass
@@ -6838,6 +7238,7 @@ class PepHudManagerWindow:
         try:
             self.window.deiconify()
             self.window.state("normal")
+            _apply_win32_frameless_chrome(self.window)
             self._apply_window_icons()
             _apply_win32_dark_titlebar(self.window, self._palette.is_dark)
             self.window.lift()

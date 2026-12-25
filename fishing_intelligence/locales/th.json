@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "กำหนด UID ที่ติดตามเอง",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "ตั้งเป็น UID ที่ติดตามปัจจุบัน",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "จับเวลา & เป้าหมาย",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "ซ่อนแถว 3 อัตโนมัติเมื่อไม่ได้เก็บ",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "ซ่อนแถว 3 หลังไม่มีการเก็บเพิ่ม (ยังนับต่ออยู่เบื้องหลัง)",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0วิ (แสดงเสมอ)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "เปิดโอเวอร์เลย์อัตโนมัติพร้อมเกม",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "เปิดโอเวอร์เลย์เมื่อตรวจพบ PetitPlanet.exe (อ่านอย่างเดียว) และเคารพการกดหยุดเอง",
       "origin": "app_ui"
     }
   },

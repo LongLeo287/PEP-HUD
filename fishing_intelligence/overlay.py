@@ -28,6 +28,7 @@ import sys
 import time
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Mapping, Protocol
 from uuid import uuid4
 
@@ -124,6 +125,7 @@ from .overlay_settings import (
     DEFAULT_FARM_TIMER_SIDE,
     DEFAULT_PANEL_HEIGHT,
     DEFAULT_PANEL_WIDTH,
+    DEFAULT_ROW3_AUTO_HIDE_SECONDS,
     DEFAULT_SESSION_GOAL_METRIC,
     DEFAULT_SESSION_GOAL_TARGET,
     DEFAULT_SETTINGS_PATH,
@@ -137,6 +139,7 @@ from .overlay_settings import (
     clamp_overlay_settings,
     default_status_bar_settings,
     normalize_farm_timer_side,
+    normalize_row3_auto_hide_seconds,
     normalize_session_goal_metric,
     normalize_session_goal_target,
     safe_overlay_rect,
@@ -3365,6 +3368,7 @@ class DesktopOverlay:
     _STATUS_CLOCK_TICK_MS = 200
     _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 30.0
     _UID_RESCAN_AFTER_NON_GAMEPLAY_S = 15.0
+    _POST_MENU_BANNER_GRACE_SECONDS = 3.0
     # Once a local activity is accepted, keep its card until a newer activity
     # replaces it.  The status bar is the persistent numeric surface; this
     # card is the persistent latest-activity surface.
@@ -3570,6 +3574,13 @@ class DesktopOverlay:
             saturated_coalesce_seconds=0.80,
         )
         self._gather_burst = GatherBurstTracker(window_seconds=2.5)
+        self._menu_closed_pending_grace = False
+        self._post_menu_banner_grace_until = 0.0
+        self._post_menu_grace_logged = False
+        self._row3_last_gather_snapshot: tuple[tuple[str, int], ...] | None = None
+        self._row3_last_activity_at: float | None = None
+        self._row3_auto_hide_active_val: int = 0
+        self._row3_auto_hidden: bool = False
         self._canvas = self._build_canvas()
         self._executor = None
         self._pending = None
@@ -5683,8 +5694,25 @@ class DesktopOverlay:
             rec = getattr(self, attr, None)
             detected = getattr(rec, "detected_game_language", None)
             if isinstance(detected, str) and detected:
+                self._detected_game_language = detected
                 return detected
         return getattr(self, "_detected_game_language", None)
+
+    def _sync_detected_game_language(self) -> str | None:
+        """Mirror the latest auto-detected game language across both recognizers."""
+        detected = self.detected_game_language
+        if not detected:
+            return None
+        settings = getattr(self, "settings", None)
+        if settings is not None and normalize_game_language(getattr(settings, "game_language", DEFAULT_GAME_LANGUAGE)) == GAME_LANGUAGE_AUTO:
+            for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
+                rec = getattr(self, attr, None)
+                if rec is not None and not getattr(rec, "detected_game_language", None):
+                    try:
+                        rec.detected_game_language = detected
+                    except Exception:
+                        pass
+        return detected
 
     def _refresh_ui_font_for_language(self, lang: str) -> None:
         if not hasattr(self, "root"):
@@ -5737,9 +5765,71 @@ class DesktopOverlay:
                 )
                 self._place_card(layout, act_render)
 
+    def _effective_show_gather_row(
+        self,
+        status_cfg: OverlaySettings | None,
+        *,
+        gather_counts: Mapping[str, Any] | None = None,
+        now_mono: float | None = None,
+    ) -> bool:
+        """Return whether Status Bar Row 3 should currently render, honoring auto-hide.
+
+        Session gather counts are never cleared when Row 3 auto-hides; any increase
+        in an enabled gather category immediately resets the timer and reveals Row 3.
+        """
+        show_gather = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
+        if not show_gather:
+            self._row3_auto_hidden = False
+            return False
+        auto_hide_s = normalize_row3_auto_hide_seconds(
+            getattr(status_cfg, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
+            if status_cfg is not None else DEFAULT_ROW3_AUTO_HIDE_SECONDS
+        )
+        enabled_map = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
+        snap: tuple[tuple[str, int], ...] | None = None
+        if gather_counts is not None:
+            pairs: list[tuple[str, int]] = []
+            for raw_k, raw_v in sorted(gather_counts.items()):
+                norm_k = str(raw_k).removeprefix("gather_")
+                if isinstance(enabled_map, Mapping) and enabled_map.get(norm_k, True) is False:
+                    continue
+                if isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool):
+                    pairs.append((norm_k, int(raw_v)))
+            snap = tuple(pairs)
+        if auto_hide_s <= 0:
+            self._row3_auto_hidden = False
+            self._row3_auto_hide_active_val = 0
+            if snap is not None:
+                self._row3_last_gather_snapshot = snap
+            return True
+        now = float(self._clock() if now_mono is None else now_mono)
+        if (
+            getattr(self, "_row3_auto_hide_active_val", 0) != auto_hide_s
+            or getattr(self, "_row3_last_activity_at", None) is None
+        ):
+            self._row3_auto_hide_active_val = auto_hide_s
+            self._row3_last_activity_at = now
+            self._row3_auto_hidden = False
+        if snap is not None:
+            prev_snap = getattr(self, "_row3_last_gather_snapshot", None)
+            if prev_snap is not None:
+                prev_map = dict(prev_snap)
+                if any(val > prev_map.get(key, 0) for key, val in snap):
+                    self._row3_last_activity_at = now
+                    self._row3_auto_hidden = False
+            self._row3_last_gather_snapshot = snap
+        last_at = float(self._row3_last_activity_at)
+        self._row3_auto_hidden = (now - last_at) >= float(auto_hide_s)
+        return not bool(self._row3_auto_hidden)
+
     def _render_status_model(self, layout: OverlayLayout, view: OverlayViewModel) -> OverlayRender:
         status_cfg = getattr(self, "status_settings", None)
-        show_gather = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
+        clock_fn = getattr(self, "_clock", None)
+        show_gather = self._effective_show_gather_row(
+            status_cfg,
+            gather_counts=getattr(view, "gather_counts", None),
+            now_mono=float(clock_fn()) if callable(clock_fn) else time.monotonic(),
+        )
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
         goal_enabled = bool(getattr(status_cfg, "session_goal_enabled", False)) if status_cfg is not None else False
         goal_metric = getattr(status_cfg, "session_goal_metric", DEFAULT_SESSION_GOAL_METRIC) if status_cfg is not None else DEFAULT_SESSION_GOAL_METRIC
@@ -6283,6 +6373,21 @@ class DesktopOverlay:
     def _status_settings_changed(self, settings: OverlaySettings) -> None:
         prev_status = getattr(self, "status_settings", None)
         prev_lang = getattr(prev_status, "language", None)
+        prev_auto_hide = normalize_row3_auto_hide_seconds(
+            getattr(prev_status, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
+            if prev_status is not None else DEFAULT_ROW3_AUTO_HIDE_SECONDS
+        )
+        new_auto_hide = normalize_row3_auto_hide_seconds(
+            getattr(settings, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
+        )
+        if new_auto_hide <= 0:
+            self._row3_auto_hide_active_val = 0
+            self._row3_last_activity_at = None
+            self._row3_auto_hidden = False
+        elif new_auto_hide != prev_auto_hide:
+            self._row3_auto_hide_active_val = new_auto_hide
+            self._row3_last_activity_at = float(self._clock())
+            self._row3_auto_hidden = False
         self.status_settings = settings
         if hasattr(self, "settings") and self.settings is not None:
             if (getattr(self.settings, "language", None) != settings.language
@@ -6726,6 +6831,7 @@ class DesktopOverlay:
             self._gameplay_active = gate_open = False
         if not focus_valid or not gate_open:
             if not gate_open:
+                self._menu_closed_pending_grace = True
                 if getattr(self, "_non_gameplay_since", None) is None:
                     self._non_gameplay_since = self._clock()
                     self._uid_absent_non_gameplay_frames = 0
@@ -6747,6 +6853,13 @@ class DesktopOverlay:
         away_since = getattr(self, "_non_gameplay_since", None)
         if away_since is not None:
             self._non_gameplay_since = None
+            if getattr(self, "_menu_closed_pending_grace", False):
+                self._menu_closed_pending_grace = False
+                grace_s = float(getattr(self, "_POST_MENU_BANNER_GRACE_SECONDS", 3.0))
+                if grace_s > 0.0:
+                    self._post_menu_banner_grace_until = float(self._clock()) + grace_s
+                    self._post_menu_grace_logged = True
+                    _LOG.info("post-menu banner grace armed for %.1fs", grace_s)
             uid_absent_frames = int(getattr(self, "_uid_absent_non_gameplay_frames", 0))
             self._uid_absent_non_gameplay_frames = 0
             away_s = self._clock() - away_since
@@ -6789,10 +6902,27 @@ class DesktopOverlay:
                     self._sample_crossed_scene = True
                     self._reset_vision_evidence()
                     break
+        # Suppress residual reward banners immediately after closing Ba Lô,
+        # gift boxes ("Quà Của Khách"), star opening, mail, or other menus.
+        # Status Bar stays visible while banner OCR/counting stays fail-closed.
+        grace_until = float(getattr(self, "_post_menu_banner_grace_until", 0.0) or 0.0)
+        in_post_menu_grace = grace_until > 0.0 and float(self._clock()) < grace_until
+        if grace_until > 0.0 and not in_post_menu_grace:
+            self._post_menu_banner_grace_until = 0.0
+            if getattr(self, "_post_menu_grace_logged", False):
+                self._post_menu_grace_logged = False
+                _LOG.info("post-menu banner grace ended")
         # WGC drains a bounded batch in capture order. Presence changes and
         # stamina pairs are stateful, so even the OCR pass must stay ordered.
         panels = []
-        if self.catch_panel_adapter and self.catch_panel_recognizer:
+        if in_post_menu_grace:
+            if getattr(self, "_gather_queue", None) is not None:
+                self._gather_queue.reset()
+            if getattr(self, "_fauna_queue", None) is not None:
+                self._fauna_queue.reset()
+            if getattr(self, "_gather_burst", None) is not None:
+                self._gather_burst.clear()
+        elif self.catch_panel_adapter and self.catch_panel_recognizer:
             observe_many = getattr(self.catch_panel_adapter, "observe_many", None)
             from .live import LiveCatchPanelAdapter as _LiveAdapter
             supports_hud_flag = isinstance(self.catch_panel_adapter, _LiveAdapter)
@@ -7129,25 +7259,32 @@ class DesktopOverlay:
             if history is not None:
                 try:
                     existing_profile = history.uid_profile(uid)
-                    if mapped_name is None and existing_profile and existing_profile.get("display_name"):
+                    if existing_profile and existing_profile.get("display_name"):
                         candidate_name = str(existing_profile["display_name"]).strip()
                         if candidate_name and candidate_name not in {f"UID {uid}", uid}:
-                            mapped_name = candidate_name
+                            if existing_profile.get("name_source") == "user_setting" or mapped_name is None:
+                                mapped_name = candidate_name
                     if mapped_name is None and stored_label is not None:
                         mapped_name = stored_label
+                    if existing_profile and existing_profile.get("name_source") == "user_setting":
+                        ocr_name_to_save = None
+                    elif stored_label is not None and not (existing_profile and existing_profile.get("display_name")):
+                        ocr_name_to_save = None
+                    else:
+                        ocr_name_to_save = clean_discovered
                     if uid_server_region is None and existing_profile and existing_profile.get("server_region"):
                         uid_server_region = str(existing_profile["server_region"])
                     history.record_uid_seen(
                         uid,
-                        display_name=clean_discovered,
-                        name_source="center_nameplate_ocr" if clean_discovered else None,
+                        display_name=ocr_name_to_save,
+                        name_source="center_nameplate_ocr" if ocr_name_to_save else None,
                         seen_at=observed_at,
                         increment_session=True,
                         server_region=uid_server_region,
                     )
                 except (ValueError, sqlite3.Error):
                     _LOG.debug("failed to persist uid profile", exc_info=True)
-            elif mapped_name is None and stored_label is not None:
+            elif stored_label is not None:
                 mapped_name = stored_label
             if profile_store is not None:
                 try:
@@ -7241,23 +7378,33 @@ class DesktopOverlay:
                 panel_adapter.set_local_player_name(mapped_name)
             self._sync_uid_mask()
         elif clean_discovered and clean_discovered != getattr(self, "_active_player_name", None):
-            self._active_player_name = clean_discovered
+            # Never overwrite a user-customized profile name from OCR.
+            user_locked_name = False
             if history is not None:
                 try:
-                    history.record_uid_seen(
-                        uid, display_name=clean_discovered, name_source="center_nameplate_ocr", seen_at=observed_at,
-                    )
-                except (ValueError, sqlite3.Error):
-                    _LOG.debug("failed to update uid player mapping", exc_info=True)
-            if profile_store is not None:
-                try:
-                    profile_store.upsert_detected(uid, display_name=clean_discovered)
-                except (ValueError, OSError, sqlite3.Error):
-                    _LOG.debug("failed to sync mapped player name to profile store", exc_info=True)
-            panel_adapter = getattr(self, "catch_panel_adapter", None)
-            if panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
-                panel_adapter.set_local_player_name(clean_discovered)
-            _LOG.info("uid_mapped_player uid=%s display_name=%r source=center_nameplate_ocr", uid, clean_discovered)
+                    ex_prof = history.uid_profile(uid)
+                    if ex_prof and ex_prof.get("name_source") == "user_setting" and ex_prof.get("display_name"):
+                        user_locked_name = True
+                except sqlite3.Error:
+                    pass
+            if not user_locked_name:
+                self._active_player_name = clean_discovered
+                if history is not None:
+                    try:
+                        history.record_uid_seen(
+                            uid, display_name=clean_discovered, name_source="center_nameplate_ocr", seen_at=observed_at,
+                        )
+                    except (ValueError, sqlite3.Error):
+                        _LOG.debug("failed to update uid player mapping", exc_info=True)
+                if profile_store is not None:
+                    try:
+                        profile_store.upsert_detected(uid, display_name=clean_discovered)
+                    except (ValueError, OSError, sqlite3.Error):
+                        _LOG.debug("failed to sync mapped player name to profile store", exc_info=True)
+                panel_adapter = getattr(self, "catch_panel_adapter", None)
+                if panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
+                    panel_adapter.set_local_player_name(clean_discovered)
+                _LOG.info("uid_mapped_player uid=%s display_name=%r source=center_nameplate_ocr", uid, clean_discovered)
 
     def _map_uid_from_local_event(self, event: ActivityEvent) -> None:
         """Auto-map locked UID to confirmed local actor name from an accepted local event."""
@@ -7395,8 +7542,18 @@ class DesktopOverlay:
         sampled_name = getattr(self, "_sampled_player_name", None)
         self._sampled_uid_obs = None
         self._sampled_player_name = None
+        if getattr(self, "_active_uid", None) is None:
+            override_uid = getattr(getattr(self, "settings", None), "tracking_uid_override", None)
+            if isinstance(override_uid, str) and override_uid.strip().isdigit() and override_uid.strip().strip("0"):
+                self._apply_detected_uid(
+                    SimpleNamespace(uid=override_uid.strip(), locked=True, confidence=1.0),
+                    None,
+                    observed_at=observation.captured_at,
+                )
         if uid_obs is not None:
-            self._apply_detected_uid(uid_obs, sampled_name, observed_at=observation.captured_at)
+            override_uid = getattr(getattr(self, "settings", None), "tracking_uid_override", None)
+            if not (isinstance(override_uid, str) and override_uid.strip().isdigit() and override_uid.strip().strip("0")):
+                self._apply_detected_uid(uid_obs, sampled_name, observed_at=observation.captured_at)
         metrics = getattr(self, "_hud_metrics", None)
         self._hud_metrics = None
         if getattr(self, "stamina_profile", None) and not self._ledger.accepts_server_time(observation.captured_at):
@@ -7665,6 +7822,7 @@ class DesktopOverlay:
                                 gather_burst.upgrade_latest_quantity(upgraded_ev.canonical_id, qty_delta)
                             self._publish_notification(notification_from_event(upgraded_ev))
                             accepted_new_activity = True
+                            self._sync_detected_game_language()
                         state = "result"
                         continue
                     event = replace(recognized_gather[idx], banner_id=new_gather_by_idx[idx])
@@ -7695,6 +7853,7 @@ class DesktopOverlay:
                             self._catch_retention.record(upgraded)
                             self._publish_notification(notification_from_event(upgraded))
                             accepted_new_activity = True
+                            self._sync_detected_game_language()
                         state = "result"
                         continue
                     restored_fence = (
@@ -8240,7 +8399,14 @@ class DesktopOverlay:
             and getattr(self, "_farm_timer_visible", False)
             and int(ft_controller.elapsed(now_mono)) != getattr(self, "_farm_timer_last_tick_sec", None)
         )
-        if clock_stamp is None and not playtime_rolled and not stamina_changed and not bounds_changed:
+        prev_r3_hidden = bool(getattr(self, "_row3_auto_hidden", False))
+        self._effective_show_gather_row(
+            getattr(self, "status_settings", None),
+            gather_counts=getattr(last[1], "gather_counts", None),
+            now_mono=now_mono,
+        )
+        r3_hidden_flipped = bool(getattr(self, "_row3_auto_hidden", False)) != prev_r3_hidden
+        if clock_stamp is None and not playtime_rolled and not stamina_changed and not bounds_changed and not r3_hidden_flipped:
             if ft_ticked:
                 self._sync_farm_timer_dock(layout, now=now_mono)
             return

@@ -1648,7 +1648,7 @@ class BannerStackQueueTracker:
                 # Nguyệt Quý Hồng x2 at +411ms and 00:01:04 Táo x2 at +309ms).
                 coalesce_win = max(
                     self.saturated_coalesce_seconds,
-                    0.42 if len(curr) == 1 else self.saturated_coalesce_seconds,
+                    0.44 if len(curr) == 1 else self.saturated_coalesce_seconds,
                 )
                 coalesced = (
                     now is not None

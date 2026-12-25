@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Anular UID de seguimiento activo",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Usar como UID de seguimiento activo",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "Cronos y Meta",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Ocultar fila 3 al estar inactivo",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Oculta la fila 3 si no hay recogidas nuevas (el conteo sigue en segundo plano).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Mostrar siempre)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Iniciar Overlay automáticamente con el juego",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Inicia el Overlay al detectar PetitPlanet.exe (solo lectura); respeta el cierre manual.",
       "origin": "app_ui"
     }
   },

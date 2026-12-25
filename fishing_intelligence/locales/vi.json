@@ -520,6 +520,14 @@
     "uid_unidentified": {
       "value": "Chưa nhận diện UID",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Ghi đè UID đang theo dõi (thủ công)",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Chọn làm UID theo dõi hiện tại",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1103,6 +1111,26 @@
     },
     "nav_farm_goal": {
       "value": "Tốc độ & Mục tiêu",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Tự ẩn Hàng 3 khi không nhặt",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Ẩn Hàng 3 sau khoảng thời gian không nhặt thêm (vẫn cộng dồn nền).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Luôn hiện)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Tự động mở Overlay cùng game",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Khi phát hiện PetitPlanet.exe (chỉ đọc), tự khởi động Overlay và giữ nguyên nếu bạn đã chủ động tắt.",
       "origin": "app_ui"
     }
   },

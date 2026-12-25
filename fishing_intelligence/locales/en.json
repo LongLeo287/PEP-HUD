@@ -549,6 +549,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Active tracking UID override",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Set as active tracking UID",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1132,6 +1140,26 @@
     },
     "nav_farm_goal": {
       "value": "Timers & Goal",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Auto-hide Row 3 when idle",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Hide Row 3 after no new pickups (counts keep tracking in background).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Always show)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Auto-start Overlay with game",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Automatically starts Overlay when PetitPlanet.exe is detected (read-only); respects manual Stop.",
       "origin": "app_ui"
     }
   },

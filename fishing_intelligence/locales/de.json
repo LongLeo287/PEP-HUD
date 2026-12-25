@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Aktive Tracking-UID überschreiben",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Als aktive Tracking-UID festlegen",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "Timer & Ziel",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Zeile 3 bei Inaktivität ausblenden",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Zeile 3 ohne neue Funde ausblenden (Zähler laufen im Hintergrund weiter).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Immer anzeigen)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Overlay automatisch mit Spiel starten",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Startet das Overlay automatisch bei erkanntem PetitPlanet.exe (nur lesend); respektiert manuellen Stopp.",
       "origin": "app_ui"
     }
   },

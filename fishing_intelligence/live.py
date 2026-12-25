@@ -5042,45 +5042,6 @@ class LiveCatchPanelAdapter:
         fade_dip = count <= int(0.65 * rest_ink)
         # Do not treat the initial rightward slide-in settling of a newly-opened
         # banner as a second arrival pulse (fixes live 22:12:04 / 22:12:10 double-count).
-        last_epoch_at = state.get("last_epoch_at")
-        in_initial_settle = bool(
-            last_epoch_at is not None
-            and monotonic is not None
-            and 0.0 <= (float(monotonic) - float(last_epoch_at)) < 0.75
-            and (rightward_settle_only or abs(y_center - rest_y) < 4.0)
-        )
-        if sliding_edge and not in_initial_settle:
-            reasons.add("slide")
-            pulse = True
-        if mid_scroll:
-            reasons.add("scroll")
-            pulse = True
-        if fade_dip:
-            reasons.add("fade")
-            pulse = True
-        if (x_max - rest_x) <= -left_jump_thresh:
-            reasons.add("left_jump")
-            pulse = True
-        if retained_ratio <= 0.58 and not rightward_settle_only:
-            reasons.add("drift")
-            pulse = True
-        if not state.get("present", False) or state.get("absent_pulse", False):
-            abs_since = state.get("absent_since")
-            abs_elapsed = (
-                (float(monotonic) - float(abs_since))
-                if (monotonic is not None and abs_since is not None)
-                else None
-            )
-            brief_unchanged_flicker = bool(
-                abs_elapsed is not None
-                and 0.0 <= abs_elapsed < 0.50
-                and retained_ratio >= 0.62
-                and abs(y_center - rest_y) < 5.0
-                and count >= int(0.65 * rest_ink)
-            )
-            if not brief_unchanged_flicker:
-                reasons.add("absent")
-                pulse = True
         # Settlement Gate: only hold genuinely mid-motion frames inside a
         # continuous live stream (active vertical scroll away from rest_y OR
         # in-place fade-out where horizontal extent stays near rest_x while ink
@@ -5097,6 +5058,54 @@ class LiveCatchPanelAdapter:
             and abs(x_max - rest_x) <= max(16, round(0.03 * roi_w))
             and count < int(0.75 * prev_count)
         )
+        is_saturated_stack = (
+            len(getattr(self, "_prev_local_ribbons", ())) >= 2
+            or sum(1 for st in self._slot_ink_telemetry.values() if st.get("present")) >= 2
+        )
+        last_epoch_at = state.get("last_epoch_at")
+        in_settle_window = bool(
+            not is_saturated_stack
+            and last_epoch_at is not None
+            and monotonic is not None
+            and 0.0 <= (float(monotonic) - float(last_epoch_at)) < 0.75
+        )
+        in_initial_settle = bool(
+            in_settle_window
+            and (rightward_settle_only or abs(y_center - rest_y) < 4.0)
+        )
+        has_absence_gap = not state.get("present", False) or bool(state.get("absent_pulse", False))
+        if sliding_edge and not in_initial_settle:
+            reasons.add("slide")
+            pulse = True
+        if mid_scroll and (active_scroll or not in_settle_window or has_absence_gap):
+            reasons.add("scroll")
+            pulse = True
+        if fade_dip and (not in_settle_window or has_absence_gap):
+            reasons.add("fade")
+            pulse = True
+        if (x_max - rest_x) <= -left_jump_thresh and (not in_settle_window or has_absence_gap):
+            reasons.add("left_jump")
+            pulse = True
+        if retained_ratio <= 0.58 and not rightward_settle_only and (not in_settle_window or has_absence_gap):
+            reasons.add("drift")
+            pulse = True
+        if has_absence_gap:
+            abs_since = state.get("absent_since")
+            abs_elapsed = (
+                (float(monotonic) - float(abs_since))
+                if (monotonic is not None and abs_since is not None)
+                else None
+            )
+            brief_unchanged_flicker = bool(
+                abs_elapsed is not None
+                and 0.0 <= abs_elapsed < 0.50
+                and retained_ratio >= 0.62
+                and abs(y_center - rest_y) < 5.0
+                and count >= int(0.65 * rest_ink)
+            )
+            if not brief_unchanged_flicker:
+                reasons.add("absent")
+                pulse = True
         metrics["unstable"] = bool(active_scroll or in_place_fade)
         state["present"] = True
         state["absent_pulse"] = False
@@ -5194,7 +5203,7 @@ class LiveCatchPanelAdapter:
             if metrics is not None and int(metrics["count"]) < int(0.72 * rest_ink):
                 return
             last_at = state.get("last_epoch_at")
-            min_cd = 0.40 if (saturated_stack or ("scroll" in reasons)) else 0.65
+            min_cd = 0.40 if (saturated_stack or (reasons & {"absent", "slide", "scroll"})) else 0.65
             cooldown_ok = (
                 monotonic is None
                 or last_at is None

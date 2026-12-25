@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "활성 추적 UID 수동 지정",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "현재 추적 UID로 설정",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "타이머 및 목표",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "미획득 시 3행 자동 숨김",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "일정 시간 새 채집이 없으면 3행을 숨깁니다 (백그라운드 집계 유지).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0초 (항상 표시)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "게임과 함께 오버레이 자동 시작",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "PetitPlanet.exe 감지 시(읽기 전용) 자동 시작하며, 수동 중지 시 유지됩니다.",
       "origin": "app_ui"
     }
   },

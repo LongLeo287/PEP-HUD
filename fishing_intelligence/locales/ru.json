@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Переопределить активный UID",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Сделать активным UID отслеживания",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "Таймеры и Цель",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Автоскрытие строки 3 при простое",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Скрывает строку 3 без нового сбора (счётчик продолжает работать в фоне).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0с (Всегда показывать)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Автозапуск оверлея с игрой",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Запускает оверлей при обнаружении PetitPlanet.exe (только чтение); учитывает ручную остановку.",
       "origin": "app_ui"
     }
   },

@@ -232,6 +232,53 @@ class ProfileStore:
             rows = db.execute("SELECT uid FROM profiles WHERE length(uid) > ?", (len(clean),)).fetchall()
             return any(str(row[0]).startswith(clean) for row in rows)
 
+    def rename_uid(
+        self,
+        old_uid: str,
+        new_uid: str,
+        *,
+        display_name: str | None = None,
+        server_region: str | None = None,
+        star_code: str | None | object = _UNSET,
+    ) -> LauncherProfile:
+        """Safely change a profile's UID (e.g. fixing a misread UID) while preserving its ID."""
+        src = validate_uid(old_uid)
+        dst = validate_uid(new_uid)
+        if src == dst:
+            return self.update_profile_settings(
+                dst, display_name=display_name, server_region=server_region, star_code=star_code,
+            )
+        try:
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT id, label, uid, server_region, star_code FROM profiles WHERE uid=?", (src,),
+                ).fetchone()
+                if row is None:
+                    raise ValueError("Không tìm thấy hồ sơ nguồn để đổi UID.")
+                conflict = db.execute("SELECT 1 FROM profiles WHERE uid=?", (dst,)).fetchone()
+                if conflict is not None:
+                    raise ValueError("UID mới đã tồn tại trong danh sách hồ sơ.")
+                current = self._row_to_profile(row)
+                new_label = current.label
+                if display_name is not None:
+                    candidate = display_name.strip()
+                    if not 1 <= len(candidate) <= 60 or any(category(c).startswith("C") for c in candidate):
+                        raise ValueError("Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.")
+                    new_label = candidate
+                new_region = (
+                    normalize_server_region(server_region)
+                    if server_region is not None
+                    else current.server_region
+                )
+                new_code = current.star_code if star_code is _UNSET else validate_star_code(star_code)  # type: ignore[arg-type]
+                db.execute(
+                    "UPDATE profiles SET uid=?, label=?, server_region=?, star_code=? WHERE id=?",
+                    (dst, new_label, new_region, new_code, current.id),
+                )
+                return LauncherProfile(current.id, new_label, dst, new_region, new_code)
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("UID mới đã tồn tại trong danh sách hồ sơ.") from exc
+
     def delete(self, uid: str) -> bool:
         """Delete a stored launcher profile by UID, clearing launcher_state if active."""
         uid = validate_uid(uid)

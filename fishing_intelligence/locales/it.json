@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Sostituisci UID di tracciamento attivo",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Imposta come UID di tracciamento attivo",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "Timer e Obiettivo",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Nascondi Riga 3 se inattivo",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Nasconde la Riga 3 senza nuove raccolte (il conteggio continua in background).",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Mostra sempre)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Avvia Overlay automaticamente col gioco",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Avvia l’Overlay quando rileva PetitPlanet.exe (sola lettura); rispetta l’arresto manuale.",
       "origin": "app_ui"
     }
   },

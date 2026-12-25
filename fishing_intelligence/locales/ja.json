@@ -569,6 +569,14 @@
     "uid_unidentified": {
       "value": "UID Not Detected",
       "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "追跡中のUIDを手動指定",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "現在の追跡UIDに設定",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -1153,6 +1161,26 @@
     },
     "nav_farm_goal": {
       "value": "タイマーと目標",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "未取得時に3行目を自動非表示",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "一定時間新しい採集がないと3行目を隠します（集計は裏で継続）。",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0秒（常に表示）",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "ゲーム起動時にオーバーレイを自動開始",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "PetitPlanet.exe 検出時（読み取り専用）に自動開始します。手動停止中は再開しません。",
       "origin": "app_ui"
     }
   },
