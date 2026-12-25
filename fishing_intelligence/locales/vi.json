@@ -649,6 +649,9 @@
     }
   },
   "settings": {
+    "settings_title": { "value": "Cài đặt", "origin": "app_ui" },
+    "settings_subtitle": { "value": "Điều chỉnh giao diện và cách PEP HUD hoạt động.", "origin": "app_ui" },
+    "settings_search_placeholder": { "value": "Tìm kiếm cài đặt...", "origin": "app_ui" },
     "section_appearance": {
       "value": "Ngôn ngữ & Giao diện",
       "origin": "app_ui"

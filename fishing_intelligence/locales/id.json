@@ -700,6 +700,9 @@
     }
   },
   "settings": {
+    "settings_title": { "value": "Settings", "origin": "app_ui" },
+    "settings_subtitle": { "value": "Configure the PEP HUD interface and behavior.", "origin": "app_ui" },
+    "settings_search_placeholder": { "value": "Search settings...", "origin": "app_ui" },
     "section_appearance": {
       "value": "Bahasa & Tampilan",
       "origin": "app_ui"

@@ -3324,6 +3324,7 @@ class PepHudManagerWindow:
         self._themed_cards: list[Any] = []
         self._themed_controls: list[Any] = []
         self._settings_nav_rows: dict[str, tuple[Any, Any, Any, Any]] = {}
+        self._settings_nav_labels: dict[str, str] = {}
         self._settings_panels: dict[str, Any] = {}
         self._gather_pills: dict[str, Any] = {}
         self._about_wrap_labels: list[Any] = []
@@ -4286,6 +4287,60 @@ class PepHudManagerWindow:
         p = self._palette
         root = self.tab_settings
 
+        # HoYoPlay-style Settings shell: a stable title/search header shared by
+        # every section, while the existing native panels keep their logic.
+        heading = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        heading.pack(fill="x", pady=(0, 12))
+
+        heading_left = tk.Frame(heading, bg=p.window_bg, width=212, bd=0, highlightthickness=0)
+        heading_left.pack(side="left", fill="y", padx=(0, 12))
+        heading_left.pack_propagate(False)
+        tk.Label(
+            heading_left,
+            text=self._t("settings.settings_title"),
+            bg=p.window_bg,
+            fg=p.fg,
+            anchor="w",
+            font=(p.font_family, 17, "bold"),
+        ).pack(anchor="w")
+
+        heading_right = tk.Frame(heading, bg=p.window_bg, bd=0, highlightthickness=0)
+        heading_right.pack(side="left", fill="x", expand=True)
+        title_col = tk.Frame(heading_right, bg=p.window_bg, bd=0, highlightthickness=0)
+        title_col.pack(side="left", fill="x", expand=True)
+        self._settings_page_title_lbl = tk.Label(
+            title_col,
+            text=self._t("settings.nav_general"),
+            bg=p.window_bg,
+            fg=p.fg,
+            anchor="w",
+            font=(p.font_family, 15, "bold"),
+        )
+        self._settings_page_title_lbl.pack(anchor="w")
+        self._settings_page_subtitle_lbl = tk.Label(
+            title_col,
+            text=self._t("settings.settings_subtitle"),
+            bg=p.window_bg,
+            fg=p.muted,
+            anchor="w",
+            font=(p.font_family, 8),
+        )
+        self._settings_page_subtitle_lbl.pack(anchor="w", pady=(2, 0))
+
+        self._settings_search_var = tk.StringVar(value="")
+        self.settings_search_entry = self._ui["CozyEntry"](
+            heading_right,
+            textvariable=self._settings_search_var,
+            palette=p,
+            parent_bg=p.window_bg,
+            placeholder=self._t("settings.settings_search_placeholder"),
+            width=24,
+            height=32,
+        )
+        self.settings_search_entry.pack(side="right", padx=(12, 0))
+        self.settings_search_entry.entry.bind("<KeyRelease>", self._on_settings_search_changed, add="+")
+        self._themed_controls.append(self.settings_search_entry)
+
         split = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
         split.pack(fill="both", expand=True)
 
@@ -4297,28 +4352,29 @@ class PepHudManagerWindow:
         self._themed_cards.append(nav_card)
 
         nav_items = (
-            ("general", self._t("settings.nav_general")),
-            ("row3", self._t("settings.nav_row3")),
-            ("farm_goal", self._t("settings.nav_farm_goal")),
-            ("system", self._t("settings.nav_system")),
-            ("updates", self._t("settings.nav_updates")),
-            ("error_log", self._t("settings.nav_error_log")),
-            ("about", self._t("settings.nav_about")),
+            ("general", "◎", self._t("settings.nav_general")),
+            ("row3", "▦", self._t("settings.nav_row3")),
+            ("farm_goal", "◷", self._t("settings.nav_farm_goal")),
+            ("system", "⚙", self._t("settings.nav_system")),
+            ("updates", "↻", self._t("settings.nav_updates")),
+            ("error_log", "≡", self._t("settings.nav_error_log")),
+            ("about", "ⓘ", self._t("settings.nav_about")),
         )
-        for sec_key, sec_title in nav_items:
+        for sec_key, sec_icon, sec_title in nav_items:
             row = tk.Frame(nav_card.body, bg=p.card_bg, height=38, bd=0, highlightthickness=0, cursor="hand2")
             row.pack(fill="x", pady=2)
             row.pack_propagate(False)
             bar = tk.Frame(row, bg=p.card_bg, width=4, bd=0, highlightthickness=0)
             bar.pack(side="left", fill="y", pady=6)
             lbl = tk.Label(
-                row, text=sec_title, bg=p.card_bg, fg=p.fg_secondary,
+                row, text=f"{sec_icon}  {sec_title}", bg=p.card_bg, fg=p.fg_secondary,
                 anchor="w", padx=10, font=(p.font_family, 9, "bold"), cursor="hand2",
             )
             lbl.pack(side="left", fill="both", expand=True)
             dot = tk.Canvas(row, width=14, height=14, bg=p.card_bg, bd=0, highlightthickness=0)
             dot.pack(side="right", padx=(0, 8))
             self._settings_nav_rows[sec_key] = (row, bar, lbl, dot)
+            self._settings_nav_labels[sec_key] = sec_title
             for w in (row, bar, lbl, dot):
                 w.bind("<ButtonRelease-1>", lambda _e, k=sec_key: self.select_settings_section(k))
                 w.bind("<Enter>", lambda _e, k=sec_key: self._on_settings_nav_hover(k, True))
@@ -5753,6 +5809,9 @@ class PepHudManagerWindow:
         if section not in self._settings_panels:
             section = "general"
         self._active_settings_section = section
+        title_lbl = getattr(self, "_settings_page_title_lbl", None)
+        if title_lbl is not None:
+            title_lbl.configure(text=self._settings_section_title(section))
         for key, panel in self._settings_panels.items():
             if key == section:
                 panel.pack(fill="both", expand=True)
@@ -5772,6 +5831,23 @@ class PepHudManagerWindow:
         bar.configure(bg=bg)
         lbl.configure(bg=bg, fg=p.fg if entering else p.fg_secondary)
         dot.configure(bg=bg)
+
+    def _on_settings_search_changed(self, _event=None) -> None:
+        """Filter only the Settings navigation; panel state and callbacks stay intact."""
+        search_var = getattr(self, "_settings_search_var", None)
+        query = str(search_var.get() if search_var is not None else "").strip().casefold()
+        rows = getattr(self, "_settings_nav_rows", {})
+        labels = getattr(self, "_settings_nav_labels", {})
+        if not rows:
+            return
+        for row, _bar, _lbl, _dot in rows.values():
+            row.pack_forget()
+        for key, (row, _bar, _lbl, _dot) in rows.items():
+            if not query or query in labels.get(key, "").casefold():
+                row.pack(fill="x", pady=2)
+
+    def _settings_section_title(self, section: str) -> str:
+        return self._settings_nav_labels.get(section, self._t("settings.nav_general"))
 
     def _refresh_settings_nav_styles(self) -> None:
         p = self._palette
