@@ -38,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import Any, Callable, Mapping, Sequence
 import webbrowser
 
@@ -173,9 +174,15 @@ _WS_SYSMENU = 0x00080000
 _SWP_NOSIZE = 0x0001
 _SWP_NOMOVE = 0x0002
 _SWP_NOZORDER = 0x0004
+_SWP_NOACTIVATE = 0x0010
 _SWP_FRAMECHANGED = 0x0020
+_RDW_INVALIDATE = 0x0001
+_RDW_ERASE = 0x0004
+_RDW_ALLCHILDREN = 0x0080
+_RDW_UPDATENOW = 0x0100
 _DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 _DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
+_DWMWA_BORDER_COLOR = 34
 _SPI_GETWORKAREA = 0x0030
 
 # Official project & support links (clickable from Settings -> About & Legal)
@@ -980,6 +987,105 @@ def _apply_win32_window_icons(
         return 0, 0, photo
 
 
+def _resolve_win32_frame_hwnd(window, user32=None) -> int:
+    """Resolve the outer Win32 top-level frame HWND for a Tk window."""
+    if sys.platform != "win32":
+        return 0
+    try:
+        hwnd = int(window.wm_frame(), 16)
+        if hwnd > 0:
+            return hwnd
+    except Exception:
+        pass
+    try:
+        inner = int(window.winfo_id())
+        if inner <= 0:
+            return 0
+        u32 = user32 or ctypes.WinDLL("user32", use_last_error=True)
+        u32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+        u32.GetAncestor.restype = wintypes.HWND
+        return int(u32.GetAncestor(wintypes.HWND(inner), _GA_ROOT) or inner)
+    except Exception:
+        return 0
+
+
+def _get_win32_window_origin(window) -> tuple[int, int] | None:
+    """Return the outer Win32 ``(left, top)`` screen position of ``window``."""
+    if sys.platform != "win32":
+        return None
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = _resolve_win32_frame_hwnd(window, user32)
+        if hwnd <= 0:
+            return None
+        user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+        user32.GetWindowRect.restype = wintypes.BOOL
+        rect = wintypes.RECT()
+        if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+            return None
+        return (int(rect.left), int(rect.top))
+    except Exception:
+        return None
+
+
+def _move_win32_window_nosize(window, x: int, y: int) -> bool:
+    """Move a Tk top-level HWND directly via Win32 ``SetWindowPos(SWP_NOSIZE)``.
+
+    Avoids Tk's ``wm geometry +x+y`` idle ``UpdateGeometryInfo``/resize pipeline
+    so DWM translates the composited window surface directly without starving
+    ``WM_PAINT``, flashing white ``WM_ERASEBKGND`` strips, or leaving stale
+    child-window tiles during rapid dragging.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = _resolve_win32_frame_hwnd(window, user32)
+        if hwnd <= 0:
+            return False
+        user32.SetWindowPos.argtypes = (
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT,
+        )
+        user32.SetWindowPos.restype = wintypes.BOOL
+        return bool(
+            user32.SetWindowPos(
+                wintypes.HWND(hwnd),
+                None,
+                int(x),
+                int(y),
+                0,
+                0,
+                _SWP_NOSIZE | _SWP_NOZORDER | _SWP_NOACTIVATE,
+            )
+        )
+    except Exception:
+        return False
+
+
+def _redraw_win32_window_tree(window) -> bool:
+    """Force a clean Win32 repaint across the frame and all TkChild descendants."""
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = _resolve_win32_frame_hwnd(window, user32)
+        if hwnd <= 0:
+            return False
+        user32.RedrawWindow.argtypes = (wintypes.HWND, ctypes.c_void_p, wintypes.HRGN, wintypes.UINT)
+        user32.RedrawWindow.restype = wintypes.BOOL
+        return bool(
+            user32.RedrawWindow(
+                wintypes.HWND(hwnd),
+                None,
+                None,
+                _RDW_INVALIDATE | _RDW_ERASE | _RDW_ALLCHILDREN | _RDW_UPDATENOW,
+            )
+        )
+    except Exception:
+        return False
+
+
 def _apply_win32_frameless_chrome(window) -> bool:
     """Remove only the native OS caption bar while keeping Taskbar, Alt-Tab, minimize, and resize.
 
@@ -1003,34 +1109,24 @@ def _apply_win32_frameless_chrome(window) -> bool:
             ctypes.c_int, ctypes.c_int, wintypes.UINT,
         )
         user32.SetWindowPos.restype = wintypes.BOOL
-        user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
-        user32.GetAncestor.restype = wintypes.HWND
-        hwnd = 0
-        try:
-            hwnd = int(window.wm_frame(), 16)
-        except Exception:
-            pass
-        if hwnd <= 0:
-            inner = int(window.winfo_id())
-            if inner > 0:
-                hwnd = int(user32.GetAncestor(wintypes.HWND(inner), _GA_ROOT) or inner)
+        hwnd = _resolve_win32_frame_hwnd(window, user32)
         if hwnd <= 0:
             return False
         cur = int(get_style(wintypes.HWND(hwnd), _GWL_STYLE))
         nxt = (cur & ~_WS_CAPTION) | _WS_SYSMENU | _WS_MINIMIZEBOX | _WS_THICKFRAME
         if nxt != cur:
             set_style(wintypes.HWND(hwnd), _GWL_STYLE, nxt)
-        user32.SetWindowPos(
-            wintypes.HWND(hwnd), None, 0, 0, 0, 0,
-            _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER | _SWP_FRAMECHANGED,
-        )
+            user32.SetWindowPos(
+                wintypes.HWND(hwnd), None, 0, 0, 0, 0,
+                _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER | _SWP_NOACTIVATE | _SWP_FRAMECHANGED,
+            )
         return True
     except Exception:
         return False
 
 
-def _apply_win32_dark_titlebar(window, is_dark: bool) -> None:
-    """Ask Windows 10/11 DWM to match the native titlebar with Dark/Light mode."""
+def _apply_win32_dark_titlebar(window, is_dark: bool, border_hex: str | None = None) -> None:
+    """Match DWM chrome to the app palette and suppress the Windows accent outline."""
     if sys.platform != "win32":
         return
     try:
@@ -1054,6 +1150,18 @@ def _apply_win32_dark_titlebar(window, is_dark: bool) -> None:
             )
             if res == 0:
                 break
+        if border_hex:
+            raw = str(border_hex).lstrip("#")
+            if len(raw) == 6:
+                red, green, blue = (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
+                # DWM expects a COLORREF (0x00BBGGRR), not Tk's #RRGGBB.
+                colorref = ctypes.c_uint32(red | (green << 8) | (blue << 16))
+                fn(
+                    wintypes.HWND(hwnd),
+                    wintypes.DWORD(_DWMWA_BORDER_COLOR),
+                    ctypes.byref(colorref),
+                    ctypes.sizeof(colorref),
+                )
     except Exception:
         pass
 
@@ -1254,6 +1362,7 @@ def _build_ui_primitives(tk_mod):
             self._use_alt = use_alt
             self._bg_photo = None
             self._last_size: tuple[int, int] = (0, 0)
+            self._pil_redraw_job: str | None = None
             outer_bg = parent_bg or palette.window_bg
             super().__init__(master, bg=outer_bg, bd=0, highlightthickness=0)
             self._bg_canvas = tk_mod.Canvas(self, bg=outer_bg, bd=0, highlightthickness=0)
@@ -1263,11 +1372,44 @@ def _build_ui_primitives(tk_mod):
             self.body.pack(fill="both", expand=True, padx=padx, pady=pady)
             tk_mod.Misc.lower(self._bg_canvas)
             self.bind("<Configure>", self._on_resize)
+            self.bind("<Destroy>", self._on_destroy)
+
+        def _cancel_pil_redraw(self) -> None:
+            job = self._pil_redraw_job
+            self._pil_redraw_job = None
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+
+        def _on_destroy(self, _event=None) -> None:
+            self._cancel_pil_redraw()
 
         def _on_resize(self, _event=None) -> None:
-            self._redraw(force=False)
+            w = max(int(self.winfo_width()), 20)
+            h = max(int(self.winfo_height()), 20)
+            if (w, h) == self._last_size:
+                return
+            is_first_draw = self._last_size == (0, 0)
+            self._redraw(force=True, allow_pil=is_first_draw)
+            if not is_first_draw:
+                self._cancel_pil_redraw()
+                try:
+                    self._pil_redraw_job = self.after(45, self._finish_pil_redraw)
+                except Exception:
+                    self._pil_redraw_job = None
+
+        def _finish_pil_redraw(self) -> None:
+            self._pil_redraw_job = None
+            try:
+                if self.winfo_exists():
+                    self._redraw(force=True, allow_pil=True)
+            except Exception:
+                pass
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._cancel_pil_redraw()
             self._palette = palette
             if parent_bg is not None:
                 self._parent_bg = parent_bg
@@ -1276,9 +1418,9 @@ def _build_ui_primitives(tk_mod):
             self.configure(bg=outer_bg)
             self._bg_canvas.configure(bg=outer_bg)
             self.body.configure(bg=fill)
-            self._redraw(force=True)
+            self._redraw(force=True, allow_pil=True)
 
-        def _redraw(self, *, force: bool = True) -> None:
+        def _redraw(self, *, force: bool = True, allow_pil: bool = True) -> None:
             w = max(int(self.winfo_width()), 20)
             h = max(int(self.winfo_height()), 20)
             if not force and (w, h) == self._last_size:
@@ -1288,9 +1430,13 @@ def _build_ui_primitives(tk_mod):
             outer_bg = self._parent_bg or p.window_bg
             fill = p.card_alt if self._use_alt else p.card_bg
             self._bg_canvas.delete("all")
-            self._bg_photo = _render_rounded_photo(
-                self, w, h, self._radius,
-                fill=fill, outline=p.card_border, bg_fill=outer_bg, outline_width=1,
+            self._bg_photo = (
+                _render_rounded_photo(
+                    self, w, h, self._radius,
+                    fill=fill, outline=p.card_border, bg_fill=outer_bg, outline_width=1,
+                )
+                if allow_pil
+                else None
             )
             if self._bg_photo is not None:
                 self._bg_canvas.create_image(0, 0, anchor="nw", image=self._bg_photo)
@@ -1341,6 +1487,7 @@ def _build_ui_primitives(tk_mod):
             self._photo = None
             bg = parent_bg or palette.card_bg
             w = self._compute_width(master)
+            self._last_size: tuple[int, int] = (w, height)
             super().__init__(
                 master, width=w, height=height, bg=bg, bd=0, highlightthickness=0,
                 cursor="hand2" if self._state == "normal" else "",
@@ -1349,7 +1496,14 @@ def _build_ui_primitives(tk_mod):
             self.bind("<Leave>", self._on_leave)
             self.bind("<ButtonPress-1>", self._on_press)
             self.bind("<ButtonRelease-1>", self._on_release)
-            self.bind("<Configure>", lambda _e: self._redraw())
+            self.bind("<Configure>", self._on_configure)
+            self._redraw()
+
+        def _on_configure(self, event) -> None:
+            size = (int(getattr(event, "width", 0)), int(getattr(event, "height", 0)))
+            if size == self._last_size and self._photo is not None:
+                return
+            self._last_size = size
             self._redraw()
 
         def _compute_width(self, host=None) -> int:
@@ -1733,6 +1887,7 @@ def _build_ui_primitives(tk_mod):
             self._hovered = False
             self._bg_photo = None
             self._box_w, self._box_h = 104, 40
+            self._last_size: tuple[int, int] = (0, 0)
             bg = parent_bg or palette.card_bg
             super().__init__(
                 master, width=self._box_w, height=self._box_h, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
@@ -1740,9 +1895,16 @@ def _build_ui_primitives(tk_mod):
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
             self.bind("<ButtonRelease-1>", self._toggle)
-            self.bind("<Configure>", lambda _e: self._redraw())
+            self.bind("<Configure>", self._on_configure)
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def _on_configure(self, event) -> None:
+            size = (int(getattr(event, "width", 0)), int(getattr(event, "height", 0)))
+            if size == self._last_size:
+                return
+            self._last_size = size
             self._redraw()
 
         def cget(self, key: str):
@@ -1846,6 +2008,8 @@ def _build_ui_primitives(tk_mod):
             self._showing_placeholder = False
             self._height = height
             self._bg_photo = None
+            self._last_size: tuple[int, int] = (0, 0)
+            self._pil_redraw_job: str | None = None
             outer_bg = parent_bg or palette.card_bg
             super().__init__(master, bg=outer_bg, height=height, bd=0, highlightthickness=0)
             self.pack_propagate(False)
@@ -1871,13 +2035,50 @@ def _build_ui_primitives(tk_mod):
             )
             self.entry.pack(fill="both", expand=True, padx=10, pady=6)
             tk_mod.Misc.lower(self._canvas)
-            self.bind("<Configure>", lambda _e: self._redraw())
+            self.bind("<Configure>", self._on_configure)
+            self.bind("<Destroy>", self._on_destroy)
             self.entry.bind("<FocusIn>", self._on_focus_in)
             self.entry.bind("<FocusOut>", self._on_focus_out)
             if placeholder and not readonly:
                 self.entry.bind("<KeyRelease>", self._sync_var_from_entry)
                 self._sync_entry_from_var()
-            self._redraw()
+            self._redraw(allow_pil=True)
+
+        def _cancel_pil_redraw(self) -> None:
+            job = self._pil_redraw_job
+            self._pil_redraw_job = None
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+
+        def _on_destroy(self, _e=None) -> None:
+            self._cancel_pil_redraw()
+
+        def _on_configure(self, event) -> None:
+            actual_w = int(getattr(event, "width", 0)) or int(self.winfo_width())
+            w = actual_w if actual_w > 1 else 40
+            h = max(int(getattr(event, "height", 0)) or int(self.winfo_height()), self._height)
+            if (w, h) == self._last_size:
+                return
+            is_first = self._last_size == (0, 0)
+            self._last_size = (w, h)
+            self._redraw(allow_pil=is_first)
+            if not is_first:
+                self._cancel_pil_redraw()
+                try:
+                    self._pil_redraw_job = self.after(45, self._finish_pil_redraw)
+                except Exception:
+                    self._pil_redraw_job = None
+
+        def _finish_pil_redraw(self) -> None:
+            self._pil_redraw_job = None
+            try:
+                if self.winfo_exists():
+                    self._redraw(allow_pil=True)
+            except Exception:
+                pass
 
         def _sync_entry_from_var(self) -> None:
             val = self._var.get()
@@ -1915,6 +2116,7 @@ def _build_ui_primitives(tk_mod):
             self._redraw()
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._cancel_pil_redraw()
             self._palette = palette
             if parent_bg is not None:
                 self._parent_bg = parent_bg
@@ -1929,9 +2131,9 @@ def _build_ui_primitives(tk_mod):
                 insertbackground=palette.accent_gold,
                 selectbackground=palette.tree_sel_bg, selectforeground=palette.tree_sel_fg,
             )
-            self._redraw()
+            self._redraw(allow_pil=True)
 
-        def _redraw(self) -> None:
+        def _redraw(self, *, allow_pil: bool = True) -> None:
             actual_w = int(self.winfo_width())
             w = actual_w if actual_w > 1 else 40
             h = max(int(self.winfo_height()), self._height)
@@ -1940,8 +2142,12 @@ def _build_ui_primitives(tk_mod):
             fill = p.input_readonly_bg if self._readonly else p.input_bg
             outline = p.input_focus if (self._focused and not self._readonly) else p.input_border
             self._canvas.delete("all")
-            self._bg_photo = _render_rounded_photo(
-                self, w, h, 9, fill=fill, outline=outline, bg_fill=outer_bg, outline_width=1,
+            self._bg_photo = (
+                _render_rounded_photo(
+                    self, w, h, 9, fill=fill, outline=outline, bg_fill=outer_bg, outline_width=1,
+                )
+                if allow_pil
+                else None
             )
             if self._bg_photo is not None:
                 self._canvas.create_image(0, 0, anchor="nw", image=self._bg_photo)
@@ -1975,6 +2181,8 @@ def _build_ui_primitives(tk_mod):
             self._open = False
             self._popup = None
             self._bg_photo = None
+            self._last_size: tuple[int, int] = (0, 0)
+            self._pil_redraw_job: str | None = None
             bg = parent_bg or palette.card_bg
             super().__init__(
                 master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
@@ -1982,12 +2190,46 @@ def _build_ui_primitives(tk_mod):
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
             self.bind("<ButtonRelease-1>", self._toggle_popup)
-            self.bind("<Configure>", lambda _e: self._redraw())
+            self.bind("<Configure>", self._on_configure)
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
-            self._redraw()
+            self._redraw(allow_pil=True)
+
+        def _cancel_pil_redraw(self) -> None:
+            job = self._pil_redraw_job
+            self._pil_redraw_job = None
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+
+        def _on_configure(self, event) -> None:
+            actual_w = int(getattr(event, "width", 0)) or int(self.winfo_width())
+            w = actual_w if actual_w > 1 else self._width
+            h = self._height
+            if (w, h) == self._last_size:
+                return
+            is_first = self._last_size == (0, 0)
+            self._last_size = (w, h)
+            self._redraw(allow_pil=is_first)
+            if not is_first:
+                self._cancel_pil_redraw()
+                try:
+                    self._pil_redraw_job = self.after(45, self._finish_pil_redraw)
+                except Exception:
+                    self._pil_redraw_job = None
+
+        def _finish_pil_redraw(self) -> None:
+            self._pil_redraw_job = None
+            try:
+                if self.winfo_exists():
+                    self._redraw(allow_pil=True)
+            except Exception:
+                pass
 
         def _on_destroy(self, _e) -> None:
+            self._cancel_pil_redraw()
             self._close_popup()
             try:
                 self._var.trace_remove("write", self._trace_id)
@@ -2036,14 +2278,15 @@ def _build_ui_primitives(tk_mod):
             self._redraw()
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._cancel_pil_redraw()
             self._palette = palette
             if parent_bg is not None:
                 self._parent_bg = parent_bg
             self._close_popup()
             super().configure(bg=self._parent_bg or palette.card_bg)
-            self._redraw()
+            self._redraw(allow_pil=True)
 
-        def _redraw(self) -> None:
+        def _redraw(self, *, allow_pil: bool = True) -> None:
             actual_w = int(self.winfo_width())
             w = actual_w if actual_w > 1 else self._width
             h = self._height
@@ -2052,8 +2295,12 @@ def _build_ui_primitives(tk_mod):
             fill = p.pill_hover if self._hovered else p.input_bg
             outline = p.input_focus if (self._open or self._hovered) else p.input_border
             self.delete("all")
-            self._bg_photo = _render_rounded_photo(
-                self, w, h, 9, fill=fill, outline=outline, bg_fill=parent_bg, outline_width=1,
+            self._bg_photo = (
+                _render_rounded_photo(
+                    self, w, h, 9, fill=fill, outline=outline, bg_fill=parent_bg, outline_width=1,
+                )
+                if allow_pil
+                else None
             )
             if self._bg_photo is not None:
                 self.create_image(0, 0, anchor="nw", image=self._bg_photo)
@@ -2203,6 +2450,7 @@ def _build_ui_primitives(tk_mod):
             self._height = height
             self._hovered = False
             self._dragging = False
+            self._last_size: tuple[int, int] = (0, 0)
             bg = parent_bg or palette.card_bg
             super().__init__(
                 master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
@@ -2212,9 +2460,16 @@ def _build_ui_primitives(tk_mod):
             self.bind("<ButtonPress-1>", self._on_press)
             self.bind("<B1-Motion>", self._on_drag)
             self.bind("<ButtonRelease-1>", self._on_release)
-            self.bind("<Configure>", lambda _e: self._redraw())
+            self.bind("<Configure>", self._on_configure)
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
+            self._redraw()
+
+        def _on_configure(self, event) -> None:
+            size = (int(getattr(event, "width", 0)), int(getattr(event, "height", 0)))
+            if size == self._last_size:
+                return
+            self._last_size = size
             self._redraw()
 
         def _on_destroy(self, _e) -> None:
@@ -2777,6 +3032,11 @@ class PepHudManagerWindow:
         self._queue_job: str | None = None
         self._startup_update_job: str | None = None
         self._kpi_reflow_job: str | None = None
+        self._resize_repaint_job: str | None = None
+        self._last_window_size: tuple[int, int] = (0, 0)
+        self._last_resize_mono: float = 0.0
+        self._flushing_repaint: bool = False
+        self._repaint_pending: bool = False
         self._kpi_last_avail_w: int = 0
         self._row3_grid_cols: int = 0
         self._ui_queue: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
@@ -2798,6 +3058,8 @@ class PepHudManagerWindow:
         self._update_progress_visible = False
         self._selected_uid: str | None = None
         self._active_live_uid: str | None = None
+        self._detected_game_language: str | None = None
+        self._detected_game_language_source: str | None = None
         self._live_status_error: bool = False
         self._live_status_state: str = "not_found"
         self._live_status_dot: str = self._palette.status_red_dot
@@ -2886,6 +3148,7 @@ class PepHudManagerWindow:
         self._tracking_uid_override: str | None = getattr(self.overlay_settings, "tracking_uid_override", None)
         self._manual_stopped_game_pid: int | None = None
         self._drag_origin: tuple[int, int] | None = None
+        self._drag_last_pos: tuple[int, int] | None = None
         self._auto_check_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_check_updates))
         self._auto_install_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_install_updates))
         self._update_status_var = tk.StringVar(value="")
@@ -2904,9 +3167,15 @@ class PepHudManagerWindow:
         self._refresh_status_indicators()
         self.refresh_profiles()
         self.refresh_history()
-        self._fit_initial_window_geometry()
         _apply_win32_frameless_chrome(self.window)
+        self._fit_initial_window_geometry()
+        _apply_win32_dark_titlebar(self.window, self._palette.is_dark, self._palette.window_bg)
         self._apply_window_icons()
+        try:
+            self._last_window_size = (int(self.window.winfo_width()), int(self.window.winfo_height()))
+            self.window.bind("<Configure>", self._on_window_configure, add="+")
+        except Exception:
+            pass
 
         # System Tray
         if enable_tray and sys.platform == "win32":
@@ -3064,7 +3333,7 @@ class PepHudManagerWindow:
         self._header_bar = tk.Frame(self.window, bg=p.header_bg, bd=0, highlightthickness=0)
         self._header_bar.pack(fill="x")
         header_inner = tk.Frame(self._header_bar, bg=p.header_bg, bd=0, highlightthickness=0)
-        header_inner.pack(fill="x", padx=20, pady=(12, 11))
+        header_inner.pack(fill="x", padx=20, pady=(8, 8))
 
         # Brand left: clean Logo A1 + "PEP HUD" (no version pill on header)
         brand_row = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
@@ -3088,8 +3357,10 @@ class PepHudManagerWindow:
                     self._emblem_photo = img
                 except (tk.TclError, OSError):
                     self._emblem_photo = None
+        self._brand_emblem_lbl = None
         if self._emblem_photo is not None:
-            tk.Label(brand_row, image=self._emblem_photo, bg=p.header_bg, bd=0).pack(side="left", padx=(0, 10))
+            self._brand_emblem_lbl = tk.Label(brand_row, image=self._emblem_photo, bg=p.header_bg, bd=0)
+            self._brand_emblem_lbl.pack(side="left", padx=(0, 10))
 
         self._brand_title_lbl = tk.Label(
             brand_row,
@@ -3099,6 +3370,9 @@ class PepHudManagerWindow:
             font=(p.font_family, 15, "bold"),
         )
         self._brand_title_lbl.pack(side="left")
+        # The brand now lives in the left rail. Keep these widgets alive for
+        # theme/rebuild compatibility, but do not render a duplicate header logo.
+        brand_row.pack_forget()
 
         # Top-Right: Live Status Pill + Minimize/Close frameless chrome controls
         right_chrome = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
@@ -3110,7 +3384,7 @@ class PepHudManagerWindow:
         self.live_status_pill = self._ui["LiveStatusPill"](
             status_col, palette=p, parent_bg=p.header_bg,
         )
-        self.live_status_pill.pack(anchor="e")
+        self.live_status_pill.pack(side="left", anchor="center")
         self._themed_controls.append(self.live_status_pill)
 
         self._overlay_state_lbl = tk.Label(
@@ -3120,18 +3394,18 @@ class PepHudManagerWindow:
             fg=p.muted,
             font=(p.font_family, 8),
         )
-        self._overlay_state_lbl.pack(anchor="e", pady=(3, 0))
+        self._overlay_state_lbl.pack(side="left", padx=(8, 0), anchor="center")
 
         win_ctrl_row = tk.Frame(right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
-        win_ctrl_row.pack(side="right", anchor="n", pady=(0, 12))
+        win_ctrl_row.pack(side="right", anchor="center")
         self.minimize_btn = tk.Label(
             win_ctrl_row, text="—", bg=p.header_bg, fg=p.fg_secondary,
             font=(p.font_family, 10, "bold"), width=3, height=1, cursor="hand2",
         )
         self.minimize_btn.pack(side="left", padx=(0, 2))
         self.minimize_btn.bind("<ButtonRelease-1>", lambda _e: self.minimize_window())
-        self.minimize_btn.bind("<Enter>", lambda _e: self.minimize_btn.configure(bg=p.btn_sec_hover, fg=p.fg))
-        self.minimize_btn.bind("<Leave>", lambda _e: self.minimize_btn.configure(bg=p.header_bg, fg=p.fg_secondary))
+        self.minimize_btn.bind("<Enter>", lambda _e: self.minimize_btn.configure(bg=self._palette.pill_hover, fg=self._palette.fg))
+        self.minimize_btn.bind("<Leave>", lambda _e: self.minimize_btn.configure(bg=self._palette.header_bg, fg=self._palette.fg_secondary))
 
         self.close_btn = tk.Label(
             win_ctrl_row, text="✕", bg=p.header_bg, fg=p.fg_secondary,
@@ -3140,10 +3414,16 @@ class PepHudManagerWindow:
         self.close_btn.pack(side="left")
         self.close_btn.bind("<ButtonRelease-1>", lambda _e: self.handle_close_button())
         self.close_btn.bind("<Enter>", lambda _e: self.close_btn.configure(bg="#b84a42", fg="#ffffff"))
-        self.close_btn.bind("<Leave>", lambda _e: self.close_btn.configure(bg=p.header_bg, fg=p.fg_secondary))
+        self.close_btn.bind("<Leave>", lambda _e: self.close_btn.configure(bg=self._palette.header_bg, fg=self._palette.fg_secondary))
 
         # Bind smooth click-drag movement onto the single custom header bar
-        for drag_w in (self._header_bar, header_inner, brand_row, self._brand_title_lbl):
+        drag_targets = [
+            self._header_bar, header_inner, brand_row, self._brand_title_lbl,
+            right_chrome, status_col, self.live_status_pill, self._overlay_state_lbl,
+        ]
+        if self._brand_emblem_lbl is not None:
+            drag_targets.append(self._brand_emblem_lbl)
+        for drag_w in drag_targets:
             drag_w.bind("<ButtonPress-1>", self._on_header_drag_start)
             drag_w.bind("<B1-Motion>", self._on_header_drag_move)
             drag_w.bind("<ButtonRelease-1>", self._on_header_drag_end)
@@ -3202,11 +3482,61 @@ class PepHudManagerWindow:
         self._container = tk.Frame(self.window, bg=p.window_bg, bd=0, highlightthickness=0)
         self._container.pack(side="top", fill="both", expand=True, padx=20, pady=(12, 10))
 
-        # Segmented Pill Tab Bar (replaces boxy ttk.Notebook)
+        # Compact left navigation rail: the content area stays clean while the
+        # two frequent utility destinations (Profile / Settings) remain at the
+        # bottom, close to the user's thumb/mouse travel path.
+        self._main_nav_items: dict[int, tuple[Any, Any, str]] = {}
+        self._main_nav_badges: dict[int, Any] = {}
+        self._main_nav_tooltip = None
+        self._main_nav_rail = tk.Frame(
+            self._container, bg=p.header_bg, width=68, bd=0, highlightthickness=0,
+        )
+        self._main_nav_rail.pack(side="left", fill="y", padx=(0, 12))
+        self._main_nav_rail.pack_propagate(False)
+
+        rail_logo = tk.Frame(self._main_nav_rail, bg=p.header_bg, height=58, bd=0, highlightthickness=0)
+        rail_logo.pack(fill="x", pady=(2, 10))
+        rail_logo.pack_propagate(False)
+        if self._emblem_photo is not None:
+            tk.Label(rail_logo, image=self._emblem_photo, bg=p.header_bg, bd=0).pack(expand=True)
+
+        rail_middle = tk.Frame(self._main_nav_rail, bg=p.header_bg, bd=0, highlightthickness=0)
+        rail_middle.pack(fill="both", expand=True)
+        rail_bottom = tk.Frame(self._main_nav_rail, bg=p.header_bg, bd=0, highlightthickness=0)
+        rail_bottom.pack(fill="x", pady=(8, 2))
+
+        def _add_main_nav(parent, index: int, icon: str, label: str) -> None:
+            row = tk.Frame(parent, bg=p.header_bg, height=46, bd=0, highlightthickness=0)
+            row.pack(fill="x", pady=3)
+            row.pack_propagate(False)
+            marker = tk.Frame(row, bg=p.header_bg, width=3, bd=0, highlightthickness=0)
+            marker.pack(side="left", fill="y", pady=8)
+            icon_lbl = tk.Label(
+                row, text=icon, bg=p.header_bg, fg=p.fg_secondary,
+                font=(p.font_family, 17, "bold"), cursor="hand2", takefocus=True,
+            )
+            icon_lbl.pack(fill="both", expand=True)
+            self._main_nav_items[index] = (row, marker, label)
+            for widget in (row, marker, icon_lbl):
+                widget.bind("<ButtonRelease-1>", lambda _e, i=index: self.notebook.select(i))
+                widget.bind("<Return>", lambda _e, i=index: self.notebook.select(i))
+                widget.bind("<space>", lambda _e, i=index: self.notebook.select(i))
+                widget.bind("<Enter>", lambda _e, i=index: self._set_main_nav_hover(i, True))
+                widget.bind("<Leave>", lambda _e, i=index: self._set_main_nav_hover(i, False))
+
+        # History is the primary work surface; profile and settings stay at the bottom.
+        _add_main_nav(rail_middle, 1, "◷", self._t("tabs.history"))
+        _add_main_nav(rail_bottom, 0, "◉", self._t("tabs.profiles"))
+        _add_main_nav(rail_bottom, 2, "⚙", self._t("tabs.settings"))
+
+        # Keep the existing notebook API for internal navigation and tests, but
+        # hide its horizontal tab strip; the rail above is the only main nav.
         self.notebook = self._ui["SegmentedTabBar"](
             self._container, palette=p, parent_bg=p.window_bg,
+            on_change=lambda _idx: self._refresh_main_nav_styles(),
         )
-        self.notebook.pack(fill="both", expand=True)
+        self.notebook._bar_host.pack_forget()
+        self.notebook.pack(side="left", fill="both", expand=True)
         self._themed_controls.append(self.notebook)
 
         self.tab_profiles = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
@@ -3220,6 +3550,39 @@ class PepHudManagerWindow:
         self._build_profiles_tab()
         self._build_history_tab()
         self._build_settings_tab()
+        self._refresh_main_nav_styles()
+
+    def _set_main_nav_hover(self, index: int, entering: bool) -> None:
+        item = getattr(self, "_main_nav_items", {}).get(index)
+        if item is None or self.notebook.index(self.notebook.select()) == index:
+            return
+        row, marker, _label = item
+        bg = self._palette.card_hover if entering else self._palette.header_bg
+        row.configure(bg=bg)
+        marker.configure(bg=bg)
+        for child in row.winfo_children():
+            try:
+                child.configure(bg=bg)
+            except Exception:
+                pass
+
+    def _refresh_main_nav_styles(self) -> None:
+        active = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
+        p = self._palette
+        for index, (row, marker, _label) in getattr(self, "_main_nav_items", {}).items():
+            selected = index == active
+            bg = p.card_alt if selected else p.header_bg
+            row.configure(bg=bg)
+            marker.configure(bg=p.accent_gold if selected else bg)
+            for child in row.winfo_children():
+                try:
+                    child.configure(bg=bg, fg=p.accent_gold if selected else p.fg_secondary)
+                except Exception:
+                    pass
+
+    def _set_main_nav_badge(self, index: int, visible: bool) -> None:
+        # Reserved for a small update dot without reintroducing a text tab bar.
+        self._main_nav_badges[index] = bool(visible)
 
     # ------------------------------------------------------------------
     # Tab 1 — Profiles
@@ -3845,10 +4208,11 @@ class PepHudManagerWindow:
             specs.append(("tier", None, f"◆ {self._t('tiers.gold')} {row.fauna_gold}", p.tier_gold_fg))
         if row.fauna_purple > 0:
             specs.append(("tier", None, f"◆ {self._t('tiers.purple')} {row.fauna_purple}", p.tier_purple_fg))
-        for gcat in GATHER_CATEGORIES:
-            cnt = int(row.gather_counts.get(gcat, 0))
-            if cnt > 0:
-                specs.append(("gather", f"gather_{gcat}", f"{self._t(f'gather.{gcat}')} {cnt}", None))
+        # Keep the overview calm: the complete per-category breakdown already
+        # lives in the table below, so do not repeat eight gather pills here.
+        gather_total = sum(int(row.gather_counts.get(gcat, 0)) for gcat in GATHER_CATEGORIES)
+        if gather_total > 0:
+            specs.append(("metric", None, f"{self._t('history.col_gather')} {gather_total}", None))
 
         if not specs:
             tk.Label(
@@ -5427,7 +5791,7 @@ class PepHudManagerWindow:
     def _apply_theme_styles(self) -> None:
         p = self._palette = resolve_manager_palette(self.theme)
         s = self._style
-        _apply_win32_dark_titlebar(self.window, p.is_dark)
+        _apply_win32_dark_titlebar(self.window, p.is_dark, p.window_bg)
         self.window.configure(bg=p.window_bg)
 
         # Configure ttk.Treeview + slim arrowless dark/light scrollbar
@@ -5513,10 +5877,20 @@ class PepHudManagerWindow:
             self._footer.configure(bg=p.header_bg)
             self._container.configure(bg=p.window_bg)
             self._brand_title_lbl.configure(bg=p.header_bg, fg=p.fg)
+            if getattr(self, "_brand_emblem_lbl", None) is not None:
+                self._brand_emblem_lbl.configure(bg=p.header_bg)
+            if hasattr(self, "minimize_btn"):
+                self.minimize_btn.configure(bg=p.header_bg, fg=p.fg_secondary)
+            if hasattr(self, "close_btn"):
+                self.close_btn.configure(bg=p.header_bg, fg=p.fg_secondary)
             self._overlay_state_lbl.configure(bg=p.header_bg, fg=p.muted)
             self._footer_status_lbl.configure(bg=p.header_bg, fg=p.muted)
             if hasattr(self, "_footer_watermark_lbl"):
                 self._footer_watermark_lbl.configure(bg=p.header_bg, fg=p.muted)
+
+        if hasattr(self, "_main_nav_rail"):
+            self._main_nav_rail.configure(bg=p.header_bg)
+            self._refresh_main_nav_styles()
 
         for card in getattr(self, "_themed_cards", ()):
             try:
@@ -5572,12 +5946,32 @@ class PepHudManagerWindow:
                     if isinstance(raw_name, str) and raw_name.strip() not in {"", uid, f"UID {uid}"}
                     else None
                 )
+                entry_source = str(entry.get("name_source") or "").strip() or None
                 try:
-                    self.profile_store.upsert_detected(
+                    stored = self.profile_store.upsert_detected(
                         uid,
                         display_name=clean_name,
+                        name_source=entry_source,
                         server_region=entry.get("server_region"),
                     )
+                    # If profiles.sqlite3 holds a manual user_setting name while
+                    # overlay-history still shows an older OCR name, heal history
+                    # so restarting Overlay/Manager never reverts the display name.
+                    if (
+                        getattr(stored, "name_source", None) == "user_setting"
+                        and stored.label
+                        and (entry_source != "user_setting" or clean_name != stored.label)
+                    ):
+                        try:
+                            with OverlayHistory(self.history_db_path) as wh:
+                                wh.update_uid_profile(
+                                    uid,
+                                    display_name=stored.label,
+                                    server_region=stored.server_region,
+                                    star_code=stored.star_code,
+                                )
+                        except (OSError, sqlite3.Error):
+                            pass
                 except (ValueError, OSError, sqlite3.Error):
                     continue
         return active_uid
@@ -5697,8 +6091,8 @@ class PepHudManagerWindow:
                                 server_region=updated.server_region,
                                 star_code=updated.star_code,
                             )
-                    except (OSError, sqlite3.Error):
-                        pass
+                    except (OSError, sqlite3.Error) as exc:
+                        _LOG.warning("save_selected_profile history sync deferred: %s", exc)
                 if self._tracking_uid_override == old_uid:
                     self._tracking_uid_override = clean_uid
                     self._persist_overlay_and_status_settings()
@@ -5719,8 +6113,8 @@ class PepHudManagerWindow:
                                 server_region=updated.server_region,
                                 star_code=updated.star_code,
                             )
-                    except (OSError, sqlite3.Error):
-                        pass
+                    except (OSError, sqlite3.Error) as exc:
+                        _LOG.warning("save_selected_profile history sync deferred: %s", exc)
             self._status_bar_var.set(self._t("profiles.saved_profile", uid=self._format_uid_for_ui(clean_uid)))
             self.refresh_profiles()
             self.refresh_history()
@@ -5934,9 +6328,8 @@ class PepHudManagerWindow:
             self._hist_date_var.set(all_dates_label)
 
         self._sessions_cache = summaries
-        for iid in self.history_tree.get_children():
-            self.history_tree.delete(iid)
         shore_short = self._t("history.fauna_shore_short")
+        tree_rows: list[tuple[tuple[str, ...], str]] = []
         for idx, row in enumerate(summaries):
             stamina_txt = str(row.stamina_spent) if row.stamina_spent is not None else "—"
             fauna_txt = (
@@ -5953,11 +6346,25 @@ class PepHudManagerWindow:
                 fauna_txt += f"  ({' '.join(parts)})"
             gather_total = sum(row.gather_counts.values())
             tag = "even" if idx % 2 == 0 else "odd"
-            self.history_tree.insert(
-                "", "end", iid=str(idx),
-                values=(row.time_range, row.duration_text, stamina_txt, f"{row.coins_total:,}", fauna_txt, str(gather_total)),
-                tags=(tag,),
-            )
+            tree_rows.append((
+                (row.time_range, row.duration_text, stamina_txt, f"{row.coins_total:,}", fauna_txt, str(gather_total)),
+                tag,
+            ))
+
+        # Update existing rows in place. Rebuilding every item on the live poll
+        # causes visible flashing and resets the native selection/paint pass.
+        existing = list(self.history_tree.get_children())
+        for idx, (values, tag) in enumerate(tree_rows):
+            iid = str(idx)
+            if iid in existing:
+                old_values = tuple(str(v) for v in self.history_tree.item(iid, "values"))
+                old_tags = tuple(self.history_tree.item(iid, "tags"))
+                if old_values != values or old_tags != (tag,):
+                    self.history_tree.item(iid, values=values, tags=(tag,))
+            else:
+                self.history_tree.insert("", "end", iid=iid, values=values, tags=(tag,))
+        for iid in existing[len(tree_rows):]:
+            self.history_tree.delete(iid)
         if summaries:
             target_idx = 0
             if prev_key is not None:
@@ -5966,8 +6373,11 @@ class PepHudManagerWindow:
                         target_idx = idx
                         break
             target_iid = str(target_idx)
-            self.history_tree.selection_set(target_iid)
-            self._show_session_detail(summaries[target_idx])
+            if tuple(self.history_tree.selection()) != (target_iid,):
+                self.history_tree.selection_set(target_iid)
+            selected_row = summaries[target_idx]
+            if self._selected_session != selected_row:
+                self._show_session_detail(selected_row)
             if prev_hist_yview is not None and len(prev_hist_yview) == 2:
                 try:
                     self.history_tree.yview_moveto(prev_hist_yview[0])
@@ -7072,9 +7482,16 @@ class PepHudManagerWindow:
 
     def _on_header_drag_start(self, event) -> None:
         try:
-            self._drag_origin = (int(event.x_root) - int(self.window.winfo_x()), int(event.y_root) - int(self.window.winfo_y()))
+            win_origin = _get_win32_window_origin(self.window)
+            if win_origin is not None:
+                wx, wy = win_origin
+            else:
+                wx, wy = int(self.window.winfo_x()), int(self.window.winfo_y())
+            self._drag_origin = (int(event.x_root) - wx, int(event.y_root) - wy)
+            self._drag_last_pos = (wx, wy)
         except Exception:
             self._drag_origin = None
+            self._drag_last_pos = None
 
     def _on_header_drag_move(self, event) -> None:
         origin = getattr(self, "_drag_origin", None)
@@ -7083,12 +7500,100 @@ class PepHudManagerWindow:
         try:
             nx = int(event.x_root) - origin[0]
             ny = int(event.y_root) - origin[1]
-            self.window.geometry(f"+{nx}+{ny}")
+            if (nx, ny) == getattr(self, "_drag_last_pos", None):
+                return
+            self._drag_last_pos = (nx, ny)
+            if not _move_win32_window_nosize(self.window, nx, ny):
+                self.window.geometry(f"+{nx}+{ny}")
         except Exception:
             pass
 
     def _on_header_drag_end(self, _event=None) -> None:
         self._drag_origin = None
+        self._drag_last_pos = None
+
+    def _on_window_configure(self, event=None) -> None:
+        """Schedule a clean Win32/Tk settle repaint after interactive window resizes.
+
+        Pure moves (unchanged width/height) return immediately so dragging never
+        incurs resize repaint work.
+        """
+        if self._closed or self._hidden_to_tray:
+            return
+        if event is not None and getattr(event, "widget", None) is not self.window:
+            return
+        try:
+            w = int(getattr(event, "width", 0)) or int(self.window.winfo_width())
+            h = int(getattr(event, "height", 0)) or int(self.window.winfo_height())
+        except Exception:
+            return
+        if w <= 1 or h <= 1 or (w, h) == getattr(self, "_last_window_size", (0, 0)):
+            return
+        self._last_window_size = (w, h)
+        self._last_resize_mono = time.monotonic()
+        if getattr(self, "_flushing_repaint", False):
+            self._repaint_pending = True
+            return
+        job = getattr(self, "_resize_repaint_job", None)
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+        try:
+            self._resize_repaint_job = self.root.after(110, self._flush_window_repaint)
+        except Exception:
+            self._resize_repaint_job = None
+
+    def _flush_window_repaint(self, *, force: bool = False) -> None:
+        """Invalidate all Win32 TkChild descendants and drain pending Expose events.
+
+        Drains only ``WINDOW_EVENTS | IDLE_EVENTS | DONT_WAIT`` via Tcl's
+        ``dooneevent`` so timer callbacks (``after``) are never re-entered.
+        """
+        job = getattr(self, "_resize_repaint_job", None)
+        self._resize_repaint_job = None
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+        if self._closed or self._hidden_to_tray:
+            return
+        if getattr(self, "_flushing_repaint", False):
+            self._repaint_pending = True
+            return
+        if not force and (time.monotonic() - getattr(self, "_last_resize_mono", 0.0)) < 0.095:
+            try:
+                self._resize_repaint_job = self.root.after(110, self._flush_window_repaint)
+            except Exception:
+                self._resize_repaint_job = None
+            return
+        self._flushing_repaint = True
+        self._repaint_pending = False
+        try:
+            if _redraw_win32_window_tree(self.window):
+                tk_interp = getattr(self.root, "tk", None)
+                dooneevent = getattr(tk_interp, "dooneevent", None)
+                if callable(dooneevent):
+                    import _tkinter
+
+                    flags = _tkinter.WINDOW_EVENTS | _tkinter.IDLE_EVENTS | _tkinter.DONT_WAIT
+                    for _ in range(512):
+                        if not dooneevent(flags):
+                            break
+                else:
+                    self.window.update_idletasks()
+        except Exception:
+            pass
+        finally:
+            self._flushing_repaint = False
+        if getattr(self, "_repaint_pending", False) and not self._closed and not self._hidden_to_tray:
+            self._repaint_pending = False
+            try:
+                self._resize_repaint_job = self.root.after(110, self._flush_window_repaint)
+            except Exception:
+                self._resize_repaint_job = None
 
     def minimize_window(self) -> None:
         """Minimize the frameless ManagerWindow cleanly to the Windows Taskbar."""
@@ -7160,7 +7665,35 @@ class PepHudManagerWindow:
         except Exception:
             pass
 
+    def _refresh_detected_game_language(self) -> str | None:
+        """Read-only sync of Overlay's runtime detected game language so Manager shares the same source of truth."""
+        detected: str | None = None
+        source: str | None = None
+        if self.history_db_path.is_file():
+            try:
+                with OverlayHistory(self.history_db_path, read_only=True) as hist:
+                    detected, source = hist.latest_detected_game_language()
+            except (OSError, sqlite3.Error):
+                detected, source = None, None
+        norm = normalize_language(detected, default="") if detected else ""
+        self._detected_game_language = norm or None
+        self._detected_game_language_source = source if norm else None
+        if hasattr(self, "_game_lang_hint_lbl"):
+            base_hint = self._t("settings.game_language_hint")
+            if self.game_language == GAME_LANGUAGE_AUTO and self._detected_game_language:
+                info = get_locale_info(self._detected_game_language)
+                hint_txt = f"{base_hint}  [{info.native_name} ({info.code})]"
+            else:
+                hint_txt = base_hint
+            try:
+                if self._game_lang_hint_lbl.cget("text") != hint_txt:
+                    self._game_lang_hint_lbl.configure(text=hint_txt)
+            except Exception:
+                pass
+        return self._detected_game_language
+
     def _refresh_status_indicators(self) -> None:
+        self._refresh_detected_game_language()
         attached = bool(self._game_running_fn())
         overlay_on = bool(self._overlay_running_fn())
         state_key, dot_hex, label_key = resolve_live_status(
@@ -7218,6 +7751,13 @@ class PepHudManagerWindow:
 
     def hide_to_tray(self) -> None:
         self._hidden_to_tray = True
+        job = getattr(self, "_resize_repaint_job", None)
+        self._resize_repaint_job = None
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
         self._tray_popup.close()
         try:
             self.window.withdraw()
@@ -7240,9 +7780,10 @@ class PepHudManagerWindow:
             self.window.state("normal")
             _apply_win32_frameless_chrome(self.window)
             self._apply_window_icons()
-            _apply_win32_dark_titlebar(self.window, self._palette.is_dark)
+            _apply_win32_dark_titlebar(self.window, self._palette.is_dark, self._palette.window_bg)
             self.window.lift()
             self.window.focus_force()
+            self._flush_window_repaint(force=True)
         except Exception:
             pass
 
@@ -7271,7 +7812,7 @@ class PepHudManagerWindow:
             self._cleanup_staged_update()
         self._close_donate_dialog()
         self._tray_popup.close()
-        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job"):
+        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job", "_resize_repaint_job"):
             job = getattr(self, attr, None)
             if job is not None:
                 try:
