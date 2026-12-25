@@ -803,6 +803,10 @@
       "value": "PEP HUD 완전히 종료",
       "origin": "app_ui"
     },
+    "close_confirm_title": { "value": "Confirm close", "origin": "app_ui" },
+    "close_confirm_body": { "value": "How should PEP HUD handle this window?", "origin": "app_ui" },
+    "close_confirm_remember": { "value": "Remember my choice", "origin": "app_ui" },
+    "close_confirm_cancel": { "value": "Cancel", "origin": "app_ui" },
     "start_with_windows": {
       "value": "Windows 시작 시 자동 실행",
       "origin": "app_ui"

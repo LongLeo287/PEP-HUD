@@ -753,6 +753,10 @@
       "value": "Thoát hẳn PEP HUD",
       "origin": "app_ui"
     },
+    "close_confirm_title": { "value": "Xác nhận đóng", "origin": "app_ui" },
+    "close_confirm_body": { "value": "Bạn muốn xử lý PEP HUD như thế nào?", "origin": "app_ui" },
+    "close_confirm_remember": { "value": "Ghi nhớ lựa chọn, không hỏi lại lần sau", "origin": "app_ui" },
+    "close_confirm_cancel": { "value": "Hủy", "origin": "app_ui" },
     "start_with_windows": {
       "value": "Khởi động cùng Windows",
       "origin": "app_ui"

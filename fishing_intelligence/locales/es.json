@@ -803,6 +803,10 @@
       "value": "Salir de PEP HUD por completo",
       "origin": "app_ui"
     },
+    "close_confirm_title": { "value": "Confirm close", "origin": "app_ui" },
+    "close_confirm_body": { "value": "How should PEP HUD handle this window?", "origin": "app_ui" },
+    "close_confirm_remember": { "value": "Remember my choice", "origin": "app_ui" },
+    "close_confirm_cancel": { "value": "Cancel", "origin": "app_ui" },
     "start_with_windows": {
       "value": "Iniciar con Windows",
       "origin": "app_ui"

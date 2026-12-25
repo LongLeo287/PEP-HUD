@@ -28,6 +28,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 import gc
 from hashlib import sha256
+import json
 import logging
 import os
 from pathlib import Path
@@ -2990,6 +2991,8 @@ class PepHudManagerWindow:
         self.theme = normalize_theme(self.overlay_settings.theme)
         self._palette: ManagerPalette = resolve_manager_palette(self.theme)
         self.close_to_tray = bool(self.overlay_settings.close_to_tray)
+        self._manager_preferences_path = self.data_dir / "manager-preferences.json"
+        self._close_choice_remembered = self._read_manager_preference("remember_close_choice")
         self.start_with_windows = bool(self._startup_getter())
 
         self._owns_root = master is None
@@ -3044,6 +3047,7 @@ class PepHudManagerWindow:
         self._tray_popup = TrayFloatingMenu(self.window, on_command=self._handle_tray_command)
         self._emblem_photo = None
         self._donate_dialog = None
+        self._close_confirm_dialog = None
         self._donate_qr_photos: list[object] = []
         self._icon_photo_cache: dict[tuple[str, int, bool], object] = {}
         self._profiles_cache: list[LauncherProfile] = []
@@ -6646,7 +6650,12 @@ class PepHudManagerWindow:
         self._row3_auto_hide_seconds = normalize_row3_auto_hide_seconds(val)
         self._persist_overlay_and_status_settings()
 
-    def _on_behavior_changed(self) -> None:
+    def _on_behavior_changed(self, *, remember: bool = True) -> None:
+        # An explicit choice in Settings keeps the legacy direct-X behavior.
+        # The close modal passes remember=False when it should ask again next time.
+        if remember:
+            self._close_choice_remembered = True
+            self._write_manager_preference("remember_close_choice", True)
         self._persist_overlay_and_status_settings()
 
     def _on_auto_update_prefs_changed(self) -> None:
@@ -7765,6 +7774,161 @@ class PepHudManagerWindow:
             pass
         self.trim_memory_for_tray()
 
+    def _read_manager_preference(self, key: str) -> bool:
+        """Read a small Manager-only preference without changing game data."""
+        try:
+            raw = json.loads(self._manager_preferences_path.read_text(encoding="utf-8"))
+            return bool(raw.get(key, False)) if isinstance(raw, dict) else False
+        except (OSError, ValueError, TypeError):
+            return False
+
+    def _write_manager_preference(self, key: str, value: bool) -> None:
+        """Persist a Manager UI preference in the portable data directory."""
+        try:
+            current: dict[str, object] = {}
+            if self._manager_preferences_path.is_file():
+                raw = json.loads(self._manager_preferences_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    current.update(raw)
+            current[key] = bool(value)
+            self._manager_preferences_path.write_text(
+                json.dumps(current, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        except (OSError, TypeError, ValueError):
+            _LOG.warning("Could not persist Manager preference %s", key)
+
+    def _close_close_confirm_dialog(self) -> None:
+        dlg = getattr(self, "_close_confirm_dialog", None)
+        self._close_confirm_dialog = None
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    dlg.grab_release()
+                    dlg.destroy()
+            except Exception:
+                pass
+
+    def _finish_close_choice(self, choice: str, remember: bool = False) -> None:
+        self._close_behavior_var.set(choice)
+        self._on_behavior_changed(remember=remember)
+        self._close_close_confirm_dialog()
+        if choice == "tray":
+            self.hide_to_tray()
+        else:
+            self.exit_application()
+
+    def _open_close_confirm_dialog(self) -> None:
+        """Ask whether X should hide Manager or stop the complete PEP HUD runtime."""
+        self._close_close_confirm_dialog()
+        tk = self._tk
+        p = self._palette
+        dlg = tk.Toplevel(self.window)
+        self._close_confirm_dialog = dlg
+        dlg.withdraw()
+        dlg.title(self._t("settings.close_confirm_title"))
+        dlg.configure(bg=p.window_bg)
+        dlg.resizable(False, False)
+        dlg.transient(self.window)
+        dlg.protocol("WM_DELETE_WINDOW", self._close_close_confirm_dialog)
+        try:
+            if self._branding_ico is not None and self._branding_ico.is_file():
+                dlg.iconbitmap(default=str(self._branding_ico))
+        except Exception:
+            pass
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=20, pady=18)
+        tk.Label(
+            outer,
+            text=self._t("settings.close_confirm_title"),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 13, "bold"),
+            anchor="w",
+        ).pack(anchor="w")
+        tk.Label(
+            outer,
+            text=self._t("settings.close_confirm_body"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 10),
+            anchor="w",
+        ).pack(anchor="w", pady=(6, 12))
+
+        remember_var = tk.BooleanVar(value=False)
+        remember = tk.Checkbutton(
+            outer,
+            text=self._t("settings.close_confirm_remember"),
+            variable=remember_var,
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            activebackground=p.window_bg,
+            activeforeground=p.fg,
+            selectcolor=p.card_bg,
+            font=(p.font_family, 9),
+            anchor="w",
+            bd=0,
+            highlightthickness=0,
+        )
+        remember.pack(anchor="w", pady=(0, 14))
+
+        footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x")
+        cancel_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.close_confirm_cancel"),
+            command=self._close_close_confirm_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=90,
+            padx=14,
+        )
+        cancel_btn.pack(side="left")
+        exit_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.close_exit"),
+            command=lambda: self._finish_close_choice("exit", bool(remember_var.get())),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=150,
+            padx=14,
+        )
+        exit_btn.pack(side="right", padx=(8, 0))
+        tray_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("settings.close_to_tray"),
+            command=lambda: self._finish_close_choice("tray", bool(remember_var.get())),
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=170,
+            padx=14,
+        )
+        tray_btn.pack(side="right")
+        dlg.bind("<Escape>", lambda _e: self._close_close_confirm_dialog())
+        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_bg)
+        dlg.update_idletasks()
+        dw = max(500, dlg.winfo_reqwidth() + 12)
+        dh = max(220, dlg.winfo_reqheight() + 8)
+        try:
+            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
+            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
+            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
+        except Exception:
+            dlg.geometry(f"{dw}x{dh}")
+        dlg.deiconify()
+        dlg.lift()
+        try:
+            dlg.grab_set()
+        except Exception:
+            pass
+
     def show_window(self) -> None:
         self._hidden_to_tray = False
         self._tray_popup.close()
@@ -7788,11 +7952,14 @@ class PepHudManagerWindow:
             pass
 
     def handle_close_button(self) -> None:
-        """Honor user ``close_to_tray`` setting when clicking the window ``X`` button."""
-        if self.close_to_tray:
-            self.hide_to_tray()
-        else:
-            self.exit_application()
+        """Show the close choice once, then honor the remembered action."""
+        if getattr(self, "_close_choice_remembered", False):
+            if self.close_to_tray:
+                self.hide_to_tray()
+            else:
+                self.exit_application()
+            return
+        self._open_close_confirm_dialog()
 
     def exit_application(
         self,
