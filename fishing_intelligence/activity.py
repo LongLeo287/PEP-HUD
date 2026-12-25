@@ -438,6 +438,40 @@ def _gather_result(panel: CatchPanelFrame) -> bool:
     )
 
 
+def is_same_banner_prefix_refinement(prev_name: str | None, curr_name: str | None) -> bool:
+    """Return True when ``curr_name`` is a longer exact prefix/suffix completion of ``prev_name``.
+
+    During banner slide-in / reveal animation, Frame 1 can momentarily read a
+    truncated catalog prefix or suffix (e.g. ``Vỏ Sò`` -> ``Vỏ Sò Vỡ``,
+    ``Nhum Biển`` -> ``Nhum Biển Tuxedo``, ``Dâu Tây`` -> ``Cua Dâu Tây``,
+    ``Seashell`` -> ``Broken Seashell``) before Frame 2 reveals the full title
+    on the exact same slot. Matching strictly on word boundaries (or CJK
+    substring boundaries) lets the pipeline refine the single event in place
+    without ever double-counting.
+    """
+    if not isinstance(prev_name, str) or not isinstance(curr_name, str):
+        return False
+    prev_raw = " ".join(prev_name.strip().split())
+    curr_raw = " ".join(curr_name.strip().split())
+    if not prev_raw or not curr_raw:
+        return False
+    prev_words = tuple(_folded_words(prev_raw))
+    curr_words = tuple(_folded_words(curr_raw))
+    if prev_words and curr_words and len(curr_words) > len(prev_words):
+        if curr_words[:len(prev_words)] == prev_words or curr_words[-len(prev_words):] == prev_words:
+            return True
+    # CJK scripts without word spaces (ja / zh-cn / zh-tw)
+    if (
+        len(prev_raw) >= 2
+        and len(curr_raw) > len(prev_raw)
+        and " " not in prev_raw
+        and " " not in curr_raw
+        and any(ord(ch) >= 0x3000 for ch in prev_raw)
+    ):
+        return curr_raw.startswith(prev_raw) or curr_raw.endswith(prev_raw)
+    return False
+
+
 def event_time(value: datetime | str) -> datetime | None:
     try:
         stamp = value if isinstance(value, datetime) else datetime.fromisoformat(value)
@@ -1442,6 +1476,110 @@ class ActivityLedger:
         self.last_event = upgraded
         return upgraded, delta
 
+    def refine_active_event(
+        self,
+        prev_event: ActivityEvent,
+        new_event: ActivityEvent,
+    ) -> ActivityEvent | None:
+        """Refine the active event's catalog identity in place without incrementing counts.
+
+        Used when a single non-saturated banner slot reads a clipped prefix/suffix
+        on Frame 1 (e.g. ``Vỏ Sò``) and resolves to the complete catalog name on
+        Frame 2 (``Vỏ Sò Vỡ``) milliseconds later with no absence gap. Reverses
+        ``prev_event``'s counters/coins/tiers and applies ``new_event`` while
+        keeping ``event_count`` strictly unchanged (+0 net events).
+        """
+        cur = self.last_event
+        if (
+            cur is None
+            or not new_event.verified_local
+            or cur.frame_id != prev_event.frame_id
+            or cur.canonical_id != prev_event.canonical_id
+            or new_event.canonical_id == cur.canonical_id
+        ):
+            return None
+        old_qty = cur.quantity if cur.quantity is not None else 1
+        old_tier = activity_tier_token(cur.quality_class) or activity_tier_token(cur.tier)
+        # 1. Reverse previous contribution cleanly
+        if cur.event_type in FAUNA_COIN_EVENT_TYPES:
+            old_price = valid_coin_value(cur.sell_value)
+            if old_price is None and self._price_lookup is not None:
+                old_price = valid_coin_value(self._price_lookup(cur.canonical_id))
+            if old_price is not None:
+                self._session_coins = max(0, self._session_coins - old_price * old_qty)
+                self._priced_fauna_count = max(0, self._priced_fauna_count - old_qty)
+            else:
+                self._unpriced_fauna_count = max(0, self._unpriced_fauna_count - old_qty)
+        elif cur.event_type == "coin_pickup":
+            self._session_coins = max(0, self._session_coins - old_qty)
+            self._pickup_coins = max(0, self._pickup_coins - old_qty)
+        if cur.event_type not in GATHER_EVENT_TYPES and cur.event_type != "coin_pickup":
+            old_key = (activity_domain(cur.event_type, cur.category), cur.canonical_id, old_tier)
+            if self.item_tiers.get(old_key, 0) >= old_qty:
+                self.item_tiers[old_key] -= old_qty
+                if self.item_tiers[old_key] <= 0:
+                    del self.item_tiers[old_key]
+        for key in cur.counter_keys:
+            if self.counts.get(key, 0) > 0:
+                self.counts[key] -= 1
+                if self.counts[key] <= 0:
+                    del self.counts[key]
+            if self.status_counts.get(key, 0) >= old_qty:
+                self.status_counts[key] -= old_qty
+                if self.status_counts[key] <= 0:
+                    del self.status_counts[key]
+            if cur.quantity is not None and self.quantities.get(key, 0) >= cur.quantity:
+                self.quantities[key] -= cur.quantity
+                if self.quantities[key] <= 0:
+                    del self.quantities[key]
+            if old_tier and self.tier_counts[key].get(old_tier, 0) >= old_qty:
+                self.tier_counts[key][old_tier] -= old_qty
+                if self.tier_counts[key][old_tier] <= 0:
+                    del self.tier_counts[key][old_tier]
+
+        # 2. Construct refined event preserving original frame/timestamp/stamina
+        new_qty_field = new_event.quantity if new_event.quantity is not None else cur.quantity
+        refined = replace(
+            new_event,
+            occurred_at=cur.occurred_at,
+            frame_id=cur.frame_id,
+            banner_id=new_event.banner_id or cur.banner_id,
+            quantity=new_qty_field,
+            stamina_evidence=cur.stamina_evidence,
+        )
+        new_qty = refined.quantity if refined.quantity is not None else 1
+        new_tier = activity_tier_token(refined.quality_class) or activity_tier_token(refined.tier)
+        # 3. Apply refined contribution (event_count unchanged!)
+        if refined.event_type in FAUNA_COIN_EVENT_TYPES:
+            new_price = valid_coin_value(refined.sell_value)
+            if new_price is None and self._price_lookup is not None:
+                new_price = valid_coin_value(self._price_lookup(refined.canonical_id))
+            if new_price is not None:
+                self._session_coins += new_price * new_qty
+                self._priced_fauna_count += new_qty
+            else:
+                self._unpriced_fauna_count += new_qty
+        elif refined.event_type == "coin_pickup":
+            self._session_coins += new_qty
+            self._pickup_coins += new_qty
+        if refined.event_type not in GATHER_EVENT_TYPES and refined.event_type != "coin_pickup":
+            self.item_tiers[activity_domain(refined.event_type, refined.category), refined.canonical_id, new_tier] += new_qty
+        for key in refined.counter_keys:
+            self.counts[key] += 1
+            self.status_counts[key] += new_qty
+            if refined.quantity is not None:
+                self.quantities[key] += refined.quantity
+            if new_tier:
+                self.tier_counts[key][new_tier] += new_qty
+
+        self._seen_frames.add(new_event.frame_id)
+        if refined.banner_id:
+            self._seen_banners.add(refined.banner_id)
+        self._active_banner_id = refined.banner_id
+        self.active = refined.identity
+        self.last_event = refined
+        return refined
+
     def restore_presence(self, active: bool, visible_ids: set[str]) -> None:
         """Past receipts restore totals. Only still-visible occurrences block a new catch."""
         self._seen_banners = set(visible_ids) if active and self.last_event else set()
@@ -1792,6 +1930,43 @@ class GatherBurstTracker:
             latest_canonical_id=cid,
             latest_name=names[cid],
             latest_count=totals[cid],
+            other_items=other_items,
+            other_items_with_ids=other_items_with_ids,
+        )
+        return self._last_summary
+
+    def replace_latest_event(self, old_canonical_id: str, new_event: ActivityEvent) -> GatherBurstSummary | None:
+        """Replace the latest burst entry in-place after a prefix-refinement swap."""
+        if not self._entries:
+            return None
+        ts, cid, _name, old_qty = self._entries[-1]
+        if cid != old_canonical_id:
+            return self._last_summary
+        if not new_event.verified_local or new_event.event_type not in GATHER_EVENT_TYPES:
+            self._entries.pop()
+            if not self._entries:
+                self._last_summary = None
+                return None
+            self.clear()
+            return None
+        qty = new_event.quantity if new_event.quantity is not None and new_event.quantity > 0 else old_qty
+        self._entries[-1] = (ts, new_event.canonical_id, new_event.name, qty)
+        totals: dict[str, int] = {}
+        names: dict[str, str] = {}
+        order: list[str] = []
+        for _ts, e_cid, e_name, count in self._entries:
+            if e_cid not in totals:
+                order.append(e_cid)
+                totals[e_cid] = 0
+            totals[e_cid] += count
+            names[e_cid] = e_name
+        latest_cid = new_event.canonical_id
+        other_items = tuple((names[c], totals[c]) for c in order if c != latest_cid)
+        other_items_with_ids = tuple((c, names[c], totals[c]) for c in order if c != latest_cid)
+        self._last_summary = GatherBurstSummary(
+            latest_canonical_id=latest_cid,
+            latest_name=names[latest_cid],
+            latest_count=totals[latest_cid],
             other_items=other_items,
             other_items_with_ids=other_items_with_ids,
         )

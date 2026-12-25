@@ -1414,6 +1414,7 @@ _GAMEPLAY_KEYS = tuple(
                        ("key_enter", (272, 1521, 89, 32)))
 )
 _ESC_KEY = _anchored_roi("key_esc", (46, 12, 60, 36), (2560, 1600), "top_left")
+_HUD_LANGUAGE_TOP_RIGHT = _anchored_roi("hud_lang_top_right", (1485, 100, 1075, 165), (2560, 1600), "top_right")
 _FARM_ESC_KEY = _anchored_roi("farm_esc", (2332, 44, 58, 30), (2560, 1600), "top_right")
 _FARM_TAB_KEY = _anchored_roi("farm_tab", (2394, 1352, 72, 34), (2560, 1600), "bottom_right")
 _FARM_EDIT_KEY = _anchored_roi("farm_edit", (622, 1456, 44, 34), (2560, 1600), "bottom_left")
@@ -1509,6 +1510,51 @@ def _has_purchase_coin(frame: CaptureFrame) -> bool:
     b2, g2, r2 = _bgr(frame, _PURCHASE_SECOND_BUTTON.for_frame(frame)).transpose(2, 0, 1)
     second_text = (r2 > 210) & (g2 > 200) & (b2 > 159)
     return bool(second_text.mean() >= 0.025)
+
+
+def detect_game_language_from_hud_frame(
+    frame: CaptureFrame,
+    ocr: OcrProvider | None,
+    *,
+    allowed_languages: Sequence[str] | None = None,
+) -> tuple[str | None, tuple[str, ...]]:
+    """Read-only probe of Petit Planet's top-right gameplay HUD bar for language detection.
+
+    Reads the anchored ``top_right`` HUD shortcut captions (e.g. ``Season of Snowfall``,
+    ``Event Center``, ``Starsea Call``, ``Backpack`` vs ``Ba Lô``, ``Sự Kiện``, etc.)
+    and resolves an unambiguous official locale through ``detect_hud_game_language``.
+    Returns ``(None, ())`` fail-closed on missing frame/OCR or ambiguous text.
+    """
+    if (
+        ocr is None
+        or frame is None
+        or frame.payload is None
+        or frame.pixel_format != "BGRA32"
+        or min(frame.width, frame.height) < 360
+    ):
+        return None, ()
+    from .i18n import detect_hud_game_language
+
+    rect = _HUD_LANGUAGE_TOP_RIGHT.for_frame(frame)
+    vision = VisionResult(ui_visible=True, confidence=1.0, regions={"hud_lang": rect})
+    try:
+        result = ocr.read(frame, vision)
+    except Exception:
+        return None, ()
+    raw_lines = result.lines.get("hud_lang", ()) if result is not None else ()
+    confident_texts = [
+        str(text).strip()
+        for text, score in raw_lines
+        if isinstance(text, str) and text.strip() and float(score or 0.0) >= 0.70
+    ]
+    if not confident_texts and result is not None:
+        fallback_text = result.get("hud_lang")
+        fallback_score = float(result.field_confidence.get("hud_lang", result.confidence) or 0.0)
+        if isinstance(fallback_text, str) and fallback_text.strip() and fallback_score >= 0.70:
+            confident_texts = [fallback_text.strip()]
+    if not confident_texts:
+        return None, ()
+    return detect_hud_game_language(confident_texts, allowed_languages=allowed_languages)
 
 
 def _button_caption(frame: CaptureFrame, roi: RegionOfInterest) -> bool:
@@ -5077,7 +5123,9 @@ class LiveCatchPanelAdapter:
         if sliding_edge and not in_initial_settle:
             reasons.add("slide")
             pulse = True
-        if mid_scroll and (active_scroll or not in_settle_window or has_absence_gap):
+        if mid_scroll and (is_saturated_stack or count >= int(0.85 * rest_ink)) and (
+            active_scroll or not in_settle_window or has_absence_gap
+        ):
             reasons.add("scroll")
             pulse = True
         if fade_dip and (not in_settle_window or has_absence_gap):
@@ -5090,6 +5138,7 @@ class LiveCatchPanelAdapter:
             reasons.add("drift")
             pulse = True
         if has_absence_gap:
+            abs_frames = int(state.get("absent_frames", 0))
             abs_since = state.get("absent_since")
             abs_elapsed = (
                 (float(monotonic) - float(abs_since))
@@ -5103,7 +5152,22 @@ class LiveCatchPanelAdapter:
                 and abs(y_center - rest_y) < 5.0
                 and count >= int(0.65 * rest_ink)
             )
-            if not brief_unchanged_flicker:
+            # On a non-saturated single slot, a 1-frame fade-out dropout
+            # (~100-200ms before banner disappearance) must NOT arm "absent"
+            # into a phantom +1 epoch bump. Require sustained absence AND
+            # recovered glyph ink density before treating it as a new arrival.
+            genuine_single_absence = bool(
+                is_saturated_stack
+                or (
+                    count >= int(0.72 * rest_ink)
+                    and (
+                        abs_frames >= 3
+                        or (abs_elapsed is not None and abs_elapsed >= 0.38 and abs_frames >= 2)
+                        or (abs_elapsed is None and abs_frames >= 2)
+                    )
+                )
+            )
+            if not brief_unchanged_flicker and genuine_single_absence:
                 reasons.add("absent")
                 pulse = True
         metrics["unstable"] = bool(active_scroll or in_place_fade)
@@ -5640,9 +5704,16 @@ class LiveCatchPanelAdapter:
             )
             vowel_repaired = bool(has_text_evidence and not icon_rescued and not self._is_exact_catalog_match(ocr_text))
             # While sliding across the extreme left viewport edge, reject
-            # fuzzy/low-conf readings so partial letters wait one tick to settle cleanly.
+            # fuzzy/low-conf readings AND hold a fresh non-saturated slot for 1
+            # tick so a clipped prefix that is itself a valid catalog item
+            # (e.g. "Vỏ Sò" while "Vỏ Sò Vỡ" is sliding in) settles cleanly.
+            is_saturated_now = bool(
+                len(self._prev_local_ribbons) >= 2
+                or sum(1 for st in self._slot_ink_telemetry.values() if st.get("present")) >= 2
+            )
             if (ribbon and true_left_edge_slide and self.overlay_sampling and has_text_evidence
-                    and (vowel_repaired or float(ocr_confidence or 0.0) < 0.96)):
+                    and (vowel_repaired or float(ocr_confidence or 0.0) < 0.96
+                         or (not is_saturated_now and previous is None))):
                 self._diag_settle_waits += 1
                 continue
             # Cross-Verification (Fail-Closed Anti-False-Positive): only cross-

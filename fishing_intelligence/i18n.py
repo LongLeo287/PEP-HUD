@@ -19,8 +19,9 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import re
 import sys
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 
 APP_VERSION = "1.0.3"
@@ -775,6 +776,218 @@ def resolve_localized_entity_name(
     return fallback
 
 
+HUD_LANGUAGE_LANDMARKS: dict[str, tuple[tuple[str, int], ...]] = {
+    "en": (
+        ("season of snowfall", 3),
+        ("event center", 3),
+        ("starsea call", 3),
+        ("loomix footprints", 3),
+        ("planetmaker", 2),
+        ("starcove", 2),
+        ("backpack", 2),
+        ("season of", 1),
+        ("snowfall", 1),
+        ("footprints", 1),
+        ("starsea", 1),
+    ),
+    "vi": (
+        ("mùa tuyết rơi", 3),
+        ("mua tuyet roi", 3),
+        ("trung tâm sự kiện", 3),
+        ("trung tam su kien", 3),
+        ("sự kiện", 2),
+        ("su kien", 2),
+        ("ba lô", 2),
+        ("ba lo", 2),
+        ("túi đồ", 2),
+        ("tui do", 2),
+        ("triệu hồi", 2),
+        ("trieu hoi", 2),
+        ("tạo hành tinh", 3),
+        ("tao hanh tinh", 3),
+        ("dấu chân", 2),
+        ("dau chan", 2),
+        ("nhật ký", 2),
+        ("nhat ky", 2),
+        ("bến sao", 2),
+    ),
+    "zh-CN": (
+        ("活动中心", 3),
+        ("落雪季", 3),
+        ("星海呼唤", 3),
+        ("星湾", 2),
+        ("背包", 2),
+        ("星球工坊", 2),
+        ("足迹", 2),
+        ("活动", 1),
+    ),
+    "zh-TW": (
+        ("活動中心", 3),
+        ("落雪季", 3),
+        ("星海呼喚", 3),
+        ("星灣", 2),
+        ("背包", 2),
+        ("星球工坊", 2),
+        ("足跡", 2),
+        ("活動", 1),
+    ),
+    "ja": (
+        ("イベントセンター", 3),
+        ("イベント", 2),
+        ("バッグ", 2),
+        ("リュック", 2),
+        ("星海", 2),
+        ("あしあと", 2),
+        ("足跡", 2),
+        ("プラネット", 2),
+    ),
+    "ko": (
+        ("이벤트 센터", 3),
+        ("이벤트", 2),
+        ("배낭", 2),
+        ("가방", 2),
+        ("발자국", 2),
+        ("별바다", 2),
+        ("행성", 2),
+    ),
+    "th": (
+        ("ศูนย์กิจกรรม", 3),
+        ("กิจกรรม", 2),
+        ("กระเป๋า", 2),
+        ("เป้", 2),
+        ("รอยเท้า", 2),
+        ("ดาวเคราะห์", 2),
+    ),
+    "ru": (
+        ("центр событий", 3),
+        ("события", 2),
+        ("рюкзак", 2),
+        ("следы", 2),
+        ("планета", 2),
+    ),
+    "de": (
+        ("event-center", 3),
+        ("eventzentrum", 3),
+        ("rucksack", 2),
+        ("fußspuren", 2),
+        ("fussspuren", 2),
+        ("schneefall", 2),
+    ),
+    "fr": (
+        ("centre d'événements", 3),
+        ("centre d'evenements", 3),
+        ("sac à dos", 3),
+        ("sac a dos", 2),
+        ("empreintes", 2),
+        ("événements", 2),
+    ),
+    "es": (
+        ("centro de eventos", 3),
+        ("mochila", 2),
+        ("huellas", 2),
+        ("eventos", 2),
+        ("temporada de", 2),
+    ),
+    "pt": (
+        ("central de eventos", 3),
+        ("centro de eventos", 3),
+        ("mochila", 2),
+        ("pegadas", 2),
+        ("eventos", 2),
+        ("temporada de", 2),
+    ),
+    "it": (
+        ("centro eventi", 3),
+        ("zaino", 2),
+        ("impronte", 2),
+        ("eventi", 2),
+        ("stagione", 2),
+    ),
+    "tr": (
+        ("etkinlik merkezi", 3),
+        ("sırt çantası", 3),
+        ("sirt cantasi", 2),
+        ("çanta", 2),
+        ("ayak izleri", 2),
+        ("etkinlik", 2),
+    ),
+    "id": (
+        ("pusat acara", 3),
+        ("pusat event", 3),
+        ("ransel", 2),
+        ("jejak kaki", 2),
+        ("musim salju", 3),
+        ("acara", 2),
+    ),
+}
+
+
+def detect_hud_game_language(
+    ocr_lines: Sequence[str],
+    *,
+    allowed_languages: Sequence[str] | None = None,
+    min_score: int = 2,
+) -> tuple[str | None, tuple[str, ...]]:
+    """Fail-closed game-HUD language detector across all 15 official Petit Planet locales.
+
+    Requires unambiguous landmark evidence reaching ``min_score`` with strictly
+    higher score than every competing language; returns ``(None, ())`` on empty,
+    ambiguous, or tied OCR lines (never guesses).
+    """
+    cleaned = [
+        " ".join(str(line).strip().split()).casefold()
+        for line in ocr_lines
+        if isinstance(line, str) and line.strip()
+    ]
+    if not cleaned:
+        return None, ()
+    joined = " ".join(cleaned)
+    if allowed_languages is not None:
+        allowed_set = {
+            norm for raw in allowed_languages
+            if (norm := normalize_language(raw, default="")) in LOCALE_REGISTRY
+        }
+    else:
+        allowed_set = set(SUPPORTED_LANGUAGES)
+    if not allowed_set:
+        return None, ()
+
+    scores: dict[str, int] = {}
+    matched_terms: dict[str, list[str]] = {}
+    for lang, terms in HUD_LANGUAGE_LANDMARKS.items():
+        if lang not in allowed_set:
+            continue
+        is_cjk_or_thai = lang in {"zh-CN", "zh-TW", "ja", "ko", "th"}
+        lang_score = 0
+        hits: list[str] = []
+        for term, weight in terms:
+            if is_cjk_or_thai:
+                found = term in joined
+            else:
+                # Word-bounded check across both individual lines and joined HUD strip
+                # (handles wrapped two-line HUD labels like "Season of" + "Snowfall"
+                # and "Event" + "Center" cleanly without substring false hits).
+                pattern = r"(?<!\w)" + re.escape(term) + r"(?!\w)"
+                found = any(re.search(pattern, ln) for ln in cleaned) or bool(re.search(pattern, joined))
+            if found:
+                lang_score += int(weight)
+                hits.append(term)
+        if lang_score > 0:
+            scores[lang] = lang_score
+            matched_terms[lang] = hits
+
+    if not scores:
+        return None, ()
+    ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+    best_lang, best_score = ranked[0]
+    if best_score < max(1, int(min_score)):
+        return None, ()
+    # Fail closed on tie between languages (e.g. shared "mochila"/"eventos" across es & pt)
+    if len(ranked) >= 2 and ranked[1][1] == best_score:
+        return None, ()
+    return best_lang, tuple(matched_terms.get(best_lang, ()))
+
+
 __all__ = [
     "APP_VERSION",
     "CJK_LANGUAGES",
@@ -782,6 +995,7 @@ __all__ = [
     "DEFAULT_GAME_LANGUAGE",
     "DEFAULT_LANGUAGE",
     "GAME_LANGUAGE_AUTO",
+    "HUD_LANGUAGE_LANDMARKS",
     "LATIN_LANGUAGES",
     "LOCALES_DIR",
     "LOCALE_REGISTRY",
@@ -792,6 +1006,7 @@ __all__ = [
     "SUPPORTED_LANGUAGES",
     "allowed_game_languages",
     "clear_locale_cache",
+    "detect_hud_game_language",
     "get_active_edition",
     "get_locale_info",
     "is_verified_locale",

@@ -1060,6 +1060,26 @@ class OverlayHistory:
         ).fetchone()
         return json.loads(row[0]) if row else {}
 
+    def latest_detected_game_language(self) -> tuple[str | None, str | None]:
+        """Return ``(locale, source)`` from the newest recorded runtime metrics snapshot, or ``(None, None)``."""
+        try:
+            row = self.connection.execute(
+                """SELECT sm.metrics_json
+                   FROM status_metrics sm
+                   JOIN status_sessions ss ON ss.status_session_id = sm.status_session_id
+                   ORDER BY ss.started_at DESC, sm.rowid DESC
+                   LIMIT 1"""
+            ).fetchone()
+            if row and row[0]:
+                data = json.loads(row[0])
+                lang = data.get("detected_game_language")
+                src = data.get("detected_game_language_source")
+                if isinstance(lang, str) and lang.strip():
+                    return lang.strip(), (str(src).strip() if isinstance(src, str) and src.strip() else None)
+        except (sqlite3.Error, ValueError, TypeError):
+            pass
+        return None, None
+
     def save_status_metrics(self, status_session_id: str, metrics: Mapping[str, object]) -> None:
         """A stale HUD handoff must never replace a closed day's snapshot."""
         if metrics.get("status_session_id") != status_session_id:
@@ -1339,6 +1359,39 @@ class OverlayHistory:
             self.connection.execute(
                 "UPDATE accepted_events SET payload_json=? WHERE event_id=?",
                 (json.dumps(payload, ensure_ascii=False), row["event_id"]),
+            )
+        return True
+
+    def replace_event_identity(
+        self,
+        session: ProcessSession,
+        original_frame_id: str,
+        refined: ActivityEvent,
+    ) -> bool:
+        """Update an already-recorded single banner row in-place after prefix slide-in refinement."""
+        if not original_frame_id or not refined.verified_local:
+            return False
+        row = self.connection.execute(
+            "SELECT event_id, banner_id, payload_json, uid FROM accepted_events WHERE session_id=? AND frame_id=?",
+            (session.session_id, original_frame_id),
+        ).fetchone()
+        if row is None:
+            return False
+        stored_banner_id = row["banner_id"]
+        payload = {**asdict(refined), "banner_id": stored_banner_id, "stamina_spent": refined.stamina_cost}
+        if row["uid"] is not None:
+            payload["uid"] = row["uid"]
+        with self.connection:
+            self.connection.execute(
+                "UPDATE accepted_events SET event_type=?, category=?, canonical_id=?, payload_json=? "
+                "WHERE event_id=?",
+                (
+                    refined.event_type,
+                    refined.category,
+                    refined.canonical_id,
+                    json.dumps(payload, default=lambda value: value.isoformat(), ensure_ascii=False),
+                    row["event_id"],
+                ),
             )
         return True
 

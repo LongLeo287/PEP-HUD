@@ -35,7 +35,8 @@ from uuid import uuid4
 from .activity import (
     DEFAULT_SERVER_REGION, FAUNA_COIN_EVENT_TYPES, GATHER_CATEGORIES, GATHER_EVENT_TYPES, GATHER_LABELS,
     SERVER_DAILY_RESET_HOUR, ActivityBannerRecognizer, ActivityEvent, ActivityLedger, BannerStackQueueTracker,
-    GatherBurstSummary, GatherBurstTracker, StaminaServerProfile, activity_tier_token, normalize_server_region,
+    GatherBurstSummary, GatherBurstTracker, StaminaServerProfile, activity_tier_token,
+    is_same_banner_prefix_refinement, normalize_server_region,
     server_profile_for_region, stamina_server_profile, valid_coin_value,
 )
 from .app_paths import (
@@ -96,6 +97,7 @@ from .live import (
     STATUS_DOCK_TIERS,
     StatusDockTierTracker,
     _uid_watermark_present,
+    detect_game_language_from_hud_frame,
     detect_status_dock_tier,
     enable_physical_window_coordinates,
 )
@@ -105,6 +107,7 @@ from .i18n import (
     DEFAULT_GAME_LANGUAGE,
     DEFAULT_LANGUAGE,
     GAME_LANGUAGE_AUTO,
+    allowed_game_languages,
     localize_condition_term,
     normalize_game_language,
     normalize_language,
@@ -3508,6 +3511,10 @@ class DesktopOverlay:
                 streamer_mode=self.settings.streamer_mode,
             )
         self._detected_game_language: str | None = None
+        self._detected_game_language_source: str | None = None
+        self._hud_lang_last_probe_mono: float = -999.0
+        self._hud_lang_reprobe_needed: bool = True
+        self._sampled_hud_lang: tuple[str, tuple[str, ...]] | None = None
         self._sync_recognizer_game_language()
         self._session_id: int | None = None
         self.stamina_profile = stamina_profile
@@ -3574,6 +3581,7 @@ class DesktopOverlay:
             saturated_coalesce_seconds=0.80,
         )
         self._gather_burst = GatherBurstTracker(window_seconds=2.5)
+        self._last_slot_commit: dict[str, tuple[ActivityEvent, float, int | None]] = {}
         self._menu_closed_pending_grace = False
         self._post_menu_banner_grace_until = 0.0
         self._post_menu_grace_logged = False
@@ -5668,9 +5676,30 @@ class DesktopOverlay:
         canvas.tag_lower(rail)
 
     def _active_app_language(self) -> str:
-        """Return the single authoritative App Language shared by both overlay surfaces."""
-        settings_lang = getattr(getattr(self, "settings", None), "language", None)
-        status_lang = getattr(getattr(self, "status_settings", None), "language", None)
+        """Return the single authoritative display language shared by Status Bar & Activity Overlay.
+
+        When ``game_language == 'auto'`` and a verified live game language has
+        been detected (from the top-right game HUD landmarks or an exact catalog
+        banner match), both overlay surfaces follow the detected game language
+        automatically. When no game language is confirmed (fail-closed) or when
+        ``game_language`` is pinned to an explicit language, falls back cleanly
+        to the configured ``app_language``.
+        """
+        settings = getattr(self, "settings", None)
+        status_settings = getattr(self, "status_settings", None)
+        game_lang = normalize_game_language(
+            getattr(settings, "game_language", DEFAULT_GAME_LANGUAGE)
+            if settings is not None else DEFAULT_GAME_LANGUAGE,
+            default=DEFAULT_GAME_LANGUAGE,
+        )
+        if game_lang == GAME_LANGUAGE_AUTO:
+            detected = getattr(self, "_detected_game_language", None)
+            if isinstance(detected, str) and detected:
+                norm_det = normalize_language(detected, default="")
+                if norm_det:
+                    return norm_det
+        settings_lang = getattr(settings, "language", None)
+        status_lang = getattr(status_settings, "language", None)
         return normalize_language(settings_lang or status_lang or DEFAULT_LANGUAGE)
 
     def _sync_recognizer_game_language(self) -> None:
@@ -5686,33 +5715,89 @@ class DesktopOverlay:
             setter = getattr(rec, "set_game_language", None)
             if callable(setter):
                 setter(game_lang, edition=edition)
+        if game_lang != GAME_LANGUAGE_AUTO:
+            self._detected_game_language = None
+            self._detected_game_language_source = None
 
     @property
     def detected_game_language(self) -> str | None:
-        """Return the latest in-game language auto-detected from recognized banners."""
+        """Return the latest verified in-game language detected from HUD or banners."""
+        cached = getattr(self, "_detected_game_language", None)
+        if isinstance(cached, str) and cached:
+            return cached
         for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
             rec = getattr(self, attr, None)
             detected = getattr(rec, "detected_game_language", None)
             if isinstance(detected, str) and detected:
                 self._detected_game_language = detected
                 return detected
-        return getattr(self, "_detected_game_language", None)
+        return None
 
-    def _sync_detected_game_language(self) -> str | None:
-        """Mirror the latest auto-detected game language across both recognizers."""
-        detected = self.detected_game_language
-        if not detected:
-            return None
+    def _apply_detected_game_language(
+        self,
+        detected_lang: str | None,
+        *,
+        source: str = "banner",
+        rerender: bool = True,
+    ) -> bool:
+        """Apply a verified live game language across recognizers, Status Bar, Activity Overlay, and history."""
+        if not isinstance(detected_lang, str) or not detected_lang.strip():
+            return False
+        norm_lang = normalize_language(detected_lang, default="")
+        if not norm_lang:
+            return False
         settings = getattr(self, "settings", None)
-        if settings is not None and normalize_game_language(getattr(settings, "game_language", DEFAULT_GAME_LANGUAGE)) == GAME_LANGUAGE_AUTO:
-            for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
-                rec = getattr(self, attr, None)
-                if rec is not None and not getattr(rec, "detected_game_language", None):
-                    try:
-                        rec.detected_game_language = detected
-                    except Exception:
-                        pass
-        return detected
+        game_lang = normalize_game_language(
+            getattr(settings, "game_language", DEFAULT_GAME_LANGUAGE)
+            if settings is not None else DEFAULT_GAME_LANGUAGE,
+            default=DEFAULT_GAME_LANGUAGE,
+        )
+        edition = getattr(settings, "edition", None) if settings is not None else None
+        allowed = allowed_game_languages(game_lang, edition=edition)
+        if norm_lang not in allowed:
+            return False
+        prev_lang = getattr(self, "_detected_game_language", None)
+        prev_effective = self._active_app_language()
+        self._detected_game_language = norm_lang
+        self._detected_game_language_source = str(source or "banner")
+        for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
+            rec = getattr(self, attr, None)
+            if rec is not None and hasattr(rec, "detected_game_language"):
+                try:
+                    rec.detected_game_language = norm_lang
+                except Exception:
+                    pass
+        changed = norm_lang != prev_lang
+        if changed:
+            _LOG.info(
+                "game_language_detected locale=%s previous=%s source=%s effective_ui=%s",
+                norm_lang,
+                prev_lang,
+                source,
+                self._active_app_language(),
+            )
+            self._save_hud_metrics()
+        if rerender and (changed or self._active_app_language() != prev_effective):
+            self._published_snapshot = None
+            self._refresh_ui_font_for_language(self._active_app_language())
+            self._rerender_visible_surfaces_for_settings()
+        return changed
+
+    def _sync_detected_game_language(self, *, preferred_recognizer=None, source: str = "banner") -> str | None:
+        """Propagate the latest auto-detected game language from the active recognizer across all surfaces."""
+        candidates = []
+        if preferred_recognizer is not None:
+            candidates.append(preferred_recognizer)
+        for attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
+            rec = getattr(self, attr, None)
+            if rec is not None and rec not in candidates:
+                candidates.append(rec)
+        for rec in candidates:
+            detected = getattr(rec, "detected_game_language", None)
+            if isinstance(detected, str) and detected:
+                self._apply_detected_game_language(detected, source=source)
+                return self._detected_game_language
+        return getattr(self, "_detected_game_language", None)
 
     def _refresh_ui_font_for_language(self, lang: str) -> None:
         if not hasattr(self, "root"):
@@ -6491,6 +6576,8 @@ class DesktopOverlay:
             self._gather_queue.reset()
         if getattr(self, "_fauna_queue", None) is not None:
             self._fauna_queue.reset()
+        if hasattr(self, "_last_slot_commit"):
+            self._last_slot_commit.clear()
         if getattr(self, "_gather_burst", None) is not None:
             self._gather_burst.clear()
         if getattr(self, "_notification_gate", None) is not None:
@@ -6548,6 +6635,8 @@ class DesktopOverlay:
             self._gather_queue.reset()
         if getattr(self, "_fauna_queue", None) is not None:
             self._fauna_queue.reset()
+        if hasattr(self, "_last_slot_commit"):
+            self._last_slot_commit.clear()
         if getattr(self, "_gather_burst", None) is not None:
             self._gather_burst.clear()
         self._hide_activity()
@@ -6855,6 +6944,7 @@ class DesktopOverlay:
             self._non_gameplay_since = None
             if getattr(self, "_menu_closed_pending_grace", False):
                 self._menu_closed_pending_grace = False
+                self._hud_lang_reprobe_needed = True
                 grace_s = float(getattr(self, "_POST_MENU_BANNER_GRACE_SECONDS", 3.0))
                 if grace_s > 0.0:
                     self._post_menu_banner_grace_until = float(self._clock()) + grace_s
@@ -6972,6 +7062,31 @@ class DesktopOverlay:
         if result_mode:
             _LOG.debug("banner_fast_path frame=%s panels=%d", frame.frame_id, len(panels))
             return observation, panels, None
+        # Periodic / post-menu fail-closed HUD language detection when game_language='auto'.
+        # Runs strictly on non-result idle frames so banner latency is untouched.
+        settings_for_lang = getattr(self, "settings", None)
+        if (
+            gate_open
+            and settings_for_lang is not None
+            and normalize_game_language(getattr(settings_for_lang, "game_language", DEFAULT_GAME_LANGUAGE)) == GAME_LANGUAGE_AUTO
+        ):
+            now_lang = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+            reprobe = bool(getattr(self, "_hud_lang_reprobe_needed", False))
+            last_probe = float(getattr(self, "_hud_lang_last_probe_mono", -999.0))
+            if reprobe or (now_lang - last_probe) >= 6.0:
+                ocr_for_lang = getattr(getattr(self, "catch_panel_adapter", None), "ocr", None)
+                if ocr_for_lang is not None and frame is not None:
+                    self._hud_lang_last_probe_mono = now_lang
+                    self._hud_lang_reprobe_needed = False
+                    allowed_hud_langs = allowed_game_languages(
+                        GAME_LANGUAGE_AUTO,
+                        edition=getattr(settings_for_lang, "edition", None),
+                    )
+                    det_lang, det_hits = detect_game_language_from_hud_frame(
+                        frame, ocr_for_lang, allowed_languages=allowed_hud_langs,
+                    )
+                    if det_lang:
+                        self._sampled_hud_lang = (det_lang, det_hits)
         uid_adapter = getattr(self, "uid_adapter", None)
         if uid_adapter is not None:
             try:
@@ -7024,6 +7139,8 @@ class DesktopOverlay:
             self._gather_queue.reset()
         if getattr(self, "_fauna_queue", None) is not None:
             self._fauna_queue.reset()
+        if hasattr(self, "_last_slot_commit"):
+            self._last_slot_commit.clear()
         self._farm_toolbar_visible = False
         self._status_dock_tier = STATUS_DOCK_DEFAULT
         self._last_fast_dock_monotonic = None
@@ -7065,7 +7182,13 @@ class DesktopOverlay:
         history = getattr(self, "_history", None)
         session = getattr(self, "_process_session", None)
         if history is not None and session is not None:
-            snapshot = self._ledger.hud_metrics_snapshot()
+            snapshot = dict(self._ledger.hud_metrics_snapshot())
+            det_lang = getattr(self, "_detected_game_language", None)
+            if isinstance(det_lang, str) and det_lang:
+                snapshot["detected_game_language"] = det_lang
+                det_src = getattr(self, "_detected_game_language_source", None)
+                if isinstance(det_src, str) and det_src:
+                    snapshot["detected_game_language_source"] = det_src
             status_id = getattr(self, "_status_session_id", None)
             if status_id:
                 history.save_status_metrics(status_id, snapshot)
@@ -7241,9 +7364,10 @@ class DesktopOverlay:
             if previous_uid is not None:
                 self._save_hud_metrics()
             self._active_uid = uid
-            mapped_name = clean_discovered
+            mapped_name: str | None = None
             uid_server_region: str | None = None
             stored_label: str | None = None
+            stored_user_locked = False
             if profile_store is not None:
                 try:
                     if profile_store.is_truncated_prefix(uid):
@@ -7254,41 +7378,73 @@ class DesktopOverlay:
                         uid_server_region = stored_prof.server_region
                         if stored_prof.label and stored_prof.label.strip() not in {f"UID {uid}", uid}:
                             stored_label = stored_prof.label.strip()
+                            stored_user_locked = (getattr(stored_prof, "name_source", None) == "user_setting")
                 except (ValueError, OSError, sqlite3.Error):
                     pass
             if history is not None:
                 try:
                     existing_profile = history.uid_profile(uid)
+                    hist_name: str | None = None
+                    hist_user_locked = False
                     if existing_profile and existing_profile.get("display_name"):
                         candidate_name = str(existing_profile["display_name"]).strip()
                         if candidate_name and candidate_name not in {f"UID {uid}", uid}:
-                            if existing_profile.get("name_source") == "user_setting" or mapped_name is None:
-                                mapped_name = candidate_name
-                    if mapped_name is None and stored_label is not None:
+                            hist_name = candidate_name
+                            hist_user_locked = (existing_profile.get("name_source") == "user_setting")
+                    # Strict manual-first priority:
+                    # 1) user_setting in profiles.sqlite3 or overlay-history.sqlite3
+                    # 2) existing non-default label in profiles.sqlite3
+                    # 3) existing non-default name in overlay-history.sqlite3
+                    # 4) live center nameplate OCR (only when no saved name exists)
+                    if stored_user_locked and stored_label is not None:
                         mapped_name = stored_label
-                    if existing_profile and existing_profile.get("name_source") == "user_setting":
-                        ocr_name_to_save = None
-                    elif stored_label is not None and not (existing_profile and existing_profile.get("display_name")):
-                        ocr_name_to_save = None
+                    elif hist_user_locked and hist_name is not None:
+                        mapped_name = hist_name
+                    elif stored_label is not None:
+                        mapped_name = stored_label
+                    elif hist_name is not None:
+                        mapped_name = hist_name
                     else:
-                        ocr_name_to_save = clean_discovered
+                        mapped_name = clean_discovered
+
                     if uid_server_region is None and existing_profile and existing_profile.get("server_region"):
                         uid_server_region = str(existing_profile["server_region"])
-                    history.record_uid_seen(
-                        uid,
-                        display_name=ocr_name_to_save,
-                        name_source="center_nameplate_ocr" if ocr_name_to_save else None,
-                        seen_at=observed_at,
-                        increment_session=True,
-                        server_region=uid_server_region,
-                    )
+
+                    # Heal overlay-history if profiles.sqlite3 holds a manual user_setting
+                    # name that history missed (e.g. due to a prior DB lock).
+                    if stored_user_locked and stored_label is not None and (not hist_user_locked or hist_name != stored_label):
+                        history.record_uid_seen(
+                            uid,
+                            display_name=stored_label,
+                            name_source="user_setting",
+                            seen_at=observed_at,
+                            increment_session=True,
+                            server_region=uid_server_region,
+                        )
+                    else:
+                        allow_ocr_save = not (stored_user_locked or hist_user_locked or stored_label is not None or hist_name is not None)
+                        ocr_name_to_save = clean_discovered if allow_ocr_save else None
+                        history.record_uid_seen(
+                            uid,
+                            display_name=ocr_name_to_save,
+                            name_source="center_nameplate_ocr" if ocr_name_to_save else None,
+                            seen_at=observed_at,
+                            increment_session=True,
+                            server_region=uid_server_region,
+                        )
                 except (ValueError, sqlite3.Error):
                     _LOG.debug("failed to persist uid profile", exc_info=True)
-            elif stored_label is not None:
-                mapped_name = stored_label
+            else:
+                mapped_name = stored_label if stored_label is not None else clean_discovered
             if profile_store is not None:
                 try:
-                    profile_store.upsert_detected(uid, display_name=mapped_name, server_region=uid_server_region)
+                    sync_source = "user_setting" if (stored_user_locked or (mapped_name and mapped_name != clean_discovered and history is not None and (existing_profile or {}).get("name_source") == "user_setting")) else None
+                    profile_store.upsert_detected(
+                        uid,
+                        display_name=mapped_name,
+                        name_source=sync_source,
+                        server_region=uid_server_region,
+                    )
                 except (ValueError, OSError, sqlite3.Error):
                     _LOG.debug("failed to sync detected uid to profile store", exc_info=True)
 
@@ -7378,9 +7534,19 @@ class DesktopOverlay:
                 panel_adapter.set_local_player_name(mapped_name)
             self._sync_uid_mask()
         elif clean_discovered and clean_discovered != getattr(self, "_active_player_name", None):
-            # Never overwrite a user-customized profile name from OCR.
+            # Never overwrite a user-customized or already-saved profile name from OCR.
             user_locked_name = False
-            if history is not None:
+            if profile_store is not None:
+                try:
+                    st_prof = profile_store.find_by_uid(uid)
+                    if st_prof is not None and (
+                        getattr(st_prof, "name_source", None) == "user_setting"
+                        or (st_prof.label and st_prof.label.strip() not in {"", uid, f"UID {uid}"})
+                    ):
+                        user_locked_name = True
+                except (ValueError, OSError, sqlite3.Error):
+                    pass
+            if not user_locked_name and history is not None:
                 try:
                     ex_prof = history.uid_profile(uid)
                     if ex_prof and ex_prof.get("name_source") == "user_setting" and ex_prof.get("display_name"):
@@ -7419,8 +7585,25 @@ class DesktopOverlay:
         confirmed_name = match.group(1).strip()
         if not confirmed_name:
             return
-        self._active_player_name = confirmed_name
         history = getattr(self, "_history", None)
+        profile_store = getattr(self, "profile_store", None)
+        if profile_store is not None:
+            try:
+                st_prof = profile_store.find_by_uid(uid)
+                if st_prof is not None and st_prof.label and st_prof.label.strip() not in {"", uid, f"UID {uid}"}:
+                    self._active_player_name = st_prof.label.strip()
+                    return
+            except (ValueError, OSError, sqlite3.Error):
+                pass
+        if history is not None:
+            try:
+                ex_prof = history.uid_profile(uid)
+                if ex_prof and ex_prof.get("name_source") == "user_setting" and ex_prof.get("display_name"):
+                    self._active_player_name = str(ex_prof["display_name"]).strip()
+                    return
+            except sqlite3.Error:
+                pass
+        self._active_player_name = confirmed_name
         if history is not None:
             try:
                 history.record_uid_seen(
@@ -7428,7 +7611,6 @@ class DesktopOverlay:
                 )
             except (ValueError, sqlite3.Error):
                 pass
-        profile_store = getattr(self, "profile_store", None)
         if profile_store is not None:
             try:
                 profile_store.upsert_detected(uid, display_name=confirmed_name)
@@ -7556,6 +7738,11 @@ class DesktopOverlay:
                 self._apply_detected_uid(uid_obs, sampled_name, observed_at=observation.captured_at)
         metrics = getattr(self, "_hud_metrics", None)
         self._hud_metrics = None
+        sampled_hud_lang = getattr(self, "_sampled_hud_lang", None)
+        self._sampled_hud_lang = None
+        if sampled_hud_lang is not None:
+            det_lang, _det_hits = sampled_hud_lang
+            self._apply_detected_game_language(det_lang, source="hud_top_right", rerender=draw)
         if getattr(self, "stamina_profile", None) and not self._ledger.accepts_server_time(observation.captured_at):
             return
         if not getattr(self, "_sample_focus_valid", True):
@@ -7580,14 +7767,20 @@ class DesktopOverlay:
             # next identical fish banner arrives.
             if self._ledger.observe_presence(clear=True, live=True):
                 self._active_panel_key = None
+                if hasattr(self, "_last_slot_commit"):
+                    self._last_slot_commit.clear()
                 if getattr(self, "_process_session", None) is not None:
                     self._history.clear_banner(self._process_session)
             gather_queue = getattr(self, "_gather_queue", None)
             if gather_queue is not None:
                 gather_queue.observe_stack((), now=self._clock())
+                if not gather_queue._prev_stack and hasattr(self, "_last_slot_commit"):
+                    self._last_slot_commit.clear()
             fauna_queue = getattr(self, "_fauna_queue", None)
             if fauna_queue is not None:
                 fauna_queue.observe_stack((), now=self._clock())
+                if not fauna_queue._prev_stack and hasattr(self, "_last_slot_commit"):
+                    self._last_slot_commit.clear()
             self._catch_retention.start_hold()
         # Group panels by source capture frame so multi-slot stacked gather and
         # fauna banners ([A] -> [A, A], [A, B] -> [B, C], saturated pulses) are
@@ -7782,6 +7975,8 @@ class DesktopOverlay:
                 live = panel.captured_monotonic is not None or panel.result_presence is not None
                 if self._ledger.observe_presence(clear=clear, live=live):
                     self._active_panel_key = None
+                    if hasattr(self, "_last_slot_commit"):
+                        self._last_slot_commit.clear()
                     if getattr(self, "_process_session", None) is not None:
                         self._history.clear_banner(self._process_session)
                 if not panel.panel_visible:
@@ -7878,8 +8073,75 @@ class DesktopOverlay:
                         self._catch_retention.start_hold()
                         continue
                 state = "result"
+                slot_commits = getattr(self, "_last_slot_commit", None)
+                if slot_commits is None:
+                    slot_commits = {}
+                    self._last_slot_commit = slot_commits
+                single_visible_slot = (len(stack_entries) + len(fauna_stack_entries)) == 1
+                anchor_key = panel.anchor_name if isinstance(panel.anchor_name, str) and panel.anchor_name else None
+                cur_slot_epoch = slot_epochs_map.get(anchor_key) if anchor_key else None
+                if single_visible_slot and anchor_key and anchor_key in slot_commits:
+                    prev_ev, prev_ts, prev_ep = slot_commits[anchor_key]
+                    same_epoch = (prev_ep is None or cur_slot_epoch is None or cur_slot_epoch == prev_ep)
+                    if (
+                        same_epoch
+                        and 0.0 <= (queue_now - prev_ts) <= 0.65
+                        and prev_ev.canonical_id != event.canonical_id
+                        and is_same_banner_prefix_refinement(prev_ev.name, event.name)
+                    ):
+                        refined = self._ledger.refine_active_event(prev_ev, event)
+                        if refined is not None:
+                            if (getattr(self, "_history", None) is not None
+                                    and getattr(self, "_process_session", None) is not None):
+                                try:
+                                    self._history.replace_event_identity(
+                                        self._process_session, prev_ev.frame_id, refined,
+                                    )
+                                except Exception:
+                                    _LOG.debug("prefix refinement history update skipped", exc_info=True)
+                            # If cross-family refinement moved gather->fauna (e.g. Dâu Tây -> Cua Dâu Tây),
+                            # clear stale gather_queue entry so it doesn't linger.
+                            if (prev_ev.event_type in GATHER_EVENT_TYPES
+                                    and refined.event_type in FAUNA_COIN_EVENT_TYPES
+                                    and gather_queue is not None):
+                                gather_queue.reset()
+                            slot_commits[anchor_key] = (refined, queue_now, cur_slot_epoch)
+                            self._active_panel_key = panel_key
+                            self._catch_retention.record(refined)
+                            if gather_burst is not None:
+                                gather_burst.replace_latest_event(prev_ev.canonical_id, refined)
+                            self._publish_notification(notification_from_event(refined))
+                            if idx in recognized_gather:
+                                self._sync_detected_game_language(
+                                    preferred_recognizer=getattr(self, "activity_banner_recognizer", None),
+                                    source="banner_gather",
+                                )
+                            else:
+                                self._sync_detected_game_language(
+                                    preferred_recognizer=getattr(self, "catch_panel_recognizer", None),
+                                    source="banner_fauna",
+                                )
+                            accepted_new_activity = True
+                            _LOG.info(
+                                "local_activity_prefix_refined frame=%s prev_id=%s new_id=%s prev_name=%r new_name=%r counters=%s",
+                                event.frame_id, prev_ev.canonical_id, refined.canonical_id,
+                                prev_ev.name, refined.name, dict(self._ledger.counts),
+                            )
+                            continue
                 if not self._ledger.record(event, self._persist_activity):
                     continue
+                if anchor_key:
+                    slot_commits[anchor_key] = (event, queue_now, cur_slot_epoch)
+                if idx in recognized_gather:
+                    self._sync_detected_game_language(
+                        preferred_recognizer=getattr(self, "activity_banner_recognizer", None),
+                        source="banner_gather",
+                    )
+                else:
+                    self._sync_detected_game_language(
+                        preferred_recognizer=getattr(self, "catch_panel_recognizer", None),
+                        source="banner_fauna",
+                    )
                 self._map_uid_from_local_event(event)
                 if panel.captured_monotonic is not None:
                     _LOG.info("accepted_latency frame=%s capture_to_accept_ms=%.2f", event.frame_id,
