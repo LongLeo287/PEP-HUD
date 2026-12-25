@@ -3422,6 +3422,11 @@ class DesktopOverlay:
         self._watermark_native_rect: tuple[int, int, int, int] | None = None
         self._watermark_visible = False
         self._watermark_per_pixel_active = False
+        self._pending_fg_hide = False
+        self._pending_fg_return = False
+        self._pending_display_change = False
+        self._pending_farm_clicks: list[tuple[int, int]] = []
+        self._win32_pump_after_id = None
         self._status_current_alpha = 0.0
         self._status_clock_after_id = None
         self._last_status_tick_key: tuple[int | None, str | None] | None = None
@@ -4401,10 +4406,17 @@ class DesktopOverlay:
         return None
 
     def _schedule_farm_timer_client_click(self, cx: int, cy: int) -> None:
-        """Dispatch Win32 WndProc click onto the Tk main thread without blocking WndProc."""
+        """Dispatch Win32 WndProc click onto the Tk main thread without re-entering Tcl/Tk."""
         if getattr(self, "_stopped", False):
             return
         root = getattr(self, "root", None)
+        if is_tk_widget(root):
+            queue = getattr(self, "_pending_farm_clicks", None)
+            if isinstance(queue, list):
+                queue.append((int(cx), int(cy)))
+            else:
+                self._pending_farm_clicks = [(int(cx), int(cy))]
+            return
         if root is not None and hasattr(root, "after"):
             try:
                 root.after(0, lambda x=int(cx), y=int(cy): self._handle_farm_timer_client_click(x, y))
@@ -7798,6 +7810,52 @@ class DesktopOverlay:
             _LOG.debug("playtime heartbeat deferred on history lock", exc_info=True)
             return False
 
+    def _hide_native_hwnds_win32_only(self) -> None:
+        """Hide all native overlay HWNDs via pure Win32 ShowWindow without touching Tcl/Tk.
+
+        Safe to invoke inside Win32 ``WINEVENTPROC`` / ``WndProc`` callbacks while
+        ``_tkinter`` is inside ``Tcl_DoOneEvent`` with the GIL released.
+        """
+        if sys.platform != "win32":
+            return
+        try:
+            user32 = _private_win32_dll("user32")
+            user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+            user32.ShowWindow.restype = wintypes.BOOL
+            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_watermark_native_hwnd"):
+                hwnd = getattr(self, attr, None)
+                if isinstance(hwnd, int) and hwnd > 0:
+                    user32.ShowWindow(wintypes.HWND(hwnd), 0)
+        except Exception:
+            pass
+
+    def _pump_win32_callbacks(self) -> None:
+        """Drain deferred Win32 hook/WndProc events from clean Tk mainloop context."""
+        self._win32_pump_after_id = None
+        if getattr(self, "_stopped", False):
+            return
+        if getattr(self, "_pending_fg_hide", False):
+            self._pending_fg_hide = False
+            self._hide()
+        if getattr(self, "_pending_fg_return", False):
+            self._pending_fg_return = False
+            self._on_foreground_return()
+        if getattr(self, "_pending_display_change", False):
+            self._pending_display_change = False
+            self._handle_display_change()
+        clicks = getattr(self, "_pending_farm_clicks", None)
+        if isinstance(clicks, list) and clicks:
+            batch = list(clicks)
+            clicks.clear()
+            for cx, cy in batch:
+                self._handle_farm_timer_client_click(cx, cy)
+        root = getattr(self, "root", None)
+        if not getattr(self, "_stopped", False) and root is not None and hasattr(root, "after"):
+            try:
+                self._win32_pump_after_id = root.after(25, self._pump_win32_callbacks)
+            except Exception:
+                self._win32_pump_after_id = None
+
     def _on_foreground_event(self, fg_hwnd: int) -> None:
         """React to Win32 ``EVENT_SYSTEM_FOREGROUND`` in <5ms for instant Alt-Tab hide/show."""
         if getattr(self, "_stopped", False):
@@ -7807,6 +7865,8 @@ class DesktopOverlay:
             return
         validated = getattr(self, "_validated_target", None)
         owns_fn = getattr(getattr(validator, "provider", None), "owns_foreground", None)
+        root = getattr(self, "root", None)
+        real_tk = is_tk_widget(root)
 
         def _is_target_fg(target_hwnd: int | None) -> bool:
             if not target_hwnd or not fg_hwnd:
@@ -7823,7 +7883,14 @@ class DesktopOverlay:
                 self._focus_cutoff = self._clock()
             self._discard = True
             if getattr(self, "_visible", False) or getattr(self, "_status_visible", False):
-                self._hide()
+                if real_tk:
+                    # Pure Win32 immediate hide; defer Tk withdraw() to _pump_win32_callbacks
+                    # so _tkinter.c is never re-entered while Tcl_DoOneEvent holds no GIL.
+                    self._hide_native_hwnds_win32_only()
+                    self._pending_fg_hide = True
+                    self._pending_fg_return = False
+                else:
+                    self._hide()
                 _LOG.info("hidden immediately via WinEventHook: foreground=0x%X", int(fg_hwnd))
             return
 
@@ -7831,10 +7898,13 @@ class DesktopOverlay:
             target_now = validator.validate()
             if target_now is not None and _is_target_fg(target_now.hwnd):
                 self._next_poll = 0.0
-                if not getattr(self, "_fg_wake_scheduled", False) and hasattr(self, "root"):
+                if real_tk:
+                    self._pending_fg_hide = False
+                    self._pending_fg_return = True
+                elif not getattr(self, "_fg_wake_scheduled", False) and root is not None:
                     self._fg_wake_scheduled = True
                     try:
-                        self.root.after(0, self._on_foreground_return)
+                        root.after(0, self._on_foreground_return)
                     except Exception:
                         self._fg_wake_scheduled = False
 
@@ -7844,13 +7914,16 @@ class DesktopOverlay:
             self.refresh()
 
     def _on_display_change(self) -> None:
-        """React to OS WM_DISPLAYCHANGE / WM_DPICHANGED without blocking WndProc."""
+        """React to OS WM_DISPLAYCHANGE / WM_DPICHANGED without re-entering Tcl/Tk."""
         if getattr(self, "_stopped", False):
             return
         if getattr(self, "_display_change_scheduled", False):
             return
         self._display_change_scheduled = True
         root = getattr(self, "root", None)
+        if is_tk_widget(root):
+            self._pending_display_change = True
+            return
         if root is not None and hasattr(root, "after"):
             try:
                 root.after(0, self._handle_display_change)
@@ -8088,6 +8161,7 @@ class DesktopOverlay:
                 if hook.start():
                     self._foreground_hook = hook
             self._schedule_status_clock_timer()
+            self._pump_win32_callbacks()
             self.refresh()
             self.root.mainloop()
         except KeyboardInterrupt:
@@ -8115,6 +8189,7 @@ class DesktopOverlay:
         self._finalize_farm_timer()
         self._stopped = True
         self._cancel_status_clock_timer()
+        self._cancel_after("_win32_pump_after_id")
         with ExitStack() as cleanup:
             if getattr(self, "_foreground_hook", None) is not None:
                 cleanup.callback(self._foreground_hook.close)
