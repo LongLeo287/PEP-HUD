@@ -1325,7 +1325,13 @@ def _create_icon_photo(
             final = img.resize((size_px, size_px), Image.Resampling.LANCZOS)
             return ImageTk.PhotoImage(final, master=master)
 
-        icon_path = resolve_status_category_icon(icon_key, asset_root)
+        if icon_key.startswith("entity:"):
+            icon_path = resolve_entity_icon(
+                asset_root,
+                asset_key=icon_key.removeprefix("entity:"),
+            )
+        else:
+            icon_path = resolve_status_category_icon(icon_key, asset_root)
         if icon_path is None:
             return None
         sprite = _load_cached_pil_icon(icon_path, size_px, normalize_bbox=True)
@@ -4352,13 +4358,13 @@ class PepHudManagerWindow:
         self._themed_cards.append(nav_card)
 
         nav_items = (
-            ("general", "◎", self._t("settings.nav_general")),
-            ("row3", "▦", self._t("settings.nav_row3")),
-            ("farm_goal", "◷", self._t("settings.nav_farm_goal")),
-            ("system", "⚙", self._t("settings.nav_system")),
-            ("updates", "↻", self._t("settings.nav_updates")),
-            ("error_log", "≡", self._t("settings.nav_error_log")),
-            ("about", "ⓘ", self._t("settings.nav_about")),
+            ("general", "entity:icon:fish:41001", self._t("settings.nav_general")),
+            ("row3", "entity:icon:wood:30104", self._t("settings.nav_row3")),
+            ("farm_goal", "entity:icon:crops:120007", self._t("settings.nav_farm_goal")),
+            ("system", "entity:icon:trees:50000", self._t("settings.nav_system")),
+            ("updates", "entity:icon:plants:120012", self._t("settings.nav_updates")),
+            ("error_log", "entity:icon:recipes:2010024", self._t("settings.nav_error_log")),
+            ("about", "entity:icon:insects:44052", self._t("settings.nav_about")),
         )
         for sec_key, sec_icon, sec_title in nav_items:
             row = tk.Frame(nav_card.body, bg=p.card_bg, height=38, bd=0, highlightthickness=0, cursor="hand2")
@@ -4366,9 +4372,18 @@ class PepHudManagerWindow:
             row.pack_propagate(False)
             bar = tk.Frame(row, bg=p.card_bg, width=4, bd=0, highlightthickness=0)
             bar.pack(side="left", fill="y", pady=6)
+            icon_photo = self._get_icon_photo(sec_icon, 20)
             lbl = tk.Label(
-                row, text=f"{sec_icon}  {sec_title}", bg=p.card_bg, fg=p.fg_secondary,
-                anchor="w", padx=10, font=(p.font_family, 9, "bold"), cursor="hand2",
+                row,
+                text=sec_title,
+                image=icon_photo,
+                compound="left" if icon_photo is not None else None,
+                bg=p.card_bg,
+                fg=p.fg_secondary,
+                anchor="w",
+                padx=8,
+                font=(p.font_family, 9, "bold"),
+                cursor="hand2",
             )
             lbl.pack(side="left", fill="both", expand=True)
             dot = tk.Canvas(row, width=14, height=14, bg=p.card_bg, bd=0, highlightthickness=0)
