@@ -296,6 +296,13 @@ class ManagerPalette:
     tier_gold_fg: str
     tier_purple_fg: str
     font_family: str = "Segoe UI"
+    rail_bg: str = "#19130F"
+    rail_hover_bg: str = "#2A211A"
+    rail_active_bg: str = "#342920"
+    rail_active_border: str = "#5A4632"
+    rail_active_fg: str = "#F5C451"
+    rail_icon_fg: str = "#B5A490"
+    window_border: str = "#45372C"
 
 
 LIVE_STATUS_COLORS: dict[str, str] = {
@@ -390,6 +397,13 @@ MANAGER_PALETTES: dict[str, ManagerPalette] = {
         popup_hover="#3A2F26",
         tier_gold_fg="#F5C451",
         tier_purple_fg="#C89BFF",
+        rail_bg="#18120E",
+        rail_hover_bg="#2B221B",
+        rail_active_bg="#352920",
+        rail_active_border="#5D4833",
+        rail_active_fg="#F5C451",
+        rail_icon_fg="#B8A793",
+        window_border="#45372C",
     ),
     "light": ManagerPalette(
         is_dark=False,
@@ -455,6 +469,13 @@ MANAGER_PALETTES: dict[str, ManagerPalette] = {
         popup_hover="#F2E9D8",
         tier_gold_fg="#B47608",
         tier_purple_fg="#7C3AED",
+        rail_bg="#EAE0D0",
+        rail_hover_bg="#DDD1BD",
+        rail_active_bg="#FFFDF8",
+        rail_active_border="#DFC482",
+        rail_active_fg="#B87812",
+        rail_icon_fg="#6C5948",
+        window_border="#D5C6AE",
     ),
 }
 

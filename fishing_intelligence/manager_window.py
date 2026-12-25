@@ -30,6 +30,7 @@ import gc
 from hashlib import sha256
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import queue
@@ -185,7 +186,10 @@ _RDW_ALLCHILDREN = 0x0080
 _RDW_UPDATENOW = 0x0100
 _DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 _DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
+_DWMWA_WINDOW_CORNER_PREFERENCE = 33
 _DWMWA_BORDER_COLOR = 34
+_DWMWA_CAPTION_COLOR = 35
+_DWMWCP_ROUND = 2
 _SPI_GETWORKAREA = 0x0030
 
 # Official project & support links (clickable from Settings -> About & Legal)
@@ -1128,13 +1132,38 @@ def _apply_win32_frameless_chrome(window) -> bool:
         return False
 
 
-def _apply_win32_dark_titlebar(window, is_dark: bool, border_hex: str | None = None) -> None:
-    """Match DWM chrome to the app palette and suppress the Windows accent outline."""
+def _hex_to_colorref(color_hex: str | None) -> ctypes.c_uint32 | None:
+    """Convert ``#RRGGBB`` into a Win32 ``COLORREF`` (``0x00BBGGRR``)."""
+    if not color_hex:
+        return None
+    raw = str(color_hex).strip().lstrip("#")
+    if len(raw) != 6:
+        return None
+    try:
+        red, green, blue = int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
+    except ValueError:
+        return None
+    return ctypes.c_uint32(red | (green << 8) | (blue << 16))
+
+
+def _apply_win32_dark_titlebar(
+    window,
+    is_dark: bool,
+    border_hex: str | None = None,
+    *,
+    caption_hex: str | None = None,
+) -> None:
+    """Sync Win11 DWM chrome (dark mode, rounded corners, border & caption color).
+
+    Setting ``DWMWA_CAPTION_COLOR`` (35) to ``header_bg`` eliminates the ~6px
+    Windows 11 accent-color strip that DWM otherwise paints across the top
+    non-client frame of ``WS_THICKFRAME & ~WS_CAPTION`` frameless windows.
+    """
     if sys.platform != "win32":
         return
     try:
         window.update_idletasks()
-        hwnd = int(window.wm_frame(), 16)
+        hwnd = _resolve_win32_frame_hwnd(window)
         if not hwnd:
             return
         dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
@@ -1153,20 +1182,338 @@ def _apply_win32_dark_titlebar(window, is_dark: bool, border_hex: str | None = N
             )
             if res == 0:
                 break
-        if border_hex:
-            raw = str(border_hex).lstrip("#")
-            if len(raw) == 6:
-                red, green, blue = (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
-                # DWM expects a COLORREF (0x00BBGGRR), not Tk's #RRGGBB.
-                colorref = ctypes.c_uint32(red | (green << 8) | (blue << 16))
-                fn(
-                    wintypes.HWND(hwnd),
-                    wintypes.DWORD(_DWMWA_BORDER_COLOR),
-                    ctypes.byref(colorref),
-                    ctypes.sizeof(colorref),
-                )
+        corner_pref = ctypes.c_int(_DWMWCP_ROUND)
+        fn(
+            wintypes.HWND(hwnd),
+            wintypes.DWORD(_DWMWA_WINDOW_CORNER_PREFERENCE),
+            ctypes.byref(corner_pref),
+            ctypes.sizeof(corner_pref),
+        )
+        border_ref = _hex_to_colorref(border_hex)
+        if border_ref is not None:
+            fn(
+                wintypes.HWND(hwnd),
+                wintypes.DWORD(_DWMWA_BORDER_COLOR),
+                ctypes.byref(border_ref),
+                ctypes.sizeof(border_ref),
+            )
+        caption_ref = _hex_to_colorref(caption_hex)
+        if caption_ref is not None:
+            fn(
+                wintypes.HWND(hwnd),
+                wintypes.DWORD(_DWMWA_CAPTION_COLOR),
+                ctypes.byref(caption_ref),
+                ctypes.sizeof(caption_ref),
+            )
     except Exception:
         pass
+
+
+def _hex_to_rgba(color_hex: str, alpha: int = 255) -> tuple[int, int, int, int]:
+    raw = str(color_hex or "#000000").strip().lstrip("#")
+    if len(raw) != 6:
+        return (255, 255, 255, max(0, min(255, int(alpha))))
+    return (
+        int(raw[0:2], 16),
+        int(raw[2:4], 16),
+        int(raw[4:6], 16),
+        max(0, min(255, int(alpha))),
+    )
+
+
+def _draw_round_stroke_polyline(
+    draw,
+    pts: Sequence[tuple[float, float]],
+    stroke_w: float,
+    fill_rgba: tuple[int, int, int, int],
+) -> None:
+    """Draw an anti-aliased rounded-cap/rounded-join stroke on a supersampled PIL canvas."""
+    if len(pts) < 2:
+        return
+    r = stroke_w / 2.0
+    w_int = max(1, int(round(stroke_w)))
+    for i in range(len(pts) - 1):
+        x1, y1 = pts[i]
+        x2, y2 = pts[i + 1]
+        draw.line((x1, y1, x2, y2), fill=fill_rgba, width=w_int)
+    for x, y in pts:
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=fill_rgba)
+
+
+def _render_shell_vector_icon_rgba(
+    kind: str,
+    size_px: int,
+    color_hex: str,
+    *,
+    scale: int = 4,
+):
+    """Render a crisp 4x-supersampled PIL RGBA vector icon on a 24x24 viewBox."""
+    if not pil_available() or size_px <= 2:
+        return None
+    from PIL import Image, ImageDraw
+
+    s = max(2, int(scale))
+    side = size_px * s
+    u = side / 24.0
+    rgba = _hex_to_rgba(color_hex, 255)
+    img = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    if kind == "minimize":
+        _draw_round_stroke_polyline(
+            draw,
+            [(4.5 * u, 12.0 * u), (19.5 * u, 12.0 * u)],
+            2.3 * u,
+            rgba,
+        )
+    elif kind == "close":
+        _draw_round_stroke_polyline(
+            draw,
+            [(5.5 * u, 5.5 * u), (18.5 * u, 18.5 * u)],
+            2.3 * u,
+            rgba,
+        )
+        _draw_round_stroke_polyline(
+            draw,
+            [(18.5 * u, 5.5 * u), (5.5 * u, 18.5 * u)],
+            2.3 * u,
+            rgba,
+        )
+    elif kind == "nav_history":
+        # Clean HoYoPlay / Lucide history clock: smooth 305-deg ring + subtle
+        # counterclockwise arrow at top-left + crisp clock hands.
+        cx, cy = 12.3 * u, 12.0 * u
+        radius = 8.1 * u
+        stroke = 2.05 * u
+        arc_pts: list[tuple[float, float]] = []
+        # Sweep clockwise from 205 deg (left-upper) around 360 -> 0 -> 148 deg
+        steps = 64
+        start_deg = 212.0
+        sweep_deg = 308.0
+        for i in range(steps + 1):
+            ang = math.radians(start_deg + sweep_deg * (i / steps))
+            arc_pts.append((cx + radius * math.cos(ang), cy + radius * math.sin(ang)))
+        _draw_round_stroke_polyline(draw, arc_pts, stroke, rgba)
+        # Arrowhead anchored at the start of the arc (top-left)
+        ax, ay = arc_pts[0]
+        _draw_round_stroke_polyline(
+            draw,
+            [(ax - 0.3 * u, ay - 3.3 * u), (ax, ay), (ax + 3.4 * u, ay + 0.5 * u)],
+            2.0 * u,
+            rgba,
+        )
+        # Clock hands (12 o'clock and ~4 o'clock)
+        _draw_round_stroke_polyline(
+            draw,
+            [(cx, cy - 4.4 * u), (cx, cy), (cx + 3.4 * u, cy + 2.0 * u)],
+            2.0 * u,
+            rgba,
+        )
+    elif kind == "nav_profile":
+        # Clean modern person / account silhouette: circular head + smooth shoulder arch.
+        stroke = 2.1 * u
+        hx, hy, hr = 12.0 * u, 7.6 * u, 3.7 * u
+        head_pts: list[tuple[float, float]] = []
+        for i in range(49):
+            ang = math.radians(i * (360.0 / 48.0))
+            head_pts.append((hx + hr * math.cos(ang), hy + hr * math.sin(ang)))
+        _draw_round_stroke_polyline(draw, head_pts, stroke, rgba)
+        # Smooth shoulder dome arch from left to right
+        sh_pts: list[tuple[float, float]] = []
+        sx, sy = 12.0 * u, 20.1 * u
+        rx, ry = 7.4 * u, 5.6 * u
+        for i in range(33):
+            ang = math.radians(188.0 + 164.0 * (i / 32.0))
+            sh_pts.append((sx + rx * math.cos(ang), sy + ry * math.sin(ang)))
+        _draw_round_stroke_polyline(draw, sh_pts, stroke, rgba)
+    elif kind == "nav_settings":
+        # Precision-computed 8-tooth geometric gear with crisp inner bore.
+        cx, cy = 12.0 * u, 12.0 * u
+        r_root = 6.7 * u
+        r_tip = 9.35 * u
+        poly: list[tuple[float, float]] = []
+        teeth = 8
+        step = 360.0 / teeth
+        for k in range(teeth):
+            base = k * step - 90.0
+            for deg_off, rad in (
+                (-14.5, r_root),
+                (-8.5, r_tip),
+                (8.5, r_tip),
+                (14.5, r_root),
+            ):
+                ang = math.radians(base + deg_off)
+                poly.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+        draw.polygon(poly, fill=rgba)
+        # Smooth circular shoulder connecting the tooth roots cleanly
+        draw.ellipse((cx - r_root, cy - r_root, cx + r_root, cy + r_root), fill=rgba)
+        # Punch crisp center hole cleanly to alpha=0
+        r_hole = 3.35 * u
+        hole_mask = Image.new("L", (side, side), 255)
+        hole_draw = ImageDraw.Draw(hole_mask)
+        hole_draw.ellipse((cx - r_hole, cy - r_hole, cx + r_hole, cy + r_hole), fill=0)
+        alpha_band = img.getchannel("A")
+        from PIL import ImageChops
+
+        img.putalpha(ImageChops.multiply(alpha_band, hole_mask))
+
+    return img.resize((size_px, size_px), Image.Resampling.LANCZOS)
+
+
+def _render_window_chrome_btn_photo(
+    master,
+    kind: str,
+    width: int,
+    height: int,
+    *,
+    bg_hex: str,
+    tile_fill: str | None,
+    icon_hex: str,
+    radius: int = 7,
+):
+    """Render a HoYoPlay window control button (minimize/close) at 2x/4x supersampling."""
+    if not pil_available() or width <= 2 or height <= 2:
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+
+        s = 2
+        w2, h2 = width * s, height * s
+        base = Image.new("RGBA", (w2, h2), _hex_to_rgba(bg_hex, 255))
+        if tile_fill:
+            draw = ImageDraw.Draw(base)
+            draw.rounded_rectangle(
+                (0, 0, w2 - 1, h2 - 1),
+                radius=min(radius * s, w2 // 2, h2 // 2),
+                fill=_hex_to_rgba(tile_fill, 255),
+            )
+        icon_size = 13 * s
+        icon_img = _render_shell_vector_icon_rgba(kind, icon_size, icon_hex, scale=2)
+        if icon_img is not None:
+            ox = (w2 - icon_img.width) // 2
+            oy = (h2 - icon_img.height) // 2
+            base.alpha_composite(icon_img, (ox, oy))
+        out = base.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+        return ImageTk.PhotoImage(out, master=master)
+    except Exception:
+        return None
+
+
+def _render_nav_rail_tile_photo(
+    master,
+    kind: str,
+    width: int,
+    height: int,
+    *,
+    bg_hex: str,
+    tile_fill: str | None,
+    tile_border: str | None,
+    icon_hex: str,
+    indicator_hex: str | None,
+    badge_hex: str | None,
+):
+    """Render one complete HoYoPlay Left Rail tile (indicator + rounded tile + 4x icon)."""
+    if not pil_available() or width <= 2 or height <= 2:
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+
+        s = 2
+        w2, h2 = width * s, height * s
+        base = Image.new("RGBA", (w2, h2), _hex_to_rgba(bg_hex, 255))
+        draw = ImageDraw.Draw(base)
+
+        # Rounded 42x42 icon tile centered inside the 64x48 rail slot
+        tile_side = min(42, width - 16, height - 6) * s
+        tx1 = (w2 - tile_side) // 2
+        ty1 = (h2 - tile_side) // 2
+        tx2 = tx1 + tile_side - 1
+        ty2 = ty1 + tile_side - 1
+        if tile_fill:
+            draw.rounded_rectangle(
+                (tx1, ty1, tx2, ty2),
+                radius=11 * s,
+                fill=_hex_to_rgba(tile_fill, 255),
+                outline=_hex_to_rgba(tile_border, 255) if tile_border else None,
+                width=s if tile_border else 0,
+            )
+
+        # Honey-gold active vertical indicator pill anchored cleanly on the left edge
+        if indicator_hex:
+            bar_w = 3 * s
+            bar_h = 20 * s
+            bx1 = 3 * s
+            by1 = (h2 - bar_h) // 2
+            draw.rounded_rectangle(
+                (bx1, by1, bx1 + bar_w, by1 + bar_h),
+                radius=bar_w // 2,
+                fill=_hex_to_rgba(indicator_hex, 255),
+            )
+
+        # 22px crisp vector glyph rendered at 4x (2x canvas * 2x icon scale)
+        icon_img = _render_shell_vector_icon_rgba(kind, 22 * s, icon_hex, scale=2)
+        if icon_img is not None:
+            ox = (w2 - icon_img.width) // 2
+            oy = (h2 - icon_img.height) // 2
+            base.alpha_composite(icon_img, (ox, oy))
+
+        # Optional red update notification dot on top-right of tile
+        if badge_hex:
+            dx = tx2 - 7 * s
+            dy = ty1 + 7 * s
+            r_ring = 5 * s
+            r_dot = 3.5 * s
+            ring_bg = tile_fill or bg_hex
+            draw.ellipse((dx - r_ring, dy - r_ring, dx + r_ring, dy + r_ring), fill=_hex_to_rgba(ring_bg, 255))
+            draw.ellipse((dx - r_dot, dy - r_dot, dx + r_dot, dy + r_dot), fill=_hex_to_rgba(badge_hex, 255))
+
+        out = base.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+        return ImageTk.PhotoImage(out, master=master)
+    except Exception:
+        return None
+
+
+def _render_live_status_pill_photo(
+    master,
+    width: int,
+    height: int,
+    *,
+    bg_hex: str,
+    fill_hex: str,
+    border_hex: str,
+    dot_hex: str,
+):
+    """Render an anti-aliased status pill with a crisp circular status dot & subtle halo."""
+    if not pil_available() or width <= 2 or height <= 2:
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+
+        s = 2
+        w2, h2 = width * s, height * s
+        base = Image.new("RGBA", (w2, h2), _hex_to_rgba(bg_hex, 255))
+        draw = ImageDraw.Draw(base)
+        draw.rounded_rectangle(
+            (0, 0, w2 - 1, h2 - 1),
+            radius=h2 // 2,
+            fill=_hex_to_rgba(fill_hex, 255),
+            outline=_hex_to_rgba(border_hex, 255),
+            width=s,
+        )
+        # Soft halo + sharp circular dot
+        cx = 15 * s
+        cy = h2 // 2
+        overlay = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
+        odraw = ImageDraw.Draw(overlay)
+        r_halo = int(round(6.2 * s))
+        r_dot = int(round(3.8 * s))
+        odraw.ellipse((cx - r_halo, cy - r_halo, cx + r_halo, cy + r_halo), fill=_hex_to_rgba(dot_hex, 58))
+        odraw.ellipse((cx - r_dot, cy - r_dot, cx + r_dot, cy + r_dot), fill=_hex_to_rgba(dot_hex, 255))
+        base.alpha_composite(overlay)
+        out = base.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+        return ImageTk.PhotoImage(out, master=master)
+    except Exception:
+        return None
 
 
 def _render_rounded_photo(
@@ -2554,7 +2901,7 @@ def _build_ui_primitives(tk_mod):
             self.create_oval(tx - 3, cy - 3, tx + 3, cy + 3, fill=p.accent_gold_fg, outline="")
 
     class LiveStatusPill(tk_mod.Canvas):
-        """Top-right rounded pill badge with green/amber/red live status dot."""
+        """Top-right single HoYoPlay rounded pill badge with anti-aliased live status dot."""
 
         def __init__(
             self,
@@ -2569,18 +2916,25 @@ def _build_ui_primitives(tk_mod):
             self._dot_hex = palette.status_red_dot
             self._text = ""
             self._photo = None
-            self._box_h = 30
-            self._box_w = 180
+            self._box_h = 28
+            self._box_w = 148
             bg = parent_bg or palette.header_bg
             super().__init__(master, width=self._box_w, height=self._box_h, bg=bg, bd=0, highlightthickness=0)
 
         def set_status(self, state_key: str, dot_hex: str, text: str) -> None:
+            if (
+                state_key == self._state_key
+                and dot_hex == self._dot_hex
+                and text == self._text
+                and self._photo is not None
+            ):
+                return
             self._state_key = state_key
             self._dot_hex = dot_hex
             self._text = text
             tw = _measure_text_px(self, text, self._palette.font_family, 9, bold=True)
-            self._box_w = max(144, tw + 44)
-            super().configure(width=self._box_w)
+            self._box_w = max(124, tw + 40)
+            super().configure(width=self._box_w, height=self._box_h)
             self._redraw()
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
@@ -2602,17 +2956,249 @@ def _build_ui_primitives(tk_mod):
                 fill, border, fg = p.status_red_bg, p.status_red_border, p.status_red_fg
 
             self.delete("all")
-            self._photo = _render_rounded_photo(
-                self, w, h, h // 2, fill=fill, outline=border, bg_fill=parent_bg, outline_width=1,
+            self._photo = _render_live_status_pill_photo(
+                self, w, h, bg_hex=parent_bg, fill_hex=fill, border_hex=border, dot_hex=self._dot_hex,
             )
             if self._photo is not None:
                 self.create_image(0, 0, anchor="nw", image=self._photo)
             else:
                 _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, h / 2, fill=fill, outline=border)
+                cy = h / 2.0
+                self.create_oval(11, cy - 4.0, 19, cy + 4.0, fill=self._dot_hex, outline="")
 
-            cy = h / 2.0
-            self.create_oval(12, cy - 4.5, 21, cy + 4.5, fill=self._dot_hex, outline="")
-            self.create_text(28, cy, text=self._text, anchor="w", fill=fg, font=(p.font_family, 9, "bold"))
+            self.create_text(27, h / 2.0, text=self._text, anchor="w", fill=fg, font=(p.font_family, 9, "bold"))
+
+    class WindowChromeButton(tk_mod.Canvas):
+        """HoYoPlay frameless window control button (minimize / close) with supersampled icon."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            kind: str,
+            command: Callable[[], None] | None = None,
+            palette: ManagerPalette,
+            parent_bg: str | None = None,
+            width: int = 36,
+            height: int = 28,
+        ) -> None:
+            self._kind = kind
+            self._command = command
+            self._palette = palette
+            self._parent_bg = parent_bg
+            self._width = width
+            self._height = height
+            self._hovered = False
+            self._pressed = False
+            self._photo = None
+            bg = parent_bg or palette.header_bg
+            super().__init__(
+                master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+            )
+            self.bind("<Enter>", self._on_enter)
+            self.bind("<Leave>", self._on_leave)
+            self.bind("<ButtonPress-1>", self._on_press)
+            self.bind("<ButtonRelease-1>", self._on_release)
+            self._redraw()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            if parent_bg is not None:
+                self._parent_bg = parent_bg
+            super().configure(bg=self._parent_bg or palette.header_bg)
+            self._redraw()
+
+        def _colors(self) -> tuple[str | None, str]:
+            p = self._palette
+            if self._kind == "close":
+                if self._pressed:
+                    return ("#A63A3A", "#FFFFFF")
+                if self._hovered:
+                    return ("#C94A4A" if p.is_dark else "#DC4C4C", "#FFFFFF")
+                return (None, p.fg_secondary)
+            if self._pressed:
+                return (p.card_alt, p.fg)
+            if self._hovered:
+                return (p.pill_hover, p.fg)
+            return (None, p.fg_secondary)
+
+        def _redraw(self) -> None:
+            p = self._palette
+            w, h = self._width, self._height
+            bg = self._parent_bg or p.header_bg
+            tile_fill, icon_hex = self._colors()
+            self.delete("all")
+            self._photo = _render_window_chrome_btn_photo(
+                self, self._kind, w, h, bg_hex=bg, tile_fill=tile_fill, icon_hex=icon_hex, radius=7,
+            )
+            if self._photo is not None:
+                self.create_image(0, 0, anchor="nw", image=self._photo)
+            else:
+                if tile_fill:
+                    _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 7, fill=tile_fill)
+                cx, cy = w / 2.0, h / 2.0
+                if self._kind == "close":
+                    self.create_line(cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5, fill=icon_hex, width=1.6)
+                    self.create_line(cx + 4.5, cy - 4.5, cx - 4.5, cy + 4.5, fill=icon_hex, width=1.6)
+                else:
+                    self.create_line(cx - 5.0, cy, cx + 5.0, cy, fill=icon_hex, width=1.6)
+
+        def _on_enter(self, _e=None) -> None:
+            self._hovered = True
+            self._redraw()
+
+        def _on_leave(self, _e=None) -> None:
+            self._hovered = False
+            self._pressed = False
+            self._redraw()
+
+        def _on_press(self, _e=None) -> None:
+            self._pressed = True
+            self._redraw()
+
+        def _on_release(self, event=None) -> None:
+            was_pressed = self._pressed
+            self._pressed = False
+            self._redraw()
+            if not was_pressed or self._command is None:
+                return
+            if event is None or (0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height()):
+                self._command()
+
+    class NavRailButton(tk_mod.Canvas):
+        """HoYoPlay Left Navigation Rail rounded icon tile with active gold indicator."""
+
+        def __init__(
+            self,
+            master,
+            *,
+            icon_kind: str,
+            label: str,
+            command: Callable[[], None] | None = None,
+            on_hover: Callable[[bool], None] | None = None,
+            palette: ManagerPalette,
+            width: int = 64,
+            height: int = 48,
+        ) -> None:
+            self._icon_kind = icon_kind
+            self._label = label
+            self._command = command
+            self._on_hover = on_hover
+            self._palette = palette
+            self._width = width
+            self._height = height
+            self._active = False
+            self._hovered = False
+            self._badge = False
+            self._photo = None
+            super().__init__(
+                master,
+                width=width,
+                height=height,
+                bg=palette.rail_bg,
+                bd=0,
+                highlightthickness=0,
+                cursor="hand2",
+                takefocus=True,
+            )
+            self.bind("<Enter>", self._handle_enter)
+            self.bind("<Leave>", self._handle_leave)
+            self.bind("<ButtonPress-1>", self._handle_press)
+            self.bind("<ButtonRelease-1>", self._handle_release)
+            self.bind("<Return>", self._handle_activate)
+            self.bind("<space>", self._handle_activate)
+            self._redraw()
+
+        @property
+        def label(self) -> str:
+            return self._label
+
+        def set_active(self, active: bool) -> None:
+            flag = bool(active)
+            if flag != self._active:
+                self._active = flag
+                self._redraw()
+
+        def set_badge(self, visible: bool) -> None:
+            flag = bool(visible)
+            if flag != self._badge:
+                self._badge = flag
+                self._redraw()
+
+        def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
+            self._palette = palette
+            super().configure(bg=parent_bg or palette.rail_bg)
+            self._redraw()
+
+        def _redraw(self) -> None:
+            p = self._palette
+            w, h = self._width, self._height
+            if self._active:
+                tile_fill = p.rail_active_bg
+                tile_border = p.rail_active_border
+                icon_hex = p.rail_active_fg
+                indicator_hex = p.accent_gold
+            elif self._hovered:
+                tile_fill = p.rail_hover_bg
+                tile_border = None
+                icon_hex = p.fg
+                indicator_hex = None
+            else:
+                tile_fill = None
+                tile_border = None
+                icon_hex = p.rail_icon_fg
+                indicator_hex = None
+
+            badge_hex = p.status_red_dot if self._badge else None
+            self.delete("all")
+            self._photo = _render_nav_rail_tile_photo(
+                self,
+                self._icon_kind,
+                w,
+                h,
+                bg_hex=p.rail_bg,
+                tile_fill=tile_fill,
+                tile_border=tile_border,
+                icon_hex=icon_hex,
+                indicator_hex=indicator_hex,
+                badge_hex=badge_hex,
+            )
+            if self._photo is not None:
+                self.create_image(0, 0, anchor="nw", image=self._photo)
+            else:
+                if tile_fill:
+                    _draw_canvas_rounded_box(self, 11, 3, w - 11, h - 3, 11, fill=tile_fill, outline=tile_border or "")
+                if indicator_hex:
+                    self.create_rectangle(3, 14, 6, h - 14, fill=indicator_hex, outline="")
+                fallback_glyph = {"nav_history": "H", "nav_profile": "P", "nav_settings": "S"}.get(self._icon_kind, "•")
+                self.create_text(w / 2.0, h / 2.0, text=fallback_glyph, fill=icon_hex, font=(p.font_family, 11, "bold"))
+
+        def _handle_enter(self, _e=None) -> None:
+            self._hovered = True
+            self._redraw()
+            if self._on_hover is not None:
+                self._on_hover(True)
+
+        def _handle_leave(self, _e=None) -> None:
+            self._hovered = False
+            self._redraw()
+            if self._on_hover is not None:
+                self._on_hover(False)
+
+        def _handle_press(self, _e=None) -> None:
+            if self._on_hover is not None:
+                self._on_hover(False)
+
+        def _handle_release(self, event=None) -> None:
+            if event is not None:
+                if not (0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height()):
+                    return
+            if self._command is not None:
+                self._command()
+
+        def _handle_activate(self, _e=None) -> None:
+            if self._command is not None:
+                self._command()
 
     class SegmentedTabBar(tk_mod.Frame):
         """Cozy segmented pill tab bar + stacked content container (ttk.Notebook-compatible API)."""
@@ -2909,6 +3495,8 @@ def _build_ui_primitives(tk_mod):
         "CozySlider": CozySlider,
         "CozyProgressBar": CozyProgressBar,
         "LiveStatusPill": LiveStatusPill,
+        "WindowChromeButton": WindowChromeButton,
+        "NavRailButton": NavRailButton,
         "SegmentedTabBar": SegmentedTabBar,
     }
 
@@ -3187,7 +3775,12 @@ class PepHudManagerWindow:
         self.refresh_history()
         _apply_win32_frameless_chrome(self.window)
         self._fit_initial_window_geometry()
-        _apply_win32_dark_titlebar(self.window, self._palette.is_dark, self._palette.window_bg)
+        _apply_win32_dark_titlebar(
+            self.window,
+            self._palette.is_dark,
+            self._palette.window_border,
+            caption_hex=self._palette.header_bg,
+        )
         self._apply_window_icons()
         try:
             self._last_window_size = (int(self.window.winfo_width()), int(self.window.winfo_height()))
@@ -3328,6 +3921,7 @@ class PepHudManagerWindow:
     def _build_ui(self) -> None:
         tk = self._tk
         p = self._palette = resolve_manager_palette(self.theme)
+        self._hide_main_nav_tooltip()
 
         for child in list(self.window.winfo_children()):
             # Keep floating tray popup alive only if destroyed/rebuilt cleanly
@@ -3348,15 +3942,18 @@ class PepHudManagerWindow:
         self.window.title(self._t("app.name"))
         self.window.configure(bg=p.window_bg)
 
-        # Top header bar (subtle lifted surface)
+        # Top HoYoPlay Titlebar: [Logo A1] PEP HUD left; single live status pill
+        # + crisp Minimize / Close vector icon buttons right.
+        # On Win11 DWM paints the ~6px top resize strip in header_bg via
+        # DWMWA_CAPTION_COLOR, so pady=(3, 9) vertically centers the header row.
         self._header_bar = tk.Frame(self.window, bg=p.header_bg, bd=0, highlightthickness=0)
-        self._header_bar.pack(fill="x")
-        header_inner = tk.Frame(self._header_bar, bg=p.header_bg, bd=0, highlightthickness=0)
-        header_inner.pack(fill="x", padx=20, pady=(8, 8))
+        self._header_bar.pack(side="top", fill="x")
+        self._header_inner = tk.Frame(self._header_bar, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._header_inner.pack(fill="x", padx=(14, 10), pady=(3, 9))
 
-        # Brand left: clean Logo A1 + "PEP HUD" (no version pill on header)
-        brand_row = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
-        brand_row.pack(side="left")
+        # Brand left: crisp Logo A1 (26x26) + "PEP HUD" (never show version in title/header)
+        self._brand_row = tk.Frame(self._header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._brand_row.pack(side="left", anchor="center")
 
         emblem_path = resolve_branding_logo(self._asset_root) or resolve_entity_icon(
             self._asset_root, asset_key="icon:fish:41001"
@@ -3366,79 +3963,79 @@ class PepHudManagerWindow:
                 from PIL import Image, ImageTk
 
                 with Image.open(emblem_path) as raw_logo:
-                    resized_logo = raw_logo.convert("RGBA").resize((38, 38), Image.Resampling.LANCZOS)
+                    resized_logo = raw_logo.convert("RGBA").resize((26, 26), Image.Resampling.LANCZOS)
                     self._emblem_photo = ImageTk.PhotoImage(resized_logo, master=self.window)
             except Exception:
                 try:
                     img = tk.PhotoImage(master=self.window, file=str(emblem_path))
-                    if max(img.width(), img.height()) > 38:
-                        img = img.subsample(max(1, (max(img.width(), img.height()) + 37) // 38))
+                    if max(img.width(), img.height()) > 26:
+                        img = img.subsample(max(1, (max(img.width(), img.height()) + 25) // 26))
                     self._emblem_photo = img
                 except (tk.TclError, OSError):
                     self._emblem_photo = None
         self._brand_emblem_lbl = None
         if self._emblem_photo is not None:
-            self._brand_emblem_lbl = tk.Label(brand_row, image=self._emblem_photo, bg=p.header_bg, bd=0)
-            self._brand_emblem_lbl.pack(side="left", padx=(0, 10))
+            self._brand_emblem_lbl = tk.Label(
+                self._brand_row, image=self._emblem_photo, bg=p.header_bg, bd=0, highlightthickness=0,
+            )
+            self._brand_emblem_lbl.pack(side="left", padx=(0, 9), anchor="center")
 
         self._brand_title_lbl = tk.Label(
-            brand_row,
+            self._brand_row,
             text=self._t("app.name"),
             bg=p.header_bg,
             fg=p.fg,
-            font=(p.font_family, 15, "bold"),
+            font=(p.font_family, 12, "bold"),
         )
-        self._brand_title_lbl.pack(side="left")
-        # The brand now lives in the left rail. Keep these widgets alive for
-        # theme/rebuild compatibility, but do not render a duplicate header logo.
-        brand_row.pack_forget()
+        self._brand_title_lbl.pack(side="left", anchor="center")
 
-        # Top-Right: Live Status Pill + Minimize/Close frameless chrome controls
-        right_chrome = tk.Frame(header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
-        right_chrome.pack(side="right")
-
-        status_col = tk.Frame(right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
-        status_col.pack(side="left", padx=(0, 12))
+        # Top-Right: Single Live Status Pill + hairline separator + Minimize/Close buttons
+        self._right_chrome = tk.Frame(self._header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._right_chrome.pack(side="right", anchor="center")
 
         self.live_status_pill = self._ui["LiveStatusPill"](
-            status_col, palette=p, parent_bg=p.header_bg,
+            self._right_chrome, palette=p, parent_bg=p.header_bg,
         )
-        self.live_status_pill.pack(side="left", anchor="center")
+        self.live_status_pill.pack(side="left", anchor="center", padx=(0, 12))
         self._themed_controls.append(self.live_status_pill)
 
-        self._overlay_state_lbl = tk.Label(
-            status_col,
-            textvariable=self._overlay_pill_var,
-            bg=p.header_bg,
-            fg=p.muted,
-            font=(p.font_family, 8),
+        self._header_ctrl_sep = tk.Frame(
+            self._right_chrome, bg=p.divider, width=1, height=16, bd=0, highlightthickness=0,
         )
-        self._overlay_state_lbl.pack(side="left", padx=(8, 0), anchor="center")
+        self._header_ctrl_sep.pack(side="left", anchor="center", padx=(0, 10))
+        self._header_ctrl_sep.pack_propagate(False)
 
-        win_ctrl_row = tk.Frame(right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
-        win_ctrl_row.pack(side="right", anchor="center")
-        self.minimize_btn = tk.Label(
-            win_ctrl_row, text="—", bg=p.header_bg, fg=p.fg_secondary,
-            font=(p.font_family, 10, "bold"), width=3, height=1, cursor="hand2",
+        self._win_ctrl_row = tk.Frame(self._right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._win_ctrl_row.pack(side="right", anchor="center")
+
+        self.minimize_btn = self._ui["WindowChromeButton"](
+            self._win_ctrl_row,
+            kind="minimize",
+            command=self.minimize_window,
+            palette=p,
+            parent_bg=p.header_bg,
+            width=36,
+            height=28,
         )
-        self.minimize_btn.pack(side="left", padx=(0, 2))
-        self.minimize_btn.bind("<ButtonRelease-1>", lambda _e: self.minimize_window())
-        self.minimize_btn.bind("<Enter>", lambda _e: self.minimize_btn.configure(bg=self._palette.pill_hover, fg=self._palette.fg))
-        self.minimize_btn.bind("<Leave>", lambda _e: self.minimize_btn.configure(bg=self._palette.header_bg, fg=self._palette.fg_secondary))
+        self.minimize_btn.pack(side="left", padx=(0, 4))
+        self._themed_controls.append(self.minimize_btn)
 
-        self.close_btn = tk.Label(
-            win_ctrl_row, text="✕", bg=p.header_bg, fg=p.fg_secondary,
-            font=(p.font_family, 10, "bold"), width=3, height=1, cursor="hand2",
+        self.close_btn = self._ui["WindowChromeButton"](
+            self._win_ctrl_row,
+            kind="close",
+            command=self.handle_close_button,
+            palette=p,
+            parent_bg=p.header_bg,
+            width=36,
+            height=28,
         )
         self.close_btn.pack(side="left")
-        self.close_btn.bind("<ButtonRelease-1>", lambda _e: self.handle_close_button())
-        self.close_btn.bind("<Enter>", lambda _e: self.close_btn.configure(bg="#b84a42", fg="#ffffff"))
-        self.close_btn.bind("<Leave>", lambda _e: self.close_btn.configure(bg=self._palette.header_bg, fg=self._palette.fg_secondary))
+        self._themed_controls.append(self.close_btn)
 
-        # Bind smooth click-drag movement onto the single custom header bar
+        # Bind smooth Win32 SetWindowPos(SWP_NOSIZE) click-drag onto header chrome
         drag_targets = [
-            self._header_bar, header_inner, brand_row, self._brand_title_lbl,
-            right_chrome, status_col, self.live_status_pill, self._overlay_state_lbl,
+            self._header_bar, self._header_inner, self._brand_row, self._brand_title_lbl,
+            self._right_chrome, self.live_status_pill, self._header_ctrl_sep,
         ]
         if self._brand_emblem_lbl is not None:
             drag_targets.append(self._brand_emblem_lbl)
@@ -3447,21 +4044,70 @@ class PepHudManagerWindow:
             drag_w.bind("<B1-Motion>", self._on_header_drag_move)
             drag_w.bind("<ButtonRelease-1>", self._on_header_drag_end)
 
-        # Crisp 1px header divider
+        # Hairline 1px header divider spanning edge-to-edge
         self._header_divider = tk.Frame(self.window, bg=p.divider, height=1, bd=0, highlightthickness=0)
-        self._header_divider.pack(fill="x")
+        self._header_divider.pack(side="top", fill="x")
+
+        # Edge-to-edge body shell: Left Navigation Rail (full height from Header
+        # down to bottom window edge) + 1px hairline divider + Right Main Column.
+        self._body_shell = tk.Frame(self.window, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._body_shell.pack(side="top", fill="both", expand=True)
+
+        self._main_nav_items: dict[int, Any] = {}
+        self._main_nav_badges: dict[int, bool] = {}
+        self._main_nav_tooltip = None
+        self._main_nav_rail = tk.Frame(
+            self._body_shell, bg=p.rail_bg, width=64, bd=0, highlightthickness=0,
+        )
+        self._main_nav_rail.pack(side="left", fill="y")
+        self._main_nav_rail.pack_propagate(False)
+
+        self._rail_top = tk.Frame(self._main_nav_rail, bg=p.rail_bg, bd=0, highlightthickness=0)
+        self._rail_top.pack(side="top", fill="x", pady=(12, 0))
+        self._rail_spacer = tk.Frame(self._main_nav_rail, bg=p.rail_bg, bd=0, highlightthickness=0)
+        self._rail_spacer.pack(side="top", fill="both", expand=True)
+        self._rail_bottom = tk.Frame(self._main_nav_rail, bg=p.rail_bg, bd=0, highlightthickness=0)
+        self._rail_bottom.pack(side="bottom", fill="x", pady=(0, 12))
+
+        def _add_main_nav(parent, index: int, icon_kind: str, label: str) -> None:
+            btn = self._ui["NavRailButton"](
+                parent,
+                icon_kind=icon_kind,
+                label=label,
+                command=lambda i=index: self.notebook.select(i),
+                on_hover=lambda entering, i=index: self._set_main_nav_hover(i, entering),
+                palette=p,
+                width=64,
+                height=48,
+            )
+            btn.pack(fill="x", pady=3)
+            self._main_nav_items[index] = btn
+            self._themed_controls.append(btn)
+
+        # Primary work surface (History) at top; Profiles & Settings anchored at bottom.
+        _add_main_nav(self._rail_top, 1, "nav_history", self._t("tabs.history"))
+        _add_main_nav(self._rail_bottom, 0, "nav_profile", self._t("tabs.profiles"))
+        _add_main_nav(self._rail_bottom, 2, "nav_settings", self._t("tabs.settings"))
+
+        # Crisp 1px vertical hairline separating Left Rail from main workspace
+        self._rail_divider = tk.Frame(self._body_shell, bg=p.divider, width=1, bd=0, highlightthickness=0)
+        self._rail_divider.pack(side="left", fill="y")
+
+        # Right main column: Footer anchored at bottom + tabbed workspace filling top
+        self._main_column = tk.Frame(self._body_shell, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._main_column.pack(side="left", fill="both", expand=True)
 
         # Footer CTA bar packed FIRST at side="bottom" so it is NEVER clipped by tables
-        self._footer = tk.Frame(self.window, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._footer = tk.Frame(self._main_column, bg=p.header_bg, bd=0, highlightthickness=0)
         self._footer.pack(side="bottom", fill="x")
-        self._footer_divider = tk.Frame(self.window, bg=p.divider, height=1, bd=0, highlightthickness=0)
+        self._footer_divider = tk.Frame(self._main_column, bg=p.divider, height=1, bd=0, highlightthickness=0)
         self._footer_divider.pack(side="bottom", fill="x")
-        footer_inner = tk.Frame(self._footer, bg=p.header_bg, bd=0, highlightthickness=0)
-        footer_inner.pack(fill="x", padx=20, pady=10)
+        self._footer_inner = tk.Frame(self._footer, bg=p.header_bg, bd=0, highlightthickness=0)
+        self._footer_inner.pack(fill="x", padx=18, pady=10)
 
         overlay_on = bool(self._overlay_running_fn())
         self.overlay_toggle_btn = self._ui["CozyCapsuleButton"](
-            footer_inner,
+            self._footer_inner,
             text=self._t("controls.stop_overlay" if overlay_on else "controls.start_overlay"),
             command=self.stop_overlay if overlay_on else self.start_overlay,
             palette=p,
@@ -3478,7 +4124,7 @@ class PepHudManagerWindow:
         self._themed_controls.append(self.overlay_toggle_btn)
 
         self._footer_status_lbl = tk.Label(
-            footer_inner,
+            self._footer_inner,
             textvariable=self._status_bar_var,
             bg=p.header_bg,
             fg=p.muted,
@@ -3488,7 +4134,7 @@ class PepHudManagerWindow:
         self._footer_status_lbl.pack(side="left", fill="x", expand=True)
 
         self._footer_watermark_lbl = tk.Label(
-            footer_inner,
+            self._footer_inner,
             text=f"v{APP_VERSION} · © 2026 LongLeo",
             bg=p.header_bg,
             fg=p.muted,
@@ -3497,59 +4143,12 @@ class PepHudManagerWindow:
         )
         self._footer_watermark_lbl.pack(side="right", padx=(12, 0))
 
-        # Main workspace area fills exact remaining height between header and footer
-        self._container = tk.Frame(self.window, bg=p.window_bg, bd=0, highlightthickness=0)
-        self._container.pack(side="top", fill="both", expand=True, padx=20, pady=(12, 10))
-
-        # Compact left navigation rail: the content area stays clean while the
-        # two frequent utility destinations (Profile / Settings) remain at the
-        # bottom, close to the user's thumb/mouse travel path.
-        self._main_nav_items: dict[int, tuple[Any, Any, str]] = {}
-        self._main_nav_badges: dict[int, Any] = {}
-        self._main_nav_tooltip = None
-        self._main_nav_rail = tk.Frame(
-            self._container, bg=p.header_bg, width=68, bd=0, highlightthickness=0,
-        )
-        self._main_nav_rail.pack(side="left", fill="y", padx=(0, 12))
-        self._main_nav_rail.pack_propagate(False)
-
-        rail_logo = tk.Frame(self._main_nav_rail, bg=p.header_bg, height=58, bd=0, highlightthickness=0)
-        rail_logo.pack(fill="x", pady=(2, 10))
-        rail_logo.pack_propagate(False)
-        if self._emblem_photo is not None:
-            tk.Label(rail_logo, image=self._emblem_photo, bg=p.header_bg, bd=0).pack(expand=True)
-
-        rail_middle = tk.Frame(self._main_nav_rail, bg=p.header_bg, bd=0, highlightthickness=0)
-        rail_middle.pack(fill="both", expand=True)
-        rail_bottom = tk.Frame(self._main_nav_rail, bg=p.header_bg, bd=0, highlightthickness=0)
-        rail_bottom.pack(fill="x", pady=(8, 2))
-
-        def _add_main_nav(parent, index: int, icon: str, label: str) -> None:
-            row = tk.Frame(parent, bg=p.header_bg, height=46, bd=0, highlightthickness=0)
-            row.pack(fill="x", pady=3)
-            row.pack_propagate(False)
-            marker = tk.Frame(row, bg=p.header_bg, width=3, bd=0, highlightthickness=0)
-            marker.pack(side="left", fill="y", pady=8)
-            icon_lbl = tk.Label(
-                row, text=icon, bg=p.header_bg, fg=p.fg_secondary,
-                font=(p.font_family, 17, "bold"), cursor="hand2", takefocus=True,
-            )
-            icon_lbl.pack(fill="both", expand=True)
-            self._main_nav_items[index] = (row, marker, label)
-            for widget in (row, marker, icon_lbl):
-                widget.bind("<ButtonRelease-1>", lambda _e, i=index: self.notebook.select(i))
-                widget.bind("<Return>", lambda _e, i=index: self.notebook.select(i))
-                widget.bind("<space>", lambda _e, i=index: self.notebook.select(i))
-                widget.bind("<Enter>", lambda _e, i=index: self._set_main_nav_hover(i, True))
-                widget.bind("<Leave>", lambda _e, i=index: self._set_main_nav_hover(i, False))
-
-        # History is the primary work surface; profile and settings stay at the bottom.
-        _add_main_nav(rail_middle, 1, "◷", self._t("tabs.history"))
-        _add_main_nav(rail_bottom, 0, "◉", self._t("tabs.profiles"))
-        _add_main_nav(rail_bottom, 2, "⚙", self._t("tabs.settings"))
+        # Main workspace area fills exact remaining space inside main column
+        self._container = tk.Frame(self._main_column, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._container.pack(side="top", fill="both", expand=True, padx=18, pady=(14, 12))
 
         # Keep the existing notebook API for internal navigation and tests, but
-        # hide its horizontal tab strip; the rail above is the only main nav.
+        # hide its horizontal tab strip; the edge-to-edge rail is the single main nav.
         self.notebook = self._ui["SegmentedTabBar"](
             self._container, palette=p, parent_bg=p.window_bg,
             on_change=lambda _idx: self._refresh_main_nav_styles(),
@@ -3571,37 +4170,82 @@ class PepHudManagerWindow:
         self._build_settings_tab()
         self._refresh_main_nav_styles()
 
-    def _set_main_nav_hover(self, index: int, entering: bool) -> None:
-        item = getattr(self, "_main_nav_items", {}).get(index)
-        if item is None or self.notebook.index(self.notebook.select()) == index:
+    def _show_main_nav_tooltip(self, index: int) -> None:
+        self._hide_main_nav_tooltip()
+        if self._closed or self._hidden_to_tray:
             return
-        row, marker, _label = item
-        bg = self._palette.card_hover if entering else self._palette.header_bg
-        row.configure(bg=bg)
-        marker.configure(bg=bg)
-        for child in row.winfo_children():
+        btn = getattr(self, "_main_nav_items", {}).get(index)
+        if btn is None:
+            return
+        try:
+            if not btn.winfo_exists() or not btn.winfo_ismapped():
+                return
+            label_text = str(btn.label or "").strip()
+            if not label_text:
+                return
+            p = self._palette
+            tk = self._tk
+            tip = tk.Toplevel(self.window)
+            tip.withdraw()
+            tip.overrideredirect(True)
+            tip.attributes("-topmost", True)
+            tip.configure(bg=p.popup_border)
+            inner = tk.Frame(tip, bg=p.popup_bg, bd=0, highlightthickness=0)
+            inner.pack(padx=1, pady=1)
+            lbl = tk.Label(
+                inner,
+                text=label_text,
+                bg=p.popup_bg,
+                fg=p.fg,
+                font=(p.font_family, 9, "bold"),
+                padx=10,
+                pady=5,
+            )
+            lbl.pack()
+            tip.update_idletasks()
+            tw = max(40, int(tip.winfo_reqwidth()))
+            th = max(24, int(tip.winfo_reqheight()))
+            rx = int(btn.winfo_rootx()) + int(btn.winfo_width()) + 6
+            ry = int(btn.winfo_rooty()) + (int(btn.winfo_height()) - th) // 2
+            tip.geometry(f"{tw}x{th}+{rx}+{ry}")
+            tip.deiconify()
+            self._main_nav_tooltip = tip
+        except Exception:
+            self._hide_main_nav_tooltip()
+
+    def _hide_main_nav_tooltip(self) -> None:
+        tip = getattr(self, "_main_nav_tooltip", None)
+        self._main_nav_tooltip = None
+        if tip is not None:
             try:
-                child.configure(bg=bg)
+                tip.destroy()
             except Exception:
                 pass
 
+    def _set_main_nav_hover(self, index: int, entering: bool) -> None:
+        if entering:
+            self._show_main_nav_tooltip(index)
+        else:
+            self._hide_main_nav_tooltip()
+
     def _refresh_main_nav_styles(self) -> None:
         active = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
-        p = self._palette
-        for index, (row, marker, _label) in getattr(self, "_main_nav_items", {}).items():
-            selected = index == active
-            bg = p.card_alt if selected else p.header_bg
-            row.configure(bg=bg)
-            marker.configure(bg=p.accent_gold if selected else bg)
-            for child in row.winfo_children():
-                try:
-                    child.configure(bg=bg, fg=p.accent_gold if selected else p.fg_secondary)
-                except Exception:
-                    pass
+        for index, btn in getattr(self, "_main_nav_items", {}).items():
+            try:
+                btn.set_active(index == active)
+                btn.set_badge(bool(self._main_nav_badges.get(index, False)))
+            except Exception:
+                pass
 
     def _set_main_nav_badge(self, index: int, visible: bool) -> None:
-        # Reserved for a small update dot without reintroducing a text tab bar.
-        self._main_nav_badges[index] = bool(visible)
+        flag = bool(visible)
+        self._main_nav_badges[index] = flag
+        btn = getattr(self, "_main_nav_items", {}).get(index)
+        if btn is not None:
+            try:
+                btn.set_badge(flag)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     # Tab 1 — Profiles
@@ -4306,8 +4950,8 @@ class PepHudManagerWindow:
         heading = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
         heading.pack(fill="x", pady=(0, 12))
 
-        heading_left = tk.Frame(heading, bg=p.window_bg, width=212, bd=0, highlightthickness=0)
-        heading_left.pack(side="left", fill="y", padx=(0, 12))
+        heading_left = tk.Frame(heading, bg=p.window_bg, width=238, bd=0, highlightthickness=0)
+        heading_left.pack(side="left", fill="y", padx=(0, 14))
         heading_left.pack_propagate(False)
         tk.Label(
             heading_left,
@@ -4351,17 +4995,18 @@ class PepHudManagerWindow:
             width=24,
             height=32,
         )
-        self.settings_search_entry.pack(side="right", padx=(12, 0))
+        self.settings_search_entry.configure(width=210)
+        self.settings_search_entry.pack(side="right", padx=(12, 0), anchor="center")
         self.settings_search_entry.entry.bind("<KeyRelease>", self._on_settings_search_changed, add="+")
         self._themed_controls.append(self.settings_search_entry)
 
         split = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
         split.pack(fill="both", expand=True)
 
-        # Left HoYoPlay Sub-Nav Card (212px fixed)
+        # Left HoYoPlay Sub-Nav Card (238px fixed, aligned with Settings header)
         nav_card = self._ui["RoundedCard"](split, palette=p, parent_bg=p.window_bg, padx=8, pady=10)
-        nav_card.pack(side="left", fill="y", padx=(0, 12))
-        nav_card.configure(width=212)
+        nav_card.pack(side="left", fill="y", padx=(0, 14))
+        nav_card.configure(width=238)
         nav_card.pack_propagate(False)
         self._themed_cards.append(nav_card)
 
@@ -4375,11 +5020,11 @@ class PepHudManagerWindow:
             ("about", "entity:icon:insects:44052", self._t("settings.nav_about")),
         )
         for sec_key, sec_icon, sec_title in nav_items:
-            row = tk.Frame(nav_card.body, bg=p.card_bg, height=38, bd=0, highlightthickness=0, cursor="hand2")
+            row = tk.Frame(nav_card.body, bg=p.card_bg, height=40, bd=0, highlightthickness=0, cursor="hand2")
             row.pack(fill="x", pady=2)
             row.pack_propagate(False)
-            bar = tk.Frame(row, bg=p.card_bg, width=4, bd=0, highlightthickness=0)
-            bar.pack(side="left", fill="y", pady=6)
+            bar = tk.Frame(row, bg=p.card_bg, width=3, bd=0, highlightthickness=0)
+            bar.pack(side="left", fill="y", pady=8)
             icon_photo = self._get_icon_photo(sec_icon, 20)
             lbl = tk.Label(
                 row,
@@ -4395,8 +5040,8 @@ class PepHudManagerWindow:
             )
             lbl._icon_photo = icon_photo
             lbl.pack(side="left", fill="both", expand=True)
-            dot = tk.Canvas(row, width=14, height=14, bg=p.card_bg, bd=0, highlightthickness=0)
-            dot.pack(side="right", padx=(0, 8))
+            dot = tk.Canvas(row, width=10, height=10, bg=p.card_bg, bd=0, highlightthickness=0)
+            dot.pack(side="right", padx=(0, 4))
             self._settings_nav_rows[sec_key] = (row, bar, lbl, dot)
             self._settings_nav_labels[sec_key] = sec_title
             for w in (row, bar, lbl, dot):
@@ -5911,7 +6556,7 @@ class PepHudManagerWindow:
         close_btn.pack(side="right")
 
         dlg.bind("<Escape>", lambda _e: self._close_donate_dialog())
-        _apply_win32_dark_titlebar(dlg, p.is_dark)
+        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
         dlg.update_idletasks()
         dw, dh = max(540, dlg.winfo_reqwidth()), max(410, dlg.winfo_reqheight())
         try:
@@ -6003,7 +6648,7 @@ class PepHudManagerWindow:
             dot.configure(bg=bg)
             dot.delete("all")
             if key == "updates" and has_upd:
-                dot.create_oval(3, 3, 11, 11, fill=p.status_red_dot, outline="")
+                dot.create_oval(2, 2, 8, 8, fill=p.status_red_dot, outline="")
 
     # ------------------------------------------------------------------
     # Live Theme Styling (Zero White-Box Hover Glare)
@@ -6012,7 +6657,7 @@ class PepHudManagerWindow:
     def _apply_theme_styles(self) -> None:
         p = self._palette = resolve_manager_palette(self.theme)
         s = self._style
-        _apply_win32_dark_titlebar(self.window, p.is_dark, p.window_bg)
+        _apply_win32_dark_titlebar(self.window, p.is_dark, p.window_border, caption_hex=p.header_bg)
         self.window.configure(bg=p.window_bg)
 
         # Configure ttk.Treeview + slim arrowless dark/light scrollbar
@@ -6093,24 +6738,41 @@ class PepHudManagerWindow:
         # Re-theme top-level chrome & custom widgets
         if hasattr(self, "_header_bar"):
             self._header_bar.configure(bg=p.header_bg)
+            if hasattr(self, "_header_inner"):
+                self._header_inner.configure(bg=p.header_bg)
+            if hasattr(self, "_brand_row"):
+                self._brand_row.configure(bg=p.header_bg)
+            if hasattr(self, "_right_chrome"):
+                self._right_chrome.configure(bg=p.header_bg)
+            if hasattr(self, "_header_ctrl_sep"):
+                self._header_ctrl_sep.configure(bg=p.divider)
+            if hasattr(self, "_win_ctrl_row"):
+                self._win_ctrl_row.configure(bg=p.header_bg)
             self._header_divider.configure(bg=p.divider)
             self._footer_divider.configure(bg=p.divider)
             self._footer.configure(bg=p.header_bg)
+            if hasattr(self, "_footer_inner"):
+                self._footer_inner.configure(bg=p.header_bg)
+            if hasattr(self, "_body_shell"):
+                self._body_shell.configure(bg=p.window_bg)
+            if hasattr(self, "_main_column"):
+                self._main_column.configure(bg=p.window_bg)
+            if hasattr(self, "_rail_divider"):
+                self._rail_divider.configure(bg=p.divider)
             self._container.configure(bg=p.window_bg)
             self._brand_title_lbl.configure(bg=p.header_bg, fg=p.fg)
             if getattr(self, "_brand_emblem_lbl", None) is not None:
                 self._brand_emblem_lbl.configure(bg=p.header_bg)
-            if hasattr(self, "minimize_btn"):
-                self.minimize_btn.configure(bg=p.header_bg, fg=p.fg_secondary)
-            if hasattr(self, "close_btn"):
-                self.close_btn.configure(bg=p.header_bg, fg=p.fg_secondary)
-            self._overlay_state_lbl.configure(bg=p.header_bg, fg=p.muted)
             self._footer_status_lbl.configure(bg=p.header_bg, fg=p.muted)
             if hasattr(self, "_footer_watermark_lbl"):
                 self._footer_watermark_lbl.configure(bg=p.header_bg, fg=p.muted)
 
         if hasattr(self, "_main_nav_rail"):
-            self._main_nav_rail.configure(bg=p.header_bg)
+            self._main_nav_rail.configure(bg=p.rail_bg)
+            for part_name in ("_rail_top", "_rail_spacer", "_rail_bottom"):
+                part = getattr(self, part_name, None)
+                if part is not None:
+                    part.configure(bg=p.rail_bg)
             self._refresh_main_nav_styles()
 
         for card in getattr(self, "_themed_cards", ()):
@@ -7080,6 +7742,7 @@ class PepHudManagerWindow:
                 self.notebook.set_tab_badge(2, can_apply)
             except Exception:
                 pass
+        self._set_main_nav_badge(2, can_apply)
         self._sync_update_status_visibility()
         if self.tray is not None:
             self.tray.update_status(update_available=can_apply)
@@ -7482,7 +8145,7 @@ class PepHudManagerWindow:
         install_btn.pack(side="right")
 
         dlg.bind("<Escape>", lambda _e: self.defer_staged_update())
-        _apply_win32_dark_titlebar(dlg, p.is_dark)
+        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
         dlg.update_idletasks()
         dw = max(510, dlg.winfo_reqwidth() + 12)
         dh = max(250, dlg.winfo_reqheight() + 8)
@@ -8003,6 +8666,7 @@ class PepHudManagerWindow:
 
     def hide_to_tray(self) -> None:
         self._hidden_to_tray = True
+        self._hide_main_nav_tooltip()
         job = getattr(self, "_resize_repaint_job", None)
         self._resize_repaint_job = None
         if job is not None:
@@ -8155,7 +8819,7 @@ class PepHudManagerWindow:
         )
         tray_btn.pack(side="right")
         dlg.bind("<Escape>", lambda _e: self._close_close_confirm_dialog())
-        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_bg)
+        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
         dlg.update_idletasks()
         dw = max(500, dlg.winfo_reqwidth() + 12)
         dh = max(220, dlg.winfo_reqheight() + 8)
@@ -8187,7 +8851,12 @@ class PepHudManagerWindow:
             self.window.state("normal")
             _apply_win32_frameless_chrome(self.window)
             self._apply_window_icons()
-            _apply_win32_dark_titlebar(self.window, self._palette.is_dark, self._palette.window_bg)
+            _apply_win32_dark_titlebar(
+                self.window,
+                self._palette.is_dark,
+                self._palette.window_border,
+                caption_hex=self._palette.header_bg,
+            )
             self.window.lift()
             self.window.focus_force()
             self._flush_window_repaint(force=True)
@@ -8221,6 +8890,7 @@ class PepHudManagerWindow:
         if cleanup_staged_update:
             self._cleanup_staged_update()
         self._close_donate_dialog()
+        self._hide_main_nav_tooltip()
         self._tray_popup.close()
         for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job", "_resize_repaint_job"):
             job = getattr(self, attr, None)
