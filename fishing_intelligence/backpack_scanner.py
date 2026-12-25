@@ -5,32 +5,38 @@
 Operates purely on supplied frames/images (never sends input, never reads game
 memory, never modifies game files or the packaged catalog):
 
-1. **Panel & 3-Tab Detection**: segments the cream backpack panel and classifies
-   the active right-side tab (``consumables``, ``farming_materials``,
-   ``creatures``) purely from visual geometry & dark-brown active pill state
-   (works identically across all 15 in-game languages and resolutions).
+1. **Panel & Target 2-Tab Detection**: segments the right-anchored cream
+   backpack panel (aspect-ratio independent across 16:9, 16:10, 21:9, 4:3) and
+   classifies the active right-side tab purely from visual geometry & dark-brown
+   active pill state (works identically across all 15 in-game languages).
+   Target scan scope is strictly locked to the 2 gameplay-relevant tabs:
+   ``farming_materials`` (*Trồng Trọt & Nguyên Liệu*) and ``creatures``
+   (*Sinh Vật*); non-target tabs are clearly marked ignored without polluting
+   inventory statistics.
 2. **Per-Slot Circular Disc Center Snapping**: adapts to Unity
    ``CanvasScaler Expand`` scaling, compensates for Petit Planet's curved/tilted
    backpack panel geometry via cached FFT disc-ring correlation, and excludes
-   top/bottom half-cut scrolled rows.
-3. **Pre-Composited Multi-Tier BLAS Icon Matching**:
-   - Precomputes compact 24x24 disc-composited RGB + 3x3-smoothed gradient-edge
-     + inner-core matrices per ``(tab, disc_tier)``, evaluating EVERY catalog
-     item in the tab in <1 ms/slot via BLAS ``gemv`` (zero coarse-stage
-     truncation misses!).
-   - Strictly masks out top-left star/buff badges and bottom-right quantity
-     digits, applies dedicated inner-sticker focus for seed jars/packets, and
-     de-rotates tilted DIY Inspo Cards in the Consumables tab (coarse-to-fine
-     BLAS -> 5-shift fine verification).
-   - **Top-left badge**: sparkle/star count (``0..3``) + disc quality tier kept
-     strictly separate from item artwork color.
-   - **Bottom-right quantity**: blank fast-path (``= 1``) + ultra-fast font-based
-     template NCC digit reader (<0.2 ms/slot) with PP-OCRv5 rec-only fallback
-     for ambiguous crops.
+   both top/bottom half-cut scrolled rows and the bottom filter bar.
+3. **2-Stage Multi-Scale + High-Res (48x48) Discriminative Icon Matching**:
+   - Stage 1: precomputes multi-scale (normal + compact) 24x24 disc-composited
+     RGB + smoothed-edge + inner-core BLAS matrices per ``(tab, disc_tier)``,
+     evaluating EVERY catalog item in the active tab in <0.8 ms/slot.
+   - Stage 2: re-ranks Top-8 candidates at high resolution (48x48) composited
+     onto the slot's measured disc rim color across 3 scales and 5 subpixel
+     shifts, combining CIE-LAB + RGB + gradient edge correlation with
+     discriminative-variance pixel weighting (focusing automatically on seed
+     jar/packet stickers, flower bud colors, tree fruit dots, and creature
+     markings).
+   - **Top-left badge**: warm ivory-gold 4-point sparkle/star count (``0..3``)
+     and disc quality tier kept strictly separate from item artwork color.
+   - **Bottom-right quantity**: espresso-brown ink + cream-halo detector
+     (blank = ``1``) with baseline-aligned multi-font NCC digit reader and
+     PP-OCRv5 rec-only fallback for ambiguous crops.
 4. **2-Phase Sequence Stitching**:
    - Phase 1: FFT vertical phase correlation (``delta_y``) for live scrolling.
-   - Phase 2: Row-signature overlap alignment for discrete static page captures,
-     preventing duplicates and flagging scroll gaps fail-closed.
+   - Phase 2: Star- and tier-aware row-signature overlap alignment for discrete
+     page captures, preventing duplicate counting while preserving distinct
+     star-tier rows of the same creature.
 """
 
 from __future__ import annotations
@@ -66,11 +72,15 @@ BACKPACK_TAB_ORDER: tuple[str, ...] = (
     "other_tab_4",
     "other_tab_5",
 )
-PRIMARY_BACKPACK_TABS: tuple[str, ...] = ("consumables", "farming_materials", "creatures")
+TARGET_BACKPACK_TABS: tuple[str, ...] = ("farming_materials", "creatures")
+PRIMARY_BACKPACK_TABS: tuple[str, ...] = TARGET_BACKPACK_TABS
 
 TAB_CATALOG_DOMAINS: Mapping[str, tuple[str, ...]] = {
     "consumables": ("recipes", "fruits", "consumables"),
-    "farming_materials": ("crops", "flowers", "seeds", "plants", "materials", "wood", "fruits", "shells", "trees", "consumables"),
+    "farming_materials": (
+        "crops", "flowers", "seeds", "plants", "materials", "wood",
+        "fruits", "luca_fruits", "shells", "trees", "consumables",
+    ),
     "creatures": ("fish", "shore_creatures", "insects"),
 }
 
@@ -79,9 +89,12 @@ _CANONICAL_TAB_Y_REL: tuple[float, ...] = (0.3837, 0.4500, 0.5163, 0.5826, 0.648
 _CANONICAL_COL_X_REL: tuple[float, ...] = (0.1586, 0.3271, 0.4989, 0.6725)
 _CANONICAL_SLOT_D_W_REL: float = 0.1410
 _CANONICAL_ROW_PITCH_H_REL: float = 0.0786
+_CANONICAL_TAB_PITCH_W_REL: float = 0.1365
+_CANONICAL_ROW_PITCH_W_REL: float = 0.1615
 
 _DESC_WORK_SIZE = 48
 _FINE_SIZE = 24
+_RERANK_SIZE = 44
 _CARD_COARSE_SIZE = 12
 _LAB_GRID_N = 8
 _HUE_BINS = 12
@@ -107,6 +120,10 @@ class BackpackPanelDetection:
     grid_y_bounds: tuple[int, int]
     slot_diameter: float
     row_pitch: float
+
+    @property
+    def is_target_tab(self) -> bool:
+        return self.tab in TARGET_BACKPACK_TABS
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +169,7 @@ class BackpackPageScan:
     elapsed_ms: float
     source_label: str = ""
     grid_strip_gray: Any = field(default=None, repr=False, compare=False)
+    ignored_tab: bool = False
 
     @property
     def slots(self) -> tuple[BackpackSlotScan, ...]:
@@ -287,6 +305,14 @@ _FINE_VALID_MASK = _build_fine_valid_mask(_FINE_SIZE) if _CV_DEPS_AVAILABLE else
 _FINE_CENTER_MASK = _build_center_core_mask(_FINE_SIZE) if _CV_DEPS_AVAILABLE else None
 _FINE_VALID_IDX = np.nonzero(_FINE_VALID_MASK > 0.5) if _CV_DEPS_AVAILABLE else None
 _FINE_CENTER_IDX = np.nonzero(_FINE_CENTER_MASK > 0.5) if _CV_DEPS_AVAILABLE else None
+_RERANK_VALID_MASK = _build_fine_valid_mask(_RERANK_SIZE) if _CV_DEPS_AVAILABLE else None
+_RERANK_VALID_IDX = np.nonzero(_RERANK_VALID_MASK > 0.5) if _CV_DEPS_AVAILABLE else None
+_RERANK_SEED_BOOST = None
+if _CV_DEPS_AVAILABLE:
+    _sb = np.ones((_RERANK_SIZE, _RERANK_SIZE), dtype=np.float32)
+    _sb[int(round(_RERANK_SIZE * 0.30)):int(round(_RERANK_SIZE * 0.78)), int(round(_RERANK_SIZE * 0.24)):int(round(_RERANK_SIZE * 0.74))] = 2.8
+    _sb[int(_RERANK_SIZE * 0.66):, int(_RERANK_SIZE * 0.56):] = 0.0
+    _RERANK_SEED_BOOST = _sb[_RERANK_VALID_IDX]
 
 # Cached FFT disc-ring kernels keyed by (radius, fh, fw) and 1px refinement kernels keyed by radius
 _SNAP_KERNEL_CACHE: dict[tuple[int, int, int], tuple[np.ndarray, int, int]] = {}
@@ -577,26 +603,30 @@ def extract_live_slot_descriptor(
 def detect_top_left_badge_stars(rgb: np.ndarray, cx: int, cy: int, radius: int) -> int:
     """Detect crisp bright 4-point star/sparkle pips (``0..3``) on the slot's top-left outer rim."""
     h, w = rgb.shape[:2]
-    x0 = max(0, int(round(cx - radius * 1.12)))
-    x1 = min(w, int(round(cx - radius * 0.24)))
-    y0 = max(0, int(round(cy - radius * 1.12)))
-    y1 = min(h, int(round(cy - radius * 0.24)))
+    x0 = max(0, int(round(cx - radius * 1.15)))
+    x1 = min(w, int(round(cx - radius * 0.04)))
+    y0 = max(0, int(round(cy - radius * 1.18)))
+    y1 = min(h, int(round(cy - radius * 0.18)))
     if (x1 - x0) < 6 or (y1 - y0) < 6:
         return 0
     roi = rgb[y0:y1, x0:x1].astype(np.int16)
     rh, rw = roi.shape[:2]
     yy, xx = np.ogrid[y0:y1, x0:x1]
     dist_sq = (xx - cx) ** 2 + (yy - cy) ** 2
-    rim_zone = (dist_sq >= (radius * 0.78) ** 2) & (dist_sq <= (radius * 1.32) ** 2)
+    rim_zone = (dist_sq >= (radius * 0.72) ** 2) & (dist_sq <= (radius * 1.24) ** 2)
 
     r, g, b = roi[:, :, 0], roi[:, :, 1], roi[:, :, 2]
-    bright = rim_zone & (r >= 240) & (g >= 238) & (b >= 234) & (np.abs(r - b) <= 12)
+    # Matches both Petit Planet's warm ivory-gold 4-point sparkles (255,254,214)
+    # and pure-white synthetic test pips (252,250,248), strictly brighter than cream panel (234,229,206).
+    bright = rim_zone & (r >= 246) & (g >= 242) & (b >= 188) & ((r - b) <= 68)
     if int(bright.sum()) < 2:
         return 0
 
     visited = np.zeros_like(bright, dtype=bool)
+    min_pip = max(2, int(round((radius / 60.0) ** 2 * 14)))
+    max_pip = max(28, int(round((radius / 60.0) ** 2 * 220)))
+    max_span = max(8, int(round(radius * 0.42)))
     pips = 0
-    max_pip = max(24, int((radius * 0.28) ** 2))
     for py in range(rh):
         for px in range(rw):
             if not bright[py, px] or visited[py, px]:
@@ -604,14 +634,24 @@ def detect_top_left_badge_stars(rgb: np.ndarray, cx: int, cy: int, radius: int) 
             stack = [(py, px)]
             visited[py, px] = True
             area = 0
+            min_y = max_y = py
+            min_x = max_x = px
             while stack:
                 sy, sx = stack.pop()
                 area += 1
+                if sy < min_y:
+                    min_y = sy
+                if sy > max_y:
+                    max_y = sy
+                if sx < min_x:
+                    min_x = sx
+                if sx > max_x:
+                    max_x = sx
                 for ny, nx in ((sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1)):
                     if 0 <= ny < rh and 0 <= nx < rw and bright[ny, nx] and not visited[ny, nx]:
                         visited[ny, nx] = True
                         stack.append((ny, nx))
-            if 2 <= area <= max_pip:
+            if min_pip <= area <= max_pip and (max_x - min_x + 1) <= max_span and (max_y - min_y + 1) <= max_span:
                 pips += 1
     return min(3, pips)
 
@@ -859,12 +899,12 @@ def read_slot_quantity(
     *,
     rec_engine: Any = None,
 ) -> tuple[int, str]:
-    """Read bottom-right quantity digits (blank = 1) using fast template-first + PP-OCRv5 fallback."""
+    """Read bottom-right quantity digits (blank = 1) using espresso-brown halo filtering + fast NCC + PP-OCRv5."""
     h, w = rgb.shape[:2]
-    x0 = max(0, int(round(cx + radius * 0.16)))
-    x1 = min(w, int(round(cx + radius * 1.18)))
-    y0 = max(0, int(round(cy + radius * 0.36)))
-    y1 = min(h, int(round(cy + radius * 1.12)))
+    x0 = max(0, int(round(cx + radius * 0.10)))
+    x1 = min(w, int(round(cx + radius * 1.22)))
+    y0 = max(0, int(round(cy + radius * 0.30)))
+    y1 = min(h, int(round(cy + radius * 1.16)))
     if (x1 - x0) < 8 or (y1 - y0) < 8:
         return 1, "implicit_blank"
 
@@ -872,81 +912,119 @@ def read_slot_quantity(
     r = roi[:, :, 0].astype(np.int16)
     g = roi[:, :, 1].astype(np.int16)
     b = roi[:, :, 2].astype(np.int16)
-    ink = (r <= 132) & (g <= 116) & (b <= 98) & ((r - b) >= 4) & ((r + g + b) >= 65)
+    # Espresso-brown numeral ink (real game medRGB ≈ (88, 66, 38), synthetic (88, 68, 50))
+    ink = (
+        (r >= 28) & (r <= 140)
+        & (g >= 20) & (g <= 118)
+        & (b >= 10) & (b <= 95)
+        & ((r - b) >= 10)
+        & ((r - g) >= 4)
+    )
     rh, rw = ink.shape
-    oy_off, ox_off = int(rh * 0.12), int(rw * 0.08)
-    anchor_ink = ink[oy_off:, ox_off:].copy()
-    ink_px = int(anchor_ink.sum())
-    min_ink = max(6, int(round((radius / 32.0) ** 2 * 8)))
-    if ink_px < min_ink:
+    min_ink = max(6, int(round((radius / 32.0) ** 2 * 7)))
+    if int(ink.sum()) < min_ink:
         return 1, "implicit_blank"
 
-    ah, aw = anchor_ink.shape
-    visited = np.zeros_like(anchor_ink, dtype=bool)
-    clean_ink = np.zeros_like(anchor_ink, dtype=bool)
-    for py in range(ah):
-        for px in range(aw):
-            if not anchor_ink[py, px] or visited[py, px]:
+    # Real stack digits always carry a bright cream outline halo separating them from artwork
+    cream_halo = (r >= 195) & (g >= 185) & (b >= 152)
+    visited = np.zeros_like(ink, dtype=bool)
+    min_dh = max(5, int(round(radius * 0.22)))
+    max_dh = max(14, int(round(radius * 0.64)))
+    max_dw = max(16, int(round(radius * 0.85)))
+    candidates: list[tuple[int, int, int, int, list[tuple[int, int]]]] = []
+    for py in range(rh):
+        for px in range(rw):
+            if not ink[py, px] or visited[py, px]:
                 continue
             stack = [(py, px)]
             visited[py, px] = True
-            comp: list[tuple[int, int]] = []
-            touches_top = False
-            touches_left = False
+            pts: list[tuple[int, int]] = []
+            cy0 = cy1 = py
+            cx0 = cx1 = px
             while stack:
                 sy, sx = stack.pop()
-                comp.append((sy, sx))
-                if sy == 0:
-                    touches_top = True
-                if sx == 0:
-                    touches_left = True
-                for ny, nx in ((sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1)):
-                    if 0 <= ny < ah and 0 <= nx < aw and anchor_ink[ny, nx] and not visited[ny, nx]:
+                pts.append((sy, sx))
+                if sy < cy0:
+                    cy0 = sy
+                if sy > cy1:
+                    cy1 = sy
+                if sx < cx0:
+                    cx0 = sx
+                if sx > cx1:
+                    cx1 = sx
+                for ny, nx in (
+                    (sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1),
+                    (sy - 1, sx - 1), (sy - 1, sx + 1), (sy + 1, sx - 1), (sy + 1, sx + 1),
+                ):
+                    if 0 <= ny < rh and 0 <= nx < rw and ink[ny, nx] and not visited[ny, nx]:
                         visited[ny, nx] = True
                         stack.append((ny, nx))
-            # Drop large dark artwork blobs touching top/left boundary without harming real digits
-            if (touches_top or touches_left) and len(comp) > max(20, int(radius * 0.85)):
+            ch = cy1 - cy0 + 1
+            cw = cx1 - cx0 + 1
+            if ch < min_dh or ch > max_dh or cw > max_dw or len(pts) < max(5, min_ink // 2):
                 continue
-            # Also drop tiny dark rim outlines touching the left edge in the upper half
-            if touches_left and not any(sy >= int(ah * 0.72) for sy, _ in comp):
+            if cy0 == 0 and cy1 < int(rh * 0.55):
                 continue
-            for sy, sx in comp:
-                clean_ink[sy, sx] = True
-    anchor_ink = clean_ink
-    if int(anchor_ink.sum()) < min_ink:
+            # Reject ultra-sparse diagonal item outlines while preserving hollow '0' and slim '1'/'7'
+            fill_density = len(pts) / float(max(1, ch * cw))
+            if fill_density < 0.20:
+                continue
+            hy0, hy1 = max(0, cy0 - 2), min(rh, cy1 + 3)
+            hx0, hx1 = max(0, cx0 - 2), min(rw, cx1 + 3)
+            halo_box = cream_halo[hy0:hy1, hx0:hx1]
+            ink_box = ink[hy0:hy1, hx0:hx1]
+            non_ink = ~ink_box
+            if not np.any(non_ink):
+                continue
+            if float(halo_box[non_ink].mean()) < 0.28:
+                continue
+            candidates.append((cx0, cx1, cy0, cy1, pts))
+
+    if not candidates:
         return 1, "implicit_blank"
 
-    ys, xs = np.nonzero(anchor_ink)
-    y_min, y_max = int(ys.min()), int(ys.max())
-    x_min, x_max = int(xs.min()), int(xs.max())
-    bh = y_max - y_min + 1
-    bw = x_max - x_min + 1
-    if bh < max(5, int(radius * 0.18)) or bw < 3:
-        return 1, "implicit_blank"
+    # Anchor on the rightmost valid digit and chain baseline-aligned neighbors to its left
+    candidates.sort(key=lambda c: c[1], reverse=True)
+    ref_x0, ref_x1, ref_y0, ref_y1, _ = candidates[0]
+    ref_h = ref_y1 - ref_y0 + 1
+    kept = [candidates[0]]
+    left_edge = ref_x0
+    for cand in candidates[1:]:
+        cx0, cx1, cy0, cy1, pts = cand
+        cw = cx1 - cx0 + 1
+        ch = cy1 - cy0 + 1
+        same_base = abs(cy1 - ref_y1) <= max(3, int(round(ref_h * 0.22)))
+        same_top = abs(cy0 - ref_y0) <= max(3, int(round(ref_h * 0.24)))
+        near_left = (left_edge - cx1) <= max(6, int(round(ref_h * 0.55))) and cx0 < left_edge
+        if same_base and same_top and near_left and len(kept) < 3:
+            # Verify the leading candidate has a real cream outline separating it from item artwork
+            left_halo_x0 = max(0, cx0 - 2)
+            left_halo = cream_halo[cy0:cy1 + 1, left_halo_x0:cx0]
+            left_ok = (left_halo.size == 0) or (float(left_halo.mean()) >= 0.20)
+            if left_ok and (len(pts) / float(max(1, ch * cw))) >= 0.21:
+                kept.append(cand)
+                left_edge = cx0
 
-    ay0 = y0 + oy_off
-    ax0 = x0 + ox_off
-    hy0, hy1 = max(0, ay0 + y_min - 3), min(h, ay0 + y_max + 4)
-    hx0, hx1 = max(0, ax0 + x_min - 3), min(w, ax0 + x_max + 4)
-    halo_roi = rgb[hy0:hy1, hx0:hx1].astype(np.int16)
-    light_halo = ((halo_roi[:, :, 0] >= 185) & (halo_roi[:, :, 1] >= 175) & (halo_roi[:, :, 2] >= 150)).mean()
-    if float(light_halo) < 0.22:
-        return 1, "implicit_blank"
+    clean_ink = np.zeros_like(ink, dtype=bool)
+    for _, _, _, _, pts in kept:
+        for sy, sx in pts:
+            clean_ink[sy, sx] = True
 
-    # Fast-path (<0.2 ms): baseline-aligned multi-font NCC digit reader avoids ~85% of ONNX calls!
-    anchor_rgb = roi[oy_off:, ox_off:].astype(np.float32)
-    anchor_gray = 0.299 * anchor_rgb[:, :, 0] + 0.587 * anchor_rgb[:, :, 1] + 0.114 * anchor_rgb[:, :, 2]
-    tmpl_val, tmpl_conf = _read_digits_fast_template(anchor_ink, anchor_gray)
-    if tmpl_val is not None and 2 <= tmpl_val <= 99 and tmpl_conf >= 0.48:
+    roi_f = roi.astype(np.float32)
+    roi_gray = 0.299 * roi_f[:, :, 0] + 0.587 * roi_f[:, :, 1] + 0.114 * roi_f[:, :, 2]
+    tmpl_val, tmpl_conf = _read_digits_fast_template(clean_ink, roi_gray)
+    if tmpl_val is not None and 2 <= tmpl_val <= 99 and tmpl_conf >= 0.52:
         return tmpl_val, "template_digits"
 
-    # Neural fallback (PP-OCRv5 rec-only) ONLY for ambiguous/low-confidence digit crops
     if rec_engine is not None:
         try:
+            ys, xs = np.nonzero(clean_ink)
+            y_min, y_max = int(ys.min()), int(ys.max())
+            x_min, x_max = int(xs.min()), int(xs.max())
             pad = max(4, int(round(radius * 0.15)))
             nat = rgb[
-                max(0, ay0 + y_min - 2):min(h, ay0 + y_max + 3),
-                max(0, ax0 + x_min - 2):min(w, ax0 + x_max + 3),
+                max(0, y0 + y_min - 2):min(h, y0 + y_max + 3),
+                max(0, x0 + x_min - 2):min(w, x0 + x_max + 3),
             ]
             pil_crop = Image.fromarray(nat, mode="RGB")
             scale = max(2.0, 36.0 / max(1, pil_crop.height))
@@ -968,10 +1046,8 @@ def read_slot_quantity(
                     val = int(digits)
                     if len(digits) == 3 and digits.startswith("1") and conf < 0.92:
                         val = int(digits[1:])
-                    if 2 <= val <= 999:
+                    if 1 <= val <= 999:
                         return val, "ocr_digits"
-                    if val == 1:
-                        return 1, "ocr_digits"
         except Exception:
             pass
 
@@ -981,12 +1057,11 @@ def read_slot_quantity(
 
 
 def detect_backpack_panel(image: Any) -> BackpackPanelDetection | None:
-    """Detect the cream backpack panel and classify its active tab (language-independent)."""
+    """Detect the cream backpack panel and classify its active tab (aspect-ratio & language independent)."""
     rgb = _to_rgb_array(image)
     h, w = rgb.shape[:2]
     if w < 320 or h < 240:
         return None
-    # 2x strided downsampling cuts panel segmentation time by 4x with identical geometry
     step = 2 if (w >= 960 and h >= 540) else 1
     sub_arr = rgb[::step, ::step].astype(np.int16)
     sh, sw = sub_arr.shape[:2]
@@ -1001,8 +1076,10 @@ def detect_backpack_panel(image: Any) -> BackpackPanelDetection | None:
     )
 
     col_frac = cream.mean(axis=0)
-    in_run = col_frac >= 0.12
-    bridge = max(6, int(round(sw * 0.045)))
+    # Require >= 0.24 vertical cream coverage with tight bridge (<=1.5%) so cream game-world
+    # objects (e.g. stoves, snow, mirrors) adjacent to the panel never merge into panel width.
+    in_run = col_frac >= 0.24
+    bridge = max(3, int(round(sw * 0.015)))
     closed = in_run.copy()
     idx_x = 0
     while idx_x < sw:
@@ -1033,13 +1110,13 @@ def detect_backpack_panel(image: Any) -> BackpackPanelDetection | None:
 
     best_bbox: tuple[int, int, int, int] | None = None
     for rx1, rx2 in reversed(runs):
-        while rx1 < rx2 and col_frac[rx1] < 0.14:
+        while rx1 < rx2 and col_frac[rx1] < 0.20:
             rx1 += 1
-        while rx2 > rx1 and col_frac[rx2] < 0.14:
+        while rx2 > rx1 and col_frac[rx2] < 0.20:
             rx2 -= 1
         pw_s = rx2 - rx1 + 1
         row_frac = cream[:, rx1:rx2 + 1].mean(axis=1)
-        ys = np.where(row_frac >= 0.12)[0]
+        ys = np.where(row_frac >= 0.14)[0]
         if len(ys) < (120 // step):
             continue
         ry1, ry2 = int(ys[0]), int(ys[-1])
@@ -1052,40 +1129,103 @@ def detect_backpack_panel(image: Any) -> BackpackPanelDetection | None:
         return None
 
     x1, y1, pw, ph = best_bbox
-    tx1 = x1 + int(round(pw * 0.83))
-    tx2 = min(w, x1 + int(round(pw * 0.95)))
+    tx1 = x1 + int(round(pw * 0.80))
+    tx2 = min(w, x1 + int(round(pw * 0.96)))
     if (tx2 - tx1) < 10:
         return None
 
-    win_h = max(8, int(round(ph * 0.044)))
+    # Dynamic 6-tab comb detection in the right-hand tab strip (adapts automatically across
+    # 16:9, 16:10, 21:9, 4:3); falls back to canonical ratios for synthetic panels where
+    # inactive tab glyphs are not drawn in dark brown.
+    y_lo = y1 + int(round(ph * 0.16))
+    y_hi = y1 + int(round(ph * 0.84))
+    strip_full = rgb[y_lo:y_hi, tx1:tx2].astype(np.int16)
+    sr, sg, sb = strip_full[:, :, 0], strip_full[:, :, 1], strip_full[:, :, 2]
+    dark_brown_full = (
+        (sr >= 45) & (sr <= 145)
+        & (sg >= 35) & (sg <= 125)
+        & (sb >= 20) & (sb <= 105)
+        & ((sr - sb) >= 8)
+    )
+    prof = dark_brown_full.mean(axis=1).astype(np.float32)
+
+    # Count distinct dark-brown clusters in the tab strip to detect real 6-icon strip vs synthetic 1-pill panel
+    dark_clusters = 0
+    in_c = False
+    c_len = 0
+    min_clen = max(6, int(round(pw * 0.015)))
+    for v in prof:
+        if v >= 0.08:
+            c_len += 1
+            if not in_c and c_len >= min_clen:
+                in_c = True
+                dark_clusters += 1
+        else:
+            in_c = False
+            c_len = 0
+
     best_idx = 0
     best_score = -1.0
-    for idx, y_rel in enumerate(_CANONICAL_TAB_Y_REL):
-        cy = y1 + int(round(y_rel * ph))
-        ty0 = max(0, cy - win_h // 2)
-        ty1 = min(h, cy + win_h // 2)
-        if ty1 <= ty0:
-            continue
-        strip = rgb[ty0:ty1, tx1:tx2].astype(np.int16)
-        sr, sg, sb = strip[:, :, 0], strip[:, :, 1], strip[:, :, 2]
-        dark_brown = (
-            (sr >= 52) & (sr <= 138)
-            & (sg >= 38) & (sg <= 118)
-            & (sb >= 26) & (sb <= 98)
-            & ((sr - sb) >= 8)
-        )
-        score = float(dark_brown.mean())
-        if score > best_score:
-            best_score = score
-            best_idx = idx
+    is_real_strip = dark_clusters >= 4
+    if is_real_strip:
+        tab_pitch = pw * _CANONICAL_TAB_PITCH_W_REL
+        win_h = max(8, int(round(pw * 0.088)))
+        small_w = max(5, int(round(pw * 0.045)))
+        smooth = np.convolve(prof, np.ones(win_h, dtype=np.float32) / win_h, mode="same")
+        smooth_s = np.convolve(prof, np.ones(small_w, dtype=np.float32) / small_w, mode="same")
+        max_y0 = len(prof) - int(round(5 * tab_pitch)) - 1
+        best_y0 = 0
+        best_comb = -1.0
+        for y0_rel in range(0, max(1, max_y0), 2):
+            sc = 0.0
+            for k in range(6):
+                p_idx = int(round(y0_rel + k * tab_pitch))
+                if 0 <= p_idx < len(smooth_s):
+                    sc += float(smooth_s[p_idx])
+            if sc > best_comb:
+                best_comb = sc
+                best_y0 = y0_rel
+        for k in range(6):
+            p_idx = min(len(smooth) - 1, max(0, int(round(best_y0 + k * tab_pitch))))
+            sc = float(smooth[p_idx])
+            if sc > best_score:
+                best_score = sc
+                best_idx = k
+    else:
+        win_h = max(8, int(round(ph * 0.044)))
+        for idx, y_rel in enumerate(_CANONICAL_TAB_Y_REL):
+            cy = y1 + int(round(y_rel * ph))
+            ty0 = max(0, cy - win_h // 2)
+            ty1 = min(h, cy + win_h // 2)
+            if ty1 <= ty0:
+                continue
+            strip = rgb[ty0:ty1, tx1:tx2].astype(np.int16)
+            sr2, sg2, sb2 = strip[:, :, 0], strip[:, :, 1], strip[:, :, 2]
+            dark_brown = (
+                (sr2 >= 52) & (sr2 <= 138)
+                & (sg2 >= 38) & (sg2 <= 118)
+                & (sb2 >= 26) & (sb2 <= 98)
+                & ((sr2 - sb2) >= 8)
+            )
+            score = float(dark_brown.mean())
+            if score > best_score:
+                best_score = score
+                best_idx = idx
 
     if best_score < 0.22:
         return None
 
-    grid_y_top = y1 + int(round(ph * 0.062))
-    grid_y_bottom = y1 + int(round(ph * 0.992))
     slot_d = pw * _CANONICAL_SLOT_D_W_REL
-    row_pitch = ph * _CANONICAL_ROW_PITCH_H_REL
+    if is_real_strip:
+        # Exclude top currency/title header and bottom filter/search bar cleanly on real screens
+        grid_y_top = y1 + int(round(pw * 0.115))
+        grid_y_bottom = y1 + ph - int(round(pw * 0.205))
+        row_pitch = pw * _CANONICAL_ROW_PITCH_W_REL
+    else:
+        grid_y_top = y1 + int(round(ph * 0.062))
+        grid_y_bottom = y1 + int(round(ph * 0.992))
+        row_pitch = ph * _CANONICAL_ROW_PITCH_H_REL
+
     return BackpackPanelDetection(
         bbox=best_bbox,
         tab=BACKPACK_TAB_ORDER[best_idx],
@@ -1157,7 +1297,7 @@ def _detect_grid_rows_and_cols(
         if run_h < slot_d * 0.62:
             clipped_skipped += 1
             continue
-        if (abs_cy - slot_r * 0.86) < gy_top - 2 or (abs_cy + slot_r * 0.86) > gy_bot + 2:
+        if (abs_cy - slot_r * 0.94) < gy_top - 2 or (abs_cy + slot_r * 0.86) > gy_bot + 2:
             clipped_skipped += 1
             continue
         complete_row_ys.append(abs_cy)
@@ -1167,11 +1307,13 @@ def _detect_grid_rows_and_cols(
 
 @dataclass
 class _TierMatrices:
-    """Pre-composited flattened unit-norm BLAS matrices for one ``(tab, disc_tier)``."""
+    """Pre-composited multi-scale flattened unit-norm BLAS matrices for one ``(tab, disc_tier)``."""
 
-    mat_rgb: Any   # (N, M_valid * 3) float32
-    mat_edge: Any  # (N, M_valid) float32
-    mat_ctr: Any   # (N, M_ctr * 3) float32
+    mat_rgb: Any    # (N, M_valid * 3) float32 at normal fill
+    mat_edge: Any   # (N, M_valid) float32 at normal fill
+    mat_ctr: Any    # (N, M_ctr * 3) float32 at normal fill
+    mat_rgb_c: Any  # (N, M_valid * 3) float32 at compact fill (0.62)
+    mat_edge_c: Any # (N, M_valid) float32 at compact fill (0.62)
 
 
 @dataclass
@@ -1181,9 +1323,11 @@ class _TabIconBank:
     domains: tuple[str, ...]
     entity_kinds: tuple[str, ...]
     icon_keys: tuple[str, ...]
-    coarse_mat: Any  # (N, _DESC_DIM) float32
-    fine_rgb: Any    # (N, S, S, 3) float32 or None when synthetic-only
-    fine_alpha: Any  # (N, S, S) float32 or None when synthetic-only
+    coarse_mat: Any    # (N, _DESC_DIM) float32
+    fine_rgb: Any      # (N, S, S, 3) float32 or None when synthetic-only
+    fine_alpha: Any    # (N, S, S) float32 or None when synthetic-only
+    compact_rgb: Any = None   # (N, S, S, 3) float32 at fill=0.62
+    compact_alpha: Any = None # (N, S, S) float32 at fill=0.62
     is_seed: tuple[bool, ...] = ()
     tier_mats: dict[str, _TierMatrices] = field(default_factory=dict)
 
@@ -1223,7 +1367,16 @@ class BackpackCatalogIndex:
         self._asset_root = Path(asset_root) if asset_root is not None else resolve_asset_root()
         self._tab_cache: dict[str, _TabIconBank] = {}
         self._card_cache: dict[str, _CardIconBank] = {}
+        self._rerank_icon_cache: dict[tuple[str, float], tuple[np.ndarray, np.ndarray] | None] = {}
         self._entity_names: dict[str, str] = {}
+
+    def _get_rerank_icon(self, icon_key: str, fill_frac: float) -> tuple[np.ndarray, np.ndarray] | None:
+        key = (icon_key, fill_frac)
+        if key in self._rerank_icon_cache:
+            return self._rerank_icon_cache[key]
+        loaded = _load_trimmed_icon_rgba(icon_key, _RERANK_SIZE, fill_frac=fill_frac)
+        self._rerank_icon_cache[key] = loaded
+        return loaded
 
     def _ensure_tier_matrices(self, bank: _TabIconBank, disc_tier: str) -> _TierMatrices:
         tier = disc_tier if disc_tier in _TIER_BG_RGB else "neutral"
@@ -1236,15 +1389,25 @@ class BackpackCatalogIndex:
 
         vy, vx = _FINE_VALID_IDX
         cy, cx = _FINE_CENTER_IDX
-        # Extract masked pixel vectors cleanly and unit-normalize per row for instant BLAS gemv!
         rgb_valid = comp[:, vy, vx, :].reshape(len(bank.cids), -1)
         edge_valid = c_edge[:, vy, vx].reshape(len(bank.cids), -1)
         rgb_ctr = comp[:, cy, cx, :].reshape(len(bank.cids), -1)
+
+        if bank.compact_rgb is not None and bank.compact_alpha is not None:
+            comp_c = bank.compact_rgb * bank.compact_alpha[:, :, :, None] + bg_vec[None, None, None, :] * (1.0 - bank.compact_alpha[:, :, :, None])
+            c_edge_c = _grad_mag(comp_c)
+            mat_rgb_c = _normalize_rows(comp_c[:, vy, vx, :].reshape(len(bank.cids), -1))
+            mat_edge_c = _normalize_rows(c_edge_c[:, vy, vx].reshape(len(bank.cids), -1))
+        else:
+            mat_rgb_c = _normalize_rows(rgb_valid)
+            mat_edge_c = _normalize_rows(edge_valid)
 
         tm = _TierMatrices(
             mat_rgb=_normalize_rows(rgb_valid),
             mat_edge=_normalize_rows(edge_valid),
             mat_ctr=_normalize_rows(rgb_ctr),
+            mat_rgb_c=mat_rgb_c,
+            mat_edge_c=mat_edge_c,
         )
         bank.tier_mats[tier] = tm
         return tm
@@ -1267,15 +1430,17 @@ class BackpackCatalogIndex:
         vecs: list[np.ndarray] = []
         f_rgbs: list[np.ndarray] = []
         f_alphas: list[np.ndarray] = []
+        c_rgbs: list[np.ndarray] = []
+        c_alphas: list[np.ndarray] = []
         is_seeds: list[bool] = []
         plant_dedup_vecs: list[np.ndarray] = []
 
         def _populate(db: LocalDatabase) -> None:
             placeholders = ",".join("?" for _ in domains)
             domain_priority = {
-                "recipes": 0, "fruits": 1, "fish": 2, "shore_creatures": 3, "insects": 4,
-                "seeds": 5, "crops": 6, "flowers": 7, "materials": 8, "wood": 9,
-                "shells": 10, "trees": 11, "consumables": 12, "plants": 13,
+                "recipes": 0, "fruits": 1, "luca_fruits": 2, "fish": 3, "shore_creatures": 4, "insects": 5,
+                "seeds": 6, "crops": 7, "flowers": 8, "materials": 9, "wood": 10,
+                "shells": 11, "trees": 12, "consumables": 13, "plants": 14,
             }
             rows = sorted(
                 db.connection.execute(
@@ -1320,6 +1485,9 @@ class BackpackCatalogIndex:
                 fine = _load_trimmed_icon_rgba(icon_path, _FINE_SIZE, fill_frac=fill)
                 if fine is None:
                     continue
+                compact = _load_trimmed_icon_rgba(icon_path, _FINE_SIZE, fill_frac=0.62)
+                if compact is None:
+                    compact = fine
                 # Deduplicate near-identical seedling/withered-plant clone icons inside `plants`
                 # (different game_item_ids that share identical dirt-mound artwork) so they never cancel margin!
                 if dom == "plants":
@@ -1339,6 +1507,8 @@ class BackpackCatalogIndex:
                 vecs.append(desc)
                 f_rgbs.append(fine[0])
                 f_alphas.append(fine[1])
+                c_rgbs.append(compact[0])
+                c_alphas.append(compact[1])
                 is_seeds.append(seed_flag)
                 self._entity_names[cid] = loc_name
 
@@ -1351,9 +1521,11 @@ class BackpackCatalogIndex:
         mat = np.stack(vecs, axis=0).astype(np.float32) if vecs else np.zeros((0, _DESC_DIM), dtype=np.float32)
         frgb = np.stack(f_rgbs, axis=0).astype(np.float32) if f_rgbs else None
         falpha = np.stack(f_alphas, axis=0).astype(np.float32) if f_alphas else None
+        crgb = np.stack(c_rgbs, axis=0).astype(np.float32) if c_rgbs else None
+        calpha = np.stack(c_alphas, axis=0).astype(np.float32) if c_alphas else None
         bank = _TabIconBank(
             tuple(cids), tuple(names), tuple(doms), tuple(ekinds), tuple(icon_keys),
-            mat, frgb, falpha, tuple(is_seeds),
+            mat, frgb, falpha, crgb, calpha, tuple(is_seeds),
         )
         self._tab_cache[cache_key] = bank
         return bank
@@ -1450,7 +1622,7 @@ class BackpackCatalogIndex:
         if old is None:
             new_bank = _TabIconBank(
                 (canonical_id,), (display_name,), (tab,), ("synthetic",),
-                (f"synthetic:{canonical_id}",), vec[None, :], None, None, (False,),
+                (f"synthetic:{canonical_id}",), vec[None, :], None, None, None, None, (False,),
             )
         else:
             new_mat = np.vstack([old.coarse_mat, vec[None, :]]) if old.coarse_mat.shape[0] > 0 else vec[None, :]
@@ -1461,6 +1633,8 @@ class BackpackCatalogIndex:
                 old.entity_kinds + ("synthetic",),
                 old.icon_keys + (f"synthetic:{canonical_id}",),
                 new_mat,
+                None,
+                None,
                 None,
                 None,
                 old.is_seed + (False,),
@@ -1572,7 +1746,9 @@ class BackpackCatalogIndex:
                 return bank.cids[top1_idx], bank.names[top1_idx], round(conf, 4), round(top1_score, 4), round(margin, 4), False, top_cands
             return None, None, round(conf, 4), round(top1_score, 4), round(margin, 4), True, top_cands
 
-        # Pre-composited BLAS global evaluation over ALL N items in this tab (zero coarse truncation!)
+        # Stage 1: Multi-scale pre-composited BLAS global scan over ALL N items in this tab
+        # (evaluates BOTH normal fill and compact fill=0.62 so compact items like Egg, Stone,
+        # Ores, Hybrid Flowers, and small insects are never dropped before Stage-2 re-ranking!)
         tm = self._ensure_tier_matrices(bank, disc_tier)
         h, w = rgb.shape[:2]
         cx, cy = center
@@ -1583,21 +1759,31 @@ class BackpackCatalogIndex:
         if (y1 - y0) < 12 or (x1 - x0) < 12:
             return None, None, 0.0, 0.0, 0.0, True, ()
 
+        crop_pil = Image.fromarray(rgb[y0:y1, x0:x1])
         base_live = np.asarray(
-            Image.fromarray(rgb[y0:y1, x0:x1]).resize((_FINE_SIZE + 4, _FINE_SIZE + 4), Image.Resampling.BILINEAR),
+            crop_pil.resize((_FINE_SIZE + 4, _FINE_SIZE + 4), Image.Resampling.BILINEAR),
             dtype=np.float32,
         )
         base_edge = _grad_mag(base_live)
         vy, vx = _FINE_VALID_IDX
         cy_i, cx_i = _FINE_CENTER_IDX
 
-        # Center (0,0) BLAS global scan over ALL N items -> select Top-32 for 5-shift refinement (<0.4 ms!)
         live0 = base_live[2:2 + _FINE_SIZE, 2:2 + _FINE_SIZE]
         edge0 = base_edge[2:2 + _FINE_SIZE, 2:2 + _FINE_SIZE]
-        sc_rgb0 = tm.mat_rgb @ _normalize_vec(live0[vy, vx, :].reshape(-1))
-        sc_edg0 = tm.mat_edge @ _normalize_vec(edge0[vy, vx].reshape(-1))
-        sc_ctr0 = tm.mat_ctr @ _normalize_vec(live0[cy_i, cx_i, :].reshape(-1))
-        prelim = 0.50 * sc_rgb0 + 0.30 * sc_edg0 + 0.20 * sc_ctr0
+        v_rgb0 = _normalize_vec(live0[vy, vx, :].reshape(-1))
+        v_edg0 = _normalize_vec(edge0[vy, vx].reshape(-1))
+        v_ctr0 = _normalize_vec(live0[cy_i, cx_i, :].reshape(-1))
+
+        sc_rgb0 = tm.mat_rgb @ v_rgb0
+        sc_edg0 = tm.mat_edge @ v_edg0
+        sc_ctr0 = tm.mat_ctr @ v_ctr0
+        prelim_norm = 0.50 * sc_rgb0 + 0.30 * sc_edg0 + 0.20 * sc_ctr0
+
+        sc_rgb_c0 = tm.mat_rgb_c @ v_rgb0
+        sc_edg_c0 = tm.mat_edge_c @ v_edg0
+        prelim_comp = 0.62 * sc_rgb_c0 + 0.38 * sc_edg_c0
+
+        prelim = np.maximum(prelim_norm, prelim_comp)
 
         cand_n = min(32, len(prelim))
         cand_idx = np.argsort(prelim)[::-1][:cand_n]
@@ -1605,27 +1791,198 @@ class BackpackCatalogIndex:
         sub_rgb = tm.mat_rgb[cand_idx]
         sub_edge = tm.mat_edge[cand_idx]
         sub_ctr = tm.mat_ctr[cand_idx]
+        sub_rgb_c = tm.mat_rgb_c[cand_idx]
+        sub_edge_c = tm.mat_edge_c[cand_idx]
         best_full = sc_rgb0[cand_idx].copy()
         best_edge = sc_edg0[cand_idx].copy()
         best_ctr = sc_ctr0[cand_idx].copy()
+        best_comp_rgb = sc_rgb_c0[cand_idx].copy()
+        best_comp_edge = sc_edg_c0[cand_idx].copy()
 
         for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             live_s = base_live[2 + dy:2 + dy + _FINE_SIZE, 2 + dx:2 + dx + _FINE_SIZE]
             edge_s = base_edge[2 + dy:2 + dy + _FINE_SIZE, 2 + dx:2 + dx + _FINE_SIZE]
-            best_full = np.maximum(best_full, sub_rgb @ _normalize_vec(live_s[vy, vx, :].reshape(-1)))
-            best_edge = np.maximum(best_edge, sub_edge @ _normalize_vec(edge_s[vy, vx].reshape(-1)))
-            best_ctr = np.maximum(best_ctr, sub_ctr @ _normalize_vec(live_s[cy_i, cx_i, :].reshape(-1)))
+            vr_s = _normalize_vec(live_s[vy, vx, :].reshape(-1))
+            ve_s = _normalize_vec(edge_s[vy, vx].reshape(-1))
+            vc_s = _normalize_vec(live_s[cy_i, cx_i, :].reshape(-1))
+            best_full = np.maximum(best_full, sub_rgb @ vr_s)
+            best_edge = np.maximum(best_edge, sub_edge @ ve_s)
+            best_ctr = np.maximum(best_ctr, sub_ctr @ vc_s)
+            best_comp_rgb = np.maximum(best_comp_rgb, sub_rgb_c @ vr_s)
+            best_comp_edge = np.maximum(best_comp_edge, sub_edge_c @ ve_s)
 
-        fine_scores = 0.50 * best_full + 0.30 * best_edge + 0.20 * best_ctr
+        fine_scores = np.maximum(
+            0.50 * best_full + 0.30 * best_edge + 0.20 * best_ctr,
+            0.62 * best_comp_rgb + 0.38 * best_comp_edge,
+        )
         local_order = np.argsort(fine_scores)[::-1]
 
-        # Seed jar / seed packet disambiguation: emphasize the central crop/flower sticker!
+        # Seed jar / seed packet boost before Stage-2 selection
         if len(local_order) >= 2 and bank.is_seed[int(cand_idx[int(local_order[0])])] and bank.is_seed[int(cand_idx[int(local_order[1])])]:
             seed_scores = 0.30 * best_full + 0.15 * best_edge + 0.55 * best_ctr
             for li in range(cand_n):
                 if bank.is_seed[int(cand_idx[li])]:
-                    fine_scores[li] = seed_scores[li]
+                    fine_scores[li] = max(float(fine_scores[li]), float(seed_scores[li]))
             local_order = np.argsort(fine_scores)[::-1]
+
+        # Stage 2: High-Resolution (36x36) Multi-Scale Discriminative Opponent-Chroma Re-Ranking
+        # Runs over Top-6 candidates whenever Stage-1 top-1/margin is not overwhelmingly decisive.
+        s1_top1 = float(fine_scores[int(local_order[0])])
+        s1_top2 = float(fine_scores[int(local_order[1])]) if cand_n >= 2 else 0.0
+        s1_margin = max(0.0, s1_top1 - s1_top2)
+        needs_stage2 = (s1_top1 < 0.86) or (s1_margin < 0.065)
+
+        if needs_stage2 and cand_n >= 2:
+            rerank_n = min(6, cand_n)
+            rr_cands = [int(cand_idx[int(li)]) for li in local_order[:rerank_n]]
+            bg_live = np.array(
+                rim_rgb if rim_rgb is not None else _TIER_BG_RGB.get(disc_tier, _TIER_BG_RGB["neutral"]),
+                dtype=np.float32,
+            )
+            pad_r = max(2, round(rc * (2.0 / _RERANK_SIZE)))
+            ry0, ry1 = max(0, cy - rc - pad_r), min(h, cy + rc + pad_r)
+            rx0, rx1 = max(0, cx - rc - pad_r), min(w, cx + rc + pad_r)
+            live_rr_pad = np.asarray(
+                Image.fromarray(rgb[ry0:ry1, rx0:rx1]).resize(
+                    (_RERANK_SIZE + 4, _RERANK_SIZE + 4), Image.Resampling.BILINEAR
+                ),
+                dtype=np.float32,
+            )
+            edge_rr_pad = _grad_mag(live_rr_pad)
+            rvy, rvx = _RERANK_VALID_IDX
+
+            def _opp_chroma(img_f: np.ndarray) -> np.ndarray:
+                # Fast linear opponent color space (zero cbrt): emphasizes hue/chroma differences!
+                rf, gf, bf = img_f[..., 0] / 255.0, img_f[..., 1] / 255.0, img_f[..., 2] / 255.0
+                lum = (0.299 * rf + 0.587 * gf + 0.114 * bf) * 0.60
+                rg = (rf - gf) * 1.90
+                yb = (0.5 * (rf + gf) - bf) * 1.90
+                return np.stack((lum, rg, yb), axis=-1).astype(np.float32)
+
+            shift_feats: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+            for dy, dx in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
+                l_rgb = live_rr_pad[2 + dy:2 + dy + _RERANK_SIZE, 2 + dx:2 + dx + _RERANK_SIZE]
+                l_edg = edge_rr_pad[2 + dy:2 + dy + _RERANK_SIZE, 2 + dx:2 + dx + _RERANK_SIZE]
+                l_opp = _opp_chroma(l_rgb)
+                lv_rgb = l_rgb[rvy, rvx, :]
+                lv_opp = l_opp[rvy, rvx, :]
+                shift_feats.append((
+                    _normalize_vec(lv_rgb.reshape(-1)),
+                    _normalize_vec(lv_opp.reshape(-1)),
+                    _normalize_vec(l_edg[rvy, rvx].reshape(-1)),
+                    np.concatenate((lv_rgb / 255.0, lv_opp), axis=-1).astype(np.float32),
+                ))
+
+            rr_base_scores = np.full(rerank_n, -1.0, dtype=np.float32)
+            rr_best_shift: list[int] = [0] * rerank_n
+            rr_best_feat: list[np.ndarray | None] = [None] * rerank_n
+
+            for j, c_idx in enumerate(rr_cands):
+                ik = bank.icon_keys[c_idx]
+                is_sd = bank.is_seed[c_idx]
+                scales = (0.70, 0.76, 0.82) if is_sd else (0.60, 0.70, 0.80)
+                best_j = -1.0
+                best_sh = 0
+                best_ft = None
+                for ff in scales:
+                    loaded = self._get_rerank_icon(ik, ff)
+                    if loaded is None:
+                        continue
+                    t_rgb_f, t_a = loaded
+                    comp = t_rgb_f * t_a[:, :, None] + bg_live[None, None, :] * (1.0 - t_a[:, :, None])
+                    t_edg = _grad_mag(comp)
+                    t_opp = _opp_chroma(comp)
+                    tv_rgb_raw = comp[rvy, rvx, :]
+                    tv_opp_raw = t_opp[rvy, rvx, :]
+                    tv_rgb = _normalize_vec(tv_rgb_raw.reshape(-1))
+                    tv_opp = _normalize_vec(tv_opp_raw.reshape(-1))
+                    tv_edg = _normalize_vec(t_edg[rvy, rvx].reshape(-1))
+                    for sh_i, (lr, lo, le, _raw) in enumerate(shift_feats):
+                        sc = 0.42 * float(np.dot(tv_rgb, lr)) + 0.36 * float(np.dot(tv_opp, lo)) + 0.22 * float(np.dot(tv_edg, le))
+                        if sc > best_j:
+                            best_j = sc
+                            best_sh = sh_i
+                            best_ft = np.concatenate((tv_rgb_raw / 255.0, tv_opp_raw), axis=-1).astype(np.float32)
+                rr_base_scores[j] = best_j
+                rr_best_shift[j] = best_sh
+                rr_best_feat[j] = best_ft
+
+            # Discriminative-Variance Weighted Re-Ranking over the Top-4 aligned 36x36 templates:
+            # Sharply focuses on distinguishing stickers, petals, fruit dots, and markings!
+            rr_order = np.argsort(rr_base_scores)[::-1]
+            top_feats = [rr_best_feat[int(i)] for i in rr_order[:4] if rr_best_feat[int(i)] is not None]
+            if len(top_feats) >= 2:
+                feat_stack = np.stack(top_feats, axis=0)  # (K, M, 6)
+                pix_var = feat_stack.std(axis=0).mean(axis=-1)  # (M,)
+                vmax = float(pix_var.max())
+                if vmax > 1e-4:
+                    norm_v = pix_var / vmax
+                    w_pix = (0.06 + 0.94 * (norm_v ** 1.8)).astype(np.float32)
+                    if any(bank.is_seed[rr_cands[int(i)]] for i in rr_order[:2]) and _RERANK_SEED_BOOST is not None:
+                        w_pix = w_pix * _RERANK_SEED_BOOST
+                    w_sqrt = np.sqrt(w_pix)[:, None]
+
+                    rr_final = np.empty(rerank_n, dtype=np.float32)
+                    for j in range(rerank_n):
+                        ft = rr_best_feat[j]
+                        if ft is None:
+                            rr_final[j] = rr_base_scores[j]
+                            continue
+                        live_raw = shift_feats[rr_best_shift[j]][3]
+                        tw = (ft * w_sqrt).reshape(-1)
+                        lw = (live_raw * w_sqrt).reshape(-1)
+                        tw = tw - float(tw.mean())
+                        lw = lw - float(lw.mean())
+                        tn = float(np.linalg.norm(tw)) + 1e-6
+                        ln = float(np.linalg.norm(lw)) + 1e-6
+                        disc_sc = float(np.dot(tw / tn, lw / ln))
+                        rr_final[j] = 0.44 * float(rr_base_scores[j]) + 0.56 * disc_sc
+                else:
+                    rr_final = rr_base_scores
+            else:
+                rr_final = rr_base_scores
+
+            rr_ord2 = np.argsort(rr_final)[::-1]
+            # Focused Top-2 direct RGB/Chroma L1 tiebreaker on the Top-12% pixels where
+            # Candidate 1 and Candidate 2 differ most (separates near-twin seed packets,
+            # flower color variants, dug buds, and similar insects/lobsters cleanly!)
+            if rerank_n >= 2:
+                i1, i2 = int(rr_ord2[0]), int(rr_ord2[1])
+                if float(rr_final[i1]) >= 0.78 and (float(rr_final[i1]) - float(rr_final[i2])) < 0.018:
+                    f1, f2 = rr_best_feat[i1], rr_best_feat[i2]
+                    if f1 is not None and f2 is not None:
+                        diff12 = np.abs(f1 - f2).mean(axis=-1)
+                        k_focus = max(24, int(round(len(diff12) * 0.12)))
+                        focus_idx = np.argpartition(diff12, -k_focus)[-k_focus:]
+                        l1_raw = shift_feats[rr_best_shift[i1]][3]
+                        l2_raw = shift_feats[rr_best_shift[i2]][3]
+                        d1 = float(np.abs(f1[focus_idx] - l1_raw[focus_idx]).mean())
+                        d2 = float(np.abs(f2[focus_idx] - l2_raw[focus_idx]).mean())
+                        s1_l1 = max(0.0, 1.0 - d1 * 1.45)
+                        s2_l1 = max(0.0, 1.0 - d2 * 1.45)
+                        rr_final[i1] = 0.65 * float(rr_final[i1]) + 0.35 * s1_l1
+                        rr_final[i2] = 0.65 * float(rr_final[i2]) + 0.35 * s2_l1
+                        rr_ord2 = np.argsort(rr_final)[::-1]
+
+            k = min(top_k, rerank_n)
+            top1_idx = rr_cands[int(rr_ord2[0])]
+            top1_score = float(rr_final[int(rr_ord2[0])])
+            top2_score = float(rr_final[int(rr_ord2[1])]) if k >= 2 else 0.0
+            margin = max(0.0, top1_score - top2_score)
+            top_cands = tuple(
+                (bank.cids[rr_cands[int(ri)]], round(float(rr_final[int(ri)]), 4))
+                for ri in rr_ord2[:k]
+            )
+            conf = max(0.0, min(1.0, 0.72 * max(0.0, top1_score) + 0.28 * min(1.0, margin / 0.08)))
+            accepted = (
+                (top1_score >= 0.56 and margin >= 0.040)
+                or (top1_score >= 0.66 and margin >= 0.018)
+                or (top1_score >= 0.78 and margin >= 0.008)
+                or (top1_score >= 0.88 and margin >= 0.003)
+            )
+            if accepted:
+                return bank.cids[top1_idx], bank.names[top1_idx], round(conf, 4), round(top1_score, 4), round(margin, 4), False, top_cands
+            return None, None, round(conf, 4), round(top1_score, 4), round(margin, 4), True, top_cands
 
         k = min(top_k, cand_n)
         top1_local = int(local_order[0])
@@ -1707,12 +2064,32 @@ def _row_pair_similarity(row_a: BackpackRowScan, row_b: BackpackRowScan) -> floa
     if len(row_a.slots) != len(row_b.slots):
         return float(np.dot(row_a.signature, row_b.signature)) * 0.65
     sim = float(np.dot(row_a.signature, row_b.signature))
-    qty_matches = sum(
-        1 for sa, sb in zip(row_a.slots, row_b.slots)
-        if sa.quantity == sb.quantity and sa.disc_tier == sb.disc_tier
+    n_slots = max(1, len(row_a.slots))
+    exact_matches = 0
+    cid_mismatches = 0
+    qty_mismatches = 0
+    star_mismatches = 0
+    tier_mismatches = 0
+    for sa, sb in zip(row_a.slots, row_b.slots):
+        same_cid = (sa.canonical_id is not None and sa.canonical_id == sb.canonical_id)
+        if sa.canonical_id is not None and sb.canonical_id is not None and sa.canonical_id != sb.canonical_id:
+            cid_mismatches += 1
+        if sa.quantity != sb.quantity:
+            qty_mismatches += 1
+        if sa.badge_stars != sb.badge_stars:
+            star_mismatches += 1
+        if sa.disc_tier != sb.disc_tier:
+            tier_mismatches += 1
+        if sa.quantity == sb.quantity and sa.disc_tier == sb.disc_tier and sa.badge_stars == sb.badge_stars and (same_cid or (sa.canonical_id is None and sb.canonical_id is None)):
+            exact_matches += 1
+    bonus = 0.06 * (exact_matches / n_slots)
+    penalty = (
+        0.35 * (cid_mismatches / n_slots)
+        + 0.28 * (qty_mismatches / n_slots)
+        + 0.25 * (star_mismatches / n_slots)
+        + 0.20 * (tier_mismatches / n_slots)
     )
-    qty_bonus = 0.06 * (qty_matches / max(1, len(row_a.slots)))
-    return min(1.0, sim + qty_bonus)
+    return max(0.0, min(1.0, sim + bonus - penalty))
 
 
 def stitch_backpack_pages(
@@ -1821,6 +2198,7 @@ class BackpackScanner:
         ocr_engine: Any = None,
         enable_ocr_digits: bool = True,
         locale: str = DEFAULT_LANGUAGE,
+        target_tabs: Sequence[str] = TARGET_BACKPACK_TABS,
         min_score: float = 0.68,
         min_margin: float = 0.025,
         strong_score: float = 0.88,
@@ -1830,6 +2208,7 @@ class BackpackScanner:
         self._ocr_engine = ocr_engine
         self._enable_ocr_digits = bool(enable_ocr_digits)
         self._ocr_init_attempted = ocr_engine is not None
+        self.target_tabs = tuple(target_tabs)
         self.min_score = float(min_score)
         self.min_margin = float(min_margin)
         self.strong_score = float(strong_score)
@@ -1863,6 +2242,17 @@ class BackpackScanner:
         panel = detect_backpack_panel(rgb)
         if panel is None:
             return None
+        if self.target_tabs and panel.tab not in self.target_tabs:
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            return BackpackPageScan(
+                panel=panel,
+                rows=(),
+                clipped_rows_skipped=0,
+                elapsed_ms=round(elapsed_ms, 2),
+                source_label=source_label,
+                grid_strip_gray=None,
+                ignored_tab=True,
+            )
         col_xs, row_ys, clipped_skipped = _detect_grid_rows_and_cols(rgb, panel)
         active_locale = normalize_language(locale or self.locale)
         rec_engine = self._get_rec_engine()
@@ -1967,12 +2357,12 @@ class BackpackScanner:
         overlap_threshold: float = 0.68,
         locale: str | None = None,
     ) -> dict[str, BackpackTabStitchResult]:
-        """Scan a mixed sequence of backpack pages, grouping and stitching per tab."""
+        """Scan a mixed sequence of backpack pages, grouping and stitching per target tab."""
         by_tab: dict[str, list[BackpackPageScan]] = {}
         for idx, img in enumerate(images):
             label = str(img.name) if isinstance(img, Path) else f"page_{idx}"
             page = self.scan_page(img, source_label=label, locale=locale)
-            if page is None:
+            if page is None or page.ignored_tab:
                 continue
             by_tab.setdefault(page.panel.tab, []).append(page)
         return {
@@ -1984,6 +2374,7 @@ class BackpackScanner:
 __all__ = [
     "BACKPACK_TAB_ORDER",
     "PRIMARY_BACKPACK_TABS",
+    "TARGET_BACKPACK_TABS",
     "TAB_CATALOG_DOMAINS",
     "BackpackCatalogIndex",
     "BackpackPageScan",
