@@ -678,9 +678,18 @@
     }
   },
   "settings": {
-    "settings_title": { "value": "Settings", "origin": "app_ui" },
-    "settings_subtitle": { "value": "Configure the PEP HUD interface and behavior.", "origin": "app_ui" },
-    "settings_search_placeholder": { "value": "Search settings...", "origin": "app_ui" },
+    "settings_title": {
+      "value": "Settings",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Configure the PEP HUD interface and behavior.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Search settings...",
+      "origin": "app_ui"
+    },
     "section_appearance": {
       "value": "Language & Appearance",
       "origin": "app_ui"
@@ -785,10 +794,22 @@
       "value": "Exit PEP HUD completely",
       "origin": "app_ui"
     },
-    "close_confirm_title": { "value": "Confirm close", "origin": "app_ui" },
-    "close_confirm_body": { "value": "How should PEP HUD handle this window?", "origin": "app_ui" },
-    "close_confirm_remember": { "value": "Remember my choice", "origin": "app_ui" },
-    "close_confirm_cancel": { "value": "Cancel", "origin": "app_ui" },
+    "close_confirm_title": {
+      "value": "Confirm close",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "How should PEP HUD handle this window?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Remember my choice",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Cancel",
+      "origin": "app_ui"
+    },
     "start_with_windows": {
       "value": "Start with Windows",
       "origin": "app_ui"
@@ -1090,11 +1111,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "3 farm speed timers (Fish · Shore · Insects)",
+      "value": "Speed circular button beside Status Bar",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Shows 3 stopwatch buttons beside Status Bar (hold Alt + click, no focus steal).",
+      "value": "Shows a circular stopwatch button (click to expand Fish · Shore · Insects, no focus steal).",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1102,7 +1123,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Slim progress bar inside the Status Bar; turns jade green at 100%.",
+      "value": "Enable 1, 2, or all 3 goals independently with individual targets; progress bars turn jade green at 100%.",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1134,7 +1155,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Timer side",
+      "value": "2-icon cluster side",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1167,6 +1188,46 @@
     },
     "auto_start_with_game_hint": {
       "value": "Automatically starts Overlay when PetitPlanet.exe is detected (read-only); respects manual Stop.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Goal circular button beside Status Bar",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Shows a circular Goal button below Speed to toggle Fish · Shore · Insects progress bars.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Auto-collapse Status Bar when idle",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Hides Row 2, Row 3, Goals, and Speed dock after inactivity, keeping only Row 1; expands again on new activity or click.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Off (Always show)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 seconds",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 minute",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 minutes",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 minutes",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 minutes",
       "origin": "app_ui"
     }
   },

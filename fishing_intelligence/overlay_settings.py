@@ -48,12 +48,16 @@ STATUS_GATHER_CATEGORY_KEYS: tuple[str, ...] = (
 )
 ROW3_AUTO_HIDE_OPTIONS: tuple[int, ...] = (0, 10, 15, 30, 45, 60)
 DEFAULT_ROW3_AUTO_HIDE_SECONDS = 0
+STATUS_AUTO_HIDE_OPTIONS: tuple[int, ...] = (0, 30, 60, 180, 300, 600)
+DEFAULT_STATUS_AUTO_HIDE_SECONDS = 0
 SESSION_GOAL_METRICS: tuple[str, ...] = ("creatures", "fish", "coins", "stamina")
 DEFAULT_SESSION_GOAL_METRIC = "creatures"
 DEFAULT_SESSION_GOAL_TARGET = 100
 MIN_SESSION_GOAL_TARGET, MAX_SESSION_GOAL_TARGET = 1, 999_999
+FARM_GOAL_CATEGORIES: tuple[str, ...] = ("fish", "shore_creatures", "insects")
+DEFAULT_FARM_GOAL_TARGET = 100
 FARM_TIMER_SIDES: tuple[str, ...] = ("left", "right")
-DEFAULT_FARM_TIMER_SIDE = "right"
+DEFAULT_FARM_TIMER_SIDE = "left"
 
 
 def normalize_row3_auto_hide_seconds(value: object) -> int:
@@ -69,14 +73,27 @@ def normalize_row3_auto_hide_seconds(value: object) -> int:
     return DEFAULT_ROW3_AUTO_HIDE_SECONDS
 
 
+def normalize_status_auto_hide_seconds(value: object) -> int:
+    """Normalize Status Bar idle auto-hide delay to ``0, 30, 60, 180, 300, 600`` seconds."""
+    if isinstance(value, bool):
+        return DEFAULT_STATUS_AUTO_HIDE_SECONDS
+    try:
+        parsed = int(float(str(value).strip().rstrip("sS")))
+    except (TypeError, ValueError):
+        return DEFAULT_STATUS_AUTO_HIDE_SECONDS
+    if parsed in STATUS_AUTO_HIDE_OPTIONS:
+        return parsed
+    return DEFAULT_STATUS_AUTO_HIDE_SECONDS
+
+
 def normalize_farm_timer_side(value: object) -> str:
-    """Normalize the side position of the 3 stopwatch buttons (``'left'`` or ``'right'``)."""
+    """Normalize the side position of the vertical 2-icon HUD dock (``'left'`` or ``'right'``)."""
     token = str(value or "").strip().casefold()
     return token if token in FARM_TIMER_SIDES else DEFAULT_FARM_TIMER_SIDE
 
 
 def normalize_session_goal_metric(value: object) -> str:
-    """Normalize persisted or user-selected session goal metric."""
+    """Normalize persisted or user-selected legacy session goal metric."""
     token = str(value or "").strip().casefold()
     return token if token in SESSION_GOAL_METRICS else DEFAULT_SESSION_GOAL_METRIC
 
@@ -85,6 +102,89 @@ def normalize_session_goal_target(value: object) -> int:
     """Clamp session goal target to a positive integer in ``1..999_999``."""
     parsed = _int_value(value, DEFAULT_SESSION_GOAL_TARGET)
     return max(MIN_SESSION_GOAL_TARGET, min(MAX_SESSION_GOAL_TARGET, parsed))
+
+
+_FARM_GOAL_CATEGORY_ALIASES: dict[str, str] = {
+    "fish": "fish",
+    "shore_creatures": "shore_creatures",
+    "shellfish": "shore_creatures",
+    "sea_creatures": "shore_creatures",
+    "shore": "shore_creatures",
+    "insects": "insects",
+    "insect": "insects",
+    "bugs": "insects",
+}
+
+
+def default_farm_goals() -> dict[str, dict[str, int | bool]]:
+    """Return a fresh multi-select farm goal map for Fish, Shore Creatures, and Insects."""
+    return {
+        cat: {"enabled": False, "target": DEFAULT_FARM_GOAL_TARGET}
+        for cat in FARM_GOAL_CATEGORIES
+    }
+
+
+def normalize_farm_goals(
+    value: object,
+    *,
+    legacy_enabled: bool = False,
+    legacy_metric: str | None = None,
+    legacy_target: object = None,
+) -> dict[str, dict[str, int | bool]]:
+    """Normalize multi-select ``farm_goals`` and migrate legacy single-category config safely."""
+    normalized = default_farm_goals()
+    if isinstance(value, dict):
+        # Support either canonical {"fish": {"enabled": ..., "target": ...}}
+        # or legacy single-object {"enabled": True, "category"/"metric": "fish", "target": 50}.
+        has_cat_keys = any(
+            _FARM_GOAL_CATEGORY_ALIASES.get(str(k).strip().casefold()) in normalized
+            for k in value.keys()
+        )
+        if has_cat_keys:
+            for raw_key, raw_entry in value.items():
+                cat = _FARM_GOAL_CATEGORY_ALIASES.get(str(raw_key).strip().casefold())
+                if cat not in normalized:
+                    continue
+                if isinstance(raw_entry, dict):
+                    normalized[cat] = {
+                        "enabled": raw_entry.get("enabled", False) is True,
+                        "target": normalize_session_goal_target(raw_entry.get("target", DEFAULT_FARM_GOAL_TARGET)),
+                    }
+                elif isinstance(raw_entry, bool):
+                    normalized[cat] = {
+                        "enabled": raw_entry,
+                        "target": DEFAULT_FARM_GOAL_TARGET,
+                    }
+                elif isinstance(raw_entry, (int, float)) and raw_entry > 0:
+                    normalized[cat] = {
+                        "enabled": True,
+                        "target": normalize_session_goal_target(raw_entry),
+                    }
+            return normalized
+        if any(k in value for k in ("enabled", "metric", "category", "target")):
+            legacy_enabled = value.get("enabled", legacy_enabled) is True
+            legacy_metric = str(value.get("category") or value.get("metric") or legacy_metric or "").strip().casefold()
+            if "target" in value:
+                legacy_target = value.get("target")
+
+    # Migrate legacy single-category config cleanly when farm_goals was absent.
+    raw_metric = str(legacy_metric or "").strip().casefold()
+    clamped_target = normalize_session_goal_target(
+        legacy_target if legacy_target is not None else DEFAULT_FARM_GOAL_TARGET
+    )
+    mapped_cat = _FARM_GOAL_CATEGORY_ALIASES.get(raw_metric)
+    if mapped_cat in normalized:
+        normalized[mapped_cat] = {
+            "enabled": bool(legacy_enabled),
+            "target": clamped_target,
+        }
+    elif raw_metric == "creatures" and legacy_enabled:
+        for cat in FARM_GOAL_CATEGORIES:
+            normalized[cat] = {
+                "enabled": True,
+                "target": clamped_target,
+            }
+    return normalized
 STATUS_GATHER_CATEGORY_LABELS_VI: dict[str, str] = {
     "wood": "Gỗ",
     "sap": "Nhựa cây",
@@ -253,8 +353,11 @@ class OverlaySettings:
     show_status_gather_row: bool = True
     status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
     row3_auto_hide_seconds: int = DEFAULT_ROW3_AUTO_HIDE_SECONDS
+    status_auto_hide_seconds: int = DEFAULT_STATUS_AUTO_HIDE_SECONDS
     show_farm_rate_on_status: bool = False
+    show_farm_goal_button: bool = False
     farm_timer_side: str = DEFAULT_FARM_TIMER_SIDE
+    farm_goals: dict[str, dict[str, int | bool]] = field(default_factory=default_farm_goals)
     session_goal_enabled: bool = False
     session_goal_metric: str = DEFAULT_SESSION_GOAL_METRIC
     session_goal_target: int = DEFAULT_SESSION_GOAL_TARGET
@@ -309,8 +412,11 @@ class OverlaySettings:
             show_status_gather_row=bool(self.show_status_gather_row),
             status_gather_categories=normalize_status_gather_categories(self.status_gather_categories),
             row3_auto_hide_seconds=normalize_row3_auto_hide_seconds(self.row3_auto_hide_seconds),
+            status_auto_hide_seconds=normalize_status_auto_hide_seconds(self.status_auto_hide_seconds),
             show_farm_rate_on_status=bool(self.show_farm_rate_on_status),
+            show_farm_goal_button=bool(self.show_farm_goal_button),
             farm_timer_side=normalize_farm_timer_side(self.farm_timer_side),
+            farm_goals=normalize_farm_goals(self.farm_goals),
             session_goal_enabled=bool(self.session_goal_enabled),
             session_goal_metric=normalize_session_goal_metric(self.session_goal_metric),
             session_goal_target=normalize_session_goal_target(self.session_goal_target),
@@ -324,6 +430,27 @@ class OverlaySettings:
         raw_lang = value.get("app_language", value.get("language", value.get("locale", default.language)))
         normalized_lang = normalize_language(raw_lang, default=default.language)
         normalized_game_lang = normalize_game_language(value.get("game_language", default.game_language), default=default.game_language)
+        legacy_goal_enabled = value.get("session_goal_enabled", default.session_goal_enabled) is True
+        legacy_goal_metric = value.get("session_goal_metric", default.session_goal_metric)
+        legacy_goal_target = value.get("session_goal_target", default.session_goal_target)
+        raw_farm_goals = value.get("farm_goals", value.get("farm_goal"))
+        if raw_farm_goals is not None:
+            normalized_goals = normalize_farm_goals(
+                raw_farm_goals,
+                legacy_enabled=legacy_goal_enabled,
+                legacy_metric=str(legacy_goal_metric or ""),
+                legacy_target=legacy_goal_target,
+            )
+        else:
+            normalized_goals = normalize_farm_goals(
+                None,
+                legacy_enabled=legacy_goal_enabled,
+                legacy_metric=str(legacy_goal_metric or ""),
+                legacy_target=legacy_goal_target,
+            )
+        effective_goal_enabled = legacy_goal_enabled or any(
+            bool(entry.get("enabled", False)) for entry in normalized_goals.values()
+        )
         settings = cls(
             x=_int_value(value.get("x"), default.x),
             y=_int_value(value.get("y"), default.y),
@@ -353,11 +480,16 @@ class OverlaySettings:
             row3_auto_hide_seconds=normalize_row3_auto_hide_seconds(
                 value.get("row3_auto_hide_seconds", default.row3_auto_hide_seconds),
             ),
+            status_auto_hide_seconds=normalize_status_auto_hide_seconds(
+                value.get("status_auto_hide_seconds", default.status_auto_hide_seconds),
+            ),
             show_farm_rate_on_status=value.get("show_farm_rate_on_status", default.show_farm_rate_on_status) is True,
+            show_farm_goal_button=value.get("show_farm_goal_button", default.show_farm_goal_button) is True,
             farm_timer_side=normalize_farm_timer_side(value.get("farm_timer_side", default.farm_timer_side)),
-            session_goal_enabled=value.get("session_goal_enabled", default.session_goal_enabled) is True,
-            session_goal_metric=normalize_session_goal_metric(value.get("session_goal_metric", default.session_goal_metric)),
-            session_goal_target=normalize_session_goal_target(value.get("session_goal_target", default.session_goal_target)),
+            farm_goals=normalized_goals,
+            session_goal_enabled=effective_goal_enabled,
+            session_goal_metric=normalize_session_goal_metric(legacy_goal_metric),
+            session_goal_target=normalize_session_goal_target(legacy_goal_target),
         )
         return settings.clamped()
 
@@ -395,8 +527,14 @@ class OverlaySettings:
             "show_status_gather_row": settings.show_status_gather_row,
             "status_gather_categories": dict(settings.status_gather_categories),
             "row3_auto_hide_seconds": settings.row3_auto_hide_seconds,
+            "status_auto_hide_seconds": settings.status_auto_hide_seconds,
             "show_farm_rate_on_status": settings.show_farm_rate_on_status,
+            "show_farm_goal_button": settings.show_farm_goal_button,
             "farm_timer_side": settings.farm_timer_side,
+            "farm_goals": {
+                cat: {"enabled": bool(entry["enabled"]), "target": int(entry["target"])}
+                for cat, entry in settings.farm_goals.items()
+            },
             "session_goal_enabled": settings.session_goal_enabled,
             "session_goal_metric": settings.session_goal_metric,
             "session_goal_target": settings.session_goal_target,
@@ -762,6 +900,15 @@ class OverlaySettingsWindow:
             status_gather_categories={
                 key: bool(var.get()) for key, var in self._gather_cat_vars.items()
             },
+            row3_auto_hide_seconds=self.settings.row3_auto_hide_seconds,
+            status_auto_hide_seconds=self.settings.status_auto_hide_seconds,
+            show_farm_rate_on_status=self.settings.show_farm_rate_on_status,
+            show_farm_goal_button=self.settings.show_farm_goal_button,
+            farm_timer_side=self.settings.farm_timer_side,
+            farm_goals=self.settings.farm_goals,
+            session_goal_enabled=self.settings.session_goal_enabled,
+            session_goal_metric=self.settings.session_goal_metric,
+            session_goal_target=self.settings.session_goal_target,
         ).clamped(screen_width=self.screen_size[0], screen_height=self.screen_size[1])
         self._set_fields(settings)
         self._apply(settings)

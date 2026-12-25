@@ -216,6 +216,87 @@ def _draw_cozy_sprite(
         draw.ellipse((cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r), fill=outline)
         return
 
+    if kind == "stopwatch":
+        # Cozy Petit Planet pocket stopwatch: honey crown + cream dial + espresso/gold hands
+        dial_r = r * 0.80
+        dial_cy = cy + r * 0.11
+        crown_w = max(2.0, dial_r * 0.52)
+        crown_h = max(1.6, dial_r * 0.24)
+        # Top stopwatch stem & cap
+        stem_w = max(1.5, dial_r * 0.24)
+        draw.rectangle(
+            (cx - stem_w / 2.0, dial_cy - dial_r - crown_h * 0.9, cx + stem_w / 2.0, dial_cy - dial_r + 1.0),
+            fill=(232, 178, 62, 255),
+        )
+        draw.rounded_rectangle(
+            (cx - crown_w / 2.0, dial_cy - dial_r - crown_h * 1.45, cx + crown_w / 2.0, dial_cy - dial_r - crown_h * 0.45),
+            radius=max(1, round(crown_h * 0.45)),
+            fill=(244, 198, 82, 255),
+            outline=outline,
+            width=max(1, stroke // 2),
+        )
+        # Side pusher knob at ~45 deg top-right
+        px = cx + dial_r * 0.72
+        py = dial_cy - dial_r * 0.72
+        pr_knob = max(1.4, dial_r * 0.18)
+        draw.ellipse((px - pr_knob, py - pr_knob, px + pr_knob, py + pr_knob), fill=(240, 186, 68, 255), outline=outline, width=max(1, stroke // 2))
+        # Main watch dial
+        draw.ellipse(
+            (cx - dial_r, dial_cy - dial_r, cx + dial_r, dial_cy + dial_r),
+            fill=(255, 248, 228, 255),
+            outline=outline,
+            width=stroke,
+        )
+        # Subtle honey top arc highlight inside dial
+        inner_r = dial_r * 0.76
+        draw.arc(
+            (cx - inner_r, dial_cy - inner_r, cx + inner_r, dial_cy + inner_r),
+            start=215,
+            end=325,
+            fill=(242, 194, 84, 210),
+            width=max(1, round(size * 0.065)),
+        )
+        # 12/3/6/9 miniature hour pips
+        pip_r = max(1.0, dial_r * 0.10)
+        for dx_m, dy_m in ((0.0, -0.68), (0.68, 0.0), (0.0, 0.68), (-0.68, 0.0)):
+            draw.ellipse(
+                (cx + dial_r * dx_m - pip_r, dial_cy + dial_r * dy_m - pip_r,
+                 cx + dial_r * dx_m + pip_r, dial_cy + dial_r * dy_m + pip_r),
+                fill=(186, 138, 66, 220),
+            )
+        hand_w = max(1, round(size * 0.095))
+        draw.line((cx, dial_cy, cx, dial_cy - dial_r * 0.54), fill=outline, width=hand_w)
+        draw.line((cx, dial_cy, cx + dial_r * 0.48, dial_cy - dial_r * 0.22), fill=(214, 146, 36, 255), width=hand_w)
+        pin_r = max(1.3, dial_r * 0.15)
+        draw.ellipse((cx - pin_r, dial_cy - pin_r, cx + pin_r, dial_cy + pin_r), fill=outline)
+        return
+
+    if kind == "goal":
+        # Cozy Petit Planet concentric honey-gold & ivory target emblem (zero Unicode)
+        r_outer = r * 0.88
+        r_mid = r * 0.58
+        r_core = r * 0.28
+        draw.ellipse(
+            (cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer),
+            fill=(255, 247, 224, 255),
+            outline=outline,
+            width=stroke,
+        )
+        draw.ellipse(
+            (cx - r_mid, cy - r_mid, cx + r_mid, cy + r_mid),
+            fill=(244, 196, 78, 255),
+            outline=(152, 102, 34, 235),
+            width=max(1, stroke // 2),
+        )
+        draw.ellipse(
+            (cx - r_core, cy - r_core, cx + r_core, cy + r_core),
+            fill=(218, 128, 52, 255),
+            outline=(120, 68, 28, 230),
+            width=max(1, stroke // 2),
+        )
+        _draw_sparkle(draw, cx, cy, r * 0.22, (255, 250, 232, 245))
+        return
+
     if kind == "stamina":
         # Cozy plump honey-gold energy lightning charm matching coin height & optical weight
         pts = (
@@ -616,7 +697,7 @@ class StatusTextRun:
 
 @dataclass(frozen=True, slots=True)
 class StatusGoalBarSpec:
-    """Geometry and state for the optional slim Session Goal progress bar inside Status Bar."""
+    """Geometry and state for one slim Session Goal progress bar inside Status Bar."""
 
     track_left: int
     track_top: int
@@ -628,6 +709,34 @@ class StatusGoalBarSpec:
     label_x: int
     label_cy: float
     label_px: int
+    icon_key: str = ""
+    icon_cx: int = 0
+    icon_cy: int = 0
+    icon_px: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class HudDockItemSpec:
+    """Geometry and semantic visual state for one item in the vertical 2-icon HUD dock."""
+
+    action_id: str
+    kind: str  # "menu_tray" | "circle_btn" | "running_pill" | "menu_chip"
+    left: int
+    top: int
+    width: int
+    height: int
+    icon_key: str = ""
+    secondary_icon_key: str = ""
+    text: str = ""
+    active: bool = False
+    completed: bool = False
+    menu_open: bool = False
+    clock_cx: int = 0
+    icon_cx: int = 0
+    text_x: int = 0
+    icon_px: int = 0
+    text_px: int = 0
+    divider_x: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -733,6 +842,7 @@ def render_status_bar_image(
     surface_alpha: int | None = None,
     locale: str | None = None,
     goal_bar: StatusGoalBarSpec | None = None,
+    goal_bars: Sequence[StatusGoalBarSpec] = (),
 ):
     """Render 2x-supersampled Petit Planet cozy Status Bar chrome as a PIL RGBA image.
 
@@ -907,12 +1017,21 @@ def render_status_bar_image(
                     digit_cell_w=digit_cell_w, tabular=run.tabular_digits,
                 )
 
-    # Optional slim rounded Session Goal progress bar at bottom inner edge of capsule
-    if goal_bar is not None and goal_bar.track_width > 4 and goal_bar.track_height > 0:
-        tx1 = max(2, round(goal_bar.track_left * s))
-        ty1 = max(2, round(goal_bar.track_top * s))
-        tx2 = min(W - 3, round((goal_bar.track_left + goal_bar.track_width) * s))
-        ty2 = min(H - 3, round((goal_bar.track_top + goal_bar.track_height) * s))
+    # Optional slim rounded Session Goal progress bar(s) at bottom inner edge of capsule
+    active_goal_bars: list[StatusGoalBarSpec] = list(goal_bars) if goal_bars else ([goal_bar] if goal_bar is not None else [])
+    goal_font_cache: dict[int, tuple[object, float]] = {}
+    for gbar in active_goal_bars:
+        if gbar is None or gbar.track_width <= 4 or gbar.track_height <= 0:
+            continue
+        if gbar.icon_key and gbar.icon_px > 0:
+            _draw_cozy_sprite(
+                canvas, draw, gbar.icon_key, gbar.icon_cx * s, gbar.icon_cy * s, gbar.icon_px * s,
+                is_dark=is_dark, asset_root=asset_root,
+            )
+        tx1 = max(2, round(gbar.track_left * s))
+        ty1 = max(2, round(gbar.track_top * s))
+        tx2 = min(W - 3, round((gbar.track_left + gbar.track_width) * s))
+        ty2 = min(H - 3, round((gbar.track_top + gbar.track_height) * s))
         tw_px = max(2, tx2 - tx1)
         th_px = max(2, ty2 - ty1)
         tr = max(2, th_px // 2)
@@ -925,11 +1044,11 @@ def render_status_bar_image(
             outline=track_border,
             width=max(1, round(0.65 * scale * s)),
         )
-        clamped_ratio = max(0.0, min(1.0, float(goal_bar.ratio)))
+        clamped_ratio = max(0.0, min(1.0, float(gbar.ratio)))
         if clamped_ratio > 0.0:
             fill_w = max(th_px, round(tw_px * clamped_ratio))
             fx2 = min(tx2, tx1 + fill_w)
-            if goal_bar.completed:
+            if gbar.completed:
                 bar_fill = (79, 209, 148, 246) if is_dark else (43, 158, 103, 246)
                 bar_hi = (176, 245, 212, 115) if is_dark else (142, 230, 186, 100)
             else:
@@ -939,20 +1058,28 @@ def render_status_bar_image(
             if th_px >= 6 and (fx2 - tx1) > th_px:
                 hi_y2 = ty1 + max(1, th_px // 3)
                 draw.rounded_rectangle((tx1 + 1, ty1 + 1, fx2 - 1, hi_y2), radius=max(1, tr // 2), fill=bar_hi)
-        if goal_bar.label:
-            goal_font = _load_pil_font(round(goal_bar.label_px * s), asset_root=asset_root, bold=False, locale=locale)
+        if gbar.label:
+            cached_gf = goal_font_cache.get(gbar.label_px)
+            if cached_gf is None:
+                gf = _load_pil_font(round(gbar.label_px * s), asset_root=asset_root, bold=False, locale=locale)
+                gdw = (
+                    max(
+                        float(draw.textlength(d, font=gf)) if hasattr(draw, "textlength")
+                        else float(draw.textbbox((0, 0), d, font=gf, stroke_width=0)[2])
+                        for d in "0123456789"
+                    )
+                    if gf is not None else 0.0
+                )
+                cached_gf = (gf, gdw)
+                goal_font_cache[gbar.label_px] = cached_gf
+            goal_font, g_digit_w = cached_gf
             if goal_font is not None:
-                if goal_bar.completed:
+                if gbar.completed:
                     lbl_col = (132, 236, 186, 255) if is_dark else (28, 126, 78, 255)
                 else:
                     lbl_col = (248, 218, 134, 255) if is_dark else (146, 98, 16, 255)
-                g_digit_w = max(
-                    float(draw.textlength(d, font=goal_font)) if hasattr(draw, "textlength")
-                    else float(draw.textbbox((0, 0), d, font=goal_font, stroke_width=0)[2])
-                    for d in "0123456789"
-                )
                 _draw_tabular_text(
-                    draw, goal_bar.label_x * s, goal_bar.label_cy * s, goal_bar.label, goal_font, lbl_col,
+                    draw, gbar.label_x * s, gbar.label_cy * s, gbar.label, goal_font, lbl_col,
                     digit_cell_w=g_digit_w, tabular=True,
                 )
 
@@ -1106,6 +1233,7 @@ def render_status_watermark_image(
     return final_img
 
 
+
 _UID_MASK_LABEL = "UID: ••••••••"
 
 
@@ -1208,6 +1336,7 @@ def render_uid_mask_image(
         final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
         final_img.putalpha(final_alpha)
     return final_img
+
 
 
 _FARM_TIMER_ICON_FALLBACK: dict[str, str] = {
@@ -1370,6 +1499,245 @@ def render_farm_timer_buttons_image(
                     draw, text_x * s, cy, button.label, label_font,
                     parse_hex_color(tokens.foreground, 255),
                     digit_cell_w=_digit_width(label_font), tabular=False,
+                )
+
+    final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
+    if transparent_outer:
+        final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
+        final_img.putalpha(final_alpha)
+    return final_img
+
+
+def render_hud_dock_image(
+    width: int,
+    height: int,
+    items: Sequence[HudDockItemSpec],
+    tokens: ThemeTokens,
+    *,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    locale: str | None = None,
+    transparent_outer: bool = True,
+):
+    """Render 2x-supersampled vertical 2-circular-icon dock (Speed + Goal) and horizontal flyouts.
+
+    Strictly native PIL per-pixel alpha in Petit Planet warm espresso, ivory cream,
+    and honey-gold palette (zero purple chrome, zero Unicode symbols, zero WebView2).
+    """
+    if not pil_available() or width <= 0 or height <= 0:
+        return None
+    s = _SUPERSAMPLE
+    W, H = width * s, height * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    outer_bg = (0, 0, 0, 0) if transparent_outer else parse_hex_color(tokens.surface, 255)
+    canvas = Image.new("RGBA", (W, H), outer_bg)
+    draw = ImageDraw.Draw(canvas)
+
+    def _safe_hex(value: str | None, fallback: str) -> str:
+        if not value or is_purple_hex(value):
+            return fallback
+        return value
+
+    border_hex = _safe_hex(tokens.border, "#725f4e" if is_dark else "#d5c3a8")
+    pill_border_hex = _safe_hex(tokens.pill_border, "#635141" if is_dark else "#c9b596")
+    active_hex = _safe_hex(tokens.accent, "#f4ce6a" if is_dark else "#c9962a")
+    highlight_hex = _safe_hex(tokens.highlight, "#f6d469" if is_dark else "#e4b84c")
+    chip_hex = _safe_hex(
+        tokens.chip_tint_fauna,
+        _safe_hex(tokens.surface_alt, "#4a3c30" if is_dark else "#f7efe0"),
+    )
+    jade_rgba = (79, 209, 148, 250) if is_dark else (43, 158, 103, 250)
+    body_a = (208 if is_dark else 224) if transparent_outer else 255
+    tray_a = (196 if is_dark else 214) if transparent_outer else 255
+
+    def _digit_width(font) -> float:
+        try:
+            if hasattr(draw, "textlength"):
+                return max(float(draw.textlength(d, font=font)) for d in "0123456789")
+            return max(float(draw.textbbox((0, 0), d, font=font, stroke_width=0)[2]) for d in "0123456789")
+        except Exception:
+            return float(font.size) if hasattr(font, "size") else 8.0
+
+    font_cache: dict[int, object] = {}
+
+    for item in items:
+        x1 = max(1, round(item.left * s))
+        y1 = max(1, round(item.top * s))
+        x2 = min(W - 2, round((item.left + item.width) * s) - 1)
+        y2 = min(H - 2, round((item.top + item.height) * s) - 1)
+        pw, ph = x2 - x1 + 1, y2 - y1 + 1
+        if pw <= 2 or ph <= 2:
+            continue
+
+        if item.kind == "menu_tray":
+            pr = max(2, min(ph // 2, pw // 2))
+            top_rgba = parse_hex_color(tokens.surface_top, tray_a)
+            bot_rgba = parse_hex_color(tokens.surface, tray_a)
+            tray = _rounded_vertical_gradient(pw, ph, pr, top_rgba, bot_rgba)
+            canvas.alpha_composite(tray, (x1, y1))
+            rim = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+            rim_draw = ImageDraw.Draw(rim)
+            bw = max(1, round(0.95 * scale * s))
+            sheen = (255, 238, 196, 48) if is_dark else (255, 255, 255, 165)
+            if pw > 2 * bw + 4 and ph > 2 * bw + 4:
+                rim_draw.rounded_rectangle(
+                    (bw, bw, pw - 1 - bw, ph - 1 - bw),
+                    radius=max(1, pr - bw),
+                    outline=sheen,
+                    width=max(1, round(0.65 * scale * s)),
+                )
+            rim_draw.rounded_rectangle(
+                (0, 0, pw - 1, ph - 1),
+                radius=pr,
+                outline=parse_hex_color(border_hex, 185 if is_dark else 205),
+                width=bw,
+            )
+            canvas.alpha_composite(rim, (x1, y1))
+            continue
+
+        if item.kind == "circle_btn":
+            # Circular glass button using warm espresso/ivory vertical gradient masked to ellipse
+            grad = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+            gdraw = ImageDraw.Draw(grad)
+            base_rgba = parse_hex_color(chip_hex, body_a)
+            top_rgba = blend_rgba(parse_hex_color(tokens.surface_top, body_a), base_rgba, 0.45 if is_dark else 0.22)
+            bot_rgba = blend_rgba(parse_hex_color(tokens.surface, body_a), base_rgba, 0.65 if is_dark else 0.36)
+            span = max(1, ph - 1)
+            for row_y in range(ph):
+                gdraw.line((0, row_y, pw, row_y), fill=blend_rgba(top_rgba, bot_rgba, row_y / span))
+            mask = Image.new("L", (pw, ph), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, pw - 1, ph - 1), fill=255)
+            disc = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+            disc.paste(grad, (0, 0), mask)
+            canvas.alpha_composite(disc, (x1, y1))
+
+            if item.completed:
+                rim_col = jade_rgba
+                rim_w = max(2, round(1.55 * scale * s))
+            elif item.active or item.menu_open:
+                rim_col = parse_hex_color(active_hex, 255)
+                rim_w = max(2, round(1.55 * scale * s))
+            else:
+                rim_col = parse_hex_color(border_hex, 185 if is_dark else 205)
+                rim_w = max(1, round(1.0 * scale * s))
+            draw.ellipse((x1, y1, x2, y2), outline=rim_col, width=rim_w)
+            inset = max(2, rim_w)
+            if pw > inset * 2 + 4 and ph > inset * 2 + 4:
+                sheen_col = (
+                    parse_hex_color(highlight_hex, 145)
+                    if (item.active or item.menu_open)
+                    else ((255, 240, 200, 56) if is_dark else (255, 255, 255, 175))
+                )
+                draw.ellipse(
+                    (x1 + inset, y1 + inset, x2 - inset, y2 - inset),
+                    outline=sheen_col,
+                    width=max(1, round(0.70 * scale * s)),
+                )
+            cx = (item.left + item.width / 2.0) * s
+            cy = (item.top + item.height / 2.0) * s
+            icon_px = max(10, int(item.icon_px or round(item.height * 0.58)))
+            _draw_cozy_sprite(
+                canvas, draw, item.icon_key or "stopwatch", cx, cy, icon_px * s,
+                is_dark=is_dark, asset_root=asset_root,
+            )
+            continue
+
+        if item.kind == "running_pill":
+            pr = max(2, ph // 2)
+            base_rgba = parse_hex_color(chip_hex, body_a)
+            top_rgba = blend_rgba(parse_hex_color(tokens.surface_top, body_a), base_rgba, 0.50 if is_dark else 0.28)
+            bot_rgba = blend_rgba(parse_hex_color(tokens.surface, body_a), base_rgba, 0.68 if is_dark else 0.42)
+            pill = _rounded_vertical_gradient(pw, ph, pr, top_rgba, bot_rgba)
+            canvas.alpha_composite(pill, (x1, y1))
+            rim_w = max(2, round(1.55 * scale * s))
+            draw.rounded_rectangle(
+                (x1, y1, x2, y2),
+                radius=pr,
+                outline=parse_hex_color(active_hex, 255),
+                width=rim_w,
+            )
+            inset = max(2, rim_w)
+            if pw > inset * 2 + 4 and ph > inset * 2 + 4:
+                draw.rounded_rectangle(
+                    (x1 + inset, y1 + inset, x2 - inset, y2 - inset),
+                    radius=max(1, pr - inset),
+                    outline=parse_hex_color(highlight_hex, 130),
+                    width=max(1, round(0.75 * scale * s)),
+                )
+            cy = (item.top + item.height / 2.0) * s
+            icon_px = max(10, int(item.icon_px or round(item.height * 0.56)))
+            clock_px = max(10, round(icon_px * 1.04))
+            clock_cx = (item.left + item.clock_cx) if item.clock_cx > 0 else (item.left + item.height * 0.46)
+            icon_cx = (item.left + item.icon_cx) if item.icon_cx > 0 else (clock_cx + icon_px * 1.15)
+            text_x = (item.left + item.text_x) if item.text_x > 0 else (icon_cx + icon_px * 0.80)
+
+            _draw_cozy_sprite(
+                canvas, draw, item.icon_key or "stopwatch", clock_cx * s, cy, clock_px * s,
+                is_dark=is_dark, asset_root=asset_root,
+            )
+            if item.divider_x > 0:
+                div_x = round((item.left + item.divider_x) * s)
+                div_pad = max(3, round(item.height * 0.22 * s))
+                div_col = (244, 206, 106, 95) if is_dark else (184, 144, 72, 130)
+                draw.line((div_x, y1 + div_pad, div_x, y2 - div_pad), fill=div_col, width=max(1, round(0.8 * scale * s)))
+            if item.secondary_icon_key:
+                _draw_cozy_sprite(
+                    canvas, draw, item.secondary_icon_key, icon_cx * s, cy, icon_px * s,
+                    is_dark=is_dark, asset_root=asset_root,
+                )
+            elapsed_text = item.text or "00:00"
+            text_px = max(9, int(item.text_px or round(11.5 * scale)))
+            if text_px not in font_cache:
+                font_cache[text_px] = _load_pil_font(round(text_px * s), asset_root=asset_root, bold=False, locale=locale)
+            tfont = font_cache[text_px]
+            if tfont is not None:
+                time_col = (249, 219, 138, 255) if is_dark else (146, 96, 14, 255)
+                _draw_tabular_text(
+                    draw, text_x * s, cy, elapsed_text, tfont, time_col,
+                    digit_cell_w=_digit_width(tfont), tabular=True,
+                )
+            continue
+
+        if item.kind == "menu_chip":
+            pr = max(2, min(pw // 2, ph // 2))
+            if item.active:
+                active_tint = (234, 184, 72, 74 if is_dark else 92)
+                base_rgba = blend_rgba(parse_hex_color(chip_hex, body_a), active_tint, 0.42 if is_dark else 0.50)
+                draw.rounded_rectangle(
+                    (x1, y1, x2, y2),
+                    radius=pr,
+                    fill=base_rgba,
+                    outline=parse_hex_color(active_hex, 255),
+                    width=max(2, round(1.35 * scale * s)),
+                )
+            else:
+                idle_fill = parse_hex_color(chip_hex, 135 if is_dark else 165)
+                draw.rounded_rectangle(
+                    (x1, y1, x2, y2),
+                    radius=pr,
+                    fill=idle_fill,
+                    outline=parse_hex_color(pill_border_hex, 110 if is_dark else 145),
+                    width=max(1, round(0.75 * scale * s)),
+                )
+            cx = (item.left + item.width / 2.0) * s
+            cy = (item.top + item.height / 2.0) * s
+            icon_px = max(10, int(item.icon_px or round(min(item.width, item.height) * 0.72)))
+            _draw_cozy_sprite(
+                canvas, draw, item.icon_key, cx, cy, icon_px * s,
+                is_dark=is_dark, asset_root=asset_root,
+            )
+            if item.active:
+                # Tiny crisp honey-gold / jade active indicator pip at bottom-right of chip
+                pip_r = max(2.2, round(2.6 * scale * s))
+                pip_cx = x2 - pip_r - max(1, round(1.5 * scale * s))
+                pip_cy = y2 - pip_r - max(1, round(1.5 * scale * s))
+                pip_fill = jade_rgba if item.completed else parse_hex_color(active_hex, 255)
+                pip_rim = (42, 32, 24, 240) if is_dark else (255, 250, 238, 245)
+                draw.ellipse(
+                    (pip_cx - pip_r, pip_cy - pip_r, pip_cx + pip_r, pip_cy + pip_r),
+                    fill=pip_fill,
+                    outline=pip_rim,
+                    width=max(1, round(0.75 * scale * s)),
                 )
 
     final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
@@ -2414,6 +2782,7 @@ def load_crisp_icon_photo(asset_path: str, target_size: int, *, master=None, nor
 __all__ = [
     "ActivityChromeLayout",
     "FarmTimerButtonSpec",
+    "HudDockItemSpec",
     "STATUS_CATEGORY_MANIFEST_KEYS",
     "StatusGoalBarSpec",
     "StatusPillSpec",
@@ -2436,6 +2805,7 @@ __all__ = [
     "render_activity_card_image",
     "render_activity_layered_image",
     "render_farm_timer_buttons_image",
+    "render_hud_dock_image",
     "render_status_bar_image",
     "render_status_watermark_image",
     "render_uid_mask_image",

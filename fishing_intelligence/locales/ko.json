@@ -699,9 +699,18 @@
     }
   },
   "settings": {
-    "settings_title": { "value": "Settings", "origin": "app_ui" },
-    "settings_subtitle": { "value": "Configure the PEP HUD interface and behavior.", "origin": "app_ui" },
-    "settings_search_placeholder": { "value": "Search settings...", "origin": "app_ui" },
+    "settings_title": {
+      "value": "Settings",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Configure the PEP HUD interface and behavior.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Search settings...",
+      "origin": "app_ui"
+    },
     "section_appearance": {
       "value": "언어 및 모양",
       "origin": "app_ui"
@@ -806,10 +815,22 @@
       "value": "PEP HUD 완전히 종료",
       "origin": "app_ui"
     },
-    "close_confirm_title": { "value": "Confirm close", "origin": "app_ui" },
-    "close_confirm_body": { "value": "How should PEP HUD handle this window?", "origin": "app_ui" },
-    "close_confirm_remember": { "value": "Remember my choice", "origin": "app_ui" },
-    "close_confirm_cancel": { "value": "Cancel", "origin": "app_ui" },
+    "close_confirm_title": {
+      "value": "Confirm close",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "How should PEP HUD handle this window?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Remember my choice",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Cancel",
+      "origin": "app_ui"
+    },
     "start_with_windows": {
       "value": "Windows 시작 시 자동 실행",
       "origin": "app_ui"
@@ -1188,6 +1209,46 @@
     },
     "auto_start_with_game_hint": {
       "value": "PetitPlanet.exe 감지 시(읽기 전용) 자동 시작하며, 수동 중지 시 유지됩니다.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Goal circular button beside Status Bar",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Shows a circular Goal button below Speed to toggle Fish · Shore · Insects progress bars.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Auto-collapse Status Bar when idle",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Hides Row 2, Row 3, Goals, and Speed dock after inactivity, keeping only Row 1; expands again on new activity or click.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Off (Always show)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 seconds",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 minute",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 minutes",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 minutes",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 minutes",
       "origin": "app_ui"
     }
   },

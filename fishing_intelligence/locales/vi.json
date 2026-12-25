@@ -649,9 +649,18 @@
     }
   },
   "settings": {
-    "settings_title": { "value": "Cài đặt", "origin": "app_ui" },
-    "settings_subtitle": { "value": "Điều chỉnh giao diện và cách PEP HUD hoạt động.", "origin": "app_ui" },
-    "settings_search_placeholder": { "value": "Tìm kiếm cài đặt...", "origin": "app_ui" },
+    "settings_title": {
+      "value": "Cài đặt",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Điều chỉnh giao diện và cách PEP HUD hoạt động.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Tìm kiếm cài đặt...",
+      "origin": "app_ui"
+    },
     "section_appearance": {
       "value": "Ngôn ngữ & Giao diện",
       "origin": "app_ui"
@@ -756,10 +765,22 @@
       "value": "Thoát hẳn PEP HUD",
       "origin": "app_ui"
     },
-    "close_confirm_title": { "value": "Xác nhận đóng", "origin": "app_ui" },
-    "close_confirm_body": { "value": "Bạn muốn xử lý PEP HUD như thế nào?", "origin": "app_ui" },
-    "close_confirm_remember": { "value": "Ghi nhớ lựa chọn, không hỏi lại lần sau", "origin": "app_ui" },
-    "close_confirm_cancel": { "value": "Hủy", "origin": "app_ui" },
+    "close_confirm_title": {
+      "value": "Xác nhận đóng",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "Bạn muốn xử lý PEP HUD như thế nào?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Ghi nhớ lựa chọn, không hỏi lại lần sau",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
     "start_with_windows": {
       "value": "Khởi động cùng Windows",
       "origin": "app_ui"
@@ -1061,11 +1082,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "3 nút bấm giờ tốc độ farm (Cá · Biển · Côn trùng)",
+      "value": "Nút tròn Tốc độ bên hông Status Bar",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Hiện 3 nút đồng hồ bên hông Thanh trạng thái (giữ Alt + bấm chuột, không mất focus game).",
+      "value": "Hiện nút tròn đồng hồ bấm giờ (bấm để bung 3 loại Cá · Sinh vật biển · Côn trùng, không mất focus game).",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1073,7 +1094,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Thanh tiến độ mảnh trong Thanh trạng thái, tự đổi xanh ngọc khi đạt 100%.",
+      "value": "Bật 1, 2 hoặc cả 3 mục tiêu độc lập với số mục tiêu riêng; thanh tiến độ đổi xanh ngọc khi đạt 100%.",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1105,7 +1126,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Vị trí cụm đồng hồ",
+      "value": "Vị trí cụm 2 icon",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1138,6 +1159,46 @@
     },
     "auto_start_with_game_hint": {
       "value": "Khi phát hiện PetitPlanet.exe (chỉ đọc), tự khởi động Overlay và giữ nguyên nếu bạn đã chủ động tắt.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Nút tròn Mục tiêu bên hông Status Bar",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Hiện nút tròn Mục tiêu ngay dưới nút Tốc độ để bật/tắt nhanh mục tiêu Cá · Sinh vật biển · Côn trùng.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Tự động thu gọn Status Bar khi rảnh",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Khi không có hoạt động mới, tự ẩn Hàng 2, Hàng 3, Mục tiêu và Tốc độ, chỉ giữ Hàng 1; tự bung lại khi có hoạt động hoặc bấm vào.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Tắt (luôn hiện)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 giây",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 phút",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 phút",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 phút",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 phút",
       "origin": "app_ui"
     }
   },
