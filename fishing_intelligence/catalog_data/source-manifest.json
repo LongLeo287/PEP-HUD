@@ -143,7 +143,7 @@
     "zones.registered": 5
   },
   "catalog_scope": "owner-local factual catalog; public redistribution has not been cleared",
-  "catalog_sha256": "fd59eb5e3771987e9a003931e938b91e2f5d9474f7df3eafd6066ff4f39241fa",
+  "catalog_sha256": "168b53399b11af4757e1a79489437f1b5b70c60dc47ca8f02f6e0dc7653ad579",
   "expansion_evidence_sha256": "3b34dd07bf47fdcc210fcb4bfad13cf74fde3a79818a42ba74e1d77fb9a89d56",
   "full_gameta_revision": {
     "counts": {
@@ -349,7 +349,7 @@
   },
   "reviewed_evidence_sha256": "54091c9205891e08a0cfb67efecb8e5e2c8aa8e4c3ebdb1a16d65a0f6c2101b4",
   "schema_version": 3,
-  "snapshot_version": "2026-12-24.1",
+  "snapshot_version": "2026-12-25.1",
   "source_authority_classes": {
     "community": "Independent source or reviewed extraction with a cited origin.",
     "official": "Published by the game rights holder; applies only to directly sourced facts.",
@@ -646,6 +646,15 @@
       "sha256": "fb778c6132288575619ed28631f7473451781a9f42b286880929944d5175adf1",
       "terms_url": "https://gameta.gg/terms/",
       "url": "https://gameta.gg/petit-planet/vi/"
+    },
+    "gameta-mcnames-vi-20261225": {
+      "authority": "community",
+      "content_type": "application/javascript; charset=utf-8",
+      "http_status": 200,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-23T19:47:18.825088Z",
+      "sha256": "289b290ec633bfdc0d47590e25ef80a90898f335befd3a5a8312e76a33dee304",
+      "url": "https://gameta.gg/petit-planet/_nuxt/pqV8b3nQ.js"
     },
     "gameta23-en-furniture": {
       "authority": "community",
@@ -1143,6 +1152,15 @@
       "url": "https://planet.hoyoverse.com/vi-vn/home/news/168315",
       "use": "reference only"
     },
+    "ppr-craftables-vi-20261225": {
+      "authority": "community",
+      "content_type": "application/json; charset=utf-8",
+      "http_status": 200,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-24T19:27:03.960663Z",
+      "sha256": "cb52a27502bdda6aa0feef10e39b658791b9d4af7bb94d34371aac3e67ad234e",
+      "url": "https://petitplanetrecipes.wiki/vi/data/craftables.json"
+    },
     "recipe-bugs": {
       "authority": "community",
       "content_type": "text/html",
@@ -1429,6 +1447,15 @@
       "sha256": "669ded70875b43a16d13b70ca49fb8214e71b48193520f7219ab712428b2975e",
       "url": "https://gamewith.ai/petitplanet/vi/items"
     },
+    "starsea-handbook-en-20261225": {
+      "authority": "community",
+      "content_type": "application/json; charset=utf-8",
+      "http_status": 200,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-24T19:27:22.778124Z",
+      "sha256": "4539dd32f7fd9ce42c16a807c1ee547663274934a18c90208ff9523011086775",
+      "url": "https://starseatools.com/b41/starsea-handbook-en.4539dd32f7.json"
+    },
     "tooltip-radiant-live": {
       "authority": "community",
       "content_type": "text/html",
@@ -1607,5 +1634,34 @@
       "url": "https://gamewith.ai/terms"
     }
   },
-  "zone_registry_sha256": "7d42c760a511f47e02f41563129dd4c93570e306e71d7734fa512f973bfc9ff1"
+  "zone_registry_sha256": "7d42c760a511f47e02f41563129dd4c93570e306e71d7734fa512f973bfc9ff1",
+  "backpack_catalog_sync_20261225": {
+    "synced_at": "2026-12-25T02:45:00+00:00",
+    "starsea_handbook_url": "https://starseatools.com/b41/starsea-handbook-en.4539dd32f7.json",
+    "starsea_handbook_sha256": "4539dd32f7fd9ce42c16a807c1ee547663274934a18c90208ff9523011086775",
+    "ppr_craftables_url": "https://petitplanetrecipes.wiki/vi/data/craftables.json",
+    "ppr_craftables_sha256": "cb52a27502bdda6aa0feef10e39b658791b9d4af7bb94d34371aac3e67ad234e",
+    "counts": {
+      "category_normalized:furniture": 972,
+      "category_normalized:recipes": 162,
+      "crafting.ingredients": 590,
+      "crafting.recipes": 309,
+      "entity_i18n.added": 12600,
+      "icons.dedup_sha256": 108,
+      "icons.diy_mapped_to_furniture": 292,
+      "icons.mapped": 659,
+      "icons.new_file:consumables": 25,
+      "icons.new_file:flowers": 42,
+      "icons.new_file:furniture": 23,
+      "icons.new_file:luca_fruits": 20,
+      "icons.new_file:plants": 363,
+      "icons.new_file:seeds": 38,
+      "icons.new_file:trees": 40,
+      "new_entity:consumables": 25,
+      "new_entity:diy_cards": 309,
+      "new_entity:furniture": 20,
+      "new_entity:plants": 468,
+      "new_entity:seeds": 38
+    }
+  }
 }

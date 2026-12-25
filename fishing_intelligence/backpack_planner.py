@@ -5,10 +5,11 @@
 Strictly evidence-backed against ``catalog.sqlite3``:
 - **Cooking (Nấu ăn)**: evaluates all 162 verified recipes + 396 ingredient rows
   into ``craftable_now``, ``missing_one``, and ``unlock_suggestions``.
-- **Crafting (Chế tạo)**: audits ``catalog.sqlite3`` transparently; when
-  structured crafting ingredient lists are absent, returns
-  ``status="data_unavailable"`` (never fabricates recipes!) alongside an honest
-  summary of owned crafting materials and craftable furniture items.
+- **Crafting (Chế tạo)**: evaluates all 309 verified relational DIY crafting
+  recipes + 590 ingredient rows from ``catalog_crafting_recipes`` and
+  ``catalog_crafting_ingredients`` into ``craftable_now``, ``missing_one``, and
+  ``unlock_suggestions`` alongside owned crafting materials; fails closed to
+  ``status="data_unavailable"`` if a custom catalog lacks crafting tables.
 - **Flower Breeding (Lai hoa)**: evaluates all 49 verified flower breeding pairs
   from ``catalog_flower_breeding`` into ``ready_to_breed``, ``missing_one_parent``,
   and ``unowned_child_suggestions``.
@@ -19,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import re
+import sqlite3
 from typing import Any, Mapping, Sequence
 
 from .database import BUNDLED_CATALOG, LocalDatabase
@@ -65,6 +67,22 @@ class CookingPlanReport:
 
 
 @dataclass(frozen=True, slots=True)
+class CraftingRecipePlan:
+    crafting_recipe_id: int
+    diy_game_item_id: int | None
+    output_canonical_id: str | None
+    name: str
+    category: str | None
+    rarity: str | None
+    sell_value: int | None
+    status: str  # craftable_now | missing_one | missing_more
+    max_craftable: int
+    ingredients: tuple[IngredientCheck, ...]
+    missing_ingredients: tuple[IngredientCheck, ...]
+    already_owned: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class CraftingPlanReport:
     status: str  # available | data_unavailable
     reason: str | None
@@ -72,6 +90,10 @@ class CraftingPlanReport:
     structured_recipes_available: int
     owned_materials: Mapping[str, int]
     owned_furniture_count: int
+    total_recipes: int = 0
+    craftable_now: tuple[CraftingRecipePlan, ...] = ()
+    missing_one: tuple[CraftingRecipePlan, ...] = ()
+    unlock_suggestions: tuple[CraftingRecipePlan, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,7 +196,7 @@ def _load_catalog_meta(db: LocalDatabase) -> tuple[dict[str, dict[str, Any]], di
     id_to_cid: dict[int, str] = {}
 
     for row in db.connection.execute(
-        """SELECT id, canonical_id, canonical_name, domain, category, habitat, rarity, quality_label
+        """SELECT id, canonical_id, canonical_name, domain, entity_kind, category, habitat, rarity, quality_label
            FROM catalog_entities WHERE active=1"""
     ):
         cid = str(row["canonical_id"])
@@ -214,26 +236,73 @@ def _category_matcher_for(base_name: str):
         return lambda m: m.get("domain") == "shore_creatures"
     if key == "tôm":
         return lambda m: m.get("domain") == "shore_creatures" and "tôm" in str(m.get("canonical_name") or "").casefold()
-    if key in {"ốc", "sò", "vỏ sò"}:
+    if key in {"ốc", "sò", "vỏ sò", "sò ốc"}:
         return lambda m: m.get("domain") in {"shore_creatures", "shells"} and any(
-            tok in str(m.get("canonical_name") or "").casefold() for tok in ("ốc", "sò", "trai", "hàu")
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("ốc", "sò", "trai", "hàu", "nghêu")
+        )
+    if key == "tôm hùm":
+        return lambda m: m.get("domain") == "shore_creatures" and "tôm hùm" in str(m.get("canonical_name") or "").casefold()
+    if key == "ngũ cốc":
+        return lambda m: m.get("domain") == "crops" and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("lúa mì", "lúa gạo", "lúa nước", "ngô")
         )
     if key == "hoa":
-        return lambda m: m.get("domain") == "flowers"
+        return lambda m: m.get("domain") == "flowers" and str(m.get("entity_kind") or "") == "flower"
     if key == "trái cây":
         return lambda m: m.get("domain") in {"fruits", "luca_fruits"} or (
             m.get("domain") == "crops" and any(
                 tok in str(m.get("canonical_name") or "").casefold()
-                for tok in ("dưa lưới", "dâu", "dứa", "thanh long", "chanh dây", "táo", "cam", "lê", "đào")
+                for tok in ("dưa lưới", "dâu", "dứa", "thanh long", "chanh dây", "việt quất", "táo", "cam", "lê", "đào")
             )
         )
+    if key == "trái cây đỏ":
+        return lambda m: m.get("domain") in {"fruits", "crops"} and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("táo", "dâu tây", "thanh long", "mận")
+        )
+    if key == "trái cây vàng":
+        return lambda m: m.get("domain") in {"fruits", "crops"} and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("xoài", "dứa", "chanh dây", "dưa lưới")
+        )
+    if key == "trái cây xanh":
+        return lambda m: m.get("domain") in {"fruits", "crops"} and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("bơ", "dưa lưới", "quả xương rồng")
+        )
+    if key == "trái cây xanh lam":
+        return lambda m: m.get("domain") in {"fruits", "crops"} and "việt quất" in str(m.get("canonical_name") or "").casefold()
     if key == "trái cây hoặc hoa":
         fruit_fn = _category_matcher_for("trái cây")
-        return lambda m: m.get("domain") == "flowers" or fruit_fn(m)
+        flower_fn = _category_matcher_for("hoa")
+        return lambda m: flower_fn(m) or fruit_fn(m)
     if key == "nấm":
         return lambda m: "nấm" in str(m.get("canonical_name") or "").casefold() and m.get("domain") in {"trees", "materials", "crops", "ingredients"}
     if key in {"rau", "rau củ"}:
         return lambda m: m.get("domain") == "crops"
+    if key == "rau củ đỏ":
+        return lambda m: m.get("domain") == "crops" and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("cà chua", "ớt", "cà rốt")
+        )
+    if key == "rau củ vàng":
+        return lambda m: m.get("domain") == "crops" and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("ngô", "khoai tây", "tỏi")
+        )
+    if key == "rau củ xanh":
+        return lambda m: m.get("domain") == "crops" and any(
+            tok in str(m.get("canonical_name") or "").casefold() for tok in ("bắp cải", "dưa chuột")
+        )
+    if key == "món thịt":
+        return lambda m: m.get("domain") in {"fish", "shore_creatures"} or (
+            m.get("domain") == "consumables" and any(
+                tok in str(m.get("canonical_name") or "").casefold() for tok in ("thịt", "trứng")
+            )
+        )
+    if key == "đồ chay":
+        return lambda m: m.get("domain") in {"crops", "fruits", "flowers"} or (
+            "nấm" in str(m.get("canonical_name") or "").casefold()
+        )
+    if "đồ chay" in key and "món thịt" in key:
+        veg_fn = _category_matcher_for("đồ chay")
+        meat_fn = _category_matcher_for("món thịt")
+        return lambda m: veg_fn(m) or meat_fn(m)
     if key == "côn trùng":
         return lambda m: m.get("domain") == "insects"
     return None
@@ -386,13 +455,34 @@ def plan_cooking(
 def plan_crafting(
     database: LocalDatabase,
     inventory: Mapping[str, int] | Sequence[Any],
+    *,
+    locale: str = DEFAULT_LANGUAGE,
 ) -> CraftingPlanReport:
-    """Audit crafting recipe coverage transparently; never fabricate missing recipes."""
+    """Evaluate verified crafting recipes against backpack stock; never fabricate missing recipes."""
+    lang = normalize_language(locale)
     inv_entries = _normalize_inventory_entries(inventory)
-    entities, _, _ = _load_catalog_meta(database)
+    entities, name_to_cids, _ = _load_catalog_meta(database)
+
+    qty_by_cid: dict[str, int] = {}
+    for e in inv_entries:
+        qty_by_cid[e["canonical_id"]] = qty_by_cid.get(e["canonical_id"], 0) + e["quantity"]
+
+    owned_materials: dict[str, int] = {}
+    owned_furniture_count = 0
+    for e in inv_entries:
+        meta = entities.get(e["canonical_id"])
+        if meta is None:
+            continue
+        domain = str(meta.get("domain") or "")
+        if domain == "furniture":
+            owned_furniture_count += e["quantity"]
+        elif domain in {"wood", "materials", "shells", "flowers", "weeds", "fruits", "crops"}:
+            cid = e["canonical_id"]
+            fallback = str(meta.get("canonical_name") or cid)
+            name = resolve_localized_entity_name(database, cid, lang, fallback=fallback) or fallback
+            owned_materials[name] = owned_materials.get(name, 0) + e["quantity"]
 
     craftable_furniture = 0
-    structured_recipes = 0
     for (payload,) in database.connection.execute(
         "SELECT source_payload_json FROM catalog_entities WHERE domain='furniture' AND active=1"
     ):
@@ -404,21 +494,133 @@ def plan_crafting(
             continue
         if isinstance(d, dict) and d.get("how") == "craft":
             craftable_furniture += 1
-            if isinstance(d.get("ingredients"), list) and d["ingredients"]:
-                structured_recipes += 1
 
-    owned_materials: dict[str, int] = {}
-    owned_furniture_count = 0
-    for e in inv_entries:
-        meta = entities.get(e["canonical_id"])
-        if meta is None:
+    has_craft_table = bool(
+        database.connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_crafting_recipes'"
+        ).fetchone()
+    )
+    recipe_rows = (
+        database.connection.execute(
+            """SELECT id, diy_game_item_id, output_canonical_id, output_name_vi, output_name_en,
+                      category, rarity, sell_value
+               FROM catalog_crafting_recipes ORDER BY id"""
+        ).fetchall()
+        if has_craft_table
+        else []
+    )
+    if not recipe_rows:
+        return CraftingPlanReport(
+            status="data_unavailable",
+            reason="crafting_recipes_not_in_catalog",
+            craftable_catalog_furniture=craftable_furniture,
+            structured_recipes_available=0,
+            owned_materials=owned_materials,
+            owned_furniture_count=owned_furniture_count,
+        )
+
+    ings_by_cr: dict[int, list[sqlite3.Row]] = {}
+    for r in database.connection.execute(
+        """SELECT crafting_recipe_id, material_canonical_id, material_name_vi, material_name_en, quantity
+           FROM catalog_crafting_ingredients ORDER BY crafting_recipe_id, material_game_item_id"""
+    ).fetchall():
+        ings_by_cr.setdefault(int(r["crafting_recipe_id"]), []).append(r)
+
+    craftable_now: list[CraftingRecipePlan] = []
+    missing_one: list[CraftingRecipePlan] = []
+    unlock_suggestions: list[CraftingRecipePlan] = []
+    structured_recipes = 0
+
+    for rec in recipe_rows:
+        cr_id = int(rec["id"])
+        raw_ings = ings_by_cr.get(cr_id, [])
+        if not raw_ings:
             continue
-        domain = str(meta.get("domain") or "")
-        if domain == "furniture":
-            owned_furniture_count += e["quantity"]
-        elif domain in {"wood", "materials", "shells", "flowers", "weeds", "fruits"}:
-            name = str(meta.get("canonical_name") or e["canonical_id"])
-            owned_materials[name] = owned_materials.get(name, 0) + e["quantity"]
+        structured_recipes += 1
+        out_cid = str(rec["output_canonical_id"]) if rec["output_canonical_id"] else None
+        if lang == "vi":
+            fallback_name = str(rec["output_name_vi"] or rec["output_name_en"] or f"DIY #{cr_id}")
+        else:
+            fallback_name = str(rec["output_name_en"] or rec["output_name_vi"] or f"DIY #{cr_id}")
+        rec_name = (
+            resolve_localized_entity_name(database, out_cid, lang, fallback=fallback_name)
+            or fallback_name
+        )
+        sell_val = int(round(float(rec["sell_value"]))) if rec["sell_value"] is not None else None
+
+        checks: list[IngredientCheck] = []
+        missing_checks: list[IngredientCheck] = []
+        bounds: list[int] = []
+
+        for ing in raw_ings:
+            req_qty = max(1, int(ing["quantity"]))
+            mat_cid = str(ing["material_canonical_id"]) if ing["material_canonical_id"] else None
+            mat_vi = str(ing["material_name_vi"] or ing["material_name_en"] or "")
+            mat_fallback = (
+                mat_vi if lang == "vi" else str(ing["material_name_en"] or ing["material_name_vi"] or "")
+            )
+            mat_label = (
+                resolve_localized_entity_name(database, mat_cid, lang, fallback=mat_fallback) or mat_fallback
+            )
+            if mat_cid:
+                avail = qty_by_cid.get(mat_cid, 0)
+                res_kind = "exact"
+            else:
+                exact_cids = set(name_to_cids.get(mat_vi.casefold(), ()))
+                if exact_cids:
+                    avail = sum(qty_by_cid.get(c, 0) for c in exact_cids)
+                    res_kind = "exact"
+                else:
+                    avail = 0
+                    res_kind = "unresolved"
+            short = max(0, req_qty - avail)
+            chk = IngredientCheck(
+                ingredient_name=mat_label,
+                required=req_qty,
+                available=avail,
+                missing=short,
+                resolution_kind=res_kind,
+            )
+            checks.append(chk)
+            if short > 0:
+                missing_checks.append(chk)
+            bounds.append(avail // req_qty)
+
+        already_owned = bool(out_cid and qty_by_cid.get(out_cid, 0) > 0)
+        max_craft = min(bounds) if bounds else 0
+        if not missing_checks:
+            status = "craftable_now"
+        elif len(missing_checks) == 1:
+            status = "missing_one"
+        else:
+            status = "missing_more"
+
+        plan = CraftingRecipePlan(
+            crafting_recipe_id=cr_id,
+            diy_game_item_id=int(rec["diy_game_item_id"]) if rec["diy_game_item_id"] is not None else None,
+            output_canonical_id=out_cid,
+            name=rec_name,
+            category=str(rec["category"]) if rec["category"] else None,
+            rarity=str(rec["rarity"]) if rec["rarity"] else None,
+            sell_value=sell_val,
+            status=status,
+            max_craftable=max_craft,
+            ingredients=tuple(checks),
+            missing_ingredients=tuple(missing_checks),
+            already_owned=already_owned,
+        )
+        if status == "craftable_now":
+            craftable_now.append(plan)
+            if not already_owned:
+                unlock_suggestions.append(plan)
+        elif status == "missing_one":
+            missing_one.append(plan)
+            if not already_owned:
+                unlock_suggestions.append(plan)
+
+    craftable_now.sort(key=lambda r: (-(r.sell_value or 0), -r.max_craftable, r.name))
+    missing_one.sort(key=lambda r: (r.missing_ingredients[0].missing, -(r.sell_value or 0), r.name))
+    unlock_suggestions.sort(key=lambda r: (0 if r.status == "craftable_now" else 1, -(r.sell_value or 0), r.name))
 
     if structured_recipes == 0:
         return CraftingPlanReport(
@@ -432,10 +634,14 @@ def plan_crafting(
     return CraftingPlanReport(
         status="available",
         reason=None,
-        craftable_catalog_furniture=craftable_furniture,
+        craftable_catalog_furniture=max(craftable_furniture, structured_recipes),
         structured_recipes_available=structured_recipes,
         owned_materials=owned_materials,
         owned_furniture_count=owned_furniture_count,
+        total_recipes=structured_recipes,
+        craftable_now=tuple(craftable_now),
+        missing_one=tuple(missing_one),
+        unlock_suggestions=tuple(unlock_suggestions),
     )
 
 
@@ -549,13 +755,13 @@ def build_backpack_plan(
     if database is not None:
         return BackpackPlanBundle(
             cooking=plan_cooking(database, inventory, known_recipe_ids=known_recipe_ids, locale=locale),
-            crafting=plan_crafting(database, inventory),
+            crafting=plan_crafting(database, inventory, locale=locale),
             flower_breeding=plan_flower_breeding(database, inventory, locale=locale),
         )
     with LocalDatabase(BUNDLED_CATALOG, read_only=True) as db:
         return BackpackPlanBundle(
             cooking=plan_cooking(db, inventory, known_recipe_ids=known_recipe_ids, locale=locale),
-            crafting=plan_crafting(db, inventory),
+            crafting=plan_crafting(db, inventory, locale=locale),
             flower_breeding=plan_flower_breeding(db, inventory, locale=locale),
         )
 
@@ -565,6 +771,7 @@ __all__ = [
     "CookingPlanReport",
     "CookingRecipePlan",
     "CraftingPlanReport",
+    "CraftingRecipePlan",
     "FlowerBreedingPlanItem",
     "FlowerBreedingPlanReport",
     "IngredientCheck",

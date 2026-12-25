@@ -163,8 +163,9 @@ def apply_review(db, evidence):
         if kind == "flower_seed":
             candidates.intersection_update({entity["source_numeric_id"]})
         if entity["game_item_id"] and entity["game_item_id"] not in candidates:
-            # Post-review reconciliations (e.g. gather_materials_revision) may
-            # add verified items whose IDs postdate the 2026-12-20 review dump.
+            # Post-review reconciliations (e.g. gather_materials_revision,
+            # backpack_catalog_sync_20261225) may add verified items whose IDs
+            # postdate the 2026-12-20 review dump.
             post_review_proven = db.execute(
                 """SELECT 1 FROM catalog_field_provenance p
                    JOIN source_snapshots s ON s.id=p.source_snapshot_id
@@ -172,6 +173,13 @@ def apply_review(db, evidence):
                      AND p.field_name='game_item_id' AND s.page_identity NOT LIKE 'review20-%'""",
                 (entity["id"],),
             ).fetchone()
+            if not post_review_proven and entity["source_reference_id"] is not None:
+                post_review_proven = db.execute(
+                    """SELECT 1 FROM source_snapshots s
+                       WHERE s.source_reference_id=? AND s.page_identity NOT LIKE 'review20-%'
+                         AND s.retrieved_at > '2026-12-21'""",
+                    (entity["source_reference_id"],),
+                ).fetchone()
             if post_review_proven and not matches:
                 occupied.setdefault(entity["game_item_id"], cid)
                 continue
