@@ -787,7 +787,7 @@ def plan_farm_timer_buttons(
 
 
 def plan_status_watermark_rect(
-    status_rect: tuple[int, int, int, int],
+    status_rect: tuple[int, int, int, int] | None = None,
     *,
     wm_size: tuple[int, int],
     scale: float = 1.0,
@@ -795,27 +795,47 @@ def plan_status_watermark_rect(
     origin_y: int = 0,
     screen_width: int = 1920,
     screen_height: int = 1080,
+    scene_rect: Rect | None = None,
+    uid_roi_rect: tuple[int, int, int, int] | None = None,
 ) -> tuple[int, int, int, int]:
-    """Place the slim ``[Logo A1] LongLeo`` watermark pill cleanly above the Status Bar.
+    """Place the slim ``[Logo A1] LongLeo`` watermark at the bottom-right corner left of ``UID:``.
 
-    Anchors just above the top-right shoulder of ``status_rect`` (or centered above
-    very narrow single-row bars) so it never bloats Status Bar dimensions and can
-    never collide with the 3 side stopwatch buttons (left or right) or Session Goal.
+    Uses the exact same ``bottom_right`` Unity CanvasScaler ``Expand`` anchor as
+    ``default_uid_roi()`` so the watermark aligns cleanly with the game's ``UID:``
+    text line across all aspect ratios/resolutions while remaining strictly to the
+    left of the UID OCR ROI (0px overlap) and well clear of the centered Status Bar
+    and 3 side stopwatch buttons.
     """
-    sx, sy, sw, _sh = (int(v) for v in status_rect)
+    del status_rect  # Kept optional for backward signature compatibility; corner-anchored to UID lane.
     wm_w, wm_h = max(1, int(wm_size[0])), max(1, int(wm_size[1]))
-    sc = max(0.55, float(scale))
-    gap_y = max(2, round(3.0 * sc))
-    inset_right = max(4, round(10.0 * sc))
-    if sw >= wm_w + 2 * inset_right:
-        wx = sx + sw - wm_w - inset_right
+    sc_rect = scene_rect if scene_rect is not None else Rect(0, 0, max(1, int(screen_width)), max(1, int(screen_height)))
+    if uid_roi_rect is None:
+        from .live import default_uid_roi
+
+        ux, uy, uw, uh = default_uid_roi().map_to(max(1, sc_rect.width), max(1, sc_rect.height))
+        uid_left = int(origin_x + sc_rect.x + ux)
+        uid_top = int(origin_y + sc_rect.y + uy)
+        uid_h = int(uh)
     else:
-        wx = sx + (sw - wm_w) // 2
-    wy = sy - gap_y - wm_h
-    if screen_width > 0:
-        wx = max(origin_x + 4, min(origin_x + screen_width - wm_w - 4, wx))
-    if screen_height > 0:
-        wy = max(origin_y + 2, min(origin_y + screen_height - wm_h - 2, wy))
+        uid_left = int(uid_roi_rect[0])
+        uid_top = int(uid_roi_rect[1])
+        uid_h = max(1, int(uid_roi_rect[3]))
+
+    wm_scale = max(0.55, float(scale) if scale > 0 else (uid_h / 27.0))
+    gap_x = max(6, round(10.0 * wm_scale))
+    # In 2560x1600 reference space, DEFAULT_UID_ROI is y=1564..1600 (h=36) while
+    # the UID text strokes sit centered at y=1583 (~0.53 * uid_h from uid_top).
+    uid_text_cy = float(uid_top) + (0.53 * float(uid_h))
+    wx = uid_left - gap_x - wm_w
+    wy = round(uid_text_cy - (wm_h / 2.0))
+
+    min_x = int(origin_x + sc_rect.x + 4)
+    max_x = max(min_x, uid_left - gap_x - wm_w)
+    wx = max(min_x, min(max_x, wx))
+
+    min_y = int(origin_y + sc_rect.y + 2)
+    max_y = max(min_y, int(origin_y + sc_rect.y + sc_rect.height) - wm_h - 2)
+    wy = max(min_y, min(max_y, wy))
     return int(wx), int(wy), int(wm_w), int(wm_h)
 
 
@@ -4140,13 +4160,6 @@ class DesktopOverlay:
             if ft_rect is not None and ft_surf is not None and isinstance(ft_hwnd, int) and ft_hwnd > 0 and ft_surf.ready:
                 ft_y = round(cur_bottom) - int(ft_rect[3])
                 ft_surf.update_transform(ft_hwnd, int(ft_rect[0]), ft_y, alpha=self._status_master_alpha(alpha))
-        if getattr(self, "_watermark_visible", False):
-            wm_rect = getattr(self, "_watermark_native_rect", None)
-            wm_hwnd = getattr(self, "_watermark_native_hwnd", None)
-            wm_surf = getattr(self, "_watermark_layered_surface", None)
-            if wm_rect is not None and wm_surf is not None and isinstance(wm_hwnd, int) and wm_hwnd > 0 and wm_surf.ready:
-                wm_dy = int(wm_rect[1]) - int(native_rect[1])
-                wm_surf.update_transform(wm_hwnd, int(wm_rect[0]), cur_y + wm_dy, alpha=self._status_master_alpha(alpha))
         if progress >= 1.0:
             self._status_anim_bottom_y = float(anim["target_bottom"])
             self._status_slide_anim = None
@@ -4199,8 +4212,7 @@ class DesktopOverlay:
                 wm_hwnd = getattr(self, "_watermark_native_hwnd", None)
                 wm_surf = getattr(self, "_watermark_layered_surface", None)
                 if wm_rect is not None and wm_surf is not None and isinstance(wm_hwnd, int) and wm_hwnd > 0 and wm_surf.ready:
-                    wm_dy = int(wm_rect[1]) - int(sy)
-                    wm_surf.update_transform(wm_hwnd, int(wm_rect[0]), cur_y + wm_dy, alpha=self._status_master_alpha(alpha))
+                    wm_surf.update_transform(wm_hwnd, int(wm_rect[0]), int(wm_rect[1]), alpha=self._status_master_alpha(alpha))
         else:
             self._status_current_alpha = alpha
             _set_native_window_alpha(hwnd, alpha)
@@ -4285,44 +4297,46 @@ class DesktopOverlay:
         if layout is None:
             last = getattr(self, "_last_view", None)
             layout = last[0] if (last is not None and last[0] is not None) else None
-        scale = float(layout.scale if layout is not None else getattr(self, "_card_scale", 1.0))
         origin_x = int(layout.origin[0]) if layout is not None else 0
         origin_y = int(layout.origin[1]) if layout is not None else 0
         screen_w = int(layout.screen_width) if layout is not None else 1920
         screen_h = int(layout.screen_height) if layout is not None else 1080
+        scene = (layout.scene_rect if layout is not None else None) or Rect(0, 0, screen_w, screen_h)
+
+        from .live import default_uid_roi
+
+        ux, uy, uw, uh = default_uid_roi().map_to(max(1, scene.width), max(1, scene.height))
+        uid_roi_screen = (
+            int(origin_x + scene.x + ux),
+            int(origin_y + scene.y + uy),
+            int(uw),
+            int(uh),
+        )
+        # Match watermark height directly to the game's UID line scale (1.0 at 1080p, ~1.33 at 1600p)
+        wm_scale = max(0.55, float(uh) / 27.0)
 
         status_tokens = resolve_theme(getattr(status_cfg, "theme", "system"))
         asset_root = getattr(self, "_asset_root", None)
-        wm_w, wm_h = plan_status_watermark_size(scale=scale, asset_root=asset_root)
+        wm_w, wm_h = plan_status_watermark_size(scale=wm_scale, asset_root=asset_root)
 
-        sx, sy, sw, sh = status_rect
-        cur_bottom = getattr(self, "_status_anim_bottom_y", None)
-        live_sy = (round(cur_bottom) - sh) if cur_bottom is not None else sy
         wx, wy, wm_w, wm_h = plan_status_watermark_rect(
-            (sx, live_sy, sw, sh),
+            status_rect,
             wm_size=(wm_w, wm_h),
-            scale=scale,
+            scale=wm_scale,
             origin_x=origin_x,
             origin_y=origin_y,
             screen_width=screen_w,
             screen_height=screen_h,
+            scene_rect=scene,
+            uid_roi_rect=uid_roi_screen,
         )
-        tx, ty, _, _ = plan_status_watermark_rect(
-            (sx, sy, sw, sh),
-            wm_size=(wm_w, wm_h),
-            scale=scale,
-            origin_x=origin_x,
-            origin_y=origin_y,
-            screen_width=screen_w,
-            screen_height=screen_h,
-        )
-        self._watermark_native_rect = (int(tx), int(ty), int(wm_w), int(wm_h))
+        self._watermark_native_rect = (int(wx), int(wy), int(wm_w), int(wm_h))
 
-        cache_key = (wm_w, wm_h, status_tokens, round(scale, 3), str(asset_root or ""))
+        cache_key = (wm_w, wm_h, status_tokens, round(wm_scale, 3), str(asset_root or ""))
         if cache_key != getattr(self, "_watermark_layered_key", None) or getattr(self, "_watermark_layered_image", None) is None:
             self._watermark_layered_image = render_status_watermark_image(
                 status_tokens,
-                scale=scale,
+                scale=wm_scale,
                 asset_root=asset_root,
                 transparent_outer=True,
             )
