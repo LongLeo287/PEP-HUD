@@ -1062,6 +1062,31 @@ class OverlayHistory:
                 )
         return cursor.rowcount == 1
 
+    def update_event_quantity(self, session: ProcessSession, frame_id: str, quantity: int) -> bool:
+        """Update an already-recorded gather/coin event's quantity in-place when ``×N`` resolves later."""
+        if not frame_id or not isinstance(quantity, int) or quantity <= 1:
+            return False
+        row = self.connection.execute(
+            "SELECT event_id, payload_json FROM accepted_events WHERE session_id=? AND frame_id=?",
+            (session.session_id, frame_id),
+        ).fetchone()
+        if row is None:
+            return False
+        try:
+            payload = json.loads(row["payload_json"])
+        except Exception:
+            return False
+        old_qty = payload.get("quantity")
+        if isinstance(old_qty, int) and old_qty >= quantity:
+            return False
+        payload["quantity"] = int(quantity)
+        with self.connection:
+            self.connection.execute(
+                "UPDATE accepted_events SET payload_json=? WHERE event_id=?",
+                (json.dumps(payload, ensure_ascii=False), row["event_id"]),
+            )
+        return True
+
     def clear_banner(self, session: ProcessSession) -> None:
         with self.connection:
             self.connection.execute(

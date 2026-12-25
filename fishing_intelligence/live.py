@@ -402,7 +402,11 @@ _STACKED_BANNER_ROWS_16_10 = (
 )
 
 _EXPLICIT_QUANTITY_SUFFIX = re.compile(
-    r"\s*[x×*]\s*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{1,5}|\?+)\s*$",
+    r"\s*[x×*+]\s*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{1,5}|\?+)\s*$",
+    re.IGNORECASE,
+)
+_QUANTITY_FRAGMENT_RE = re.compile(
+    r"^(?:[x×*+]\s*|[x×*+.,:·\-]?\s*[0-9]{1,5})$",
     re.IGNORECASE,
 )
 _REWARD_LEAD = re.compile(r"^(?:đã nhận|nhận được|đã câu được)(?:\s*[:：]\s*|\s+)", re.I)
@@ -439,16 +443,25 @@ def _ribbon_name(value: str | None) -> str | None:
 
 def _reward_quantity(lines, fields, metric_regions):
     """Keep a valid identity even when its optional quantity is missing or conflicting."""
-    values = set()
+    explicit_high: set[int] = set()
+    explicit_low_seen = False
+    field_values: set[int | None] = set()
     for label, score in lines:
         if label and _EXPLICIT_QUANTITY_SUFFIX.search(label):
-            values.add(_quantity_suffix(label) if score >= .80 else None)
+            parsed = _quantity_suffix(label)
+            if parsed is not None and score >= 0.65:
+                explicit_high.add(parsed)
+            else:
+                explicit_low_seen = True
     for key in ("activity_quantity", "catch_count"):
         raw = (fields.get(key) or "").strip()
         if raw:
-            values.add(int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 5 else None)
+            field_values.add(int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 5 else None)
         elif key in metric_regions:
-            values.add(None)
+            field_values.add(None)
+    values: set[int | None] = set(explicit_high) | field_values
+    if explicit_low_seen and not explicit_high:
+        values.add(None)
     if not values:
         return {"status": "absent", "value": None}
     if len(values) != 1 or None in values or 0 in values:
@@ -1289,7 +1302,7 @@ def _ribbon_score(frame: CaptureFrame, row: tuple[int, int, int, int]) -> float:
     # A label floating mid-lane or an isolated HUD name lacks the two
     # adjacent structures in the 21/12 result captures.
     lead = x, y, max(1, w//3), h
-    if not _has_text(frame, lead):
+    if not (_has_text(frame, lead) or _has_text(frame, lead, min_light=210, max_dark=176)):
         return 0.
     green = _bgr(frame, _ribbon_row_rect(frame, row, "icon"))[:, :, 1].astype(np.int16)
     edges = sum(np.count_nonzero(np.abs(np.diff(green, axis=i)) >= 24) for i in (0, 1))
@@ -1320,7 +1333,7 @@ def _ribbon_score(frame: CaptureFrame, row: tuple[int, int, int, int]) -> float:
     if np.count_nonzero(strokes >= 3) < max(2, round(h * .08)):
         return 0.
     luma_sum = b.astype(np.int16) + g.astype(np.int16) + r.astype(np.int16)
-    paper = (luma_sum < 465) & (np.minimum(np.minimum(b, g), r) < 155)
+    paper = (luma_sum < 515) & (np.minimum(np.minimum(b, g), r) < 176)
     paper_ratio = float(paper.mean())
     if paper_ratio < .08:
         return 0.
@@ -1349,7 +1362,7 @@ def _stroke_filtered_glyph_ink(bgr):
         return raw
     w = raw.shape[1]
     half = max(6, round(w * 0.042))
-    dark = low_ch < 175
+    dark = low_ch < 185
     padded = np.pad(dark.astype(np.int16), ((0, 0), (half, half)), mode="constant", constant_values=0)
     csum = np.empty((dark.shape[0], padded.shape[1] + 1), dtype=np.int16)
     csum[:, 0] = 0
@@ -2831,7 +2844,7 @@ def _bgr(frame, rect):
                       strides=(frame.stride or frame.width*4, 4, 1))[y:y+h, x:x+w, :3]
 
 
-def _has_text(frame, rect, *, min_light=175):
+def _has_text(frame, rect, *, min_light=175, max_dark=150):
     """A light glyph has local contrast. Ignore water, sky and uniform icon fills."""
     import numpy as np
     crop = _bgr(frame, rect)
@@ -2839,7 +2852,7 @@ def _has_text(frame, rect, *, min_light=175):
     light = (b >= min_light) & (g >= min_light) & (r >= min_light)
     if light.sum() < 12:
         return False
-    dark = (b < 150) & (g < 150) & (r < 150)
+    dark = (b < max_dark) & (g < max_dark) & (r < max_dark)
     vw, vh = frame.scene_rect[2:] if frame.scene_rect else (frame.width, frame.height)
     ui_width = min(vw, round(vh * 1.6))
     gap = min(max(2, round(ui_width / 500)), max(1, crop.shape[1] // 4))
@@ -3147,7 +3160,14 @@ class GameplaySurfaceGate:
         # watermark; allow UID watermark presence as a secondary gameplay
         # confirmation ONLY after blocking menus and Esc/shortcut checks pass.
         uid_present = _uid_watermark_present(frame)
-        active = tab.active or shortcut_count == len(_GAMEPLAY_KEYS) or uid_present
+        # Empty-handed gathering / grabbing sea creatures on Snow & Starsea
+        # islands shows the open-hand button above Tab; when _blocking_menu()
+        # is clear and Esc + >=2/3 main shortcuts are present alongside that
+        # Tab button, keep gameplay active so pickups never drop out.
+        empty_hand_gameplay = bool(
+            tab.kind == "interaction" and shortcut_count >= 2
+        )
+        active = tab.active or shortcut_count == len(_GAMEPLAY_KEYS) or uid_present or empty_hand_gameplay
         if active:
             self._was_active = True
             self._last_active_tool = tab.kind if tab.active else "main_hud"
@@ -4571,7 +4591,9 @@ class LiveCatchPanelAdapter:
             if not normalized:
                 actors.append(("", 0.0))
                 continue
-            if _EXPLICIT_QUANTITY_SUFFIX.fullmatch(label) or activity_action(label):
+            if (_EXPLICIT_QUANTITY_SUFFIX.fullmatch(label)
+                    or _QUANTITY_FRAGMENT_RE.fullmatch(label.strip())
+                    or activity_action(label)):
                 continue
             try:
                 is_catalog_entity = bool(identity_resolver and identity_resolver(label))
@@ -5022,10 +5044,10 @@ class LiveCatchPanelAdapter:
         # banner as a second arrival pulse (fixes live 22:12:04 / 22:12:10 double-count).
         last_epoch_at = state.get("last_epoch_at")
         in_initial_settle = bool(
-            rightward_settle_only
-            and last_epoch_at is not None
+            last_epoch_at is not None
             and monotonic is not None
-            and 0.0 <= (float(monotonic) - float(last_epoch_at)) < 0.60
+            and 0.0 <= (float(monotonic) - float(last_epoch_at)) < 0.75
+            and (rightward_settle_only or abs(y_center - rest_y) < 4.0)
         )
         if sliding_edge and not in_initial_settle:
             reasons.add("slide")
@@ -5051,10 +5073,10 @@ class LiveCatchPanelAdapter:
             )
             brief_unchanged_flicker = bool(
                 abs_elapsed is not None
-                and 0.0 <= abs_elapsed < 0.35
-                and retained_ratio >= 0.80
-                and abs(y_center - rest_y) < 3.5
-                and count >= int(0.80 * rest_ink)
+                and 0.0 <= abs_elapsed < 0.50
+                and retained_ratio >= 0.62
+                and abs(y_center - rest_y) < 5.0
+                and count >= int(0.65 * rest_ink)
             )
             if not brief_unchanged_flicker:
                 reasons.add("absent")
@@ -5130,17 +5152,31 @@ class LiveCatchPanelAdapter:
                 state["resting_ink"] = metrics["count"]
                 state["resting_mask"] = metrics.get("mask")
             return
+        prev_cid = state.get("last_committed_cid")
+        if canonical_id and prev_cid and canonical_id != prev_cid:
+            # New item replaced the previous item on this slot: anchor resting
+            # metrics and last_epoch_at immediately so slide-in settling never
+            # trips a 99ms phantom second epoch (fixes live 23:51:36 Nhánh San Hô).
+            state["pulse_armed"] = False
+            reasons.clear()
+            state["last_committed_cid"] = canonical_id
+            state["last_epoch_at"] = monotonic
+            if metrics is not None:
+                state["resting_x_max"] = metrics["x_max"]
+                state["resting_y"] = metrics["y_center"]
+                state["resting_ink"] = metrics["count"]
+                state["resting_mask"] = metrics.get("mask")
+            return
         if state.get("pulse_armed"):
             # Wave/Snow/Camera-proof Anti-Dup Guard: when a continuous single
             # non-saturated slot still shows the exact same item with NO real
-            # absence gap, NO left-edge slide-in, NO vertical scroll, and NO
-            # circular icon change, pure background pixel drift ("drift") or
-            # transient single-slot contrast jitter must NEVER bump slot_epochs
-            # into a false x2 (fixes live Nhánh San Hô / Cua Mặt Trăng / Cua Hoàng Đạo x2).
-            prev_cid = state.get("last_committed_cid")
+            # absence gap, NO left-edge slide-in, and NO vertical scroll, pure
+            # background pixel drift ("drift") or live-icon lighting shift
+            # ("icon_change" on the SAME canonical_id!) must NEVER bump
+            # slot_epochs into a false x2 (fixes live 00:01:38 Nguyệt Quý Hồng x2).
             same_continuous_item = bool(canonical_id and prev_cid and canonical_id == prev_cid)
             genuine_rearm = bool(
-                (reasons & {"absent", "slide", "scroll", "icon_change"})
+                (reasons & {"absent", "slide", "scroll"})
                 or (saturated_stack and (reasons & {"fade", "left_jump"}))
             )
             if same_continuous_item and not genuine_rearm:
@@ -5158,10 +5194,11 @@ class LiveCatchPanelAdapter:
             if metrics is not None and int(metrics["count"]) < int(0.72 * rest_ink):
                 return
             last_at = state.get("last_epoch_at")
+            min_cd = 0.40 if (saturated_stack or ("scroll" in reasons)) else 0.65
             cooldown_ok = (
                 monotonic is None
                 or last_at is None
-                or (monotonic - float(last_at)) >= 0.25
+                or (monotonic - float(last_at)) >= min_cd
             )
             if cooldown_ok:
                 self._slot_epochs[slot_name] = self._slot_epochs.get(slot_name, 1) + 1
@@ -5368,17 +5405,16 @@ class LiveCatchPanelAdapter:
                     sliding_edge=true_left_edge_slide,
                     monotonic=frame.captured_monotonic,
                 )
-                # Visual icon change immediately breaks stationary cache so
-                # rapid consecutive banners with different icons are never swallowed.
+                # Visual icon change breaks the stationary OCR cache so rapid
+                # consecutive banners with different items are never swallowed.
+                # Do NOT add "icon_change" to pulse_reasons: camera rotation or
+                # snow lighting changes behind the same item's badge must never
+                # bump slot_epochs when OCR still confirms the identical item.
                 if (not slot_pulse_armed and live_icon_vec is not None and self.icon_matcher is not None):
                     prev_sig = self._prev_slot_icon_sigs.get(roi.name)
                     if prev_sig is not None and prev_sig[1] is not None:
                         if not self.icon_matcher.visual_same_icon(prev_sig[1], live_icon_vec):
                             slot_pulse_armed = True
-                            st = self._slot_ink_telemetry.get(roi.name)
-                            if st is not None:
-                                st["pulse_armed"] = True
-                                st.setdefault("pulse_reasons", set()).add("icon_change")
                 # Slot Settlement / Sharpness Gate: hold off OCR and event
                 # publication on mid-slide, mid-scroll, or mid-fade frames so
                 # blurred/partial glyphs never pollute Activity Overlay or Status Bar.
@@ -5600,13 +5636,18 @@ class LiveCatchPanelAdapter:
                     and (vowel_repaired or float(ocr_confidence or 0.0) < 0.96)):
                 self._diag_settle_waits += 1
                 continue
-            # Cross-Verification (Fail-Closed Anti-False-Positive): whenever OCR
-            # relied on vowel-drop repair or borderline confidence (<0.90), verify
-            # the candidate against the real circular banner icon so broken OCR text
-            # never maps to the wrong item in Activity Overlay or Status Bar.
+            # Cross-Verification (Fail-Closed Anti-False-Positive): only cross-
+            # check low-confidence (<0.85) or vowel-repaired borderline (<0.90)
+            # readings against the circular banner icon. High-confidence (>=0.90)
+            # uniquely-resolved PP-OCRv5 readings are ground truth and must never
+            # be vetoed by icon lighting/crop differences on snow or night scenes.
+            ocr_conf_val = float(ocr_confidence or 0.0)
+            needs_icon_verify = bool(
+                ocr_conf_val < 0.85 or (vowel_repaired and ocr_conf_val < 0.90)
+            )
             if (ribbon and has_text_evidence and isinstance(canonical, str) and canonical
                     and self.icon_matcher is not None and live_icon_vec is not None
-                    and not icon_rescued and (vowel_repaired or float(ocr_confidence or 0.0) < 0.90)):
+                    and not icon_rescued and needs_icon_verify):
                 icon_ok, icon_sim = self.icon_matcher.verify_candidate(live_icon_vec, canonical)
                 if icon_sim is not None:
                     icon_confidence = icon_sim
@@ -5614,7 +5655,7 @@ class LiveCatchPanelAdapter:
                     self._diag_icon_vetoes += 1
                     _LOG.info(
                         "banner_icon_veto frame=%s roi=%s id=%s ocr_conf=%.3f icon_sim=%.3f",
-                        frame.frame_id, roi.name, canonical, float(ocr_confidence or 0.0), float(icon_sim or 0.0),
+                        frame.frame_id, roi.name, canonical, ocr_conf_val, float(icon_sim or 0.0),
                     )
                     continue
             ownership, ownership_evidence = self._result_owner(

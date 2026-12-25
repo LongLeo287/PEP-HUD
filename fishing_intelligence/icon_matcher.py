@@ -308,6 +308,14 @@ def extract_live_icon_descriptor(
         shape=(h, w, 4),
         strides=(stride, 4, 1),
     )
+    # When icon_rect is wider than tall (e.g. calibrated 96x75 icon band where
+    # x=0..14 is outer viewport margin scenery outside the circular medallion),
+    # horizontally crop to the centered square medallion so the 4x4 spatial grid
+    # aligns 1:1 with centered catalog PNG descriptors instead of shifting left.
+    if w > h + 4:
+        sq_x = min(w - h, max(0, round((w - h) * 0.58)))
+        rows = rows[:, sq_x:sq_x + h, :]
+        w = h
     # Fast pure-NumPy 32x32 grid sampling avoids Pillow object allocation (<0.3ms).
     ys = np.linspace(0, h - 1, _ICON_WORK_SIZE).astype(np.intp)
     xs = np.linspace(0, w - 1, _ICON_WORK_SIZE).astype(np.intp)
@@ -370,7 +378,7 @@ class CatalogIconMatcher:
         live_vec: Any,
         canonical_id: str | None,
         *,
-        min_similarity: float = 0.35,
+        min_similarity: float = 0.15,
     ) -> tuple[bool, float | None]:
         """Cross-verify an OCR candidate against its real catalog icon.
 

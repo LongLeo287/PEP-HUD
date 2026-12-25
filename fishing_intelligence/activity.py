@@ -1402,6 +1402,46 @@ class ActivityLedger:
         self.last_event = upgraded
         return upgraded
 
+    def upgrade_active_quantity(
+        self,
+        canonical_id: str,
+        quantity: int | None,
+    ) -> tuple[ActivityEvent, int] | None:
+        """Upgrade an active gather/coin event's quantity in-place when ``×N`` resolves 1-2 frames later.
+
+        When Frame 1 slides in without the right-side ``×2``/``×3`` suffix
+        (admitted with ``quantity=None``, counting +1) and Frame 2 on the same
+        stationary slot reads the explicit verified ``quantity > 1``, add only
+        the exact delta ``(quantity - old_qty)`` to ``status_counts`` /
+        ``quantities`` / coins WITHOUT incrementing ``event_count`` or emitting
+        a duplicate event.
+        """
+        cur = self.last_event
+        if (
+            cur is None
+            or cur.canonical_id != canonical_id
+            or quantity is None
+            or quantity <= 1
+            or (cur.event_type not in GATHER_EVENT_TYPES and cur.event_type != "coin_pickup")
+        ):
+            return None
+        old_qty = cur.quantity if (cur.quantity is not None and cur.quantity > 0) else 1
+        if quantity <= old_qty:
+            return None
+        delta = quantity - old_qty
+        if cur.event_type == "coin_pickup":
+            self._session_coins += delta
+            self._pickup_coins += delta
+        for key in cur.counter_keys:
+            self.status_counts[key] += delta
+            if cur.quantity is None:
+                self.quantities[key] += quantity
+            else:
+                self.quantities[key] += delta
+        upgraded = replace(cur, quantity=quantity)
+        self.last_event = upgraded
+        return upgraded, delta
+
     def restore_presence(self, active: bool, visible_ids: set[str]) -> None:
         """Past receipts restore totals. Only still-visible occurrences block a new catch."""
         self._seen_banners = set(visible_ids) if active and self.last_event else set()
@@ -1582,7 +1622,10 @@ class BannerStackQueueTracker:
         self._empty_frames = 0
         self._empty_since = None
         new_indices = self.diff_arrivals(self._prev_stack, curr)
-        if not new_indices and slot_epochs is not None:
+        # Never emit a same-item epoch pulse when the visible stack SHRINKS
+        # (e.g. [A, A] -> [A] when Slot 2 fades out -> fixes live 23:57:38 Thạch Anh +1).
+        stack_shrank = len(curr) < len(self._prev_stack)
+        if not new_indices and slot_epochs is not None and not stack_shrank:
             pulsed_slots: list[int] = []
             for i, (item, ce, skey) in enumerate(filtered):
                 if ce is None:
@@ -1600,10 +1643,17 @@ class BannerStackQueueTracker:
                 ):
                     pulsed_slots.append(i)
             if pulsed_slots:
+                # Apply coalesce guard against BOTH the prior pulse AND the
+                # initial arrival of the same banner (fixes live 00:01:38
+                # Nguyệt Quý Hồng x2 at +411ms and 00:01:04 Táo x2 at +309ms).
+                coalesce_win = max(
+                    self.saturated_coalesce_seconds,
+                    0.42 if len(curr) == 1 else self.saturated_coalesce_seconds,
+                )
                 coalesced = (
                     now is not None
                     and self._last_saturated_pulse_at is not None
-                    and 0.0 <= (float(now) - self._last_saturated_pulse_at) < self.saturated_coalesce_seconds
+                    and 0.0 <= (float(now) - self._last_saturated_pulse_at) < coalesce_win
                 )
                 if not coalesced:
                     # A synchronized shift or single-slot re-entry pulse emits
@@ -1612,6 +1662,8 @@ class BannerStackQueueTracker:
                     new_indices = (pulsed_slots[-1],)
                     if now is not None:
                         self._last_saturated_pulse_at = float(now)
+        elif new_indices and now is not None:
+            self._last_saturated_pulse_at = float(now)
         self._prev_stack = curr
         self._prev_epochs = curr_epochs
         for item, ce, skey in filtered:
@@ -1712,6 +1764,34 @@ class GatherBurstTracker:
             latest_canonical_id=latest_cid,
             latest_name=names[latest_cid],
             latest_count=totals[latest_cid],
+            other_items=other_items,
+            other_items_with_ids=other_items_with_ids,
+        )
+        return self._last_summary
+
+    def upgrade_latest_quantity(self, canonical_id: str, delta: int) -> GatherBurstSummary | None:
+        """Apply an in-place quantity delta when a stationary gather banner reveals ``×N``."""
+        if delta <= 0 or not self._entries:
+            return self._last_summary
+        ts, cid, name, old_qty = self._entries[-1]
+        if cid != canonical_id:
+            return self._last_summary
+        self._entries[-1] = (ts, cid, name, old_qty + int(delta))
+        totals: dict[str, int] = {}
+        names: dict[str, str] = {}
+        order: list[str] = []
+        for _ts, e_cid, e_name, count in self._entries:
+            if e_cid not in totals:
+                order.append(e_cid)
+                totals[e_cid] = 0
+            totals[e_cid] += count
+            names[e_cid] = e_name
+        other_items = tuple((names[c], totals[c]) for c in order if c != cid)
+        other_items_with_ids = tuple((c, names[c], totals[c]) for c in order if c != cid)
+        self._last_summary = GatherBurstSummary(
+            latest_canonical_id=cid,
+            latest_name=names[cid],
+            latest_count=totals[cid],
             other_items=other_items,
             other_items_with_ids=other_items_with_ids,
         )

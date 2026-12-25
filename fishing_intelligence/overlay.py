@@ -3564,7 +3564,11 @@ class DesktopOverlay:
         self._active_panel_key: tuple | None = None
         self._catch_retention = _CatchResultRetention(catch_hold_ms, clock=clock)
         self._gather_queue = BannerStackQueueTracker(clear_frames_required=3, min_clear_seconds=0.40)
-        self._fauna_queue = BannerStackQueueTracker(clear_frames_required=3, min_clear_seconds=0.40)
+        self._fauna_queue = BannerStackQueueTracker(
+            clear_frames_required=4,
+            min_clear_seconds=0.80,
+            saturated_coalesce_seconds=0.80,
+        )
         self._gather_burst = GatherBurstTracker(window_seconds=2.5)
         self._canvas = self._build_canvas()
         self._executor = None
@@ -7625,7 +7629,30 @@ class DesktopOverlay:
 
                 if idx in recognized_gather and gather_queue is not None:
                     if idx not in new_gather_by_idx:
-                        # Stationary gather slot already accounted for in queue
+                        # Stationary gather slot already accounted for in queue.
+                        # If Frame 1 slid in before the right-side "×N" multiplier
+                        # was readable and Frame 2 now reads verified quantity > 1,
+                        # reconcile the exact delta in-place without double-counting.
+                        cand_ev = recognized_gather[idx]
+                        qty_upgraded = self._ledger.upgrade_active_quantity(
+                            cand_ev.canonical_id, cand_ev.quantity,
+                        )
+                        if qty_upgraded is not None:
+                            upgraded_ev, qty_delta = qty_upgraded
+                            if (getattr(self, "_history", None) is not None
+                                    and getattr(self, "_process_session", None) is not None
+                                    and upgraded_ev.quantity is not None):
+                                try:
+                                    self._history.update_event_quantity(
+                                        self._process_session, upgraded_ev.frame_id, upgraded_ev.quantity,
+                                    )
+                                except Exception:
+                                    _LOG.debug("quantity history upgrade skipped", exc_info=True)
+                            self._catch_retention.record(upgraded_ev)
+                            if gather_burst is not None:
+                                gather_burst.upgrade_latest_quantity(upgraded_ev.canonical_id, qty_delta)
+                            self._publish_notification(notification_from_event(upgraded_ev))
+                            accepted_new_activity = True
                         state = "result"
                         continue
                     event = replace(recognized_gather[idx], banner_id=new_gather_by_idx[idx])
