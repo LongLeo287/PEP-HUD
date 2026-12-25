@@ -143,7 +143,7 @@
     "zones.registered": 5
   },
   "catalog_scope": "owner-local factual catalog; public redistribution has not been cleared",
-  "catalog_sha256": "168b53399b11af4757e1a79489437f1b5b70c60dc47ca8f02f6e0dc7653ad579",
+  "catalog_sha256": "0b79256d3d2c4ccc97b19c13b1df142be89d6998ae28781dca7a22728ac0ac16",
   "expansion_evidence_sha256": "3b34dd07bf47fdcc210fcb4bfad13cf74fde3a79818a42ba74e1d77fb9a89d56",
   "full_gameta_revision": {
     "counts": {
@@ -349,7 +349,7 @@
   },
   "reviewed_evidence_sha256": "54091c9205891e08a0cfb67efecb8e5e2c8aa8e4c3ebdb1a16d65a0f6c2101b4",
   "schema_version": 3,
-  "snapshot_version": "2026-12-25.1",
+  "snapshot_version": "2026-12-25.2",
   "source_authority_classes": {
     "community": "Independent source or reviewed extraction with a cited origin.",
     "official": "Published by the game rights holder; applies only to directly sourced facts.",
@@ -1632,6 +1632,33 @@
       "sha256": "a8e79e5d8295f07a81d2cb2390203f8a58de61de9560e953dd1b727dd8186e74",
       "terms_url": "https://gamewith.ai/terms",
       "url": "https://gamewith.ai/terms"
+    },
+    "petitplanetdb-recipes-20261225": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "http_status": 200,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-25T03:25:00+00:00",
+      "sha256": "102d13958496a1d4dea2d94aecab007487269b7503c872c5e3cccaa70f37e228",
+      "url": "https://petitplanetdb.wiki/recipes"
+    },
+    "gameta-clothes-vi-20261225": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "http_status": 200,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-25T03:25:00+00:00",
+      "sha256": "2b46d3a86a8045cf082b70988991935e4cc3a113a0d951e7d511adbf278c51df",
+      "url": "https://gameta.gg/petit-planet/vi/clothes"
+    },
+    "gameta-outfits-vi-20261225": {
+      "authority": "community",
+      "content_type": "text/html; charset=utf-8",
+      "http_status": 200,
+      "redistribution": "no_general_grant_found",
+      "retrieved_at": "2026-12-25T03:25:00+00:00",
+      "sha256": "71bb8f272de7764d485479357b18b8f8ad9d969f246bf4323a9c8ce2aa6b75f3",
+      "url": "https://gameta.gg/petit-planet/vi/outfits"
     }
   },
   "zone_registry_sha256": "7d42c760a511f47e02f41563129dd4c93570e306e71d7734fa512f973bfc9ff1",
@@ -1662,6 +1689,16 @@
       "new_entity:furniture": 20,
       "new_entity:plants": 468,
       "new_entity:seeds": 38
+    }
+  },
+  "verified_gaps_sync_20261225": {
+    "synced_at": "2026-12-25T03:25:00+00:00",
+    "counts": {
+      "diy_cards_icons_added": 17,
+      "outfits_icons_added": 95,
+      "outfit_sets_icons_added": 37,
+      "recipes_added": 2,
+      "recipe_ingredients_added": 4
     }
   }
 }

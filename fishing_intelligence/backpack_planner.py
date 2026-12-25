@@ -3,7 +3,7 @@
 """Read-only backpack inventory planner for Cooking, Crafting, and Flower Breeding.
 
 Strictly evidence-backed against ``catalog.sqlite3``:
-- **Cooking (Nấu ăn)**: evaluates all 162 verified recipes + 396 ingredient rows
+- **Cooking (Nấu ăn)**: evaluates all 164 verified recipes + 400 ingredient rows
   into ``craftable_now``, ``missing_one``, and ``unlock_suggestions``.
 - **Crafting (Chế tạo)**: evaluates all 309 verified relational DIY crafting
   recipes + 590 ingredient rows from ``catalog_crafting_recipes`` and

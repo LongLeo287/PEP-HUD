@@ -214,6 +214,23 @@ class BackpackTabStitchResult:
     total_elapsed_ms: float
 
 
+@dataclass(frozen=True, slots=True)
+class ScrollFrameUpdate:
+    """Real-time result of feeding one frame into ``BackpackLiveScrollTracker``."""
+
+    status: str  # no_panel | ignored_tab | motion_blur | unchanged | full_scan | incremental_scan
+    tab: str | None
+    new_rows_scanned: int
+    reused_rows: int
+    total_unique_rows: int
+    total_unique_slots: int
+    delta_y_px: float | None
+    scroll_gap_detected: bool
+    gap_warning_message: str | None
+    elapsed_ms: float
+    page_scan: BackpackPageScan | None = None
+
+
 def _to_rgb_array(image: Any) -> "np.ndarray":
     """Convert PIL.Image, NumPy array, path, or BGRA32 CaptureFrame to HxWx3 uint8 RGB."""
     if not _CV_DEPS_AVAILABLE:
@@ -465,9 +482,10 @@ def _refine_slot_center(
     dist = np.abs(patch[:, :, 0] - 234) + np.abs(patch[:, :, 1] - 229) + np.abs(patch[:, :, 2] - 206)
     mask = (dist > 22).astype(np.float32)
 
-    m2 = mask[::2, ::2]
+    stride = 3 if radius >= 48 else 2
+    m2 = mask[::stride, ::stride]
     mh, mw = m2.shape
-    r2 = max(4, round(radius * 0.48))
+    r2 = max(4, round(radius * 0.96 / stride))
     ring_w2 = max(2, round(r2 * 0.16))
     kc = r2 + ring_w2
     ks = 2 * kc + 1
@@ -476,7 +494,7 @@ def _refine_slot_center(
 
     fh = 1 << (mh + ks - 1).bit_length()
     fw = 1 << (mw + ks - 1).bit_length()
-    kkey = (radius, fh, fw)
+    kkey = (radius, stride, fh, fw)
     cached_k = _SNAP_KERNEL_CACHE.get(kkey)
     if cached_k is None:
         ky, kx = np.ogrid[:ks, :ks]
@@ -494,7 +512,7 @@ def _refine_slot_center(
     valid_w = mw - ks + 1
     corr_valid = corr_full[:valid_h, :valid_w]
 
-    icx2, icy2 = (cx - x0) // 2, (cy - y0) // 2
+    icx2, icy2 = (cx - x0) // stride, (cy - y0) // stride
     sr = max(3, int(round(r2 * 0.90)))
     ry0 = max(0, icy2 - sr - kc)
     ry1 = min(valid_h, icy2 + sr - kc + 1)
@@ -509,7 +527,7 @@ def _refine_slot_center(
     best_y2 = ry0 + rel_y + kc
     best_x2 = rx0 + rel_x + kc
 
-    bx, by = best_x2 * 2, best_y2 * 2
+    bx, by = best_x2 * stride, best_y2 * stride
     cached_f = _SNAP_FINE_KERNEL_CACHE.get(radius)
     if cached_f is None:
         r1 = max(8, round(radius * 0.96))
@@ -564,12 +582,16 @@ def extract_live_slot_descriptor(
 
     patch = rgb[y0:y1, x0:x1]
     ph, pw = patch.shape[:2]
-    yy, xx = np.ogrid[:ph, :pw]
-    pcx, pcy = (pw - 1) / 2.0, (ph - 1) / 2.0
+    r_step = 2 if ph >= 64 else 1
+    p_sub = patch[::r_step, ::r_step]
+    sph, spw = p_sub.shape[:2]
+    yy, xx = np.ogrid[:sph, :spw]
+    pcx, pcy = (spw - 1) / 2.0, (sph - 1) / 2.0
+    sr_eff = radius / float(r_step)
     dist_sq = (xx - pcx) ** 2 + (yy - pcy) ** 2
-    ring = (dist_sq >= (radius * 0.72) ** 2) & (dist_sq <= (radius * 0.90) ** 2)
+    ring = (dist_sq >= (sr_eff * 0.72) ** 2) & (dist_sq <= (sr_eff * 0.90) ** 2)
     if np.any(ring):
-        rim_med = np.median(patch[ring].astype(np.float32), axis=0)
+        rim_med = np.median(p_sub[ring].astype(np.float32), axis=0)
     else:
         rim_med = np.array([225.0, 220.0, 205.0], dtype=np.float32)
     rim_tuple = (float(rim_med[0]), float(rim_med[1]), float(rim_med[2]))
@@ -619,7 +641,8 @@ def detect_top_left_badge_stars(rgb: np.ndarray, cx: int, cy: int, radius: int) 
     # Matches both Petit Planet's warm ivory-gold 4-point sparkles (255,254,214)
     # and pure-white synthetic test pips (252,250,248), strictly brighter than cream panel (234,229,206).
     bright = rim_zone & (r >= 246) & (g >= 242) & (b >= 188) & ((r - b) <= 68)
-    if int(bright.sum()) < 2:
+    b_ys, b_xs = np.nonzero(bright)
+    if len(b_xs) < 2:
         return 0
 
     visited = np.zeros_like(bright, dtype=bool)
@@ -627,32 +650,31 @@ def detect_top_left_badge_stars(rgb: np.ndarray, cx: int, cy: int, radius: int) 
     max_pip = max(28, int(round((radius / 60.0) ** 2 * 220)))
     max_span = max(8, int(round(radius * 0.42)))
     pips = 0
-    for py in range(rh):
-        for px in range(rw):
-            if not bright[py, px] or visited[py, px]:
-                continue
-            stack = [(py, px)]
-            visited[py, px] = True
-            area = 0
-            min_y = max_y = py
-            min_x = max_x = px
-            while stack:
-                sy, sx = stack.pop()
-                area += 1
-                if sy < min_y:
-                    min_y = sy
-                if sy > max_y:
-                    max_y = sy
-                if sx < min_x:
-                    min_x = sx
-                if sx > max_x:
-                    max_x = sx
-                for ny, nx in ((sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1)):
-                    if 0 <= ny < rh and 0 <= nx < rw and bright[ny, nx] and not visited[ny, nx]:
-                        visited[ny, nx] = True
-                        stack.append((ny, nx))
-            if min_pip <= area <= max_pip and (max_x - min_x + 1) <= max_span and (max_y - min_y + 1) <= max_span:
-                pips += 1
+    for py_raw, px_raw in zip(b_ys.tolist(), b_xs.tolist()):
+        if visited[py_raw, px_raw]:
+            continue
+        stack = [(py_raw, px_raw)]
+        visited[py_raw, px_raw] = True
+        area = 0
+        min_y = max_y = py_raw
+        min_x = max_x = px_raw
+        while stack:
+            sy, sx = stack.pop()
+            area += 1
+            if sy < min_y:
+                min_y = sy
+            if sy > max_y:
+                max_y = sy
+            if sx < min_x:
+                min_x = sx
+            if sx > max_x:
+                max_x = sx
+            for ny, nx in ((sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1)):
+                if 0 <= ny < rh and 0 <= nx < rw and bright[ny, nx] and not visited[ny, nx]:
+                    visited[ny, nx] = True
+                    stack.append((ny, nx))
+        if min_pip <= area <= max_pip and (max_x - min_x + 1) <= max_span and (max_y - min_y + 1) <= max_span:
+            pips += 1
     return min(3, pips)
 
 
@@ -922,7 +944,8 @@ def read_slot_quantity(
     )
     rh, rw = ink.shape
     min_ink = max(6, int(round((radius / 32.0) ** 2 * 7)))
-    if int(ink.sum()) < min_ink:
+    ink_ys, ink_xs = np.nonzero(ink)
+    if len(ink_xs) < min_ink:
         return 1, "implicit_blank"
 
     # Real stack digits always carry a bright cream outline halo separating them from artwork
@@ -932,53 +955,52 @@ def read_slot_quantity(
     max_dh = max(14, int(round(radius * 0.64)))
     max_dw = max(16, int(round(radius * 0.85)))
     candidates: list[tuple[int, int, int, int, list[tuple[int, int]]]] = []
-    for py in range(rh):
-        for px in range(rw):
-            if not ink[py, px] or visited[py, px]:
-                continue
-            stack = [(py, px)]
-            visited[py, px] = True
-            pts: list[tuple[int, int]] = []
-            cy0 = cy1 = py
-            cx0 = cx1 = px
-            while stack:
-                sy, sx = stack.pop()
-                pts.append((sy, sx))
-                if sy < cy0:
-                    cy0 = sy
-                if sy > cy1:
-                    cy1 = sy
-                if sx < cx0:
-                    cx0 = sx
-                if sx > cx1:
-                    cx1 = sx
-                for ny, nx in (
-                    (sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1),
-                    (sy - 1, sx - 1), (sy - 1, sx + 1), (sy + 1, sx - 1), (sy + 1, sx + 1),
-                ):
-                    if 0 <= ny < rh and 0 <= nx < rw and ink[ny, nx] and not visited[ny, nx]:
-                        visited[ny, nx] = True
-                        stack.append((ny, nx))
-            ch = cy1 - cy0 + 1
-            cw = cx1 - cx0 + 1
-            if ch < min_dh or ch > max_dh or cw > max_dw or len(pts) < max(5, min_ink // 2):
-                continue
-            if cy0 == 0 and cy1 < int(rh * 0.55):
-                continue
-            # Reject ultra-sparse diagonal item outlines while preserving hollow '0' and slim '1'/'7'
-            fill_density = len(pts) / float(max(1, ch * cw))
-            if fill_density < 0.20:
-                continue
-            hy0, hy1 = max(0, cy0 - 2), min(rh, cy1 + 3)
-            hx0, hx1 = max(0, cx0 - 2), min(rw, cx1 + 3)
-            halo_box = cream_halo[hy0:hy1, hx0:hx1]
-            ink_box = ink[hy0:hy1, hx0:hx1]
-            non_ink = ~ink_box
-            if not np.any(non_ink):
-                continue
-            if float(halo_box[non_ink].mean()) < 0.28:
-                continue
-            candidates.append((cx0, cx1, cy0, cy1, pts))
+    for py_raw, px_raw in zip(ink_ys.tolist(), ink_xs.tolist()):
+        if visited[py_raw, px_raw]:
+            continue
+        stack = [(py_raw, px_raw)]
+        visited[py_raw, px_raw] = True
+        pts: list[tuple[int, int]] = []
+        cy0 = cy1 = py_raw
+        cx0 = cx1 = px_raw
+        while stack:
+            sy, sx = stack.pop()
+            pts.append((sy, sx))
+            if sy < cy0:
+                cy0 = sy
+            if sy > cy1:
+                cy1 = sy
+            if sx < cx0:
+                cx0 = sx
+            if sx > cx1:
+                cx1 = sx
+            for ny, nx in (
+                (sy - 1, sx), (sy + 1, sx), (sy, sx - 1), (sy, sx + 1),
+                (sy - 1, sx - 1), (sy - 1, sx + 1), (sy + 1, sx - 1), (sy + 1, sx + 1),
+            ):
+                if 0 <= ny < rh and 0 <= nx < rw and ink[ny, nx] and not visited[ny, nx]:
+                    visited[ny, nx] = True
+                    stack.append((ny, nx))
+        ch = cy1 - cy0 + 1
+        cw = cx1 - cx0 + 1
+        if ch < min_dh or ch > max_dh or cw > max_dw or len(pts) < max(5, min_ink // 2):
+            continue
+        if cy0 == 0 and cy1 < int(rh * 0.55):
+            continue
+        # Reject ultra-sparse diagonal item outlines while preserving hollow '0' and slim '1'/'7'
+        fill_density = len(pts) / float(max(1, ch * cw))
+        if fill_density < 0.20:
+            continue
+        hy0, hy1 = max(0, cy0 - 2), min(rh, cy1 + 3)
+        hx0, hx1 = max(0, cx0 - 2), min(rw, cx1 + 3)
+        halo_box = cream_halo[hy0:hy1, hx0:hx1]
+        ink_box = ink[hy0:hy1, hx0:hx1]
+        non_ink = ~ink_box
+        if not np.any(non_ink):
+            continue
+        if float(halo_box[non_ink].mean()) < 0.28:
+            continue
+        candidates.append((cx0, cx1, cy0, cy1, pts))
 
     if not candidates:
         return 1, "implicit_blank"
@@ -1062,7 +1084,7 @@ def detect_backpack_panel(image: Any) -> BackpackPanelDetection | None:
     h, w = rgb.shape[:2]
     if w < 320 or h < 240:
         return None
-    step = 2 if (w >= 960 and h >= 540) else 1
+    step = 4 if (w >= 1600 and h >= 900) else (2 if (w >= 960 and h >= 540) else 1)
     sub_arr = rgb[::step, ::step].astype(np.int16)
     sh, sw = sub_arr.shape[:2]
     r, g, b = sub_arr[:, :, 0], sub_arr[:, :, 1], sub_arr[:, :, 2]
@@ -1246,22 +1268,23 @@ def _detect_grid_rows_and_cols(
     gy_top, gy_bot = panel.grid_y_bounds
     gx1 = x1 + int(round(pw * 0.05))
     gx2 = x1 + int(round(pw * 0.80))
-    sub = rgb[gy_top:gy_bot, gx1:gx2].astype(np.int16)
+    g_step = 2 if panel.slot_diameter >= 70.0 else 1
+    sub = rgb[gy_top:gy_bot:g_step, gx1:gx2:g_step].astype(np.int16)
     dist = np.abs(sub[:, :, 0] - 234) + np.abs(sub[:, :, 1] - 229) + np.abs(sub[:, :, 2] - 206)
     non_bg = (dist > 28).astype(np.float32)
 
     col_xs = [x1 + int(round(r * pw)) for r in _CANONICAL_COL_X_REL]
     cprof = non_bg.mean(axis=0)
-    search_r = max(4, int(round(panel.slot_diameter * 0.16)))
+    search_r = max(2, int(round(panel.slot_diameter * 0.16 / g_step)))
     refined_cols: list[int] = []
     for cx in col_xs:
-        rel_c = cx - gx1
+        rel_c = (cx - gx1) // g_step
         lo = max(0, rel_c - search_r)
         hi = min(len(cprof), rel_c + search_r + 1)
         if hi > lo and float(cprof[lo:hi].max()) > 0.20:
             win = cprof[lo:hi]
             idxs = np.arange(lo, hi, dtype=np.float32)
-            refined_cols.append(gx1 + int(round(float((idxs * win).sum() / max(1e-5, float(win.sum()))))))
+            refined_cols.append(gx1 + int(round(float((idxs * win).sum() / max(1e-5, float(win.sum()))) * g_step)))
         else:
             refined_cols.append(cx)
 
@@ -1269,16 +1292,16 @@ def _detect_grid_rows_and_cols(
     in_row = rprof >= 0.12
     raw_runs: list[tuple[int, int]] = []
     start = None
-    min_run_h = max(8, int(round(panel.slot_diameter * 0.20)))
+    min_run_h = max(4, int(round(panel.slot_diameter * 0.20 / g_step)))
     for i, flag in enumerate(in_row):
         if flag and start is None:
             start = i
         elif not flag and start is not None:
             if (i - start) >= min_run_h:
-                raw_runs.append((start, i - 1))
+                raw_runs.append((start * g_step, (i - 1) * g_step))
             start = None
     if start is not None and (len(in_row) - start) >= min_run_h:
-        raw_runs.append((start, len(in_row) - 1))
+        raw_runs.append((start * g_step, (len(in_row) - 1) * g_step))
 
     slot_d = panel.slot_diameter
     slot_r = slot_d * 0.5
@@ -1368,6 +1391,7 @@ class BackpackCatalogIndex:
         self._tab_cache: dict[str, _TabIconBank] = {}
         self._card_cache: dict[str, _CardIconBank] = {}
         self._rerank_icon_cache: dict[tuple[str, float], tuple[np.ndarray, np.ndarray] | None] = {}
+        self._rerank_feat_cache: dict[tuple[str, float, str], tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None] = {}
         self._entity_names: dict[str, str] = {}
 
     def _get_rerank_icon(self, icon_key: str, fill_frac: float) -> tuple[np.ndarray, np.ndarray] | None:
@@ -1377,6 +1401,42 @@ class BackpackCatalogIndex:
         loaded = _load_trimmed_icon_rgba(icon_key, _RERANK_SIZE, fill_frac=fill_frac)
         self._rerank_icon_cache[key] = loaded
         return loaded
+
+    def _get_rerank_features(
+        self,
+        icon_key: str,
+        fill_frac: float,
+        disc_tier: str,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
+        """Lazily cache pre-composited, unit-normalized 44x44 Stage-2 features per (icon, scale, tier)."""
+        tier = disc_tier if disc_tier in _TIER_BG_RGB else "neutral"
+        key = (icon_key, fill_frac, tier)
+        if key in self._rerank_feat_cache:
+            return self._rerank_feat_cache[key]
+        loaded = self._get_rerank_icon(icon_key, fill_frac)
+        if loaded is None:
+            self._rerank_feat_cache[key] = None
+            return None
+        t_rgb_f, t_a = loaded
+        bg_vec = np.array(_TIER_BG_RGB[tier], dtype=np.float32)
+        comp = t_rgb_f * t_a[:, :, None] + bg_vec[None, None, :] * (1.0 - t_a[:, :, None])
+        t_edg = _grad_mag(comp)
+        rf, gf, bf = comp[..., 0] / 255.0, comp[..., 1] / 255.0, comp[..., 2] / 255.0
+        lum = (0.299 * rf + 0.587 * gf + 0.114 * bf) * 0.60
+        rg = (rf - gf) * 1.90
+        yb = (0.5 * (rf + gf) - bf) * 1.90
+        t_opp = np.stack((lum, rg, yb), axis=-1).astype(np.float32)
+        rvy, rvx = _RERANK_VALID_IDX
+        tv_rgb_raw = comp[rvy, rvx, :]
+        tv_opp_raw = t_opp[rvy, rvx, :]
+        feat = (
+            _normalize_vec(tv_rgb_raw.reshape(-1)),
+            _normalize_vec(tv_opp_raw.reshape(-1)),
+            _normalize_vec(t_edg[rvy, rvx].reshape(-1)),
+            np.concatenate((tv_rgb_raw / 255.0, tv_opp_raw), axis=-1).astype(np.float32),
+        )
+        self._rerank_feat_cache[key] = feat
+        return feat
 
     def _ensure_tier_matrices(self, bank: _TabIconBank, disc_tier: str) -> _TierMatrices:
         tier = disc_tier if disc_tier in _TIER_BG_RGB else "neutral"
@@ -1835,10 +1895,6 @@ class BackpackCatalogIndex:
         if needs_stage2 and cand_n >= 2:
             rerank_n = min(6, cand_n)
             rr_cands = [int(cand_idx[int(li)]) for li in local_order[:rerank_n]]
-            bg_live = np.array(
-                rim_rgb if rim_rgb is not None else _TIER_BG_RGB.get(disc_tier, _TIER_BG_RGB["neutral"]),
-                dtype=np.float32,
-            )
             pad_r = max(2, round(rc * (2.0 / _RERANK_SIZE)))
             ry0, ry1 = max(0, cy - rc - pad_r), min(h, cy + rc + pad_r)
             rx0, rx1 = max(0, cx - rc - pad_r), min(w, cx + rc + pad_r)
@@ -1851,63 +1907,72 @@ class BackpackCatalogIndex:
             edge_rr_pad = _grad_mag(live_rr_pad)
             rvy, rvx = _RERANK_VALID_IDX
 
-            def _opp_chroma(img_f: np.ndarray) -> np.ndarray:
-                # Fast linear opponent color space (zero cbrt): emphasizes hue/chroma differences!
-                rf, gf, bf = img_f[..., 0] / 255.0, img_f[..., 1] / 255.0, img_f[..., 2] / 255.0
-                lum = (0.299 * rf + 0.587 * gf + 0.114 * bf) * 0.60
-                rg = (rf - gf) * 1.90
-                yb = (0.5 * (rf + gf) - bf) * 1.90
-                return np.stack((lum, rg, yb), axis=-1).astype(np.float32)
+            rf_p, gf_p, bf_p = live_rr_pad[..., 0] / 255.0, live_rr_pad[..., 1] / 255.0, live_rr_pad[..., 2] / 255.0
+            opp_rr_pad = np.stack((
+                (0.299 * rf_p + 0.587 * gf_p + 0.114 * bf_p) * 0.60,
+                (rf_p - gf_p) * 1.90,
+                (0.5 * (rf_p + gf_p) - bf_p) * 1.90,
+            ), axis=-1).astype(np.float32)
 
-            shift_feats: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+            shift_rgb_list: list[np.ndarray] = []
+            shift_opp_list: list[np.ndarray] = []
+            shift_edg_list: list[np.ndarray] = []
+            shift_raw_list: list[np.ndarray] = []
             for dy, dx in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
                 l_rgb = live_rr_pad[2 + dy:2 + dy + _RERANK_SIZE, 2 + dx:2 + dx + _RERANK_SIZE]
                 l_edg = edge_rr_pad[2 + dy:2 + dy + _RERANK_SIZE, 2 + dx:2 + dx + _RERANK_SIZE]
-                l_opp = _opp_chroma(l_rgb)
+                l_opp = opp_rr_pad[2 + dy:2 + dy + _RERANK_SIZE, 2 + dx:2 + dx + _RERANK_SIZE]
                 lv_rgb = l_rgb[rvy, rvx, :]
                 lv_opp = l_opp[rvy, rvx, :]
-                shift_feats.append((
-                    _normalize_vec(lv_rgb.reshape(-1)),
-                    _normalize_vec(lv_opp.reshape(-1)),
-                    _normalize_vec(l_edg[rvy, rvx].reshape(-1)),
-                    np.concatenate((lv_rgb / 255.0, lv_opp), axis=-1).astype(np.float32),
-                ))
+                shift_rgb_list.append(_normalize_vec(lv_rgb.reshape(-1)))
+                shift_opp_list.append(_normalize_vec(lv_opp.reshape(-1)))
+                shift_edg_list.append(_normalize_vec(l_edg[rvy, rvx].reshape(-1)))
+                shift_raw_list.append(np.concatenate((lv_rgb / 255.0, lv_opp), axis=-1).astype(np.float32))
+
+            live_rgb_mat = np.stack(shift_rgb_list, axis=1)  # (D_rgb, 5)
+            live_opp_mat = np.stack(shift_opp_list, axis=1)  # (D_opp, 5)
+            live_edg_mat = np.stack(shift_edg_list, axis=1)  # (D_edg, 5)
+
+            # Gather cached pre-composited Stage-2 template vectors for all (cand, scale) pairs
+            # and score ALL 5 shifts simultaneously via 3 single BLAS gemm calls (<0.5 ms total!)
+            t_rgb_rows: list[np.ndarray] = []
+            t_opp_rows: list[np.ndarray] = []
+            t_edg_rows: list[np.ndarray] = []
+            t_raw_rows: list[np.ndarray] = []
+            t_owner: list[int] = []
+            for j, c_idx in enumerate(rr_cands):
+                ik = bank.icon_keys[c_idx]
+                scales = (0.70, 0.76, 0.82) if bank.is_seed[c_idx] else (0.60, 0.70, 0.80)
+                for ff in scales:
+                    ft = self._get_rerank_features(ik, ff, disc_tier)
+                    if ft is None:
+                        continue
+                    t_rgb_rows.append(ft[0])
+                    t_opp_rows.append(ft[1])
+                    t_edg_rows.append(ft[2])
+                    t_raw_rows.append(ft[3])
+                    t_owner.append(j)
 
             rr_base_scores = np.full(rerank_n, -1.0, dtype=np.float32)
             rr_best_shift: list[int] = [0] * rerank_n
             rr_best_feat: list[np.ndarray | None] = [None] * rerank_n
 
-            for j, c_idx in enumerate(rr_cands):
-                ik = bank.icon_keys[c_idx]
-                is_sd = bank.is_seed[c_idx]
-                scales = (0.70, 0.76, 0.82) if is_sd else (0.60, 0.70, 0.80)
-                best_j = -1.0
-                best_sh = 0
-                best_ft = None
-                for ff in scales:
-                    loaded = self._get_rerank_icon(ik, ff)
-                    if loaded is None:
-                        continue
-                    t_rgb_f, t_a = loaded
-                    comp = t_rgb_f * t_a[:, :, None] + bg_live[None, None, :] * (1.0 - t_a[:, :, None])
-                    t_edg = _grad_mag(comp)
-                    t_opp = _opp_chroma(comp)
-                    tv_rgb_raw = comp[rvy, rvx, :]
-                    tv_opp_raw = t_opp[rvy, rvx, :]
-                    tv_rgb = _normalize_vec(tv_rgb_raw.reshape(-1))
-                    tv_opp = _normalize_vec(tv_opp_raw.reshape(-1))
-                    tv_edg = _normalize_vec(t_edg[rvy, rvx].reshape(-1))
-                    for sh_i, (lr, lo, le, _raw) in enumerate(shift_feats):
-                        sc = 0.42 * float(np.dot(tv_rgb, lr)) + 0.36 * float(np.dot(tv_opp, lo)) + 0.22 * float(np.dot(tv_edg, le))
-                        if sc > best_j:
-                            best_j = sc
-                            best_sh = sh_i
-                            best_ft = np.concatenate((tv_rgb_raw / 255.0, tv_opp_raw), axis=-1).astype(np.float32)
-                rr_base_scores[j] = best_j
-                rr_best_shift[j] = best_sh
-                rr_best_feat[j] = best_ft
+            if t_rgb_rows:
+                sc_mat = (
+                    0.42 * (np.stack(t_rgb_rows, axis=0) @ live_rgb_mat)
+                    + 0.36 * (np.stack(t_opp_rows, axis=0) @ live_opp_mat)
+                    + 0.22 * (np.stack(t_edg_rows, axis=0) @ live_edg_mat)
+                )  # (T, 5)
+                row_best_sh = np.argmax(sc_mat, axis=1)
+                row_best_sc = sc_mat[np.arange(len(t_owner)), row_best_sh]
+                for ti, owner_j in enumerate(t_owner):
+                    sc_val = float(row_best_sc[ti])
+                    if sc_val > float(rr_base_scores[owner_j]):
+                        rr_base_scores[owner_j] = sc_val
+                        rr_best_shift[owner_j] = int(row_best_sh[ti])
+                        rr_best_feat[owner_j] = t_raw_rows[ti]
 
-            # Discriminative-Variance Weighted Re-Ranking over the Top-4 aligned 36x36 templates:
+            # Discriminative-Variance Weighted Re-Ranking over the Top-4 aligned 44x44 templates:
             # Sharply focuses on distinguishing stickers, petals, fruit dots, and markings!
             rr_order = np.argsort(rr_base_scores)[::-1]
             top_feats = [rr_best_feat[int(i)] for i in rr_order[:4] if rr_best_feat[int(i)] is not None]
@@ -1928,7 +1993,7 @@ class BackpackCatalogIndex:
                         if ft is None:
                             rr_final[j] = rr_base_scores[j]
                             continue
-                        live_raw = shift_feats[rr_best_shift[j]][3]
+                        live_raw = shift_raw_list[rr_best_shift[j]]
                         tw = (ft * w_sqrt).reshape(-1)
                         lw = (live_raw * w_sqrt).reshape(-1)
                         tw = tw - float(tw.mean())
@@ -1954,8 +2019,8 @@ class BackpackCatalogIndex:
                         diff12 = np.abs(f1 - f2).mean(axis=-1)
                         k_focus = max(24, int(round(len(diff12) * 0.12)))
                         focus_idx = np.argpartition(diff12, -k_focus)[-k_focus:]
-                        l1_raw = shift_feats[rr_best_shift[i1]][3]
-                        l2_raw = shift_feats[rr_best_shift[i2]][3]
+                        l1_raw = shift_raw_list[rr_best_shift[i1]]
+                        l2_raw = shift_raw_list[rr_best_shift[i2]]
                         d1 = float(np.abs(f1[focus_idx] - l1_raw[focus_idx]).mean())
                         d2 = float(np.abs(f2[focus_idx] - l2_raw[focus_idx]).mean())
                         s1_l1 = max(0.0, 1.0 - d1 * 1.45)
@@ -2229,6 +2294,97 @@ class BackpackScanner:
             self._ocr_engine = None
         return self._ocr_engine
 
+    def _scan_single_row(
+        self,
+        rgb: np.ndarray,
+        panel: BackpackPanelDetection,
+        col_xs: Sequence[int],
+        r_idx: int,
+        cy_raw: int,
+        slot_r: int,
+        active_locale: str,
+        rec_engine: Any,
+        *,
+        pre_snapped: Sequence[tuple[int, int, int, float] | None] | None = None,
+    ) -> BackpackRowScan | None:
+        """Scan one unclipped 4-column row of backpack slots (reusing pre-snapped centers when supplied)."""
+        row_slots: list[BackpackSlotScan] = []
+        for c_idx, cx_raw in enumerate(col_xs):
+            if pre_snapped is not None and c_idx < len(pre_snapped):
+                snap = pre_snapped[c_idx]
+                if snap is None:
+                    continue
+                cx, cy, fill_ratio = snap[0], snap[1], snap[3]
+                if fill_ratio < 0.36:
+                    continue
+            else:
+                y0, y1_s = max(0, cy_raw - slot_r), min(rgb.shape[0], cy_raw + slot_r)
+                x0, x1_s = max(0, cx_raw - slot_r), min(rgb.shape[1], cx_raw + slot_r)
+                cell = rgb[y0:y1_s:2, x0:x1_s:2].astype(np.int16)
+                if cell.size == 0:
+                    continue
+                dist_bg = np.abs(cell[:, :, 0] - 234) + np.abs(cell[:, :, 1] - 229) + np.abs(cell[:, :, 2] - 206)
+                if float((dist_bg > 26).mean()) < 0.12:
+                    continue
+
+                cx, cy, fill_ratio = _refine_slot_center(rgb, cx_raw, cy_raw, slot_r)
+                if fill_ratio < 0.36:
+                    continue
+
+            desc, disc_tier, rim_rgb = extract_live_slot_descriptor(rgb, cx, cy, slot_r)
+            if desc is None:
+                continue
+
+            cid, dname, conf, top1, margin, needs_rev, top_cands = self.catalog_index.match(
+                panel.tab,
+                desc,
+                rgb=rgb,
+                center=(cx, cy),
+                radius=slot_r,
+                disc_tier=disc_tier,
+                rim_rgb=rim_rgb,
+                locale=active_locale,
+                min_score=self.min_score,
+                min_margin=self.min_margin,
+                strong_score=self.strong_score,
+            )
+            if panel.tab == "consumables" and (needs_rev or top1 < 0.68):
+                card_res = self.catalog_index.match_tilted_card(rgb, cx, cy, slot_r, locale=active_locale)
+                if (not card_res[5]) and (needs_rev or card_res[3] > top1 + 0.06):
+                    cid, dname, conf, top1, margin, needs_rev, top_cands = card_res
+                elif needs_rev and card_res[3] > top1 + 0.08:
+                    cid, dname, conf, top1, margin, needs_rev, top_cands = card_res
+
+            stars = detect_top_left_badge_stars(rgb, cx, cy, slot_r)
+            qty, qty_src = read_slot_quantity(rgb, cx, cy, slot_r, rec_engine=rec_engine)
+            row_slots.append(BackpackSlotScan(
+                row_index=r_idx,
+                col_index=c_idx,
+                center=(cx, cy),
+                radius=slot_r,
+                tab=panel.tab,
+                canonical_id=cid,
+                display_name=dname,
+                quantity=qty,
+                quantity_source=qty_src,
+                badge_stars=stars,
+                disc_tier=disc_tier,
+                confidence=conf,
+                top1_score=top1,
+                margin=margin,
+                needs_review=needs_rev,
+                top_candidates=top_cands,
+                descriptor=desc,
+            ))
+        if not row_slots:
+            return None
+        return BackpackRowScan(
+            row_index=r_idx,
+            center_y=cy_raw,
+            slots=tuple(row_slots),
+            signature=_row_signature(row_slots),
+        )
+
     def scan_page(
         self,
         image: Any,
@@ -2262,83 +2418,17 @@ class BackpackScanner:
         gy_top, gy_bot = panel.grid_y_bounds
         gx1 = x1 + int(round(pw * 0.08))
         gx2 = x1 + int(round(pw * 0.78))
-        strip_rgb = rgb[gy_top:gy_bot, gx1:gx2]
+        s_step = 4 if pw >= 600 else (2 if pw >= 300 else 1)
+        strip_rgb = rgb[gy_top:gy_bot:s_step, gx1:gx2:s_step]
         grid_gray = (
             0.299 * strip_rgb[:, :, 0] + 0.587 * strip_rgb[:, :, 1] + 0.114 * strip_rgb[:, :, 2]
         ).astype(np.float32)
 
         rows_out: list[BackpackRowScan] = []
         for r_idx, cy_raw in enumerate(row_ys):
-            row_slots: list[BackpackSlotScan] = []
-            for c_idx, cx_raw in enumerate(col_xs):
-                y0, y1_s = max(0, cy_raw - slot_r), min(rgb.shape[0], cy_raw + slot_r)
-                x0, x1_s = max(0, cx_raw - slot_r), min(rgb.shape[1], cx_raw + slot_r)
-                cell = rgb[y0:y1_s, x0:x1_s].astype(np.int16)
-                if cell.size == 0:
-                    continue
-                dist_bg = np.abs(cell[:, :, 0] - 234) + np.abs(cell[:, :, 1] - 229) + np.abs(cell[:, :, 2] - 206)
-                if float((dist_bg > 26).mean()) < 0.12:
-                    continue
-
-                cx, cy, fill_ratio = _refine_slot_center(rgb, cx_raw, cy_raw, slot_r)
-                if fill_ratio < 0.36:
-                    continue
-
-                desc, disc_tier, rim_rgb = extract_live_slot_descriptor(rgb, cx, cy, slot_r)
-                if desc is None:
-                    continue
-
-                cid, dname, conf, top1, margin, needs_rev, top_cands = self.catalog_index.match(
-                    panel.tab,
-                    desc,
-                    rgb=rgb,
-                    center=(cx, cy),
-                    radius=slot_r,
-                    disc_tier=disc_tier,
-                    rim_rgb=rim_rgb,
-                    locale=active_locale,
-                    min_score=self.min_score,
-                    min_margin=self.min_margin,
-                    strong_score=self.strong_score,
-                )
-                # In Consumables tab, if normal dish/fruit match is uncertain or not high-confidence,
-                # evaluate tilted DIY Inspo Card de-rotation (<1.2 ms/card) and take the clear winner!
-                if panel.tab == "consumables" and (needs_rev or top1 < 0.68):
-                    card_res = self.catalog_index.match_tilted_card(rgb, cx, cy, slot_r, locale=active_locale)
-                    if (not card_res[5]) and (needs_rev or card_res[3] > top1 + 0.06):
-                        cid, dname, conf, top1, margin, needs_rev, top_cands = card_res
-                    elif needs_rev and card_res[3] > top1 + 0.08:
-                        cid, dname, conf, top1, margin, needs_rev, top_cands = card_res
-
-                stars = detect_top_left_badge_stars(rgb, cx, cy, slot_r)
-                qty, qty_src = read_slot_quantity(rgb, cx, cy, slot_r, rec_engine=rec_engine)
-                row_slots.append(BackpackSlotScan(
-                    row_index=r_idx,
-                    col_index=c_idx,
-                    center=(cx, cy),
-                    radius=slot_r,
-                    tab=panel.tab,
-                    canonical_id=cid,
-                    display_name=dname,
-                    quantity=qty,
-                    quantity_source=qty_src,
-                    badge_stars=stars,
-                    disc_tier=disc_tier,
-                    confidence=conf,
-                    top1_score=top1,
-                    margin=margin,
-                    needs_review=needs_rev,
-                    top_candidates=top_cands,
-                    descriptor=desc,
-                ))
-            if row_slots:
-                sig = _row_signature(row_slots)
-                rows_out.append(BackpackRowScan(
-                    row_index=r_idx,
-                    center_y=cy_raw,
-                    slots=tuple(row_slots),
-                    signature=sig,
-                ))
+            row = self._scan_single_row(rgb, panel, col_xs, r_idx, cy_raw, slot_r, active_locale, rec_engine)
+            if row is not None:
+                rows_out.append(row)
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return BackpackPageScan(
@@ -2371,12 +2461,401 @@ class BackpackScanner:
         }
 
 
+def _fast_row_thumbnail(
+    rgb: np.ndarray,
+    col_xs: Sequence[int],
+    cy_raw: int,
+    slot_r: int,
+) -> tuple[np.ndarray, int, tuple[int, ...], list[tuple[int, int, int, float] | None]]:
+    """Compute a disc-snapped (<2 ms) 4-column visual + quantity fingerprint for incremental overlap.
+
+    Returns ``(thumb_vec, occupied_count, fast_qtys, pre_snapped_slots)`` so downstream
+    ``_scan_single_row`` reuses the exact FFT-snapped disc centers with zero redundant work.
+    """
+    h, w = rgb.shape[:2]
+    r_box = max(8, int(round(slot_r * 0.96)))
+    parts: list[np.ndarray] = []
+    qtys: list[int] = []
+    snapped: list[tuple[int, int, int, float] | None] = []
+    occupied = 0
+    for cx_raw in col_xs[:4]:
+        y0_c, y1_c = max(0, cy_raw - slot_r), min(h, cy_raw + slot_r)
+        x0_c, x1_c = max(0, cx_raw - slot_r), min(w, cx_raw + slot_r)
+        cell = rgb[y0_c:y1_c:2, x0_c:x1_c:2].astype(np.int16)
+        if cell.size == 0 or float(((np.abs(cell[:, :, 0] - 234) + np.abs(cell[:, :, 1] - 229) + np.abs(cell[:, :, 2] - 206)) > 26).mean()) < 0.12:
+            parts.append(np.zeros(16 * 16 * 3, dtype=np.float32))
+            qtys.append(0)
+            snapped.append(None)
+            continue
+        cx, cy, fill = _refine_slot_center(rgb, cx_raw, cy_raw, slot_r)
+        if fill < 0.36:
+            parts.append(np.zeros(16 * 16 * 3, dtype=np.float32))
+            qtys.append(0)
+            snapped.append(None)
+            continue
+        occupied += 1
+        snapped.append((cx, cy, slot_r, fill))
+        y0, y1 = max(0, cy - r_box), min(h, cy + r_box)
+        x0, x1 = max(0, cx - r_box), min(w, cx + r_box)
+        sub = rgb[y0:y1, x0:x1]
+        ys = np.linspace(0, max(0, sub.shape[0] - 1), 16).astype(np.intp)
+        xs = np.linspace(0, max(0, sub.shape[1] - 1), 16).astype(np.intp)
+        thumb = sub[np.ix_(ys, xs)].astype(np.float32)
+        parts.append((thumb / 255.0).reshape(-1))
+        q_val, _ = read_slot_quantity(rgb, cx, cy, slot_r, rec_engine=None)
+        qtys.append(q_val)
+    vec = np.concatenate(parts).astype(np.float32)
+    vec = vec - float(vec.mean())
+    n = float(np.linalg.norm(vec)) + 1e-6
+    return (vec / n).astype(np.float32), occupied, tuple(qtys), snapped
+
+
+@dataclass
+class _LiveTabState:
+    unique_rows: list[BackpackRowScan]
+    prev_page_rows: list[BackpackRowScan]
+    prev_page_thumbs: list[tuple[np.ndarray, int, tuple[int, ...]]]
+    prev_grid_strip: np.ndarray | None
+    transitions: list[PageTransitionAudit]
+    page_count: int = 0
+    duplicate_rows_removed: int = 0
+    gap_warnings: int = 0
+    total_elapsed_ms: float = 0.0
+
+
+class BackpackLiveScrollTracker:
+    """100% Read-Only Live Scroll Tracker & Incremental Row Scanner.
+
+    Designed to keep up smoothly with real-time mouse wheel / drag scrolling in Petit Planet:
+    - Idle / stationary frames short-circuit in < 6 ms (0 slot matching).
+    - Mid-scroll motion-blur frames (when ``require_settle=True``) short-circuit in < 6 ms.
+    - Incremental scroll steps (1-5 newly revealed rows) match overlapping head rows against
+      the previous page's tail rows using lightweight (<0.5 ms/row) visual thumbnails plus
+      FFT vertical phase shift, reusing already-matched ``BackpackRowScan`` entries and
+      running full matching ONLY on newly revealed rows!
+    - If the player drags/scrolls > 1 full page in a single jump (0 overlapping rows),
+      immediately flags ``scroll_gap_detected=True`` so the UI can warn the player rather
+      than silently missing items.
+    """
+
+    def __init__(
+        self,
+        scanner: BackpackScanner | None = None,
+        *,
+        require_settle: bool = False,
+        unchanged_diff_threshold: float = 2.0,
+        motion_diff_threshold: float = 4.5,
+        thumb_overlap_threshold: float = 0.90,
+        locale: str | None = None,
+    ) -> None:
+        self.scanner = scanner or BackpackScanner()
+        self.require_settle = bool(require_settle)
+        self.unchanged_diff_threshold = float(unchanged_diff_threshold)
+        self.motion_diff_threshold = float(motion_diff_threshold)
+        self.thumb_overlap_threshold = float(thumb_overlap_threshold)
+        self.locale = locale
+        self._tabs: dict[str, _LiveTabState] = {}
+        self._last_raw_strip: np.ndarray | None = None
+        self._last_raw_tab: str | None = None
+
+    def reset(self, tab: str | None = None) -> None:
+        """Clear accumulated scroll state for one tab or all tabs."""
+        if tab is None:
+            self._tabs.clear()
+            self._last_raw_strip = None
+            self._last_raw_tab = None
+        else:
+            self._tabs.pop(tab, None)
+            if self._last_raw_tab == tab:
+                self._last_raw_strip = None
+                self._last_raw_tab = None
+
+    @staticmethod
+    def _extract_fast_strip(rgb: np.ndarray, panel: BackpackPanelDetection) -> np.ndarray:
+        x1, _y1, pw, _ph = panel.bbox
+        gy_top, gy_bot = panel.grid_y_bounds
+        gx1 = x1 + int(round(pw * 0.08))
+        gx2 = x1 + int(round(pw * 0.78))
+        sub = rgb[gy_top:gy_bot, gx1:gx2]
+        ys = np.linspace(0, max(0, sub.shape[0] - 1), 128).astype(np.intp)
+        xs = np.linspace(0, max(0, sub.shape[1] - 1), 64).astype(np.intp)
+        sampled = sub[np.ix_(ys, xs)].astype(np.float32)
+        return (0.299 * sampled[:, :, 0] + 0.587 * sampled[:, :, 1] + 0.114 * sampled[:, :, 2]).astype(np.float32)
+
+    def process_frame(self, image: Any, *, source_label: str = "") -> ScrollFrameUpdate:
+        """Process one live frame/image incrementally with <6 ms idle/motion fast-path."""
+        t0 = time.perf_counter()
+        rgb = _to_rgb_array(image)
+        panel = detect_backpack_panel(rgb)
+        if panel is None:
+            self._last_raw_strip = None
+            self._last_raw_tab = None
+            return ScrollFrameUpdate(
+                status="no_panel", tab=None, new_rows_scanned=0, reused_rows=0,
+                total_unique_rows=0, total_unique_slots=0, delta_y_px=None,
+                scroll_gap_detected=False, gap_warning_message=None,
+                elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            )
+        if self.scanner.target_tabs and panel.tab not in self.scanner.target_tabs:
+            self._last_raw_strip = None
+            self._last_raw_tab = None
+            return ScrollFrameUpdate(
+                status="ignored_tab", tab=panel.tab, new_rows_scanned=0, reused_rows=0,
+                total_unique_rows=0, total_unique_slots=0, delta_y_px=None,
+                scroll_gap_detected=False, gap_warning_message=None,
+                elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            )
+
+        tab = panel.tab
+        fast_strip = self._extract_fast_strip(rgb, panel)
+        state = self._tabs.get(tab)
+
+        # Live video settle guard: if consecutive raw frames are still moving rapidly, skip in <6 ms!
+        if self.require_settle and self._last_raw_tab == tab and self._last_raw_strip is not None:
+            raw_diff = float(np.abs(fast_strip - self._last_raw_strip).mean())
+            self._last_raw_strip = fast_strip
+            if raw_diff > self.motion_diff_threshold:
+                tot_r = len(state.unique_rows) if state else 0
+                tot_s = sum(len(r.slots) for r in state.unique_rows) if state else 0
+                return ScrollFrameUpdate(
+                    status="motion_blur", tab=tab, new_rows_scanned=0, reused_rows=0,
+                    total_unique_rows=tot_r, total_unique_slots=tot_s, delta_y_px=None,
+                    scroll_gap_detected=False, gap_warning_message=None,
+                    elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                )
+        else:
+            self._last_raw_strip = fast_strip
+            self._last_raw_tab = tab
+
+        # Stationary / duplicate frame fast-path (<6 ms!)
+        if state is not None and state.prev_grid_strip is not None:
+            settled_diff = float(np.abs(fast_strip - state.prev_grid_strip).mean())
+            if settled_diff < self.unchanged_diff_threshold:
+                tot_s = sum(len(r.slots) for r in state.unique_rows)
+                return ScrollFrameUpdate(
+                    status="unchanged", tab=tab, new_rows_scanned=0, reused_rows=len(state.prev_page_rows),
+                    total_unique_rows=len(state.unique_rows), total_unique_slots=tot_s, delta_y_px=0.0,
+                    scroll_gap_detected=False, gap_warning_message=None,
+                    elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                )
+
+        # Detect grid rows & compute disc-snapped lightweight per-row thumbnails (<2 ms/row)
+        col_xs, row_ys, clipped_skipped = _detect_grid_rows_and_cols(rgb, panel)
+        slot_r = max(8, int(round(panel.slot_diameter * 0.50)))
+        curr_raw_thumbs = [_fast_row_thumbnail(rgb, col_xs, cy, slot_r) for cy in row_ys]
+        curr_thumbs = [(v, occ, q) for v, occ, q, _sn in curr_raw_thumbs]
+        curr_snaps = [sn for _v, _occ, _q, sn in curr_raw_thumbs]
+        active_locale = normalize_language(self.locale or self.scanner.locale)
+        rec_engine = self.scanner._get_rec_engine()
+
+        # First page for this tab -> full scan (reusing pre-snapped disc centers!)
+        if state is None:
+            rows_out: list[BackpackRowScan] = []
+            thumbs_kept: list[tuple[np.ndarray, int, tuple[int, ...]]] = []
+            for r_idx, (cy_raw, th, sn) in enumerate(zip(row_ys, curr_thumbs, curr_snaps)):
+                row = self.scanner._scan_single_row(
+                    rgb, panel, col_xs, r_idx, cy_raw, slot_r, active_locale, rec_engine, pre_snapped=sn,
+                )
+                if row is not None:
+                    rows_out.append(row)
+                    thumbs_kept.append(th)
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            page = BackpackPageScan(
+                panel=panel, rows=tuple(rows_out), clipped_rows_skipped=clipped_skipped,
+                elapsed_ms=elapsed_ms, source_label=source_label, grid_strip_gray=fast_strip,
+            )
+            self._tabs[tab] = _LiveTabState(
+                unique_rows=list(rows_out),
+                prev_page_rows=list(rows_out),
+                prev_page_thumbs=thumbs_kept,
+                prev_grid_strip=fast_strip,
+                transitions=[],
+                page_count=1,
+                total_elapsed_ms=elapsed_ms,
+            )
+            tot_s = sum(len(r.slots) for r in rows_out)
+            return ScrollFrameUpdate(
+                status="full_scan", tab=tab, new_rows_scanned=len(rows_out), reused_rows=0,
+                total_unique_rows=len(rows_out), total_unique_slots=tot_s, delta_y_px=None,
+                scroll_gap_detected=False, gap_warning_message=None,
+                elapsed_ms=elapsed_ms, page_scan=page,
+            )
+
+        # Estimate vertical scroll shift via fast 128x64 FFT phase correlation (<1.5 ms)
+        phase_res = estimate_vertical_scroll_delta(state.prev_grid_strip, fast_strip)
+        gy_top, gy_bot = panel.grid_y_bounds
+        scale_y = float(max(1, gy_bot - gy_top)) / 128.0
+        phase_dy = round(phase_res[0] * scale_y, 2) if phase_res is not None else None
+        phase_resp = phase_res[1] if phase_res is not None else None
+
+        # Match head[0..k-1] of current page against tail[-k:] of previous page using curve-aligned
+        # thumbnails + exact quantity verification (prevents identical-looking seed-jar rows with
+        # different quantities like 87 vs 77 from ever colliding!)
+        prev_thumbs = state.prev_page_thumbs
+        max_k = min(len(prev_thumbs), len(curr_thumbs))
+        best_k = 0
+        best_sim = 0.0
+        for k in range(1, max_k + 1):
+            sims: list[float] = []
+            valid_k = True
+            for (v_a, occ_a, q_a), (v_b, occ_b, q_b) in zip(prev_thumbs[-k:], curr_thumbs[:k]):
+                if occ_a != occ_b:
+                    valid_k = False
+                    break
+                qty_diff = sum(1 for qa, qb in zip(q_a, q_b) if qa != qb)
+                # Reject if more than 0 slots have differing quantities (or tighten sim sharply)
+                if qty_diff > 0:
+                    valid_k = False
+                    break
+                s_val = float(np.dot(v_a, v_b))
+                if s_val < (self.thumb_overlap_threshold - 0.05):
+                    valid_k = False
+                    break
+                sims.append(s_val)
+            if not valid_k or not sims:
+                continue
+            mean_s = float(sum(sims) / len(sims))
+            if mean_s >= self.thumb_overlap_threshold and (mean_s > best_sim or (abs(mean_s - best_sim) < 0.008 and k > best_k)):
+                best_sim = mean_s
+                best_k = k
+
+        # Reuse exact already-scanned BackpackRowScan objects for the k overlapping head rows,
+        # and run full slot matching ONLY for the newly revealed rows [best_k:]!
+        reused_rows: list[BackpackRowScan] = []
+        new_rows: list[BackpackRowScan] = []
+        kept_thumbs: list[tuple[np.ndarray, int, tuple[int, ...]]] = []
+        if best_k > 0:
+            for r_idx in range(best_k):
+                prev_r = state.prev_page_rows[len(state.prev_page_rows) - best_k + r_idx]
+                reused_rows.append(BackpackRowScan(
+                    row_index=r_idx,
+                    center_y=row_ys[r_idx],
+                    slots=prev_r.slots,
+                    signature=prev_r.signature,
+                ))
+                kept_thumbs.append(curr_thumbs[r_idx])
+            for r_idx in range(best_k, len(row_ys)):
+                row = self.scanner._scan_single_row(
+                    rgb, panel, col_xs, r_idx, row_ys[r_idx], slot_r, active_locale, rec_engine,
+                    pre_snapped=curr_snaps[r_idx],
+                )
+                if row is not None:
+                    new_rows.append(row)
+                    kept_thumbs.append(curr_thumbs[r_idx])
+            # Secondary safety check: if best_k == len(curr_thumbs), page is a duplicate
+            is_dup = (best_k == len(row_ys))
+            gap_detected = False
+            gap_msg = None
+            state.duplicate_rows_removed += best_k
+            state.unique_rows.extend(new_rows)
+            status = "unchanged" if is_dup else "incremental_scan"
+        else:
+            # 0 overlapping rows -> player scrolled/dragged > 1 full page in one jump!
+            for r_idx, (cy_raw, th, sn) in enumerate(zip(row_ys, curr_thumbs, curr_snaps)):
+                row = self.scanner._scan_single_row(
+                    rgb, panel, col_xs, r_idx, cy_raw, slot_r, active_locale, rec_engine, pre_snapped=sn,
+                )
+                if row is not None:
+                    new_rows.append(row)
+                    kept_thumbs.append(th)
+            # Double-check with full row_signature overlap in case thumbnail shifted slightly
+            fallback_k = 0
+            fallback_sim = 0.0
+            max_fk = min(len(state.prev_page_rows), len(new_rows))
+            for k in range(1, max_fk + 1):
+                sims = [_row_pair_similarity(a, b) for a, b in zip(state.prev_page_rows[-k:], new_rows[:k])]
+                if min(sims) >= 0.58 and (sum(sims) / len(sims)) > fallback_sim:
+                    fallback_sim = sum(sims) / len(sims)
+                    fallback_k = k
+            if fallback_k > 0 and fallback_sim >= 0.72:
+                best_k = fallback_k
+                best_sim = fallback_sim
+                is_dup = (fallback_k == len(new_rows))
+                gap_detected = False
+                gap_msg = None
+                state.duplicate_rows_removed += fallback_k
+                state.unique_rows.extend(new_rows[fallback_k:])
+                status = "unchanged" if is_dup else "full_scan"
+            else:
+                is_dup = False
+                gap_detected = bool(state.prev_page_rows and new_rows)
+                gap_msg = (
+                    "scroll_gap_detected: scrolled past >1 page without overlap; slow down slightly to avoid missed rows"
+                    if gap_detected
+                    else None
+                )
+                if gap_detected:
+                    state.gap_warnings += 1
+                state.unique_rows.extend(new_rows)
+                status = "full_scan"
+
+        all_curr_rows = reused_rows + new_rows
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        state.transitions.append(PageTransitionAudit(
+            from_page=state.page_count - 1,
+            to_page=state.page_count,
+            overlap_rows=best_k,
+            overlap_similarity=round(min(1.0, best_sim), 4),
+            phase_delta_y_px=phase_dy,
+            phase_response=phase_resp,
+            duplicate_page=is_dup,
+            gap_warning=gap_detected,
+        ))
+        state.prev_page_rows = all_curr_rows
+        state.prev_page_thumbs = kept_thumbs
+        state.prev_grid_strip = fast_strip
+        state.page_count += 1
+        state.total_elapsed_ms += elapsed_ms
+
+        page = BackpackPageScan(
+            panel=panel, rows=tuple(all_curr_rows), clipped_rows_skipped=clipped_skipped,
+            elapsed_ms=elapsed_ms, source_label=source_label, grid_strip_gray=fast_strip,
+        )
+        tot_s = sum(len(r.slots) for r in state.unique_rows)
+        return ScrollFrameUpdate(
+            status=status, tab=tab, new_rows_scanned=len(new_rows), reused_rows=len(reused_rows),
+            total_unique_rows=len(state.unique_rows), total_unique_slots=tot_s,
+            delta_y_px=phase_dy, scroll_gap_detected=gap_detected,
+            gap_warning_message=gap_msg, elapsed_ms=elapsed_ms, page_scan=page,
+        )
+
+    def build_tab_result(self, tab: str) -> BackpackTabStitchResult | None:
+        """Export the accumulated deduplicated ``BackpackTabStitchResult`` for ``tab``."""
+        state = self._tabs.get(tab)
+        if state is None:
+            return None
+        unique_slots = tuple(slot for row in state.unique_rows for slot in row.slots)
+        matched = sum(1 for s in unique_slots if not s.needs_review and s.canonical_id is not None)
+        return BackpackTabStitchResult(
+            tab=tab,
+            page_count=state.page_count,
+            unique_rows=tuple(state.unique_rows),
+            unique_slots=unique_slots,
+            transitions=tuple(state.transitions),
+            duplicate_rows_removed=state.duplicate_rows_removed,
+            gap_warnings=state.gap_warnings,
+            matched_slots=matched,
+            needs_review_slots=len(unique_slots) - matched,
+            total_elapsed_ms=round(state.total_elapsed_ms, 2),
+        )
+
+    def all_results(self) -> dict[str, BackpackTabStitchResult]:
+        """Export accumulated deduplicated results for all scanned target tabs."""
+        out: dict[str, BackpackTabStitchResult] = {}
+        for tab in self._tabs:
+            res = self.build_tab_result(tab)
+            if res is not None:
+                out[tab] = res
+        return out
+
+
 __all__ = [
     "BACKPACK_TAB_ORDER",
     "PRIMARY_BACKPACK_TABS",
     "TARGET_BACKPACK_TABS",
     "TAB_CATALOG_DOMAINS",
     "BackpackCatalogIndex",
+    "BackpackLiveScrollTracker",
     "BackpackPageScan",
     "BackpackPanelDetection",
     "BackpackRowScan",
@@ -2384,6 +2863,7 @@ __all__ = [
     "BackpackSlotScan",
     "BackpackTabStitchResult",
     "PageTransitionAudit",
+    "ScrollFrameUpdate",
     "classify_disc_tier",
     "detect_backpack_panel",
     "detect_top_left_badge_stars",
