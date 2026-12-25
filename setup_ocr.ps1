@@ -54,13 +54,22 @@ foreach ($artifact in $toDownload) {
         (Get-FileHash -Algorithm SHA256 -LiteralPath $destination).Hash -eq $artifact.sha256) {
         continue
     }
+    $expectedDownloadSha = if ($artifact.PSObject.Properties.Name -contains 'upstream_sha256' -and $artifact.upstream_sha256) {
+        $artifact.upstream_sha256
+    } else {
+        $artifact.sha256
+    }
     $download = Join-Path $modelDir ([guid]::NewGuid().ToString() + '.partial')
     try {
         Invoke-WebRequest -UseBasicParsing -Uri $artifact.url -OutFile $download
-        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $download).Hash -ne $artifact.sha256) {
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $download).Hash -ne $expectedDownloadSha) {
             throw "SHA-256 mismatch for $($artifact.filename)"
         }
         Move-Item -LiteralPath $download -Destination $destination -Force
+        if ($expectedDownloadSha -ne $artifact.sha256) {
+            & $python (Join-Path $root 'tools\optimize_ocr_fp16b.py') --model-dir $modelDir --apply
+            if ($LASTEXITCODE -ne 0) { throw "FP16-B optimization failed for $($artifact.filename)" }
+        }
     } finally {
         if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download }
     }

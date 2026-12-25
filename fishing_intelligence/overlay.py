@@ -58,11 +58,13 @@ from .hud_render import (
     measure_status_text_width,
     pil_available,
     pil_to_photoimage,
+    plan_status_watermark_size,
     register_private_font,
     render_activity_card_image,
     render_activity_layered_image,
     render_farm_timer_buttons_image,
     render_status_bar_image,
+    render_status_watermark_image,
     resolve_tk_font_family,
 )
 from .icon_matcher import CatalogIconMatcher
@@ -782,6 +784,39 @@ def plan_farm_timer_buttons(
     total_w = max(1, cursor_x - gap + pad)
     total_h = btn_h + 2 * pad
     return total_w, total_h, tuple(specs), hit_rects
+
+
+def plan_status_watermark_rect(
+    status_rect: tuple[int, int, int, int],
+    *,
+    wm_size: tuple[int, int],
+    scale: float = 1.0,
+    origin_x: int = 0,
+    origin_y: int = 0,
+    screen_width: int = 1920,
+    screen_height: int = 1080,
+) -> tuple[int, int, int, int]:
+    """Place the slim ``[Logo A1] LongLeo`` watermark pill cleanly above the Status Bar.
+
+    Anchors just above the top-right shoulder of ``status_rect`` (or centered above
+    very narrow single-row bars) so it never bloats Status Bar dimensions and can
+    never collide with the 3 side stopwatch buttons (left or right) or Session Goal.
+    """
+    sx, sy, sw, _sh = (int(v) for v in status_rect)
+    wm_w, wm_h = max(1, int(wm_size[0])), max(1, int(wm_size[1]))
+    sc = max(0.55, float(scale))
+    gap_y = max(2, round(3.0 * sc))
+    inset_right = max(4, round(10.0 * sc))
+    if sw >= wm_w + 2 * inset_right:
+        wx = sx + sw - wm_w - inset_right
+    else:
+        wx = sx + (sw - wm_w) // 2
+    wy = sy - gap_y - wm_h
+    if screen_width > 0:
+        wx = max(origin_x + 4, min(origin_x + screen_width - wm_w - 4, wx))
+    if screen_height > 0:
+        wy = max(origin_y + 2, min(origin_y + screen_height - wm_h - 2, wy))
+    return int(wx), int(wy), int(wm_w), int(wm_h)
 
 
 @dataclass(frozen=True, slots=True)
@@ -3360,6 +3395,13 @@ class DesktopOverlay:
         self._farm_timer_per_pixel_active = False
         self._farm_timer_hit_rects: dict[str, tuple[int, int, int, int]] = {}
         self._farm_timer_last_tick_sec: int | None = None
+        self._watermark_layered_surface = Win32LayeredSurface()
+        self._watermark_layered_image = None
+        self._watermark_layered_key: object = None
+        self._watermark_native_hwnd: int | None = None
+        self._watermark_native_rect: tuple[int, int, int, int] | None = None
+        self._watermark_visible = False
+        self._watermark_per_pixel_active = False
         self._status_current_alpha = 0.0
         self._status_clock_after_id = None
         self._last_status_tick_key: tuple[int | None, str | None] | None = None
@@ -3547,6 +3589,16 @@ class DesktopOverlay:
             "<ButtonRelease-1>",
             lambda ev: self._handle_farm_timer_client_click(int(getattr(ev, "x", -1)), int(getattr(ev, "y", -1))),
         )
+        # Click-through slim "[Logo A1] LongLeo" watermark pill anchored delicately
+        # above the top-right shoulder of the Status Bar (never steals focus or clicks).
+        self._watermark_root = tk.Toplevel(self.root)
+        self._watermark_root.withdraw()
+        self._watermark_root.protocol("WM_DELETE_WINDOW", self.stop)
+        self._watermark_root.title("Petit Planet Watermark")
+        self._watermark_root.overrideredirect(True)
+        self._watermark_root.resizable(False, False)
+        if sys.platform != "win32":
+            self._watermark_root.attributes("-topmost", True)
         return canvas
 
     def _show(self) -> None:
@@ -3779,6 +3831,7 @@ class DesktopOverlay:
             self._status_applied_region = None
             self._status_current_alpha = 0.0
         self._sync_farm_timer_dock()
+        self._sync_status_watermark()
 
     def _cancel_after(self, attr_name: str) -> None:
         after_id = getattr(self, attr_name, None)
@@ -4087,6 +4140,13 @@ class DesktopOverlay:
             if ft_rect is not None and ft_surf is not None and isinstance(ft_hwnd, int) and ft_hwnd > 0 and ft_surf.ready:
                 ft_y = round(cur_bottom) - int(ft_rect[3])
                 ft_surf.update_transform(ft_hwnd, int(ft_rect[0]), ft_y, alpha=self._status_master_alpha(alpha))
+        if getattr(self, "_watermark_visible", False):
+            wm_rect = getattr(self, "_watermark_native_rect", None)
+            wm_hwnd = getattr(self, "_watermark_native_hwnd", None)
+            wm_surf = getattr(self, "_watermark_layered_surface", None)
+            if wm_rect is not None and wm_surf is not None and isinstance(wm_hwnd, int) and wm_hwnd > 0 and wm_surf.ready:
+                wm_dy = int(wm_rect[1]) - int(native_rect[1])
+                wm_surf.update_transform(wm_hwnd, int(wm_rect[0]), cur_y + wm_dy, alpha=self._status_master_alpha(alpha))
         if progress >= 1.0:
             self._status_anim_bottom_y = float(anim["target_bottom"])
             self._status_slide_anim = None
@@ -4134,6 +4194,13 @@ class DesktopOverlay:
             cur_bottom = getattr(self, "_status_anim_bottom_y", None)
             cur_y = (round(cur_bottom) - sh) if cur_bottom is not None else sy
             self._commit_status_surface(sx, cur_y, alpha, upload=False)
+            if getattr(self, "_watermark_visible", False):
+                wm_rect = getattr(self, "_watermark_native_rect", None)
+                wm_hwnd = getattr(self, "_watermark_native_hwnd", None)
+                wm_surf = getattr(self, "_watermark_layered_surface", None)
+                if wm_rect is not None and wm_surf is not None and isinstance(wm_hwnd, int) and wm_hwnd > 0 and wm_surf.ready:
+                    wm_dy = int(wm_rect[1]) - int(sy)
+                    wm_surf.update_transform(wm_hwnd, int(wm_rect[0]), cur_y + wm_dy, alpha=self._status_master_alpha(alpha))
         else:
             self._status_current_alpha = alpha
             _set_native_window_alpha(hwnd, alpha)
@@ -4148,6 +4215,7 @@ class DesktopOverlay:
                 self._status_anim_bottom_y = None
                 self._status_applied_region = None
                 self._status_current_alpha = 0.0
+                self._hide_status_watermark()
             return False
         root = getattr(self, "root", None)
         if root is not None and hasattr(root, "after"):
@@ -4187,6 +4255,112 @@ class DesktopOverlay:
             finally:
                 self._status_visible = False
         self._hide_farm_timer_dock()
+        self._hide_status_watermark()
+
+    def _hide_status_watermark(self) -> None:
+        """Withdraw only the click-through slim watermark pill."""
+        wm_root = getattr(self, "_watermark_root", None)
+        if wm_root is not None:
+            try:
+                self._withdraw(wm_root, getattr(self, "_watermark_native_hwnd", None))
+            except Exception:
+                pass
+        self._watermark_visible = False
+        self._watermark_native_rect = None
+
+    def _sync_status_watermark(self, layout: OverlayLayout | None = None) -> None:
+        """Render and atomically position/show/hide the slim ``[Logo A1] LongLeo`` watermark."""
+        wm_root = getattr(self, "_watermark_root", None)
+        if wm_root is None or getattr(self, "_stopped", False):
+            return
+        status_cfg = getattr(self, "status_settings", None)
+        status_rect = getattr(self, "_status_native_rect", None)
+        status_visible = bool(getattr(self, "_status_visible", False))
+        cfg_visible = bool(getattr(status_cfg, "visible", True)) if status_cfg is not None else True
+        if not cfg_visible or not status_visible or status_rect is None:
+            if getattr(self, "_watermark_visible", False):
+                self._hide_status_watermark()
+            return
+
+        if layout is None:
+            last = getattr(self, "_last_view", None)
+            layout = last[0] if (last is not None and last[0] is not None) else None
+        scale = float(layout.scale if layout is not None else getattr(self, "_card_scale", 1.0))
+        origin_x = int(layout.origin[0]) if layout is not None else 0
+        origin_y = int(layout.origin[1]) if layout is not None else 0
+        screen_w = int(layout.screen_width) if layout is not None else 1920
+        screen_h = int(layout.screen_height) if layout is not None else 1080
+
+        status_tokens = resolve_theme(getattr(status_cfg, "theme", "system"))
+        asset_root = getattr(self, "_asset_root", None)
+        wm_w, wm_h = plan_status_watermark_size(scale=scale, asset_root=asset_root)
+
+        sx, sy, sw, sh = status_rect
+        cur_bottom = getattr(self, "_status_anim_bottom_y", None)
+        live_sy = (round(cur_bottom) - sh) if cur_bottom is not None else sy
+        wx, wy, wm_w, wm_h = plan_status_watermark_rect(
+            (sx, live_sy, sw, sh),
+            wm_size=(wm_w, wm_h),
+            scale=scale,
+            origin_x=origin_x,
+            origin_y=origin_y,
+            screen_width=screen_w,
+            screen_height=screen_h,
+        )
+        tx, ty, _, _ = plan_status_watermark_rect(
+            (sx, sy, sw, sh),
+            wm_size=(wm_w, wm_h),
+            scale=scale,
+            origin_x=origin_x,
+            origin_y=origin_y,
+            screen_width=screen_w,
+            screen_height=screen_h,
+        )
+        self._watermark_native_rect = (int(tx), int(ty), int(wm_w), int(wm_h))
+
+        cache_key = (wm_w, wm_h, status_tokens, round(scale, 3), str(asset_root or ""))
+        if cache_key != getattr(self, "_watermark_layered_key", None) or getattr(self, "_watermark_layered_image", None) is None:
+            self._watermark_layered_image = render_status_watermark_image(
+                status_tokens,
+                scale=scale,
+                asset_root=asset_root,
+                transparent_outer=True,
+            )
+            self._watermark_layered_key = cache_key
+
+        img = getattr(self, "_watermark_layered_image", None)
+        status_opacity = float(getattr(status_cfg, "opacity", 0.80))
+        cur_alpha = float(getattr(self, "_status_current_alpha", 0.0) or status_opacity)
+        master_alpha = min(1.0, max(0.0, cur_alpha) / 0.80)
+
+        if sys.platform == "win32" and img is not None:
+            user32 = _private_win32_dll("user32")
+            surface = getattr(self, "_watermark_layered_surface", None)
+            if not getattr(self, "_watermark_visible", False):
+                hwnd, _ = _show_windows_overlay(
+                    wm_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=False,
+                )
+                _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
+                _apply_display_affinity(
+                    hwnd,
+                    bool(getattr(status_cfg, "exclude_from_capture", True)),
+                    user32,
+                )
+                self._watermark_native_hwnd = hwnd
+                self._watermark_per_pixel_active = True
+                if surface is not None:
+                    surface.commit(hwnd, img, int(wx), int(wy), alpha=master_alpha, content_key=cache_key)
+                _reveal_windows_overlay(wm_root, hwnd, user32, clickable=False)
+                self._watermark_visible = True
+            else:
+                hwnd = getattr(self, "_watermark_native_hwnd", None)
+                if surface is not None and isinstance(hwnd, int) and hwnd > 0:
+                    surface.commit(hwnd, img, int(wx), int(wy), alpha=master_alpha, content_key=cache_key)
+        else:
+            wm_root.geometry(f"{wm_w}x{wm_h}+{int(wx)}+{int(wy)}")
+            if not getattr(self, "_watermark_visible", False):
+                wm_root.deiconify()
+                self._watermark_visible = True
 
     def _hide_farm_timer_dock(self) -> None:
         """Withdraw only the clickable 3-button side stopwatch dock."""
@@ -4713,6 +4887,7 @@ class DesktopOverlay:
                 self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
                 self._status_visible = False
                 self._status_applied_region = None
+            self._hide_status_watermark()
             return
         x = lane.x
         if self.status_settings.position_mode == "safe":
@@ -5335,8 +5510,10 @@ class DesktopOverlay:
             self._draw_status(status_render)
             self._position_status_bar(layout)
             self._sync_farm_timer_dock(layout)
-        elif getattr(self, "_farm_timer_visible", False):
+            self._sync_status_watermark(layout)
+        elif getattr(self, "_farm_timer_visible", False) or getattr(self, "_watermark_visible", False):
             self._hide_farm_timer_dock()
+            self._hide_status_watermark()
         if (hasattr(self, "_canvas")
                 and getattr(self, "settings", OverlaySettings()).visible
                 and not getattr(self, "_activity_idle_hidden", False)):
@@ -5922,7 +6099,12 @@ class DesktopOverlay:
             except Exception:
                 pass
             if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
-                _apply_display_affinity(self._status_native_hwnd, bool(getattr(settings, "exclude_from_capture", True)))
+                excl = bool(getattr(settings, "exclude_from_capture", True))
+                _apply_display_affinity(self._status_native_hwnd, excl)
+                if getattr(self, "_farm_timer_native_hwnd", None):
+                    _apply_display_affinity(self._farm_timer_native_hwnd, excl)
+                if getattr(self, "_watermark_native_hwnd", None):
+                    _apply_display_affinity(self._watermark_native_hwnd, excl)
             if not settings.visible:
                 if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
                     user32 = _private_win32_dll("user32")
@@ -5931,6 +6113,8 @@ class DesktopOverlay:
                     user32.ShowWindow(wintypes.HWND(self._status_native_hwnd), 0)
                 self.status_root.withdraw()
                 self._status_visible = False
+                self._hide_farm_timer_dock()
+                self._hide_status_watermark()
             else:
                 self._rerender_visible_surfaces_for_settings()
 
@@ -7751,6 +7935,7 @@ class DesktopOverlay:
         self._draw_status(self._render_status_model(layout, view))
         self._position_status_bar(layout)
         self._sync_farm_timer_dock(layout, now=now_mono)
+        self._sync_status_watermark(layout)
         card = None
         if (bounds_changed
                 and getattr(self, "_visible", False)
@@ -7926,14 +8111,19 @@ class DesktopOverlay:
                 cleanup.callback(self._status_layered_surface.close)
             if getattr(self, "_farm_timer_layered_surface", None) is not None:
                 cleanup.callback(self._farm_timer_layered_surface.close)
+            if getattr(self, "_watermark_layered_surface", None) is not None:
+                cleanup.callback(self._watermark_layered_surface.close)
             cleanup.callback(self.root.destroy)
             if hasattr(self, "status_root"):
                 cleanup.callback(self.status_root.destroy)
             if hasattr(self, "_farm_timer_root"):
                 cleanup.callback(self._farm_timer_root.destroy)
+            if hasattr(self, "_watermark_root"):
+                cleanup.callback(self._watermark_root.destroy)
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_native_hwnd", None))
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_watermark_native_hwnd", None))
             capture = getattr(self.observer, "_capture", None)
             if getattr(capture, "close", None) is not None:
                 cleanup.callback(capture.close)

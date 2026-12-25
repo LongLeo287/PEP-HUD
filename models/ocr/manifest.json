@@ -4,10 +4,23 @@
   "edition": "all",
   "recognizer_language": "latin",
   "languages": [
-    "vi-VN", "vi",
-    "en-US", "en",
-    "es", "id", "fr", "de", "pt", "tr", "it",
-    "zh-CN", "zh-TW", "ja", "ko", "ru", "th"
+    "vi-VN",
+    "vi",
+    "en-US",
+    "en",
+    "es",
+    "id",
+    "fr",
+    "de",
+    "pt",
+    "tr",
+    "it",
+    "zh-CN",
+    "zh-TW",
+    "ja",
+    "ko",
+    "ru",
+    "th"
   ],
   "license": "Apache-2.0",
   "license_url": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
@@ -40,13 +53,21 @@
       "filename": "ch_PP-OCRv5_det_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
-      "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+      "sha256": "d7a7766680425b489299b2ae730ace6e7db749268e33145c27103bfef5cfa094",
+      "upstream_sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+      "upstream_size_bytes": 4819576,
+      "size_bytes": 2495888,
+      "compression": "FP16-B"
     },
     "recognizer": {
       "filename": "latin_PP-OCRv5_rec_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
-      "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
+      "sha256": "070539c26ba6abd16fcc7470b12b4c59f13a72eaa3b86a39f868e7d4e563033d",
+      "upstream_sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+      "upstream_size_bytes": 7904513,
+      "size_bytes": 4037805,
+      "compression": "FP16-B"
     }
   },
   "recognizers": {
@@ -54,36 +75,78 @@
       "filename": "latin_PP-OCRv5_rec_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
-      "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
-      "scripts": ["vi", "en", "es", "id", "fr", "de", "pt", "tr", "it"]
+      "sha256": "070539c26ba6abd16fcc7470b12b4c59f13a72eaa3b86a39f868e7d4e563033d",
+      "scripts": [
+        "vi",
+        "en",
+        "es",
+        "id",
+        "fr",
+        "de",
+        "pt",
+        "tr",
+        "it"
+      ],
+      "upstream_sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+      "upstream_size_bytes": 7904513,
+      "size_bytes": 4037805,
+      "compression": "FP16-B"
     },
     "ch": {
       "filename": "ch_PP-OCRv5_rec_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
-      "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
-      "scripts": ["zh-CN", "zh-TW", "ja", "en"]
+      "sha256": "88135034e8408a791f9da25acacf02cc8be2216514d19d5a8150421fa9e05966",
+      "scripts": [
+        "zh-CN",
+        "zh-TW",
+        "ja",
+        "en"
+      ],
+      "upstream_sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+      "upstream_size_bytes": 16631306,
+      "size_bytes": 8473158,
+      "compression": "FP16-B"
     },
     "korean": {
       "filename": "korean_PP-OCRv5_rec_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile.onnx",
-      "sha256": "cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b",
-      "scripts": ["ko"]
+      "sha256": "5c49bfdf77b26e4b5c79b5018a47228128e7858c2a71ab3c56930a2f182059ee",
+      "scripts": [
+        "ko"
+      ],
+      "upstream_sha256": "cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b",
+      "upstream_size_bytes": 13488748,
+      "size_bytes": 6875720,
+      "compression": "FP16-B"
     },
     "eslav": {
       "filename": "eslav_PP-OCRv5_rec_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/eslav_PP-OCRv5_rec_mobile.onnx",
-      "sha256": "08705d6721849b1347d26187f15a5e362c431963a2a62bfff4feac578c489aab",
-      "scripts": ["ru"]
+      "sha256": "c4766e8b3cec093aa384c7fd29620d045edb13bcd5b64c81353e275d13a73c87",
+      "scripts": [
+        "ru"
+      ],
+      "upstream_sha256": "08705d6721849b1347d26187f15a5e362c431963a2a62bfff4feac578c489aab",
+      "upstream_size_bytes": 7911802,
+      "size_bytes": 4041494,
+      "compression": "FP16-B"
     },
     "th": {
       "filename": "th_PP-OCRv5_rec_mobile.onnx",
       "upstream": "https://huggingface.co/PaddlePaddle/th_PP-OCRv5_mobile_rec",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/th_PP-OCRv5_rec_mobile.onnx",
-      "sha256": "de541dd83161c241ff426f7ecfd602a0ba77d686cf3ab9a6c255ea82fd08006e",
-      "scripts": ["th"]
+      "sha256": "9665362c7d0e1575e6a55bc6a40093d4ff9b5bfee93517b18571818efab1049a",
+      "scripts": [
+        "th"
+      ],
+      "upstream_sha256": "de541dd83161c241ff426f7ecfd602a0ba77d686cf3ab9a6c255ea82fd08006e",
+      "upstream_size_bytes": 7915294,
+      "size_bytes": 4043306,
+      "compression": "FP16-B"
     }
-  }
+  },
+  "compression": "FP16-B (FP16 weights, FP32 compute/IO)"
 }

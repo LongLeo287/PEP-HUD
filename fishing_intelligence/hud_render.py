@@ -23,6 +23,7 @@ from typing import Iterable, Sequence
 
 from .assets import (
     resolve_asset_root,
+    resolve_branding_logo,
     resolve_font_asset,
     resolve_font_face_index,
     resolve_font_family,
@@ -958,6 +959,148 @@ def render_status_bar_image(
     final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
     if transparent_outer:
         # Exact 2x2 box-filter alpha eliminates Lanczos ringing outside rounded corners.
+        final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
+        final_img.putalpha(final_alpha)
+    return final_img
+
+
+_WATERMARK_LABEL = "LongLeo"
+
+
+def _load_branding_logo_rgba(asset_root: str | Path | None, target_px: int):
+    """Return a cached crisp RGBA Logo A1 image sized to ``target_px`` (or None)."""
+    if not pil_available() or target_px <= 0:
+        return None
+    logo_path = resolve_branding_logo(asset_root)
+    if logo_path is None or not logo_path.is_file():
+        return None
+    cache_key = (logo_path.resolve(), int(target_px))
+    cached = _STATUS_ICON_IMG_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        with Image.open(logo_path) as raw:
+            rgba = raw.convert("RGBA")
+            resized = rgba.resize((int(target_px), int(target_px)), Image.Resampling.LANCZOS)
+        if len(_STATUS_ICON_IMG_CACHE) > 256:
+            _STATUS_ICON_IMG_CACHE.clear()
+        _STATUS_ICON_IMG_CACHE[cache_key] = resized
+        return resized
+    except Exception:
+        return None
+
+
+def plan_status_watermark_size(
+    *,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    label: str = _WATERMARK_LABEL,
+) -> tuple[int, int]:
+    """Return compact logical ``(width, height)`` for the slim ``[Logo A1] LongLeo`` watermark."""
+    sc = max(0.55, float(scale))
+    pad_x = max(5, round(6.5 * sc))
+    pad_y = max(2, round(2.5 * sc))
+    logo_px = max(10, round(13.0 * sc))
+    gap = max(3, round(3.8 * sc))
+    text_px = max(8, round(9.6 * sc))
+    measured = measure_status_text_width(label, text_px, asset_root=asset_root, tabular=False, locale="en")
+    text_w = measured if measured is not None else max(28, round(len(label) * text_px * 0.56))
+    width = pad_x + logo_px + gap + text_w + pad_x
+    height = max(logo_px, text_px + 2) + 2 * pad_y
+    return int(width), int(height)
+
+
+def render_status_watermark_image(
+    tokens: ThemeTokens,
+    *,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    transparent_outer: bool = True,
+    surface_alpha: int | None = None,
+    label: str = _WATERMARK_LABEL,
+):
+    """Render a 2x-supersampled ultra-slim ``[Logo A1] LongLeo`` watermark pill.
+
+    Uses the exact Petit Planet Dark Cozy / Light Sunlit warm espresso, ivory,
+    and honey-gold tokens (zero purple chrome, zero white halo, zero UID/Star Code).
+    """
+    if not pil_available():
+        return None
+    width, height = plan_status_watermark_size(scale=scale, asset_root=asset_root, label=label)
+    if width <= 0 or height <= 0:
+        return None
+    sc = max(0.55, float(scale))
+    s = _SUPERSAMPLE
+    W, H = width * s, height * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    outer_bg = (0, 0, 0, 0) if transparent_outer else parse_hex_color(tokens.background, 255)
+    canvas = Image.new("RGBA", (W, H), outer_bg)
+
+    border_hex = tokens.border
+    if is_purple_hex(border_hex):
+        border_hex = "#725f4e" if is_dark else "#d5c3a8"
+    body_alpha = (
+        int(surface_alpha)
+        if surface_alpha is not None
+        else ((154 if is_dark else 182) if transparent_outer else 255)
+    )
+    border_alpha = 132 if is_dark else 166
+    radius = min(H // 2, W // 2)
+
+    top_col = parse_hex_color(tokens.surface_top, body_alpha)
+    bot_col = parse_hex_color(tokens.surface, body_alpha)
+    shell = _rounded_vertical_gradient(W, H, radius, top_col, bot_col)
+    canvas.alpha_composite(shell, (0, 0))
+
+    rim_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    rim_draw = ImageDraw.Draw(rim_layer)
+    border_w = max(1, round(0.75 * sc * s))
+    sheen_col = (255, 238, 196, 36) if is_dark else (255, 255, 255, 145)
+    inner_inset = max(1, border_w)
+    if W > 2 * inner_inset + 4 and H > 2 * inner_inset + 4:
+        rim_draw.rounded_rectangle(
+            (inner_inset, inner_inset, W - 1 - inner_inset, H - 1 - inner_inset),
+            radius=max(1, radius - inner_inset),
+            outline=sheen_col,
+            width=max(1, round(0.6 * sc * s)),
+        )
+    rim_draw.rounded_rectangle(
+        (0, 0, W - 1, H - 1),
+        radius=radius,
+        outline=parse_hex_color(border_hex, border_alpha),
+        width=border_w,
+    )
+    canvas.alpha_composite(rim_layer, (0, 0))
+
+    pad_x = max(5, round(6.5 * sc))
+    logo_px = max(10, round(13.0 * sc))
+    gap = max(3, round(3.8 * sc))
+    text_px = max(8, round(9.6 * sc))
+
+    logo_s = logo_px * s
+    logo_img = _load_branding_logo_rgba(asset_root, logo_s)
+    if logo_img is not None:
+        lx = pad_x * s
+        ly = (H - logo_s) // 2
+        if is_dark:
+            # Gentle 92% presence so the emblem sits calmly without distracting gameplay
+            r_c, g_c, b_c, a_c = logo_img.split()
+            a_c = a_c.point(lambda v: (v * 235) // 255)
+            logo_draw = Image.merge("RGBA", (r_c, g_c, b_c, a_c))
+        else:
+            logo_draw = logo_img
+        canvas.alpha_composite(logo_draw, (lx, ly))
+
+    pil_font = _load_pil_font(round(text_px * s), asset_root=asset_root, bold=False, locale="en")
+    if pil_font is not None:
+        draw = ImageDraw.Draw(canvas)
+        text_col = (242, 232, 210, 206) if is_dark else (74, 55, 40, 212)
+        tx = (pad_x + logo_px + gap) * s
+        cy = H / 2.0
+        _draw_tabular_text(draw, float(tx), cy, label, pil_font, text_col, digit_cell_w=0.0, tabular=False)
+
+    final_img = canvas.resize((width, height), Image.Resampling.LANCZOS)
+    if transparent_outer:
         final_alpha = canvas.split()[3].resize((width, height), Image.Resampling.BOX)
         final_img.putalpha(final_alpha)
     return final_img
@@ -2183,12 +2326,14 @@ __all__ = [
     "parse_hex_color",
     "pil_available",
     "pil_to_photoimage",
+    "plan_status_watermark_size",
     "premultiply_rgba_to_bgra",
     "register_private_font",
     "render_activity_card_image",
     "render_activity_layered_image",
     "render_farm_timer_buttons_image",
     "render_status_bar_image",
+    "render_status_watermark_image",
     "resolve_status_category_icon",
     "resolve_tk_font_family",
 ]

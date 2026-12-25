@@ -189,6 +189,7 @@ ed_lang_map = {
 ed_manifest = {
     'model': full_manifest['model'],
     'runtime': full_manifest['runtime'],
+    'compression': full_manifest.get('compression'),
     'edition': edition,
     'recognizer_language': default_rec_key,
     'languages': ed_langs,
