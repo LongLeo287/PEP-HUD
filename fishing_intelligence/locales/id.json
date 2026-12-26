@@ -1427,6 +1427,30 @@
     "diag_runtime_label": {
       "value": "Runtime & Reporter",
       "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "Local Cleanup",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "Clear allowlisted cache/temp files and configure manual retention for logs and history.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "Reset First-Run Wizard",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "Reset First-Run Wizard",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "Clear the first-run setup marker for this portable data folder? The setup screen will appear again the next time PEP HUD starts.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "First-run wizard marker reset. It will show on next launch.",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1630,6 +1654,162 @@
     },
     "close": {
       "value": "Close",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "Welcome to PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Welcome to PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Quick one-time setup for this portable data folder. No administrator rights required.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "App Language",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "Choose the display language for ManagerWindow, Status Bar, and History.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "Create Desktop Shortcut",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "Optional per-user shortcut to launch PEP HUD. If creation fails, PEP HUD continues safely.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "Shortcut Creation Failed",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "Could not create the Desktop shortcut ({error}). PEP HUD will continue without it.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "Saved only in this portable data folder.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "Get Started",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "Cache & Temporary Files",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "Only safe allowlisted folders/files inside the active portable data directory are targeted. Settings, profiles, and databases are never deleted here. Explicit confirmation is always required.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "Cache files",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "Temporary files",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "Clear Cache",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "Clear Temp Files",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} file(s) · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "Logs & History Retention",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "Default is Do not delete. Changing this choice only saves your preference and never deletes files automatically.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "Retention period",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "Do not delete",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 days",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 days",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 days",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "Retention preference saved: {choice}. Nothing was deleted.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "Automatic and manual retention pruning is off (Do not delete).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "Older than {days} days: {logs} log file(s), {sessions} ended session(s).",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "Apply Retention",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "Clear Cache Files",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "Delete {count} allowlisted cache file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "Clear Temporary Files",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "Delete {count} allowlisted temporary file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "Apply Logs & History Retention",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "Delete {logs} log file(s) and {sessions} ended session(s) older than {days} days inside the active portable data folder? Active sessions, profiles, and settings are preserved.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "Deleted {count} file(s) ({size}).",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "Deleted {logs} log file(s) and {sessions} ended session(s).",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "Cleanup cancelled. Nothing was deleted.",
       "origin": "app_ui"
     }
   }

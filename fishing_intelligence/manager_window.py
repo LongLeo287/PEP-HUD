@@ -99,6 +99,28 @@ from .i18n import (
     t,
 )
 from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code, validate_uid
+from .cleanup import (
+    CleanupPreview,
+    CleanupResult,
+    CleanupSettings,
+    RETENTION_CHOICES,
+    apply_retention_cleanup,
+    clean_cache,
+    clean_temp_files,
+    format_bytes_compact,
+    load_cleanup_settings,
+    normalize_retention_days,
+    preview_cleanup_targets,
+    save_cleanup_settings,
+)
+from .onboarding import (
+    OnboardingState,
+    OnboardingWizardDialog,
+    ShortcutResult,
+    load_onboarding_state,
+    reset_onboarding_state,
+    should_show_onboarding,
+)
 from .error_log import (
     clear_error_logs,
     close_manager_error_logging,
@@ -3803,6 +3825,10 @@ class PepHudManagerWindow:
         auto_check_on_startup: bool | None = None,
         open_url_fn: Callable[[str], bool] | None = None,
         open_folder_fn: Callable[[Path], None] | None = None,
+        run_onboarding: bool = True,
+        shortcut_creator: Callable[..., ShortcutResult] | None = None,
+        show_onboarding_fn: Callable[..., OnboardingState] | None = None,
+        cleanup_confirm_fn: Callable[[str, str], bool] | None = None,
     ) -> None:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
@@ -3839,6 +3865,11 @@ class PepHudManagerWindow:
         )
         self._open_url_fn = open_url_fn or (lambda url: bool(webbrowser.open(url)))
         self._open_folder_fn = open_folder_fn
+        self._shortcut_creator = shortcut_creator
+        self._show_onboarding_fn = show_onboarding_fn
+        self._cleanup_confirm_fn = cleanup_confirm_fn
+        self._onboarding_state: OnboardingState = load_onboarding_state(self.data_dir)
+        self._cleanup_settings: CleanupSettings = load_cleanup_settings(self.data_dir)
         self._overlay_job = OverlayChildJob()
         self._overlay_proc: subprocess.Popen | None = None
         try:
@@ -4069,12 +4100,22 @@ class PepHudManagerWindow:
         self._diag_db_var = tk.StringVar(value="—")
         self._diag_runtime_var = tk.StringVar(value="—")
         self._last_diagnostics_snapshot: SettingsDiagnosticsSnapshot | None = None
+        self._cleanup_retention_var = tk.StringVar(value="")
+        self._cleanup_retention_display_to_days: dict[str, int] = {}
+        self._cleanup_retention_days_to_display: dict[int, str] = {}
+        self._cleanup_cache_summary_var = tk.StringVar(value="")
+        self._cleanup_temp_summary_var = tk.StringVar(value="")
+        self._cleanup_retention_summary_var = tk.StringVar(value="")
+        self._cleanup_status_var = tk.StringVar(value="")
 
         self._style = ttk.Style(self.window)
         try:
             self._style.theme_use("clam")
         except tk.TclError:
             pass
+
+        if run_onboarding and should_show_onboarding(self.data_dir):
+            self._run_first_run_onboarding(start_minimized=start_minimized)
 
         self._build_ui()
         self._apply_theme_styles()
@@ -5476,11 +5517,12 @@ class PepHudManagerWindow:
         )
         self._settings_right_host.bind("<Configure>", self._on_settings_right_resize, add="+")
 
-        # Build all 7 panels upfront so programmatic vars/buttons always exist
+        # Build all settings panels upfront so programmatic vars/buttons always exist
         self._build_settings_general_panel()
         self._build_settings_row3_panel()
         self._build_settings_farm_goal_panel()
         self._build_settings_system_panel()
+        self._build_settings_cleanup_panel()
         self._build_settings_updates_panel()
         self._build_settings_error_log_panel()
         self._build_settings_about_panel()
@@ -6665,6 +6707,242 @@ class PepHudManagerWindow:
             ("backup", "export", "restore", "import", "reset", "default"),
         )
 
+    def _build_settings_cleanup_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["cleanup"] = panel
+
+        # Card 1: Cache & Temporary Files (explicit buttons + mandatory confirmation)
+        files_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        files_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(files_card)
+
+        tk.Label(
+            files_card.body,
+            text=self._t("cleanup.section_files"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+
+        self._cleanup_files_hint_lbl = tk.Label(
+            files_card.body,
+            text=self._t("cleanup.files_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+            anchor="w",
+        )
+        self._cleanup_files_hint_lbl.pack(anchor="w", pady=(0, 10))
+        self._about_wrap_labels.append(self._cleanup_files_hint_lbl)
+
+        cache_row = tk.Frame(files_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        cache_row.pack(fill="x", pady=(0, 8))
+        cache_left = tk.Frame(cache_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        cache_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            cache_left,
+            text=self._t("cleanup.cache_label"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w")
+        tk.Label(
+            cache_left,
+            textvariable=self._cleanup_cache_summary_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+        ).pack(anchor="w", pady=(2, 0))
+        self.cleanup_cache_btn = self._ui["CozyCapsuleButton"](
+            cache_row,
+            text=self._t("cleanup.clear_cache_btn"),
+            command=self.clean_cache_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=126,
+            padx=12,
+        )
+        self.cleanup_cache_btn.pack(side="right", anchor="center")
+        self._themed_controls.append(self.cleanup_cache_btn)
+
+        tk.Frame(files_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
+
+        temp_row = tk.Frame(files_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        temp_row.pack(fill="x", pady=(4, 0))
+        temp_left = tk.Frame(temp_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        temp_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            temp_left,
+            text=self._t("cleanup.temp_label"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w")
+        tk.Label(
+            temp_left,
+            textvariable=self._cleanup_temp_summary_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+        ).pack(anchor="w", pady=(2, 0))
+        self.cleanup_temp_btn = self._ui["CozyCapsuleButton"](
+            temp_row,
+            text=self._t("cleanup.clear_temp_btn"),
+            command=self.clean_temp_files_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=126,
+            padx=12,
+        )
+        self.cleanup_temp_btn.pack(side="right", anchor="center")
+        self._themed_controls.append(self.cleanup_temp_btn)
+
+        self._register_settings_row(
+            "cleanup",
+            "cleanup_files",
+            files_card.body,
+            (
+                "cleanup.section_files",
+                "cleanup.files_hint",
+                "cleanup.cache_label",
+                "cleanup.clear_cache_btn",
+                "cleanup.temp_label",
+                "cleanup.clear_temp_btn",
+            ),
+            ("cleanup", "cache", "temp", "temporary", "files"),
+        )
+
+        # Card 2: Logs & History Retention (never auto-deletes by default)
+        ret_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        ret_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(ret_card)
+
+        tk.Label(
+            ret_card.body,
+            text=self._t("cleanup.section_retention"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+
+        self._cleanup_retention_hint_lbl = tk.Label(
+            ret_card.body,
+            text=self._t("cleanup.retention_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+            anchor="w",
+        )
+        self._cleanup_retention_hint_lbl.pack(anchor="w", pady=(0, 10))
+        self._about_wrap_labels.append(self._cleanup_retention_hint_lbl)
+
+        ret_row = tk.Frame(ret_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        ret_row.pack(fill="x")
+        tk.Label(
+            ret_row,
+            text=self._t("cleanup.retention_label"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(side="left", padx=(0, 12))
+
+        self._cleanup_retention_display_to_days = {}
+        self._cleanup_retention_days_to_display = {}
+        for days in RETENTION_CHOICES:
+            label = self._cleanup_retention_label(days)
+            self._cleanup_retention_display_to_days[label] = days
+            self._cleanup_retention_days_to_display[days] = label
+
+        cur_days = normalize_retention_days(self._cleanup_settings.retention_days)
+        self._suppress_settings_events = True
+        try:
+            self._cleanup_retention_var.set(
+                self._cleanup_retention_days_to_display.get(cur_days, self._cleanup_retention_label(0))
+            )
+        finally:
+            self._suppress_settings_events = False
+
+        self.cleanup_retention_combo = self._ui["CozyDropdown"](
+            ret_row,
+            textvariable=self._cleanup_retention_var,
+            values=tuple(self._cleanup_retention_display_to_days.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=210,
+            height=34,
+            on_select=self._on_cleanup_retention_changed,
+        )
+        self.cleanup_retention_combo.pack(side="right")
+        self._themed_controls.append(self.cleanup_retention_combo)
+
+        ret_action_row = tk.Frame(ret_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        ret_action_row.pack(fill="x", pady=(10, 0))
+        tk.Label(
+            ret_action_row,
+            textvariable=self._cleanup_retention_summary_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+            justify="left",
+            wraplength=360,
+        ).pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.cleanup_apply_retention_btn = self._ui["CozyCapsuleButton"](
+            ret_action_row,
+            text=self._t("cleanup.apply_retention_btn"),
+            command=self.apply_retention_cleanup_dialog,
+            palette=p,
+            variant="danger",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=142,
+            padx=12,
+        )
+        self.cleanup_apply_retention_btn.pack(side="right", anchor="center")
+        self._themed_controls.append(self.cleanup_apply_retention_btn)
+
+        self._cleanup_status_lbl = tk.Label(
+            ret_card.body,
+            textvariable=self._cleanup_status_var,
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+            anchor="w",
+        )
+        self._cleanup_status_lbl.pack(anchor="w", pady=(8, 0))
+        self._about_wrap_labels.append(self._cleanup_status_lbl)
+
+        self._register_settings_row(
+            "cleanup",
+            "cleanup_retention",
+            ret_card.body,
+            (
+                "cleanup.section_retention",
+                "cleanup.retention_hint",
+                "cleanup.retention_label",
+                "cleanup.retention_never",
+                "cleanup.retention_7",
+                "cleanup.retention_15",
+                "cleanup.retention_30",
+                "cleanup.apply_retention_btn",
+            ),
+            ("retention", "logs", "history", "7", "15", "30", "delete", "prune"),
+        )
+
+        self.refresh_cleanup_preview()
+
     def _build_settings_updates_panel(self) -> None:
         tk = self._tk
         p = self._palette
@@ -7006,6 +7284,24 @@ class PepHudManagerWindow:
             anchor="w",
         )
         self._diagnostics_status_lbl.pack(anchor="w", pady=(6, 0))
+
+        diag_footer = tk.Frame(diag_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        diag_footer.pack(fill="x", pady=(8, 0))
+        self.diagnostics_reset_onboarding_btn = self._ui["CozyCapsuleButton"](
+            diag_footer,
+            text=self._t("settings.diagnostics_reset_onboarding"),
+            command=self.reset_onboarding_confirm_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=28,
+            min_width=148,
+            padx=10,
+            font_size=8,
+        )
+        self.diagnostics_reset_onboarding_btn.pack(side="left")
+        self._themed_controls.append(self.diagnostics_reset_onboarding_btn)
+
         self._register_settings_row(
             "error_log",
             "diagnostics",
@@ -8042,6 +8338,8 @@ class PepHudManagerWindow:
         if section == "error_log":
             self.refresh_diagnostics()
             self.refresh_error_log()
+        elif section == "cleanup":
+            self.refresh_cleanup_preview()
         self._refresh_settings_nav_styles()
         self._apply_settings_search_highlights(scroll_to_first=True)
 
@@ -9506,6 +9804,245 @@ class PepHudManagerWindow:
         if not chosen:
             return None
         return self.export_local_diagnostics_to(chosen, opt_in=True)
+
+    # -----------------------------------------------------------------------
+    # First-Run Onboarding & Local Cleanup Controls
+    # -----------------------------------------------------------------------
+
+    def _run_first_run_onboarding(self, *, start_minimized: bool = False) -> OnboardingState:
+        """Show the native first-run setup screen once per portable data directory."""
+        try:
+            self.window.withdraw()
+        except Exception:
+            pass
+        try:
+            if callable(self._show_onboarding_fn):
+                state = self._show_onboarding_fn(
+                    data_dir=self.data_dir,
+                    app_root=self.app_root,
+                    initial_language=self.language,
+                    edition_filter=self._language_filter_edition,
+                )
+            else:
+                logo_photo = None
+                if self._branding_logo is not None:
+                    try:
+                        from PIL import Image, ImageTk
+
+                        with Image.open(self._branding_logo) as raw_logo:
+                            resized_logo = raw_logo.convert("RGBA").resize((48, 48), Image.Resampling.LANCZOS)
+                            logo_photo = ImageTk.PhotoImage(resized_logo, master=self.window)
+                    except Exception:
+                        logo_photo = None
+                wizard = OnboardingWizardDialog(
+                    self.window,
+                    data_dir=self.data_dir,
+                    app_root=self.app_root,
+                    initial_language=self.language,
+                    edition_filter=self._language_filter_edition,
+                    palette=self._palette,
+                    ui_primitives=self._ui,
+                    shortcut_creator=self._shortcut_creator,
+                    logo_photo=logo_photo,
+                )
+                state = wizard.wait()
+            self._onboarding_state = state
+            chosen_lang = self._coerce_language_for_build(state.language or self.language)
+            if chosen_lang != self.language:
+                self.language = chosen_lang
+                self.overlay_settings = self._overlay_store.save(
+                    replace(
+                        self.overlay_settings,
+                        locale=self.language,
+                        language=self.language,
+                        edition=self.edition,
+                    )
+                )
+                self.status_settings = self._status_store.save(
+                    replace(
+                        self.status_settings,
+                        locale=self.language,
+                        language=self.language,
+                        edition=self.edition,
+                    )
+                )
+            self.window.title(t("app.name", self.language))
+            return state
+        finally:
+            if not (start_minimized and self.close_to_tray):
+                try:
+                    self.window.deiconify()
+                except Exception:
+                    pass
+
+    def reset_onboarding_marker(self) -> bool:
+        """Explicit diagnostic/reset path clearing the first-run completion marker."""
+        removed = reset_onboarding_state(self.data_dir)
+        self._onboarding_state = load_onboarding_state(self.data_dir)
+        msg = self._t("settings.diagnostics_reset_onboarding_done")
+        self._diagnostics_status_var.set(msg)
+        self._status_bar_var.set(msg)
+        return removed
+
+    def reset_onboarding_confirm_dialog(self) -> bool:
+        """Prompt for confirmation before resetting the first-run onboarding marker."""
+        ok = self._confirm_cleanup_action(
+            self._t("settings.diagnostics_reset_onboarding_confirm_title"),
+            self._t("settings.diagnostics_reset_onboarding_confirm_body"),
+        )
+        if not ok:
+            return False
+        return self.reset_onboarding_marker()
+
+    def _cleanup_retention_label(self, days: int) -> str:
+        norm = normalize_retention_days(days)
+        if norm == 7:
+            return self._t("cleanup.retention_7")
+        if norm == 15:
+            return self._t("cleanup.retention_15")
+        if norm == 30:
+            return self._t("cleanup.retention_30")
+        return self._t("cleanup.retention_never")
+
+    def _confirm_cleanup_action(self, title: str, body: str) -> bool:
+        if callable(self._cleanup_confirm_fn):
+            return bool(self._cleanup_confirm_fn(title, body))
+        return bool(self._messagebox.askyesno(title, body, parent=self.window))
+
+    def refresh_cleanup_preview(self) -> CleanupPreview:
+        """Refresh read-only counts for allowlisted cleanup targets."""
+        preview = preview_cleanup_targets(
+            self.data_dir,
+            retention_days=self._cleanup_settings.retention_days,
+        )
+        self._cleanup_cache_summary_var.set(
+            self._t(
+                "cleanup.summary_files",
+                count=preview.cache_files,
+                size=format_bytes_compact(preview.cache_bytes),
+            )
+        )
+        self._cleanup_temp_summary_var.set(
+            self._t(
+                "cleanup.summary_files",
+                count=preview.temp_files,
+                size=format_bytes_compact(preview.temp_bytes),
+            )
+        )
+        if preview.retention_days == 0:
+            self._cleanup_retention_summary_var.set(self._t("cleanup.retention_disabled_summary"))
+        else:
+            self._cleanup_retention_summary_var.set(
+                self._t(
+                    "cleanup.retention_summary",
+                    days=preview.retention_days,
+                    logs=preview.expired_log_files,
+                    sessions=preview.expired_history_sessions,
+                )
+            )
+        return preview
+
+    def _on_cleanup_retention_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        days = self._cleanup_retention_display_to_days.get(self._cleanup_retention_var.get())
+        if days is None:
+            return
+        self._cleanup_settings = save_cleanup_settings(
+            self.data_dir,
+            CleanupSettings(retention_days=days),
+        )
+        self.refresh_cleanup_preview()
+        msg = self._t("cleanup.retention_saved", choice=self._cleanup_retention_label(days))
+        self._cleanup_status_var.set(msg)
+        self._status_bar_var.set(msg)
+
+    def clean_cache_dialog(self) -> CleanupResult:
+        """Confirm explicitly and delete allowlisted cache directories inside data_dir."""
+        preview = self.refresh_cleanup_preview()
+        ok = self._confirm_cleanup_action(
+            self._t("cleanup.confirm_cache_title"),
+            self._t(
+                "cleanup.confirm_cache_body",
+                count=preview.cache_files,
+                size=format_bytes_compact(preview.cache_bytes),
+            ),
+        )
+        res = clean_cache(self.data_dir, confirmed=ok)
+        if ok:
+            self.refresh_cleanup_preview()
+            msg = self._t(
+                "cleanup.done_files",
+                count=res.files_deleted,
+                size=format_bytes_compact(res.bytes_freed),
+            )
+            self._cleanup_status_var.set(msg)
+            self._status_bar_var.set(msg)
+        else:
+            msg = self._t("cleanup.cancelled")
+            self._cleanup_status_var.set(msg)
+        return res
+
+    def clean_temp_files_dialog(self) -> CleanupResult:
+        """Confirm explicitly and delete allowlisted temp files inside data_dir."""
+        preview = self.refresh_cleanup_preview()
+        ok = self._confirm_cleanup_action(
+            self._t("cleanup.confirm_temp_title"),
+            self._t(
+                "cleanup.confirm_temp_body",
+                count=preview.temp_files,
+                size=format_bytes_compact(preview.temp_bytes),
+            ),
+        )
+        res = clean_temp_files(self.data_dir, confirmed=ok)
+        if ok:
+            self.refresh_cleanup_preview()
+            msg = self._t(
+                "cleanup.done_files",
+                count=res.files_deleted,
+                size=format_bytes_compact(res.bytes_freed),
+            )
+            self._cleanup_status_var.set(msg)
+            self._status_bar_var.set(msg)
+        else:
+            msg = self._t("cleanup.cancelled")
+            self._cleanup_status_var.set(msg)
+        return res
+
+    def apply_retention_cleanup_dialog(self) -> CleanupResult:
+        """Confirm explicitly and prune expired logs/ended history sessions if enabled."""
+        days = normalize_retention_days(self._cleanup_settings.retention_days)
+        if days == 0:
+            msg = self._t("cleanup.retention_disabled_summary")
+            self._cleanup_status_var.set(msg)
+            return apply_retention_cleanup(self.data_dir, retention_days=0, confirmed=False)
+        preview = self.refresh_cleanup_preview()
+        ok = self._confirm_cleanup_action(
+            self._t("cleanup.confirm_retention_title"),
+            self._t(
+                "cleanup.confirm_retention_body",
+                days=days,
+                logs=preview.expired_log_files,
+                sessions=preview.expired_history_sessions,
+            ),
+        )
+        res = apply_retention_cleanup(self.data_dir, retention_days=days, confirmed=ok)
+        if ok:
+            self.refresh_cleanup_preview()
+            self.refresh_history()
+            if hasattr(self, "_error_log_text"):
+                self.refresh_error_log()
+            msg = self._t(
+                "cleanup.done_retention",
+                logs=res.files_deleted,
+                sessions=res.history_sessions_deleted,
+            )
+            self._cleanup_status_var.set(msg)
+            self._status_bar_var.set(msg)
+        else:
+            msg = self._t("cleanup.cancelled")
+            self._cleanup_status_var.set(msg)
+        return res
 
     @staticmethod
     def _can_apply_update(result: UpdateCheckResult | None) -> bool:

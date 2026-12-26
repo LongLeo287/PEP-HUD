@@ -38,6 +38,9 @@ USER_STATE_DB_NAME: Final[str] = "user-state.sqlite3"
 OVERLAY_SETTINGS_NAME: Final[str] = "overlay-settings.json"
 STATUS_BAR_SETTINGS_NAME: Final[str] = "status-bar-settings.json"
 OVERLAY_LOG_NAME: Final[str] = "fishing-overlay.log"
+ONBOARDING_STATE_NAME: Final[str] = "onboarding-state.json"
+CLEANUP_SETTINGS_NAME: Final[str] = "cleanup-settings.json"
+CLEANUP_DIAGNOSTIC_LOG_NAME: Final[str] = "cleanup-diagnostics.log"
 
 _CSIDL_PERSONAL: Final[int] = 0x0005
 
@@ -266,8 +269,11 @@ def default_overlay_log_path() -> Path:
 
 __all__ = [
     "BOOTSTRAP_CONFIG_NAME",
+    "CLEANUP_DIAGNOSTIC_LOG_NAME",
+    "CLEANUP_SETTINGS_NAME",
     "DOCUMENTS_APP_FOLDER",
     "HISTORY_DB_NAME",
+    "ONBOARDING_STATE_NAME",
     "OVERLAY_LOG_NAME",
     "OVERLAY_SETTINGS_NAME",
     "PORTABLE_DATA_DIR_NAME",
