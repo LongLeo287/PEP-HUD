@@ -330,10 +330,12 @@ class OnboardingWizardDialog:
         self.dialog.configure(bg=palette.window_bg)
         self.dialog.resizable(False, False)
         self.dialog.protocol("WM_DELETE_WINDOW", self._on_close)
-        try:
-            self.dialog.transient(parent)
-        except Exception:
-            pass
+        if parent is not None:
+            try:
+                if parent.state() != "withdrawn":
+                    self.dialog.transient(parent)
+            except (tk.TclError, AttributeError):
+                pass
 
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
@@ -355,8 +357,21 @@ class OnboardingWizardDialog:
         self._center(parent)
         try:
             self.dialog.deiconify()
+            self.dialog.update_idletasks()
             self.dialog.lift()
+        except Exception:
+            pass
+        try:
+            self.dialog.attributes("-topmost", True)
+            self.dialog.update_idletasks()
+            self.dialog.attributes("-topmost", False)
+        except Exception:
+            pass
+        try:
             self.dialog.grab_set()
+        except Exception:
+            pass
+        try:
             self.dialog.focus_force()
         except Exception:
             pass

@@ -10904,6 +10904,8 @@ class PepHudManagerWindow:
             if not (start_minimized and self.close_to_tray):
                 try:
                     self.window.deiconify()
+                    self.window.update_idletasks()
+                    self.window.lift()
                 except Exception:
                     pass
 

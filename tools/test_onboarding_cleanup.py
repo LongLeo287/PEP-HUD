@@ -620,6 +620,47 @@ class TestManagerWindowIntegration(unittest.TestCase):
         finally:
             root.destroy()
 
+    def test_onboarding_wizard_maps_visibly_with_withdrawn_parent_without_deadlock(self) -> None:
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.withdraw()
+            root.update_idletasks()
+        except Exception as exc:
+            self.skipTest(f"Tk unavailable in test environment: {exc}")
+
+        from fishing_intelligence.manager_window import _build_ui_primitives, resolve_manager_palette
+        from fishing_intelligence.onboarding import OnboardingWizardDialog
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                wizard = OnboardingWizardDialog(
+                    root,
+                    data_dir=d,
+                    initial_language="vi",
+                    palette=resolve_manager_palette("light"),
+                    ui_primitives=_build_ui_primitives(tk),
+                    shortcut_creator=lambda **_kw: ShortcutResult(ok=False, error="skipped"),
+                )
+                wizard.dialog.update()
+                self.assertEqual(wizard.dialog.wm_transient(), "")
+                self.assertEqual(wizard.dialog.winfo_ismapped(), 1)
+                self.assertGreater(wizard.dialog.winfo_width(), 100)
+                self.assertGreater(wizard.dialog.winfo_height(), 100)
+
+                root.after(40, wizard._on_close)
+                state = wizard.wait()
+                self.assertTrue(state.completed)
+                self.assertFalse(wizard.dialog.winfo_exists())
+                self.assertFalse(should_show_onboarding(d))
+
+                root.deiconify()
+                root.update()
+                self.assertEqual(root.state(), "normal")
+        finally:
+            root.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()
