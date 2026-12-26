@@ -4749,6 +4749,7 @@ class LiveCatchPanelAdapter:
         self._diag_icon_backups = 0
         self._diag_deferred_enqueued = 0
         self._diag_deferred_promotions = 0
+        self._diag_backlog_pressure_hits = 0
         self._diag_visual_slot_shifts = 0
         self._diag_owner_reject_reasons: dict[str, int] = {}
         self._diag_silent_ribbon_drop_reasons: dict[str, int] = {}
@@ -4770,10 +4771,27 @@ class LiveCatchPanelAdapter:
             "icon_backups": self._diag_icon_backups,
             "deferred_enqueued": self._diag_deferred_enqueued,
             "deferred_promotions": self._diag_deferred_promotions,
+            "backlog_pressure_hits": self._diag_backlog_pressure_hits,
             "visual_slot_shifts": self._diag_visual_slot_shifts,
             "owner_reject_reasons": dict(self._diag_owner_reject_reasons),
             "silent_ribbon_drop_reasons": dict(self._diag_silent_ribbon_drop_reasons),
         }
+
+    @staticmethod
+    def _sanitize_ocr_snippet(text: str | None, *, max_chars: int = 24) -> str:
+        """Return a short, digit-stripped, redacted OCR snippet safe for diagnostic logs."""
+        if not isinstance(text, str) or not text.strip():
+            return ""
+        cleaned = re.sub(r"\d+", "#", text)
+        cleaned = " ".join(cleaned.split())
+        try:
+            from .error_log import redact_log_text
+            cleaned = redact_log_text(cleaned)
+        except Exception:
+            pass
+        if len(cleaned) > max_chars:
+            cleaned = cleaned[:max_chars - 1].rstrip() + "…"
+        return cleaned
 
     def _record_silent_ribbon_drop(
         self,
@@ -4782,16 +4800,21 @@ class LiveCatchPanelAdapter:
         frame_id: str,
         roi_name: str,
         now_mono: float | None = None,
+        ocr_snippet: str | None = None,
     ) -> None:
         key = str(reason or "other")
         self._diag_silent_ribbon_drop_reasons[key] = self._diag_silent_ribbon_drop_reasons.get(key, 0) + 1
-        _LOG.debug("banner_silent_ribbon_drop reason=%s frame=%s roi=%s", key, frame_id, roi_name)
+        snippet = self._sanitize_ocr_snippet(ocr_snippet)
+        _LOG.debug(
+            "banner_silent_ribbon_drop reason=%s frame=%s roi=%s snippet=%r",
+            key, frame_id, roi_name, snippet,
+        )
         now = float(now_mono) if now_mono is not None else time.monotonic()
         if (now - self._diag_silent_drop_last_log) >= 5.0 or self._diag_silent_drop_last_log <= 0.0:
             self._diag_silent_drop_last_log = now
             _LOG.info(
-                "banner_silent_ribbon_drop reason=%s frame=%s roi=%s totals=%s",
-                key, frame_id, roi_name, dict(self._diag_silent_ribbon_drop_reasons),
+                "banner_silent_ribbon_drop reason=%s frame=%s roi=%s snippet=%r totals=%s",
+                key, frame_id, roi_name, snippet, dict(self._diag_silent_ribbon_drop_reasons),
             )
 
     def drain_deferred_crops(self) -> tuple[DeferredBannerCrop, ...]:
@@ -5659,6 +5682,8 @@ class LiveCatchPanelAdapter:
                 result_presence="absent", captured_monotonic=frame.captured_monotonic,
                 diagnostic=f"{menu} controls visible",
             )
+        if backlog_pressure:
+            self._diag_backlog_pressure_hits += 1
         for roi in active_rois:
             rect = roi.for_frame(frame)
             previous = self._local_ribbons.pop(roi.name, None)
@@ -5800,7 +5825,10 @@ class LiveCatchPanelAdapter:
                 # Do NOT add "icon_change" to pulse_reasons: camera rotation or
                 # snow lighting changes behind the same item's badge must never
                 # bump slot_epochs when OCR still confirms the identical item.
-                if (not slot_pulse_armed and live_icon_vec is not None and self.icon_matcher is not None):
+                # Under backlog_pressure, avoid letting minor translucent backdrop
+                # shimmer break the stationary OCR cache when glyph ink is unchanged.
+                if (not backlog_pressure and not slot_pulse_armed
+                        and live_icon_vec is not None and self.icon_matcher is not None):
                     prev_sig = self._prev_slot_icon_sigs.get(roi.name)
                     if prev_sig is not None and prev_sig[1] is not None:
                         if not self.icon_matcher.visual_same_icon(prev_sig[1], live_icon_vec):
@@ -6070,8 +6098,17 @@ class LiveCatchPanelAdapter:
                         drop_reason = "low_conf"
                     else:
                         drop_reason = "no_catalog_match"
+                    raw_drop_snippet = (
+                        ocr_text
+                        if (isinstance(ocr_text, str) and ocr_text.strip())
+                        else (panel_lines[0][0] if panel_lines else "")
+                    )
                     self._record_silent_ribbon_drop(
-                        drop_reason, frame_id=frame.frame_id, roi_name=roi.name, now_mono=frame.captured_monotonic,
+                        drop_reason,
+                        frame_id=frame.frame_id,
+                        roi_name=roi.name,
+                        now_mono=frame.captured_monotonic,
+                        ocr_snippet=raw_drop_snippet,
                     )
                 # If OCR ran degraded under backlog_pressure (1 variant) on a
                 # clean local single-line ribbon and missed text, stage a compact

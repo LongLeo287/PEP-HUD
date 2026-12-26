@@ -10,6 +10,7 @@ existing read-only observer; it never activates the game or sends input to it.
 from __future__ import annotations
 
 import argparse
+from collections import deque
 import ctypes
 import ctypes.wintypes as wintypes
 from contextlib import ExitStack, contextmanager
@@ -4358,6 +4359,7 @@ class DesktopOverlay:
         self._last_slot_commit: dict[str, tuple[ActivityEvent, float, int | None]] = {}
         self._deferred_retry_queue = DeferredBannerRetryQueue(max_entries=8, ttl_seconds=4.0)
         self._accepted_slot_epochs: dict[str, tuple[int | None, str, float]] = {}
+        self._recent_accepted_ring: deque[tuple[str, int | None, float, str | None, str, int | None]] = deque(maxlen=32)
         self._last_sample_backlog_pressure: bool = False
         self._menu_closed_pending_grace = False
         self._post_menu_banner_grace_until = 0.0
@@ -9184,7 +9186,9 @@ class DesktopOverlay:
                     else 0.0
                 )
                 cand_backlog = bool(
-                    cand_lag >= 0.35 or (pending_reward_backlog and cand_lag >= 0.20)
+                    cand_lag >= 0.35
+                    or (pending_reward_backlog and cand_lag >= 0.20)
+                    or len(replay) >= 4
                 )
                 if cand_backlog:
                     backlog_pressure = True
@@ -9985,13 +9989,48 @@ class DesktopOverlay:
             _LOG.debug("uncertain event enqueue skipped", exc_info=True)
             return None
 
+    @staticmethod
+    def _extract_frame_seq(frame_id: str | None) -> int | None:
+        if not isinstance(frame_id, str) or not frame_id:
+            return None
+        base = frame_id.split("|", 1)[0]
+        parts = base.rsplit("-", 1)
+        if len(parts) == 2 and parts[1].isdigit():
+            try:
+                return int(parts[1])
+            except ValueError:
+                return None
+        return None
+
+    def _record_recent_accepted(
+        self,
+        *,
+        frame_id: str,
+        captured_monotonic: float,
+        anchor_name: str | None,
+        canonical_id: str,
+        slot_epoch: int | None,
+    ) -> None:
+        ring = getattr(self, "_recent_accepted_ring", None)
+        if ring is None:
+            ring = deque(maxlen=32)
+            self._recent_accepted_ring = ring
+        ring.append((
+            str(frame_id),
+            self._extract_frame_seq(frame_id),
+            float(captured_monotonic),
+            anchor_name,
+            str(canonical_id),
+            slot_epoch,
+        ))
+
     def _is_deferred_crop_already_accepted(
         self,
         crop: DeferredBannerCrop,
         *,
         canonical_id: str | None = None,
     ) -> bool:
-        """Return True when this frame or (slot, epoch) already committed an accepted event."""
+        """Return True when this frame, slot/epoch, or recent shifted banner already accepted."""
         ledger = getattr(self, "_ledger", None)
         if ledger is not None and crop.frame_id in getattr(ledger, "_seen_frames", ()):
             return True
@@ -9999,12 +10038,40 @@ class DesktopOverlay:
         slot_rec = accepted_slots.get(crop.anchor_name)
         if slot_rec is not None:
             acc_ep, acc_cid, acc_mono = slot_rec
-            if crop.slot_epoch is not None and acc_ep is not None and acc_ep == crop.slot_epoch:
-                if canonical_id is None or acc_cid == canonical_id:
-                    return True
-            if canonical_id is not None and acc_cid == canonical_id:
-                if abs(float(acc_mono) - float(crop.captured_monotonic)) <= 1.2:
-                    return True
+            newer_epoch = bool(crop.slot_epoch is not None and crop.slot_epoch > (acc_ep or 0))
+            if not newer_epoch:
+                if crop.slot_epoch is not None and acc_ep is not None and acc_ep == crop.slot_epoch:
+                    if canonical_id is None or acc_cid == canonical_id:
+                        return True
+                if canonical_id is not None and acc_cid == canonical_id:
+                    if -1.0 <= (float(crop.captured_monotonic) - float(acc_mono)) <= 1.5:
+                        return True
+        ring = getattr(self, "_recent_accepted_ring", None)
+        if ring:
+            crop_seq = self._extract_frame_seq(crop.frame_id)
+            crop_mono = float(crop.captured_monotonic)
+            for _acc_fid, acc_seq, acc_mono, acc_anchor, acc_cid, acc_ep in reversed(ring):
+                if canonical_id is not None and acc_cid != canonical_id:
+                    continue
+                same_slot = bool(acc_anchor and crop.anchor_name and acc_anchor == crop.anchor_name)
+                shifted_slot = bool(
+                    acc_anchor in ("activity_banner_row_1", "activity_banner_row_2")
+                    and crop.anchor_name in ("activity_banner_row_1", "activity_banner_row_2")
+                    and acc_anchor != crop.anchor_name
+                )
+                if not (same_slot or shifted_slot):
+                    continue
+                if same_slot and crop.slot_epoch is not None and crop.slot_epoch > (acc_ep or 0):
+                    # Brand-new unconsumed shift epoch proves a distinct pickup in this slot.
+                    continue
+                dt = crop_mono - float(acc_mono)
+                within_time = (-1.0 <= dt <= 1.5)
+                within_frames = (
+                    crop_seq is not None and acc_seq is not None and abs(crop_seq - acc_seq) <= 10
+                )
+                if within_time or within_frames:
+                    if canonical_id is not None or same_slot:
+                        return True
         return False
 
     def _process_deferred_banner_retries(self, *, now: float, draw: bool) -> bool:
@@ -10078,6 +10145,13 @@ class DesktopOverlay:
         accepted_slots = getattr(self, "_accepted_slot_epochs", None)
         if accepted_slots is not None and crop.anchor_name:
             accepted_slots[crop.anchor_name] = (crop.slot_epoch, event.canonical_id, crop.captured_monotonic)
+        self._record_recent_accepted(
+            frame_id=event.frame_id,
+            captured_monotonic=crop.captured_monotonic,
+            anchor_name=crop.anchor_name,
+            canonical_id=event.canonical_id,
+            slot_epoch=crop.slot_epoch,
+        )
         if hasattr(adapter, "_diag_deferred_promotions"):
             adapter._diag_deferred_promotions += 1
         ledger_backed = history is not None and session is not None
@@ -10752,6 +10826,15 @@ class DesktopOverlay:
                                     and gather_queue is not None):
                                 gather_queue.reset()
                             slot_commits[anchor_key] = (refined, queue_now, cur_slot_epoch)
+                            self._record_recent_accepted(
+                                frame_id=event.frame_id,
+                                captured_monotonic=float(
+                                    panel.captured_monotonic if panel.captured_monotonic is not None else queue_now
+                                ),
+                                anchor_name=anchor_key,
+                                canonical_id=refined.canonical_id,
+                                slot_epoch=cur_slot_epoch,
+                            )
                             self._active_panel_key = panel_key
                             pending_in_outbox = (
                                 getattr(self, "_history", None) is not None
@@ -10785,13 +10868,21 @@ class DesktopOverlay:
                     continue
                 if anchor_key:
                     slot_commits[anchor_key] = (event, queue_now, cur_slot_epoch)
+                    acc_mono_val = float(panel.captured_monotonic if panel.captured_monotonic is not None else queue_now)
                     acc_slots = getattr(self, "_accepted_slot_epochs", None)
                     if acc_slots is not None:
                         acc_slots[anchor_key] = (
                             cur_slot_epoch,
                             event.canonical_id,
-                            float(panel.captured_monotonic if panel.captured_monotonic is not None else queue_now),
+                            acc_mono_val,
                         )
+                    self._record_recent_accepted(
+                        frame_id=event.frame_id,
+                        captured_monotonic=acc_mono_val,
+                        anchor_name=anchor_key,
+                        canonical_id=event.canonical_id,
+                        slot_epoch=cur_slot_epoch,
+                    )
                 if idx in recognized_gather:
                     self._sync_detected_game_language(
                         preferred_recognizer=getattr(self, "activity_banner_recognizer", None),
@@ -11768,7 +11859,7 @@ def run_overlay(
           OverlayHistory(history_file) as history, ExitStack() as startup):
         capture = WindowsWindowCaptureProvider(
             title_contains=title, window_handle=hwnd, frame_namespace=uuid4().hex,
-            foreground_only=True, frame_ring_size=20, diagnostic_ring_size=2,
+            foreground_only=True, frame_ring_size=48, diagnostic_ring_size=2,
         )
         startup.callback(capture.close)
         gameta_refresh = None

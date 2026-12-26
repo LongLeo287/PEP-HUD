@@ -208,7 +208,7 @@ def _rgb_to_hue_hist_8(rgb_01, mask) -> "np.ndarray":
     return hist
 
 
-def _descriptor_from_rgb32(rgb32) -> "np.ndarray | None":
+def _descriptor_from_rgb32(rgb32, *, extra_mask=None) -> "np.ndarray | None":
     """Compute a 56-float L2-normalized descriptor from a 32x32 uint8/float32 RGB array."""
     if not _CV_DEPS_AVAILABLE or rgb32 is None:
         return None
@@ -216,7 +216,7 @@ def _descriptor_from_rgb32(rgb32) -> "np.ndarray | None":
     if rgb_01.shape[:2] != (_ICON_WORK_SIZE, _ICON_WORK_SIZE) or rgb_01.shape[2] < 3:
         return None
     rgb_01 = rgb_01[:, :, :3]
-    mask = _CIRCLE_MASK_32
+    mask = _CIRCLE_MASK_32 if extra_mask is None else (_CIRCLE_MASK_32 & np.asarray(extra_mask, dtype=bool))
 
     # Compute pixel foreground weight (colored / darker artwork stands out from
     # the warm-white circular badge disc across both catalog PNGs and live frames).
@@ -274,18 +274,34 @@ def extract_catalog_icon_descriptor(icon_path: str | Path) -> "np.ndarray | None
         if len(xs) < 8:
             return None
         # Trim transparent margins and center inside the 76%-diameter medallion
-        # canvas over warm-white background, matching live game badge rendering.
+        # canvas. Mask empty transparent border pixels out of the spatial/hue
+        # descriptor so wide/short sprites (e.g. wood:manh-go-vo 64x33) never
+        # inject synthetic white background cells that anti-correlate with dark
+        # or translucent live game banner backdrops.
         trimmed = rgba.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
         tw, th = trimmed.size
         target_art = round(_ICON_WORK_SIZE * 0.76)
         scale = min(target_art / max(1, tw), target_art / max(1, th))
         nw, nh = max(1, round(tw * scale)), max(1, round(th * scale))
         resized = trimmed.resize((nw, nh), Image.Resampling.BILINEAR)
-        canvas = Image.new("RGBA", (_ICON_WORK_SIZE, _ICON_WORK_SIZE), (246, 244, 238, 255))
         ox = (_ICON_WORK_SIZE - nw) // 2
         oy = (_ICON_WORK_SIZE - nh) // 2
+        alpha_canvas = Image.new("RGBA", (_ICON_WORK_SIZE, _ICON_WORK_SIZE), (0, 0, 0, 0))
+        alpha_canvas.paste(resized, (ox, oy))
+        alpha_mask = np.asarray(alpha_canvas, dtype=np.uint8)[:, :, 3] > 24
+        aspect_ratio = min(tw, th) / max(1, max(tw, th))
+        circle_pixels = max(1, int(np.count_nonzero(_CIRCLE_MASK_32))) if _CIRCLE_MASK_32 is not None else (_ICON_WORK_SIZE * _ICON_WORK_SIZE)
+        opaque_frac = int(np.count_nonzero(alpha_mask)) / circle_pixels
+        use_alpha_mask = bool(
+            (aspect_ratio <= 0.65 or opaque_frac < 0.35)
+            and int(np.count_nonzero(alpha_mask)) >= 8
+        )
+        canvas = Image.new("RGBA", (_ICON_WORK_SIZE, _ICON_WORK_SIZE), (246, 244, 238, 255))
         canvas.alpha_composite(resized, (ox, oy))
-        return _descriptor_from_rgb32(np.asarray(canvas.convert("RGB"), dtype=np.uint8))
+        return _descriptor_from_rgb32(
+            np.asarray(canvas.convert("RGB"), dtype=np.uint8),
+            extra_mask=alpha_mask if use_alpha_mask else None,
+        )
     except Exception:
         return None
 

@@ -1802,6 +1802,9 @@ class BannerStackQueueTracker:
         self._prev_epochs: tuple[int | None, ...] = ()
         self._prev_slot_epochs: dict[str, tuple[str, int]] = {}
         self._recent_seen: dict[str, tuple[str, int | None, float]] = {}
+        self._recent_slot_items: dict[str, tuple[str, int | None, float]] = {}
+        self._recent_slot_commits: dict[str, tuple[str, int | None, float]] = {}
+        self._shrink_frames: int = 0
         self._last_saturated_pulse_at: float | None = None
         self._empty_frames = 0
         self._empty_since: float | None = None
@@ -1899,6 +1902,9 @@ class BannerStackQueueTracker:
                 self._prev_epochs = ()
                 self._prev_slot_epochs.clear()
                 self._recent_seen.clear()
+                self._recent_slot_items.clear()
+                self._recent_slot_commits.clear()
+                self._shrink_frames = 0
                 self._last_saturated_pulse_at = None
             return []
         self._empty_frames = 0
@@ -1930,6 +1936,50 @@ class BannerStackQueueTracker:
                         seen_slot != cur_slot
                     ):
                         new_indices = ()
+
+        # Prevent len 1 -> len 2 bounce double-counts when row_1 briefly missed
+        # for 1 frame while row_2 stayed/committed (e.g. live Tre 3872->3873 &
+        # Soi Xuong Rong 4171->4172: [row_1: A] -> [row_2: A] (epoch pulse) ->
+        # [row_1: A, row_2: A] 0.205s later with the SAME epochs), while still
+        # emitting +1 when one of the two slots is genuinely brand-new (e.g.
+        # [row_2: A] -> [row_1: A (new), row_2: A]).
+        if (
+            new_indices
+            and len(curr) > len(self._prev_stack)
+            and slot_names is not None
+        ):
+            prev_by_slot = {
+                self._prev_slots[j]: (self._prev_stack[j], self._prev_epochs[j] if j < len(self._prev_epochs) else None)
+                for j in range(min(len(self._prev_slots), len(self._prev_stack)))
+            }
+
+            def _slot_already_known(s_item: str, s_ep: int | None, s_name: str) -> bool:
+                prev_same = prev_by_slot.get(s_name)
+                if prev_same is not None and prev_same[0] == s_item:
+                    prev_ep = prev_same[1]
+                    if s_ep is None or prev_ep is None or s_ep <= prev_ep:
+                        return True
+                if now is not None:
+                    rc = self._recent_slot_commits.get(s_name)
+                    if rc is not None and rc[0] == s_item and 0.0 <= (float(now) - rc[2]) <= 0.45:
+                        if s_ep is None or rc[1] is None or s_ep <= rc[1]:
+                            return True
+                    rs = self._recent_slot_items.get(s_name)
+                    if rs is not None and rs[0] == s_item and 0.0 <= (float(now) - rs[2]) <= 0.85:
+                        if s_ep is None or rs[1] is None or s_ep <= rs[1]:
+                            return True
+                return False
+
+            if all(_slot_already_known(it, ep, sn) for it, ep, sn in filtered):
+                new_indices = ()
+            else:
+                # Attribute the arrival cleanly to the genuinely new slot(s)
+                # rather than a slot that was already present in _prev_slots.
+                unaccounted = tuple(
+                    i for i, (it, ep, sn) in enumerate(filtered) if not _slot_already_known(it, ep, sn)
+                )
+                if unaccounted and len(unaccounted) <= len(new_indices):
+                    new_indices = unaccounted
 
         # Never emit a same-item epoch pulse when the visible stack SHRINKS
         # (e.g. [A, A] -> [A] when Slot 2 fades out -> fixes live 23:57:38
@@ -1980,24 +2030,66 @@ class BannerStackQueueTracker:
                         self._last_saturated_pulse_at = float(now)
         elif new_indices and now is not None:
             self._last_saturated_pulse_at = float(now)
-        self._prev_stack = curr
-        self._prev_slots = curr_slots
-        self._prev_epochs = curr_epochs
+
+        # 1-frame blink shrink hysteresis (fixes live Manh Go Vo 3775->3776:
+        # [B, A] -> [B] (1-frame row_2 blink) -> [B, A] in 0.218s):
+        # require clear_frames_required (>=2) consecutive absent frames before
+        # shrinking a subsequence out of _prev_stack so a 1-frame blink never
+        # re-emits the blinking slot when it returns on the next frame.
+        hold_blink_shrink = (
+            stack_shrank
+            and not new_indices
+            and self._is_subsequence(curr, self._prev_stack)
+            and self.clear_frames_required > 1
+        )
+        if hold_blink_shrink:
+            self._shrink_frames += 1
+            if self._shrink_frames >= self.clear_frames_required:
+                self._prev_stack = curr
+                self._prev_slots = curr_slots
+                self._prev_epochs = curr_epochs
+                self._shrink_frames = 0
+        else:
+            self._shrink_frames = 0
+            self._prev_stack = curr
+            self._prev_slots = curr_slots
+            self._prev_epochs = curr_epochs
+
         for item, ce, skey in filtered:
             if ce is not None:
                 self._prev_slot_epochs[skey] = (item, ce)
             if now is not None:
                 self._recent_seen[item] = (skey, ce, float(now))
+                self._recent_slot_items[skey] = (item, ce, float(now))
+        if now is not None:
+            for idx in new_indices:
+                c_item, c_ep, c_slot = filtered[idx]
+                self._recent_slot_commits[c_slot] = (c_item, c_ep, float(now))
         if now is not None and self._recent_seen:
             prune_after = max(2.0, self.ping_pong_grace_seconds * 2.0)
             self._recent_seen = {
                 k: v for k, v in self._recent_seen.items() if (float(now) - v[2]) <= prune_after
+            }
+            self._recent_slot_items = {
+                k: v for k, v in self._recent_slot_items.items() if (float(now) - v[2]) <= prune_after
+            }
+            self._recent_slot_commits = {
+                k: v for k, v in self._recent_slot_commits.items() if (float(now) - v[2]) <= prune_after
             }
         return [(idx, self.next_occurrence_id(curr[idx])) for idx in new_indices]
 
     def reset(self) -> None:
         self._prev_stack = ()
         self._prev_slots = ()
+        self._prev_epochs = ()
+        self._prev_slot_epochs.clear()
+        self._recent_seen.clear()
+        self._recent_slot_items.clear()
+        self._recent_slot_commits.clear()
+        self._shrink_frames = 0
+        self._last_saturated_pulse_at = None
+        self._empty_frames = 0
+        self._empty_since = None
         self._prev_epochs = ()
         self._prev_slot_epochs.clear()
         self._recent_seen.clear()
