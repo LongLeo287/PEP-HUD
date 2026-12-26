@@ -8,7 +8,7 @@ import argparse
 import ctypes
 from ctypes import wintypes
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
