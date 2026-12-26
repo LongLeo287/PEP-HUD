@@ -3914,6 +3914,9 @@ class PepHudManagerWindow:
         self._open_folder_fn = open_folder_fn
         self._shortcut_creator = shortcut_creator
         self._show_onboarding_fn = show_onboarding_fn
+        self._run_onboarding = bool(run_onboarding)
+        self._onboarding_deferred = False
+        self._onboarding_in_progress = False
         self._cleanup_confirm_fn = cleanup_confirm_fn
         self._orders_confirm_fn = orders_confirm_fn
         self._orders_form_dialog: OrderFormDialog | None = None
@@ -4171,8 +4174,11 @@ class PepHudManagerWindow:
         except tk.TclError:
             pass
 
-        if run_onboarding and should_show_onboarding(self.data_dir):
-            self._run_first_run_onboarding(start_minimized=start_minimized)
+        if self._run_onboarding and should_show_onboarding(self.data_dir):
+            if start_minimized:
+                self._onboarding_deferred = True
+            else:
+                self._run_first_run_onboarding(start_minimized=False)
 
         self._build_ui()
         self._apply_theme_styles()
@@ -10901,6 +10907,34 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
 
+    def _maybe_run_deferred_onboarding(self) -> OnboardingState | None:
+        """Run deferred first-run onboarding once when a minimized window is first shown."""
+        if (
+            self._closed
+            or self._onboarding_in_progress
+            or not self._onboarding_deferred
+            or not self._run_onboarding
+        ):
+            return None
+        self._onboarding_deferred = False
+        if not should_show_onboarding(self.data_dir):
+            return None
+        prev_lang = self.language
+        self._onboarding_in_progress = True
+        try:
+            state = self._run_first_run_onboarding(start_minimized=False)
+        finally:
+            self._onboarding_in_progress = False
+        if self._closed:
+            return state
+        if state is not None and self.language != prev_lang and hasattr(self, "notebook"):
+            self._hist_group_var.set("")
+            self._hist_tier_var.set("")
+            self._rebuild_preserving_state()
+            if self.tray is not None:
+                self.tray.update_status(locale=self.language)
+        return state
+
     def reset_onboarding_marker(self) -> bool:
         """Explicit diagnostic/reset path clearing the first-run completion marker."""
         removed = reset_onboarding_state(self.data_dir)
@@ -12321,6 +12355,10 @@ class PepHudManagerWindow:
                 self.refresh_orders()
             except Exception:
                 pass
+        if getattr(self, "_onboarding_deferred", False):
+            self._maybe_run_deferred_onboarding()
+        if self._closed:
+            return
         try:
             self.window.deiconify()
             self.window.state("normal")

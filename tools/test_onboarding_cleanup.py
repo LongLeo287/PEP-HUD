@@ -501,6 +501,77 @@ class TestManagerWindowIntegration(unittest.TestCase):
             finally:
                 w2.exit_application(stop_running_overlay=False)
 
+    def test_start_minimized_defers_onboarding_until_window_shown(self) -> None:
+        try:
+            import tkinter as tk
+            probe = tk.Tk()
+            probe.withdraw()
+            probe.destroy()
+        except Exception as exc:
+            self.skipTest(f"Tk unavailable in test environment: {exc}")
+
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+        from fishing_intelligence.onboarding import OnboardingWizardDialog
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            # 1) Default OnboardingWizardDialog.wait() must NEVER block during start_minimized=True startup
+            with mock.patch.object(
+                OnboardingWizardDialog,
+                "wait",
+                side_effect=AssertionError("OnboardingWizardDialog.wait() must not block start_minimized startup"),
+            ) as wait_mock:
+                w_no_hook = PepHudManagerWindow(
+                    data_dir=d,
+                    enable_tray=False,
+                    start_minimized=True,
+                    auto_check_on_startup=False,
+                    game_running_fn=lambda: False,
+                    overlay_running_fn=lambda: False,
+                )
+                try:
+                    wait_mock.assert_not_called()
+                    self.assertTrue(w_no_hook._onboarding_deferred)
+                    self.assertTrue(should_show_onboarding(d))
+                finally:
+                    w_no_hook.exit_application(stop_running_overlay=False)
+
+            # 2) Restoring/showing a minimized window triggers first-run onboarding once if incomplete
+            calls: list[str] = []
+
+            def _fake_deferred_onboarding(*, data_dir, initial_language, **_kw):
+                calls.append(initial_language)
+                return complete_onboarding(data_dir, language="en", shortcut_requested=False)
+
+            w = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                start_minimized=True,
+                auto_check_on_startup=False,
+                show_onboarding_fn=_fake_deferred_onboarding,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                self.assertEqual(calls, [])
+                self.assertTrue(w._onboarding_deferred)
+                self.assertTrue(should_show_onboarding(d))
+
+                # First show/restore from tray triggers onboarding once and applies chosen language
+                w.show_window()
+                self.assertEqual(len(calls), 1)
+                self.assertFalse(w._onboarding_deferred)
+                self.assertFalse(should_show_onboarding(d))
+                self.assertEqual(w.language, "en")
+                self.assertEqual(w.overlay_settings.language, "en")
+
+                # Subsequent hide/show cycles must NOT trigger onboarding again
+                w.hide_to_tray()
+                w.show_window()
+                self.assertEqual(len(calls), 1)
+            finally:
+                w.exit_application(stop_running_overlay=False)
+
     def test_onboarding_wizard_dialog_language_and_shortcut_failure_continues(self) -> None:
         try:
             import tkinter as tk

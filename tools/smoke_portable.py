@@ -116,10 +116,12 @@ def main() -> int:
             assert report["uses_localappdata"] is False
             assert (exe_dir / "data").is_dir()
             assert (exe_dir / "data" / "overlay-settings.json").is_file()
+            assert report["catalog"]["integrity_ok"] is True
+            assert report["catalog"]["entities"] == 3779
             assert report["assets"]["font"] == "BeVietnamPro-Regular.ttf"
             assert report["assets"]["ico"] == "pep-hud.ico"
             assert report["assets"]["logo"] == "pep-hud-logo.png"
-            assert report["assets"]["icons"] == 1774
+            assert report["assets"]["icons"] == 2474
             fonts_dir = exe_dir / "_internal" / "assets" / "fonts"
             if not fonts_dir.is_dir():
                 fonts_dir = exe_dir / "assets" / "fonts"
