@@ -117,6 +117,16 @@ from .i18n import (
     t as i18n_t,
 )
 from .observer import FishingObservation, ObserverStatus
+from .orders import OrderManager, default_orders_path
+from .orders_overlay_render import (
+    OrdersOverlayController,
+    OrdersOverlayRenderResult,
+    OrdersOverlayViewState,
+    build_orders_overlay_view_state,
+    plan_orders_overlay_rect,
+    render_orders_overlay_image,
+    screen_pos_to_orders_rel,
+)
 from .overlay_history import LocalClock, OverlayHistory, ProcessSession, default_history_path, os_local_time, utcnow
 from .overlay_control import overlay_stop_listener, overlay_uid_rescan_listener
 from .process_session import WindowsProcess
@@ -149,10 +159,12 @@ from .overlay_settings import (
     default_status_bar_settings,
     normalize_farm_goals,
     normalize_farm_timer_side,
+    normalize_orders_overlay_rel_coord,
     normalize_row3_auto_hide_seconds,
     normalize_session_goal_metric,
     normalize_session_goal_target,
     normalize_status_auto_hide_seconds,
+    reset_orders_overlay_position,
     safe_overlay_rect,
     safe_status_bar_rect,
     run_settings,
@@ -2552,10 +2564,15 @@ _WM_ERASEBKGND = 0x0014
 _WM_MOUSEACTIVATE = 0x0021
 _WM_DISPLAYCHANGE = 0x007E
 _WM_NCHITTEST = 0x0084
+_WM_MOUSEMOVE = 0x0200
 _WM_LBUTTONDOWN = 0x0201
 _WM_LBUTTONUP = 0x0202
+_WM_CAPTURECHANGED = 0x0215
+_WM_MOUSELEAVE = 0x02A3
 _WM_DPICHANGED = 0x02E0
 _MA_NOACTIVATE = 3
+_TME_LEAVE = 0x00000002
+_VK_LBUTTON = 0x01
 _VK_MENU = 0x12
 _KEY_DOWN_MASK = 0x8000
 _HTTRANSPARENT = -1
@@ -2567,6 +2584,52 @@ _WNDPROC_TYPE = ctypes.WINFUNCTYPE(
 _NOACTIVATE_SUBCLASSES: dict[int, tuple[object, int]] = {}
 _DISPLAY_CHANGE_CALLBACKS: dict[int, Callable[[], None]] = {}
 _CLICKABLE_HITTEST_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[int, int], None], bool]] = {}
+_ORDERS_EVENT_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[str, int, int, int, int], None]]] = {}
+
+
+class _TRACKMOUSEEVENT(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("hwndTrack", wintypes.HWND),
+        ("dwHoverTime", wintypes.DWORD),
+    ]
+
+
+def _win32_lbutton_is_down(user32=None) -> bool:
+    """Return whether the primary mouse button is currently held down."""
+    if sys.platform != "win32":
+        return False
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        get_async = getattr(u32, "GetAsyncKeyState", None)
+        if get_async is not None:
+            if getattr(get_async, "argtypes", None) != (ctypes.c_int,):
+                get_async.argtypes = (ctypes.c_int,)
+                get_async.restype = wintypes.SHORT
+            return bool(int(get_async(_VK_LBUTTON)) & _KEY_DOWN_MASK)
+    except Exception:
+        pass
+    return False
+
+
+def _win32_cursor_pos(user32=None) -> tuple[int, int] | None:
+    """Query physical screen cursor coordinates via ``GetCursorPos``."""
+    if sys.platform != "win32":
+        return None
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        fn = getattr(u32, "GetCursorPos", None)
+        if fn is None:
+            return None
+        fn.argtypes = (ctypes.c_void_p,)
+        fn.restype = wintypes.BOOL
+        pt = _Point(0, 0)
+        if fn(ctypes.byref(pt)):
+            return (int(pt.x), int(pt.y))
+    except Exception:
+        pass
+    return None
 
 
 def _win32_alt_is_down(user32=None) -> bool:
@@ -2834,12 +2897,178 @@ def _install_noactivate_wndproc(
         return False
 
 
+def _install_orders_wndproc(
+    hwnd: int,
+    user32=None,
+    *,
+    on_display_change: Callable[[], None] | None = None,
+    hit_test_client: Callable[[int, int], bool] | None = None,
+    on_event: Callable[[str, int, int, int, int], None] | None = None,
+) -> bool:
+    """Subclass the dedicated Orders Overlay HWND for Alt-gated hover, drag, and clicks.
+
+    - ``WM_MOUSEACTIVATE`` -> ``MA_NOACTIVATE`` (zero focus steal from Petit Planet)
+    - ``WM_ERASEBKGND`` -> ``1``
+    - ``WM_NCHITTEST`` -> ``HTTRANSPARENT`` unless Alt is held over the card (normal
+      gameplay clicks/hovers pass 100% through to the game without ``WS_EX_TRANSPARENT``)
+    - ``WM_MOUSEMOVE`` + ``TrackMouseEvent(TME_LEAVE)`` gated by ``_win32_alt_is_down()``
+      for zero-polling Alt+Hover reveal and smooth Alt+Drag on the header.
+    """
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return False
+    if on_display_change is not None:
+        _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
+    if hit_test_client is not None and on_event is not None:
+        _ORDERS_EVENT_HANDLERS[hwnd] = (hit_test_client, on_event)
+    if hwnd in _NOACTIVATE_SUBCLASSES:
+        return True
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        set_ptr = getattr(u32, "SetWindowLongPtrW", None) or getattr(u32, "SetWindowLongW", None)
+        call_prev = getattr(u32, "CallWindowProcW", None)
+        screen_to_client = getattr(u32, "ScreenToClient", None)
+        client_to_screen = getattr(u32, "ClientToScreen", None)
+        track_mouse = getattr(u32, "TrackMouseEvent", None)
+        if set_ptr is None or call_prev is None:
+            return False
+        ptr_t = ctypes.c_ssize_t if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
+        set_ptr.argtypes = (wintypes.HWND, ctypes.c_int, ptr_t)
+        set_ptr.restype = ptr_t
+        call_prev.argtypes = (ptr_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        call_prev.restype = ctypes.c_ssize_t
+        if screen_to_client is not None:
+            screen_to_client.argtypes = (wintypes.HWND, ctypes.c_void_p)
+            screen_to_client.restype = wintypes.BOOL
+        if client_to_screen is not None:
+            client_to_screen.argtypes = (wintypes.HWND, ctypes.c_void_p)
+            client_to_screen.restype = wintypes.BOOL
+        if track_mouse is not None:
+            track_mouse.argtypes = (ctypes.c_void_p,)
+            track_mouse.restype = wintypes.BOOL
+
+        holder: list[int] = [0]
+        tracking_leave: list[bool] = [False]
+
+        def _client_to_screen_xy(h_wnd, cx: int, cy: int) -> tuple[int, int]:
+            if client_to_screen is not None:
+                pt = _Point(cx, cy)
+                if client_to_screen(wintypes.HWND(h_wnd), ctypes.byref(pt)):
+                    return (int(pt.x), int(pt.y))
+            return (cx, cy)
+
+        @_WNDPROC_TYPE
+        def _wndproc(h, msg, wparam, lparam):
+            if msg == _WM_MOUSEACTIVATE:
+                return _MA_NOACTIVATE
+            if msg == _WM_ERASEBKGND:
+                return 1
+            if msg == _WM_NCHITTEST:
+                handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
+                if handlers is not None and screen_to_client is not None:
+                    hit_fn, _evt_fn = handlers
+                    if not _win32_alt_is_down(u32):
+                        return _HTTRANSPARENT
+                    sx, sy = _unpack_lparam_xy(lparam)
+                    pt = _Point(sx, sy)
+                    if screen_to_client(wintypes.HWND(h), ctypes.byref(pt)):
+                        try:
+                            return _HTCLIENT if hit_fn(int(pt.x), int(pt.y)) else _HTTRANSPARENT
+                        except Exception:
+                            return _HTTRANSPARENT
+                return _HTTRANSPARENT
+            if msg == _WM_MOUSEMOVE:
+                handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
+                if handlers is not None:
+                    _hit_fn, evt_fn = handlers
+                    if _win32_alt_is_down(u32):
+                        if not tracking_leave[0] and track_mouse is not None:
+                            tme = _TRACKMOUSEEVENT(
+                                ctypes.sizeof(_TRACKMOUSEEVENT),
+                                _TME_LEAVE,
+                                wintypes.HWND(h),
+                                0,
+                            )
+                            if track_mouse(ctypes.byref(tme)):
+                                tracking_leave[0] = True
+                        cx, cy = _unpack_lparam_xy(lparam)
+                        sx, sy = _client_to_screen_xy(h, cx, cy)
+                        try:
+                            evt_fn("move", cx, cy, sx, sy)
+                        except Exception:
+                            pass
+                    else:
+                        if tracking_leave[0]:
+                            tracking_leave[0] = False
+                        try:
+                            evt_fn("leave", 0, 0, 0, 0)
+                        except Exception:
+                            pass
+                return 0
+            if msg == _WM_MOUSELEAVE:
+                tracking_leave[0] = False
+                handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
+                if handlers is not None:
+                    try:
+                        handlers[1]("leave", 0, 0, 0, 0)
+                    except Exception:
+                        pass
+                return 0
+            if msg == _WM_LBUTTONDOWN:
+                handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
+                if handlers is not None and _win32_alt_is_down(u32):
+                    cx, cy = _unpack_lparam_xy(lparam)
+                    sx, sy = _client_to_screen_xy(h, cx, cy)
+                    try:
+                        handlers[1]("down", cx, cy, sx, sy)
+                    except Exception:
+                        pass
+                return 0
+            if msg == _WM_LBUTTONUP:
+                handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
+                if handlers is not None:
+                    cx, cy = _unpack_lparam_xy(lparam)
+                    sx, sy = _client_to_screen_xy(h, cx, cy)
+                    try:
+                        handlers[1]("up", cx, cy, sx, sy)
+                    except Exception:
+                        pass
+                return 0
+            if msg == _WM_CAPTURECHANGED:
+                handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
+                if handlers is not None:
+                    try:
+                        handlers[1]("cancel_drag", 0, 0, 0, 0)
+                    except Exception:
+                        pass
+                return 0
+            if msg in (_WM_DISPLAYCHANGE, _WM_DPICHANGED):
+                cb = _DISPLAY_CHANGE_CALLBACKS.get(int(h))
+                if cb is not None:
+                    try:
+                        cb()
+                    except Exception:
+                        pass
+            return call_prev(holder[0], h, msg, wparam, lparam)
+
+        cb_addr = ctypes.cast(_wndproc, ctypes.c_void_p).value
+        prev = int(set_ptr(wintypes.HWND(hwnd), _GWLP_WNDPROC, int(cb_addr)))
+        if not prev:
+            return False
+        holder[0] = prev
+        _NOACTIVATE_SUBCLASSES[hwnd] = (_wndproc, prev)
+        return True
+    except Exception:
+        _LOG.debug("Orders WndProc subclass skipped for hwnd=%s", hwnd, exc_info=True)
+        return False
+
+
 def _remove_noactivate_wndproc(hwnd: int | None, user32=None) -> bool:
     """Restore the original ``WndProc`` for a previously subclassed overlay HWND."""
     if not isinstance(hwnd, int):
         return False
     _DISPLAY_CHANGE_CALLBACKS.pop(hwnd, None)
     _CLICKABLE_HITTEST_HANDLERS.pop(hwnd, None)
+    _ORDERS_EVENT_HANDLERS.pop(hwnd, None)
     if hwnd not in _NOACTIVATE_SUBCLASSES:
         return False
     _cb, prev = _NOACTIVATE_SUBCLASSES.pop(hwnd)
@@ -3869,6 +4098,8 @@ class DesktopOverlay:
         telemetry_provider=None,
         uid_adapter: LiveUidAdapter | None = None,
         profile_store: ProfileStore | None = None,
+        order_manager: OrderManager | None = None,
+        orders_path: str | Path | None = None,
         max_concurrent_banners: int = 1,
         banner_drain_interval_s: float = 0.0,
     ) -> None:
@@ -3953,6 +4184,20 @@ class DesktopOverlay:
         self._uid_mask_native_rect: tuple[int, int, int, int] | None = None
         self._uid_mask_visible = False
         self._uid_mask_per_pixel_active = False
+        self._orders_controller = OrdersOverlayController()
+        self._orders_layered_surface = Win32LayeredSurface()
+        self._orders_layered_image = None
+        self._orders_layered_key: object = None
+        self._orders_native_hwnd: int | None = None
+        self._orders_native_rect: tuple[int, int, int, int] | None = None
+        self._orders_visible = False
+        self._orders_per_pixel_active = False
+        self._orders_header_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
+        self._orders_button_rects: dict[str, tuple[int, int, int, int]] = {}
+        self._orders_last_tick_sec: int | None = None
+        self._orders_confirm_after_id = None
+        self._pending_orders_events: list[tuple[str, int, int, int, int]] = []
+        self._last_orders_file_stamp: tuple[int, int] | None = None
         self._pending_fg_hide = False
         self._pending_fg_return = False
         self._pending_display_change = False
@@ -3980,6 +4225,23 @@ class DesktopOverlay:
         self._status_settings_store = StatusBarSettingsStore(status_settings_path) if status_settings_path is not None else None
         self.status_settings = (self._status_settings_store.load() if self._status_settings_store is not None
                                 else default_status_bar_settings())
+        if order_manager is not None:
+            self._order_manager: OrderManager | None = order_manager
+        else:
+            if orders_path is not None:
+                resolved_orders_path = Path(orders_path)
+            elif self._status_settings_store is not None:
+                resolved_orders_path = self._status_settings_store.path.parent / "orders.json"
+            elif self._settings_store is not None:
+                resolved_orders_path = self._settings_store.path.parent / "orders.json"
+            else:
+                resolved_orders_path = default_orders_path()
+            try:
+                self._order_manager = OrderManager(path=resolved_orders_path)
+            except Exception:
+                _LOG.exception("Orders manager init failed; running without orders overlay")
+                self._order_manager = None
+        self._record_orders_file_stamp()
         # Keep App Language & Game Language unified across both surfaces at startup
         # (prevents Activity Overlay vs Status Bar language divergence when only one JSON exists).
         if self._settings_store is not None and self._settings_store.path.is_file():
@@ -4218,6 +4480,62 @@ class DesktopOverlay:
         self._uid_mask_root.resizable(False, False)
         if sys.platform != "win32":
             self._uid_mask_root.attributes("-topmost", True)
+        # Dedicated Orders Overlay surface (per-pixel alpha UpdateLayeredWindow,
+        # NO WS_EX_TRANSPARENT; WM_NCHITTEST + WM_MOUSEMOVE gated by Alt).
+        self._orders_root = tk.Toplevel(self.root)
+        self._orders_root.withdraw()
+        self._orders_root.protocol("WM_DELETE_WINDOW", self.stop)
+        self._orders_root.title("Petit Planet Orders")
+        self._orders_root.overrideredirect(True)
+        self._orders_root.resizable(False, False)
+        if sys.platform != "win32":
+            self._orders_root.attributes("-topmost", True)
+        self._orders_canvas = tk.Canvas(
+            self._orders_root,
+            width=1,
+            height=1,
+            background=self._theme_tokens.surface,
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        self._orders_canvas.pack(fill="both", expand=True)
+        self._orders_canvas.bind(
+            "<Motion>",
+            lambda ev: self._handle_orders_event(
+                "move",
+                int(getattr(ev, "x", 0)),
+                int(getattr(ev, "y", 0)),
+                int(getattr(ev, "x_root", 0)),
+                int(getattr(ev, "y_root", 0)),
+                alt_down=_tk_alt_is_down(ev),
+            ),
+        )
+        self._orders_canvas.bind(
+            "<Leave>",
+            lambda _ev: self._handle_orders_event("leave", 0, 0, 0, 0, alt_down=False),
+        )
+        self._orders_canvas.bind(
+            "<ButtonPress-1>",
+            lambda ev: self._handle_orders_event(
+                "down",
+                int(getattr(ev, "x", 0)),
+                int(getattr(ev, "y", 0)),
+                int(getattr(ev, "x_root", 0)),
+                int(getattr(ev, "y_root", 0)),
+                alt_down=_tk_alt_is_down(ev),
+            ),
+        )
+        self._orders_canvas.bind(
+            "<ButtonRelease-1>",
+            lambda ev: self._handle_orders_event(
+                "up",
+                int(getattr(ev, "x", 0)),
+                int(getattr(ev, "y", 0)),
+                int(getattr(ev, "x_root", 0)),
+                int(getattr(ev, "y_root", 0)),
+                alt_down=_tk_alt_is_down(ev),
+            ),
+        )
         return canvas
 
     def _show(self) -> None:
@@ -4458,6 +4776,7 @@ class DesktopOverlay:
         self._sync_farm_timer_dock()
         self._sync_status_watermark()
         self._sync_uid_mask()
+        self._sync_orders_overlay()
 
     def _cancel_after(self, attr_name: str) -> None:
         after_id = getattr(self, attr_name, None)
@@ -4875,6 +5194,7 @@ class DesktopOverlay:
         self._hide_farm_timer_dock()
         self._hide_status_watermark()
         self._hide_uid_mask()
+        self._hide_orders_overlay()
 
     def _streamer_mode_active(self) -> bool:
         return bool(
@@ -5697,6 +6017,535 @@ class DesktopOverlay:
         if active_cat is not None and controller is not None:
             self._farm_timer_last_tick_sec = int(controller.elapsed(now_mono))
 
+    # ------------------------------------------------------------------
+    # Dedicated Orders Overlay (Alt+Hover, 3s inline confirm, Alt+Drag)
+    # ------------------------------------------------------------------
+
+    def _record_orders_file_stamp(self) -> None:
+        mgr = getattr(self, "_order_manager", None)
+        if mgr is None:
+            self._last_orders_file_stamp = None
+            return
+        try:
+            st = mgr.store.path.stat()
+            self._last_orders_file_stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._last_orders_file_stamp = None
+
+    def reload_orders(self, *, force: bool = False) -> bool:
+        """Cheaply watch ``orders.json`` mtime/size for external edits (ManagerWindow <-> Overlay)."""
+        mgr = getattr(self, "_order_manager", None)
+        if mgr is None:
+            return False
+        path = mgr.store.path
+        try:
+            st = path.stat()
+            stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        if not force and stamp == getattr(self, "_last_orders_file_stamp", None):
+            return False
+        self._last_orders_file_stamp = stamp
+        try:
+            mgr.reload()
+        except Exception:
+            _LOG.debug("orders.json reload failed", exc_info=True)
+            return False
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is not None and mgr.active_order is not None:
+            ctrl.dismiss_completed_banner()
+        self._orders_layered_key = None
+        self._sync_orders_overlay()
+        return True
+
+    def _ingest_order_event(self, event: ActivityEvent) -> None:
+        """Feed accepted fauna events into OrderManager in parallel without affecting Status/Activity."""
+        mgr = getattr(self, "_order_manager", None)
+        if mgr is None:
+            return
+        # Sync any external edit from ManagerWindow before applying a new catch.
+        self.reload_orders(force=False)
+        try:
+            result = mgr.ingest_event(event)
+        except Exception:
+            _LOG.debug("OrderManager.ingest_event failed", exc_info=True)
+            return
+        self._record_orders_file_stamp()
+        ctrl = getattr(self, "_orders_controller", None)
+        if result.order_completed and result.completed_snapshot is not None and ctrl is not None:
+            ctrl.set_completed_banner(result.completed_snapshot)
+        if result.applied or result.order_completed:
+            self._orders_layered_key = None
+            self._sync_orders_overlay()
+
+    def _suspend_orders_for_shutdown(self) -> None:
+        """Freeze active elapsed duration on game close / app exit without resetting any order."""
+        mgr = getattr(self, "_order_manager", None)
+        if mgr is None:
+            return
+        try:
+            mgr.suspend_for_shutdown()
+            self._record_orders_file_stamp()
+        except Exception:
+            _LOG.debug("OrderManager.suspend_for_shutdown skipped", exc_info=True)
+
+    def _orders_hit_test(self, cx: int, cy: int) -> bool:
+        rect = getattr(self, "_orders_native_rect", None)
+        if rect is None:
+            return False
+        return 0 <= int(cx) < int(rect[2]) and 0 <= int(cy) < int(rect[3])
+
+    def _enqueue_orders_event(self, kind: str, cx: int, cy: int, sx: int, sy: int) -> None:
+        events = getattr(self, "_pending_orders_events", None)
+        if isinstance(events, list):
+            # Coalesce consecutive move events so the queue never grows unbounded.
+            if kind == "move" and events and events[-1][0] == "move":
+                events[-1] = (kind, int(cx), int(cy), int(sx), int(sy))
+            else:
+                events.append((kind, int(cx), int(cy), int(sx), int(sy)))
+
+    def _schedule_orders_confirm_timeout(self) -> None:
+        self._cancel_after("_orders_confirm_after_id")
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after") and not getattr(self, "_stopped", False):
+            try:
+                self._orders_confirm_after_id = root.after(3050, self._on_orders_confirm_timeout)
+            except Exception:
+                self._orders_confirm_after_id = None
+
+    def _on_orders_confirm_timeout(self) -> None:
+        self._orders_confirm_after_id = None
+        if getattr(self, "_stopped", False):
+            return
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is not None and ctrl.expire_confirm(self._now_monotonic()):
+            self._sync_orders_overlay()
+
+    def _persist_orders_overlay_position(self, rel_x: float, rel_y: float) -> None:
+        rx = normalize_orders_overlay_rel_coord(rel_x)
+        ry = normalize_orders_overlay_rel_coord(rel_y)
+        status_cfg = getattr(self, "status_settings", None)
+        if status_cfg is None:
+            return
+        updated = replace(status_cfg, orders_overlay_rel_x=rx, orders_overlay_rel_y=ry)
+        store = getattr(self, "_status_settings_store", None)
+        if store is not None:
+            try:
+                updated = store.save(updated)
+                st = store.path.stat()
+                stamp_map = getattr(self, "_last_settings_stamp", None)
+                if isinstance(stamp_map, dict):
+                    stamp_map[store.path] = (st.st_mtime_ns, st.st_size)
+            except Exception:
+                _LOG.debug("Failed to persist Orders Overlay position", exc_info=True)
+        self.status_settings = updated
+
+    def _orders_layout_context(self, layout: OverlayLayout | None = None) -> dict[str, Any]:
+        if layout is None:
+            last = getattr(self, "_last_view", None)
+            layout = last[0] if (last is not None and last[0] is not None) else None
+        if layout is None:
+            return {
+                "origin": (0, 0),
+                "screen_width": 1920,
+                "screen_height": 1080,
+                "scale": float(getattr(self, "_card_scale", 1.0)),
+                "scene_rect": None,
+                "work_rect": None,
+                "top_left_menu_bottom": None,
+                "activity_area_top": None,
+            }
+        scene_tuple = (
+            (layout.scene_rect.x, layout.scene_rect.y, layout.scene_rect.width, layout.scene_rect.height)
+            if layout.scene_rect is not None
+            else None
+        )
+        top_menu = layout.reserved.get("top_left_menu")
+        top_left_bottom = int(top_menu.bottom) if top_menu is not None else None
+        activity_top = int(layout.panel.y) if (layout.panel is not None and layout.panel.height > 0) else None
+        bot_left = layout.reserved.get("bottom_left_fish_result")
+        if bot_left is not None:
+            if activity_top is None:
+                activity_top = int(bot_left.y)
+            else:
+                activity_top = min(activity_top, int(bot_left.y))
+        return {
+            "origin": (int(layout.origin[0]), int(layout.origin[1])),
+            "screen_width": int(layout.screen_width),
+            "screen_height": int(layout.screen_height),
+            "scale": float(layout.scale),
+            "scene_rect": scene_tuple,
+            "work_rect": None,
+            "top_left_menu_bottom": top_left_bottom,
+            "activity_area_top": activity_top,
+        }
+
+    def _execute_orders_action(self, action_id: str) -> bool:
+        """Execute an Orders Overlay button action without touching Status Bar or Event Ledger."""
+        mgr = getattr(self, "_order_manager", None)
+        ctrl = getattr(self, "_orders_controller", None)
+        if mgr is None or ctrl is None:
+            return False
+        self.reload_orders(force=False)
+        try:
+            if action_id in ("start", "next"):
+                ctrl.dismiss_completed_banner()
+                mgr.start_next_order()
+            elif action_id == "pause":
+                mgr.pause_active_order()
+            elif action_id == "resume":
+                mgr.resume_active_order()
+            elif action_id == "reset":
+                mgr.reset_active_order_counts()
+            elif action_id == "cancel":
+                mgr.cancel_order()
+            elif action_id == "done":
+                ctrl.dismiss_completed_banner()
+            else:
+                return False
+        except Exception:
+            _LOG.debug("Orders Overlay action %s skipped", action_id, exc_info=True)
+            return False
+        self._cancel_after("_orders_confirm_after_id")
+        self._record_orders_file_stamp()
+        self._orders_layered_key = None
+        self._sync_orders_overlay()
+        return True
+
+    def _handle_orders_event(
+        self,
+        kind: str,
+        cx: int,
+        cy: int,
+        sx: int,
+        sy: int,
+        *,
+        alt_down: bool | None = None,
+        now: float | None = None,
+    ) -> str | None:
+        """Process one hover/drag/click event on the Tk main thread."""
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is None or getattr(self, "_stopped", False):
+            return None
+        now_mono = self._now_monotonic() if now is None else float(now)
+        is_alt = _win32_alt_is_down() if alt_down is None else bool(alt_down)
+        rect = getattr(self, "_orders_native_rect", None) or (0, 0, 240, 80)
+
+        if kind == "move":
+            if ctrl.dragging:
+                moved = ctrl.on_drag_move(sx, sy, alt_down=is_alt)
+                if moved is not None:
+                    self._sync_orders_overlay(now=now_mono)
+                    return "drag_move"
+                self._commit_orders_drag_pos()
+                self._sync_orders_overlay(now=now_mono)
+                return "drag_end"
+            if ctrl.on_alt_hover_move(
+                cx,
+                cy,
+                button_rects=getattr(self, "_orders_button_rects", {}),
+                alt_down=is_alt,
+                now=now_mono,
+            ):
+                self._sync_orders_overlay(now=now_mono)
+                return "hover"
+            return None
+
+        if kind == "leave":
+            if ctrl.on_hover_leave(now_mono):
+                self._cancel_after("_orders_confirm_after_id")
+                self._sync_orders_overlay(now=now_mono)
+                return "leave"
+            return None
+
+        if kind == "down":
+            res = ctrl.on_mouse_down(
+                cx,
+                cy,
+                sx,
+                sy,
+                win_x=int(rect[0]),
+                win_y=int(rect[1]),
+                header_rect=getattr(self, "_orders_header_rect", (0, 0, 0, 0)),
+                button_rects=getattr(self, "_orders_button_rects", {}),
+                alt_down=is_alt,
+                now=now_mono,
+            )
+            if res == "drag_start":
+                self._sync_orders_overlay(now=now_mono)
+            return res
+
+        if kind == "up":
+            outcome, action_id = ctrl.on_mouse_up(
+                cx,
+                cy,
+                button_rects=getattr(self, "_orders_button_rects", {}),
+                alt_down=is_alt,
+                now=now_mono,
+            )
+            if outcome == "drag_end":
+                self._commit_orders_drag_pos()
+                self._sync_orders_overlay(now=now_mono)
+                return "drag_end"
+            if outcome == "armed":
+                self._schedule_orders_confirm_timeout()
+                self._sync_orders_overlay(now=now_mono)
+                return f"armed:{action_id}"
+            if outcome == "execute" and action_id is not None:
+                self._execute_orders_action(action_id)
+                return f"execute:{action_id}"
+            self._sync_orders_overlay(now=now_mono)
+            return outcome
+
+        if kind == "cancel_drag":
+            if ctrl.cancel_drag():
+                self._sync_orders_overlay(now=now_mono)
+                return "cancel_drag"
+            return None
+
+        return None
+
+    def _commit_orders_drag_pos(self) -> None:
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is None or ctrl.drag_preview_pos is None:
+            return
+        px, py = ctrl.drag_preview_pos
+        ctrl.drag_preview_pos = None
+        rect = getattr(self, "_orders_native_rect", None)
+        cw = int(rect[2]) if rect is not None else 240
+        ch = int(rect[3]) if rect is not None else 80
+        ctx = self._orders_layout_context()
+        rel_x, rel_y = screen_pos_to_orders_rel(
+            px,
+            py,
+            client_origin=ctx["origin"],
+            client_width=ctx["screen_width"],
+            client_height=ctx["screen_height"],
+            card_width=cw,
+            card_height=ch,
+            scale=ctx["scale"],
+            scene_rect=ctx["scene_rect"],
+            work_rect=ctx["work_rect"],
+        )
+        self._persist_orders_overlay_position(rel_x, rel_y)
+
+    def _process_orders_events(self) -> None:
+        """Drain deferred Orders Overlay WndProc events; zero polling when idle."""
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is None or getattr(self, "_stopped", False):
+            return
+        events = getattr(self, "_pending_orders_events", None)
+        if isinstance(events, list) and events:
+            batch = list(events)
+            events.clear()
+            for kind, cx, cy, sx, sy in batch:
+                self._handle_orders_event(kind, cx, cy, sx, sy)
+        # Only query Win32 key/cursor state while actively hovered or dragging (ZERO polling when idle!).
+        if sys.platform == "win32" and getattr(self, "_orders_visible", False):
+            if ctrl.dragging:
+                is_alt = _win32_alt_is_down()
+                btn_down = _win32_lbutton_is_down()
+                if not is_alt or not btn_down:
+                    ctrl.dragging = False
+                    self._commit_orders_drag_pos()
+                    if not is_alt:
+                        ctrl.on_hover_leave(self._now_monotonic())
+                    self._sync_orders_overlay()
+                else:
+                    pos = _win32_cursor_pos()
+                    if pos is not None:
+                        prev = ctrl.drag_preview_pos
+                        moved = ctrl.on_drag_move(pos[0], pos[1], alt_down=True)
+                        if moved is not None and moved != prev:
+                            self._sync_orders_overlay()
+            elif ctrl.alt_hover:
+                if not _win32_alt_is_down():
+                    if ctrl.on_hover_leave(self._now_monotonic()):
+                        self._cancel_after("_orders_confirm_after_id")
+                        self._sync_orders_overlay()
+
+    def _hide_orders_overlay(self) -> None:
+        """Withdraw only the dedicated Orders Overlay window."""
+        self._cancel_after("_orders_confirm_after_id")
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is not None:
+            ctrl.dragging = False
+            ctrl.drag_preview_pos = None
+            ctrl.alt_hover = False
+            ctrl.hovered_button = None
+            ctrl.clear_confirm()
+        orders_root = getattr(self, "_orders_root", None)
+        if orders_root is not None:
+            try:
+                self._withdraw(orders_root, getattr(self, "_orders_native_hwnd", None))
+            except Exception:
+                pass
+        self._orders_visible = False
+
+    def _sync_orders_overlay(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
+        """Render and atomically position/show/hide the dedicated Orders Overlay."""
+        orders_root = getattr(self, "_orders_root", None)
+        mgr = getattr(self, "_order_manager", None)
+        ctrl = getattr(self, "_orders_controller", None)
+        if orders_root is None or mgr is None or ctrl is None or getattr(self, "_stopped", False):
+            return
+        status_cfg = getattr(self, "status_settings", None)
+        show_orders = bool(getattr(status_cfg, "show_orders_overlay", True)) if status_cfg is not None else True
+        gameplay_ok = bool(getattr(self, "_gameplay_active", True))
+        focus_lost = getattr(self, "_focus_cutoff", None) is not None or bool(getattr(self, "_discard", False))
+        validator = getattr(self, "target_validator", None)
+        target_lost = validator is not None and getattr(self, "_validated_target", None) is None
+        if not show_orders or not gameplay_ok or focus_lost or target_lost:
+            if getattr(self, "_orders_visible", False):
+                self._hide_orders_overlay()
+            return
+
+        if layout is None:
+            last = getattr(self, "_last_view", None)
+            layout = last[0] if (last is not None and last[0] is not None) else None
+        if layout is None and not getattr(self, "_orders_visible", False):
+            # Wait until first viewport layout is measured before showing.
+            return
+
+        now_mono = self._now_monotonic() if now is None else float(now)
+        confirm_action = ctrl.active_confirm_action(now_mono)
+        streamer = self._streamer_mode_active()
+        ui_locale = self._active_app_language()
+        status_tokens = resolve_theme(getattr(status_cfg, "theme", "system"))
+        asset_root = getattr(self, "_asset_root", None)
+        ctx = self._orders_layout_context(layout)
+        scale = float(ctx["scale"])
+
+        view_state = build_orders_overlay_view_state(
+            mgr,
+            completed_snapshot=ctrl.completed_banner,
+            streamer_mode=streamer,
+        )
+        # Key elapsed seconds only when Alt+Hovering so minimal view never redraws every second.
+        elapsed_tick = int(view_state.elapsed_seconds) if ctrl.alt_hover else 0
+        cat_sig = tuple(
+            (c["category"], c["count"], c["target"], bool(c["completed"]))
+            for c in view_state.categories
+        )
+        cache_key = (
+            view_state.mode,
+            view_state.order_id,
+            view_state.order_code,
+            view_state.customer_name,
+            view_state.batch_label,
+            cat_sig,
+            elapsed_tick,
+            view_state.queued_count,
+            bool(ctrl.alt_hover),
+            ctrl.hovered_button if ctrl.alt_hover else None,
+            confirm_action if ctrl.alt_hover else None,
+            status_tokens,
+            round(scale, 3),
+            ui_locale,
+        )
+        if cache_key != getattr(self, "_orders_layered_key", None) or getattr(self, "_orders_layered_image", None) is None:
+            rendered = render_orders_overlay_image(
+                view_state,
+                status_tokens,
+                scale=scale,
+                alt_hover=bool(ctrl.alt_hover),
+                hovered_button=ctrl.hovered_button if ctrl.alt_hover else None,
+                confirm_action=confirm_action if ctrl.alt_hover else None,
+                asset_root=asset_root,
+                locale=ui_locale,
+            )
+            self._orders_layered_image = rendered.image
+            self._orders_layered_key = cache_key
+            self._orders_header_rect = rendered.header_rect
+            self._orders_button_rects = dict(rendered.button_rects)
+            ow, oh = rendered.width, rendered.height
+        else:
+            prev_rect = getattr(self, "_orders_native_rect", None)
+            img_ref = getattr(self, "_orders_layered_image", None)
+            if img_ref is not None:
+                ow, oh = int(img_ref.width), int(img_ref.height)
+            elif prev_rect is not None:
+                ow, oh = int(prev_rect[2]), int(prev_rect[3])
+            else:
+                ow, oh = 240, 80
+
+        if ctrl.dragging and ctrl.drag_preview_pos is not None:
+            rel_x, rel_y = screen_pos_to_orders_rel(
+                ctrl.drag_preview_pos[0],
+                ctrl.drag_preview_pos[1],
+                client_origin=ctx["origin"],
+                client_width=ctx["screen_width"],
+                client_height=ctx["screen_height"],
+                card_width=ow,
+                card_height=oh,
+                scale=scale,
+                scene_rect=ctx["scene_rect"],
+                work_rect=ctx["work_rect"],
+            )
+        else:
+            rel_x = normalize_orders_overlay_rel_coord(getattr(status_cfg, "orders_overlay_rel_x", None))
+            rel_y = normalize_orders_overlay_rel_coord(getattr(status_cfg, "orders_overlay_rel_y", None))
+
+        ox, oy, ow, oh = plan_orders_overlay_rect(
+            client_origin=ctx["origin"],
+            client_width=ctx["screen_width"],
+            client_height=ctx["screen_height"],
+            card_width=ow,
+            card_height=oh,
+            scale=scale,
+            rel_x=rel_x,
+            rel_y=rel_y,
+            scene_rect=ctx["scene_rect"],
+            work_rect=ctx["work_rect"],
+            top_left_menu_bottom=ctx["top_left_menu_bottom"],
+            activity_area_top=ctx["activity_area_top"],
+        )
+        self._orders_native_rect = (int(ox), int(oy), int(ow), int(oh))
+
+        img = getattr(self, "_orders_layered_image", None)
+        status_opacity = float(getattr(status_cfg, "opacity", 0.80))
+        master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+
+        if sys.platform == "win32" and img is not None:
+            user32 = _private_win32_dll("user32")
+            surface = getattr(self, "_orders_layered_surface", None)
+            if not getattr(self, "_orders_visible", False):
+                hwnd, _ = _show_windows_overlay(
+                    orders_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=True,
+                )
+                _install_orders_wndproc(
+                    hwnd,
+                    user32,
+                    on_display_change=self._on_display_change,
+                    hit_test_client=self._orders_hit_test,
+                    on_event=self._enqueue_orders_event,
+                )
+                _apply_display_affinity(
+                    hwnd,
+                    self._effective_hud_exclude(status_cfg),
+                    user32,
+                )
+                self._orders_native_hwnd = hwnd
+                self._orders_per_pixel_active = True
+                if surface is not None:
+                    surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
+                _reveal_windows_overlay(orders_root, hwnd, user32, clickable=True)
+                self._orders_visible = True
+            else:
+                hwnd = getattr(self, "_orders_native_hwnd", None)
+                if surface is not None and isinstance(hwnd, int) and hwnd > 0:
+                    surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
+        else:
+            orders_root.geometry(f"{ow}x{oh}+{int(ox)}+{int(oy)}")
+            if hasattr(self, "_orders_canvas"):
+                self._orders_canvas.configure(width=ow, height=oh)
+            if not getattr(self, "_orders_visible", False):
+                orders_root.deiconify()
+                self._orders_visible = True
+
+        if view_state.mode == "active" and ctrl.alt_hover:
+            self._orders_last_tick_sec = int(view_state.elapsed_seconds)
+
     def _hide_activity(self) -> None:
         """Withdraw only the activity card; keep the independent status bar."""
         self._cancel_activity_anim()
@@ -5867,6 +6716,7 @@ class DesktopOverlay:
             if ended is None:
                 return
             self._finalize_farm_timer()
+            self._suspend_orders_for_shutdown()
             self._history.finish(session, ended, self._clock(), source="win32_process_exit")
             self._process.close()
             self._process = None
@@ -6736,12 +7586,15 @@ class DesktopOverlay:
             self._sync_farm_timer_dock(layout)
             self._sync_status_watermark(layout)
             self._sync_uid_mask(layout)
+            self._sync_orders_overlay(layout)
         elif getattr(self, "_farm_timer_visible", False) or getattr(self, "_watermark_visible", False):
             self._hide_farm_timer_dock()
             self._hide_status_watermark()
             self._sync_uid_mask(layout)
+            self._sync_orders_overlay(layout)
         else:
             self._sync_uid_mask(layout)
+            self._sync_orders_overlay(layout)
         if (hasattr(self, "_canvas")
                 and getattr(self, "settings", OverlaySettings()).visible
                 and not getattr(self, "_activity_idle_hidden", False)):
@@ -7541,7 +8394,11 @@ class DesktopOverlay:
                 _apply_display_affinity(self._farm_timer_hint_native_hwnd, excl)
             if getattr(self, "_watermark_native_hwnd", None):
                 _apply_display_affinity(self._watermark_native_hwnd, excl)
+            if getattr(self, "_orders_native_hwnd", None):
+                _apply_display_affinity(self._orders_native_hwnd, excl)
+        self._orders_layered_key = None
         self._sync_uid_mask()
+        self._sync_orders_overlay()
         if not settings.visible:
             if sys.platform == "win32" and self._native_hwnd:
                 user32 = _private_win32_dll("user32")
@@ -7650,6 +8507,11 @@ class DesktopOverlay:
                     _apply_display_affinity(self._farm_timer_native_hwnd, excl)
                 if getattr(self, "_watermark_native_hwnd", None):
                     _apply_display_affinity(self._watermark_native_hwnd, excl)
+                if getattr(self, "_orders_native_hwnd", None):
+                    _apply_display_affinity(self._orders_native_hwnd, excl)
+            self._orders_layered_key = None
+            if not getattr(settings, "show_orders_overlay", True):
+                self._hide_orders_overlay()
             if not settings.visible:
                 if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
                     user32 = _private_win32_dll("user32")
@@ -7661,6 +8523,7 @@ class DesktopOverlay:
                 self._hide_farm_timer_dock()
                 self._hide_status_watermark()
                 self._sync_uid_mask()
+                self._sync_orders_overlay()
             else:
                 self._rerender_visible_surfaces_for_settings()
 
@@ -7934,6 +8797,8 @@ class DesktopOverlay:
                 stamp_map[store.path] = stamp
                 apply(store.load())
                 reloaded = True
+        if self.reload_orders(force=force):
+            reloaded = True
         return reloaded
 
     @staticmethod
@@ -8801,12 +9666,13 @@ class DesktopOverlay:
         return True
 
     def _on_accepted_activity(self, event: ActivityEvent) -> None:
-        """Wake Status Bar Auto-Hide Idle, update active fauna stopwatch, and trigger Gameta enrichment."""
+        """Wake Status Bar Auto-Hide Idle, update active fauna stopwatch, feed Orders, and trigger Gameta."""
         self._note_status_activity()
         controller = getattr(self, "_farm_timer_controller", None)
         if controller is not None and controller.record_event(event):
             if getattr(self, "_farm_timer_visible", False):
                 self._sync_farm_timer_dock()
+        self._ingest_order_event(event)
         manager = getattr(self, "gameta_refresh", None)
         if manager is None or getattr(self, "_stopped", False):
             return
@@ -9962,7 +10828,7 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
             user32.ShowWindow.restype = wintypes.BOOL
-            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_farm_timer_hint_native_hwnd", "_watermark_native_hwnd", "_uid_mask_native_hwnd"):
+            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_farm_timer_hint_native_hwnd", "_watermark_native_hwnd", "_uid_mask_native_hwnd", "_orders_native_hwnd"):
                 hwnd = getattr(self, attr, None)
                 if isinstance(hwnd, int) and hwnd > 0:
                     user32.ShowWindow(wintypes.HWND(hwnd), 0)
@@ -10014,6 +10880,7 @@ class DesktopOverlay:
             clicks.clear()
             for cx, cy in batch:
                 self._handle_farm_timer_client_click(cx, cy)
+        self._process_orders_events()
         self._sync_farm_timer_alt_state()
         root = getattr(self, "root", None)
         if not getattr(self, "_stopped", False) and root is not None and hasattr(root, "after"):
@@ -10050,7 +10917,8 @@ class DesktopOverlay:
             self._discard = True
             if (getattr(self, "_visible", False)
                     or getattr(self, "_status_visible", False)
-                    or getattr(self, "_uid_mask_visible", False)):
+                    or getattr(self, "_uid_mask_visible", False)
+                    or getattr(self, "_orders_visible", False)):
                 if real_tk:
                     # Pure Win32 immediate hide; defer Tk withdraw() to _pump_win32_callbacks
                     # so _tkinter.c is never re-entered while Tcl_DoOneEvent holds no GIL.
@@ -10186,6 +11054,17 @@ class DesktopOverlay:
         if clock_stamp is None and not playtime_rolled and not stamina_changed and not status_reconciled and not bounds_changed and not r3_hidden_flipped and not idle_collapsed_flipped:
             if ft_ticked:
                 self._sync_farm_timer_dock(layout, now=now_mono)
+            orders_ctrl = getattr(self, "_orders_controller", None)
+            orders_mgr = getattr(self, "_order_manager", None)
+            if (
+                orders_ctrl is not None
+                and orders_mgr is not None
+                and orders_ctrl.alt_hover
+                and getattr(self, "_orders_visible", False)
+                and orders_mgr.active_order is not None
+                and int(orders_mgr.current_elapsed_seconds()) != getattr(self, "_orders_last_tick_sec", None)
+            ):
+                self._sync_orders_overlay(layout, now=now_mono)
             return
         stamp = (
             clock_stamp
@@ -10209,6 +11088,7 @@ class DesktopOverlay:
         self._sync_farm_timer_dock(layout, now=now_mono)
         self._sync_status_watermark(layout)
         self._sync_uid_mask(layout)
+        self._sync_orders_overlay(layout, now=now_mono)
         card = None
         if (bounds_changed
                 and getattr(self, "_visible", False)
@@ -10263,7 +11143,8 @@ class DesktopOverlay:
         if expired or (published_stamp is not None and self._scene_blocked_since(published_stamp)):
             self._suppress_scene(draw=True)
         enabled = (getattr(self, "settings", OverlaySettings()).visible or
-                   getattr(self, "status_settings", OverlaySettings()).visible)
+                   getattr(self, "status_settings", OverlaySettings()).visible or
+                   bool(getattr(getattr(self, "status_settings", OverlaySettings()), "show_orders_overlay", True)))
         pending = getattr(self, "_pending", None)
         if pending:
             # Never rebind or close a stream underneath an in-flight capture.
@@ -10273,7 +11154,8 @@ class DesktopOverlay:
                     self._focus_cutoff = self._clock()
                 self._discard = True
                 if (self._visible or self._status_visible
-                        or getattr(self, "_uid_mask_visible", False)):
+                        or getattr(self, "_uid_mask_visible", False)
+                        or getattr(self, "_orders_visible", False)):
                     self._hide()
                     _LOG.info("hidden during sample: target lost")
             if not pending.done():
@@ -10308,7 +11190,8 @@ class DesktopOverlay:
         if target is None:
             if (self._visible
                     or getattr(self, "_status_visible", False)
-                    or getattr(self, "_uid_mask_visible", False)):
+                    or getattr(self, "_uid_mask_visible", False)
+                    or getattr(self, "_orders_visible", False)):
                 self._hide()
                 _LOG.info("hidden: target lost or disabled")
             capture = getattr(self.observer, "_capture", None)
@@ -10366,6 +11249,7 @@ class DesktopOverlay:
             ended = process.exit_time()
             if ended is not None:
                 self._finalize_farm_timer()
+                self._suspend_orders_for_shutdown()
                 self._history.finish(self._process_session, ended, self._clock(), source="win32_process_exit")
         except (OSError, sqlite3.Error):
             _LOG.exception("process exit metadata unavailable on shutdown")
@@ -10376,10 +11260,12 @@ class DesktopOverlay:
         if self._stopped:
             return
         self._finalize_farm_timer()
+        self._suspend_orders_for_shutdown()
         self._stopped = True
         self._cancel_status_clock_timer()
         self._cancel_farm_timer_menu_auto_collapse()
         self._cancel_after("_farm_timer_hint_after_id")
+        self._cancel_after("_orders_confirm_after_id")
         self._cancel_after("_win32_pump_after_id")
         with ExitStack() as cleanup:
             if getattr(self, "_foreground_hook", None) is not None:
@@ -10397,6 +11283,8 @@ class DesktopOverlay:
                 cleanup.callback(self._watermark_layered_surface.close)
             if getattr(self, "_uid_mask_layered_surface", None) is not None:
                 cleanup.callback(self._uid_mask_layered_surface.close)
+            if getattr(self, "_orders_layered_surface", None) is not None:
+                cleanup.callback(self._orders_layered_surface.close)
             cleanup.callback(self.root.destroy)
             if hasattr(self, "status_root"):
                 cleanup.callback(self.status_root.destroy)
@@ -10408,12 +11296,15 @@ class DesktopOverlay:
                 cleanup.callback(self._watermark_root.destroy)
             if hasattr(self, "_uid_mask_root"):
                 cleanup.callback(self._uid_mask_root.destroy)
+            if hasattr(self, "_orders_root"):
+                cleanup.callback(self._orders_root.destroy)
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_hint_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_watermark_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_uid_mask_native_hwnd", None))
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_orders_native_hwnd", None))
             capture = getattr(self.observer, "_capture", None)
             if getattr(capture, "close", None) is not None:
                 cleanup.callback(capture.close)

@@ -406,6 +406,10 @@
     "settings": {
       "value": "Cài đặt",
       "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Đơn hàng",
+      "origin": "app_ui"
     }
   },
   "profiles": {
@@ -1763,6 +1767,304 @@
     },
     "cancelled": {
       "value": "Đã hủy dọn dẹp. Không có tệp nào bị xóa.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Đơn hàng",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Overlay Đơn hàng",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Đặt lại vị trí",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Đã đặt lại vị trí Overlay Đơn hàng về mặc định.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Thêm đơn",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Bắt đầu",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Tạm dừng",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Tiếp tục",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Đặt lại",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Xác nhận?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Hủy đơn?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Đơn tiếp",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Bắt đầu đơn tiếp",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Xong",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Hoàn thành sớm",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Sửa",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Xóa",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "Cả 3 loại",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "Thêm vào hàng đợi",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Thêm & Bắt đầu ngay",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Lưu thay đổi",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Đóng",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Chờ",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "Đang chờ",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "Đang chạy",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Tạm dừng",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Hoàn thành",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "Đã hủy",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "Chưa có đơn hàng đang chạy",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Nhấn \"+ Thêm đơn\" để tạo đơn mới hoặc bắt đầu từ hàng đợi.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "Có {count} đơn đang chờ trong hàng đợi — bấm để bắt đầu.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Hàng đợi đơn hàng",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "Hàng đợi hiện đang trống.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "Lịch sử đơn hàng",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Tổng hôm nay ({date}) · Xong {completed} đơn",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "Đang chờ",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Hoàn thành",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "Đã hủy",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Tất cả",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Tìm mã đơn, tên khách, UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Mã đơn",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Thời điểm xong",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Khách hàng",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Chi tiết mục tiêu",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Thực tế/Mục tiêu",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Thời gian chạy",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Trạng thái",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "Thao tác",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Đơn hàng · Trống",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Đơn hàng · Chờ {count} đơn",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Giữ Alt để kéo hoặc mở Trình quản lý",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Chờ: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Hoàn thành · Giữ Alt để chọn đơn tiếp",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Thêm đơn hàng mới",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "Chỉnh sửa đơn {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "Số lượng đã bắt của các loại được giữ lại sẽ được bảo toàn.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Chọn loại sinh vật & mục tiêu",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Mức nhanh:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Số lượng đơn",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Tạo nhiều đơn độc lập nối tiếp nhau trong hàng đợi",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Tên khách hàng",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "UID khách hàng",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Chỉ lưu cục bộ · Tự động ẩn khi bật Chế độ Streamer",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Ghi chú",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "Không bắt buộc",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Vui lòng chọn ít nhất 1 loại sinh vật.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "Mục tiêu phải là số nguyên lớn hơn 0.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "Số lượng đơn phải là số nguyên từ 1 đến 100.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Đặt lại tiến độ đơn hàng",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "Đặt lại số lượng đã đếm của đơn {code} về 0? Thanh trạng thái và lịch sử phiên không bị ảnh hưởng.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Hủy đơn hàng",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Hủy đơn {code} hiện tại? Thanh trạng thái và lịch sử phiên không bị ảnh hưởng.",
       "origin": "app_ui"
     }
   }

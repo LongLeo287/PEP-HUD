@@ -453,6 +453,10 @@
     "settings": {
       "value": "设置",
       "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Orders",
+      "origin": "app_ui"
     }
   },
   "profiles": {
@@ -1813,6 +1817,304 @@
     },
     "cancelled": {
       "value": "Cleanup cancelled. Nothing was deleted.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Orders",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Orders Overlay",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Reset Position",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Orders Overlay position reset to default.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Add Order",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Start",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Pause",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Resume",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Reset",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "Cancel",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Confirm?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Confirm?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Next",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Start Next Order",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Done",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Complete Early",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Edit",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Delete",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "All 3",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "Add to Queue",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Add & Start Now",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Save Changes",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Close",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Idle",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "Queued",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "Running",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Paused",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Completed",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "Cancelled",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "No active order",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Click \"+ Add Order\" to create a new order or start one from the queue.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "{count} queued order(s) waiting — click to start.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Order Queue",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "The order queue is currently empty.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "Order History",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Today ({date}) · {completed} completed",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "Queued",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Completed",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "Cancelled",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "All",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Search code, customer, UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Code",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Completed At",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Customer",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Items Detail",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Actual/Target",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Elapsed Time",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Status",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "Actions",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Orders · Idle",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Orders · {count} queued",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Hold Alt to drag or open Manager",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Queue: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Completed · Hold Alt for Next / Done",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Add New Order",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "Edit Order {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "Existing catch counts for kept categories will be preserved.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Select fauna categories & targets",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Presets:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Order count",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Creates independent sequential orders in the queue",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Customer Name",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "Customer UID",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Stored locally only · Masked automatically in Streamer Mode",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Note",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "Optional",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Please select at least one fauna category.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "Target count must be a positive integer.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "Order count must be an integer between 1 and 100.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Reset Order Progress",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "Reset counted progress for order {code} back to 0? Status Bar and session history will not be affected.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Cancel Order",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Cancel active order {code}? Status Bar and session history will not be affected.",
       "origin": "app_ui"
     }
   }

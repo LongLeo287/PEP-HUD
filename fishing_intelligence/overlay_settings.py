@@ -105,6 +105,26 @@ def normalize_session_goal_target(value: object) -> int:
     return max(MIN_SESSION_GOAL_TARGET, min(MAX_SESSION_GOAL_TARGET, parsed))
 
 
+def normalize_orders_overlay_rel_coord(value: object) -> float | None:
+    """Normalize an optional relative Orders Overlay anchor coordinate into ``[0.0, 1.0]``."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(parsed):
+        return None
+    return max(0.0, min(1.0, parsed))
+
+
+def reset_orders_overlay_position(settings: "OverlaySettings") -> "OverlaySettings":
+    """Return a copy of ``settings`` with Orders Overlay position reset to default anchor."""
+    return replace(settings, orders_overlay_rel_x=None, orders_overlay_rel_y=None)
+
+
 _FARM_GOAL_CATEGORY_ALIASES: dict[str, str] = {
     "fish": "fish",
     "shore_creatures": "shore_creatures",
@@ -363,6 +383,9 @@ class OverlaySettings:
     session_goal_enabled: bool = False
     session_goal_metric: str = DEFAULT_SESSION_GOAL_METRIC
     session_goal_target: int = DEFAULT_SESSION_GOAL_TARGET
+    show_orders_overlay: bool = True
+    orders_overlay_rel_x: float | None = None
+    orders_overlay_rel_y: float | None = None
 
     @property
     def app_language(self) -> str:
@@ -423,6 +446,9 @@ class OverlaySettings:
             session_goal_enabled=bool(self.session_goal_enabled),
             session_goal_metric=normalize_session_goal_metric(self.session_goal_metric),
             session_goal_target=normalize_session_goal_target(self.session_goal_target),
+            show_orders_overlay=bool(self.show_orders_overlay),
+            orders_overlay_rel_x=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_x),
+            orders_overlay_rel_y=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_y),
         )
 
     @classmethod
@@ -499,6 +525,9 @@ class OverlaySettings:
             session_goal_enabled=effective_goal_enabled,
             session_goal_metric=normalize_session_goal_metric(legacy_goal_metric),
             session_goal_target=normalize_session_goal_target(legacy_goal_target),
+            show_orders_overlay=value.get("show_orders_overlay", default.show_orders_overlay) is not False,
+            orders_overlay_rel_x=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_x")),
+            orders_overlay_rel_y=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_y")),
         )
         return settings.clamped()
 
@@ -548,6 +577,13 @@ class OverlaySettings:
             "session_goal_enabled": settings.session_goal_enabled,
             "session_goal_metric": settings.session_goal_metric,
             "session_goal_target": settings.session_goal_target,
+            "show_orders_overlay": settings.show_orders_overlay,
+            "orders_overlay_rel_x": (
+                None if settings.orders_overlay_rel_x is None else round(settings.orders_overlay_rel_x, 4)
+            ),
+            "orders_overlay_rel_y": (
+                None if settings.orders_overlay_rel_y is None else round(settings.orders_overlay_rel_y, 4)
+            ),
         }
 
 
@@ -1034,6 +1070,9 @@ class OverlaySettingsWindow:
             session_goal_enabled=self.settings.session_goal_enabled,
             session_goal_metric=self.settings.session_goal_metric,
             session_goal_target=self.settings.session_goal_target,
+            show_orders_overlay=self.settings.show_orders_overlay,
+            orders_overlay_rel_x=self.settings.orders_overlay_rel_x,
+            orders_overlay_rel_y=self.settings.orders_overlay_rel_y,
         ).clamped(screen_width=self.screen_size[0], screen_height=self.screen_size[1])
         self._set_fields(settings)
         self._apply(settings)
@@ -1093,7 +1132,10 @@ __all__ = [
     "ROW3_AUTO_HIDE_OPTIONS",
     "default_overlay_settings", "default_status_bar_settings", "default_status_gather_categories",
     "migrate_settings_mapping",
+    "normalize_orders_overlay_rel_coord",
     "normalize_row3_auto_hide_seconds",
-    "normalize_status_gather_categories", "run_settings", "safe_overlay_rect", "safe_status_bar_rect",
-    "StatusBarSettingsStore",
+    "normalize_status_gather_categories",
+    "reset_orders_overlay_position",
+    "run_settings", "safe_overlay_rect", "safe_status_bar_rect",
+    "StatusBarSettingsStore", "StatusSettings",
 ]

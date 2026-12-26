@@ -170,6 +170,24 @@ from .overlay_control import (
     request_overlay_uid_rescan,
 )
 from .overlay_history import OverlayHistory, os_local_time
+from .orders import (
+    FAUNA_CATEGORY_KEYS,
+    ORDERS_FILE_NAME,
+    Order,
+    OrderError,
+    OrderManager,
+    OrderStatus,
+    format_order_display,
+)
+from .orders_overlay_render import format_elapsed_hms
+from .orders_ui import (
+    FAUNA_CATEGORY_ICON_KEYS,
+    OrderFormDialog,
+    build_orders_history_rows,
+    format_order_items_detail,
+    localize_order_category,
+    localize_order_status,
+)
 from .overlay_settings import (
     DEFAULT_FARM_GOAL_TARGET,
     DEFAULT_FARM_TIMER_SIDE,
@@ -183,6 +201,7 @@ from .overlay_settings import (
     STATUS_AUTO_HIDE_OPTIONS,
     STATUS_GATHER_CATEGORY_KEYS,
     StatusBarSettingsStore,
+    reset_orders_overlay_position,
     normalize_farm_goals,
     normalize_farm_timer_side,
     normalize_row3_auto_hide_seconds,
@@ -1483,6 +1502,33 @@ def _render_shell_vector_icon_rgba(
         from PIL import ImageChops
 
         img.putalpha(ImageChops.multiply(alpha_band, hole_mask))
+    elif kind == "nav_orders":
+        # Clean HoYoPlay / Lucide clipboard checklist icon for Orders tab.
+        stroke = 1.95 * u
+        draw.rounded_rectangle(
+            (5.2 * u, 4.6 * u, 18.8 * u, 20.6 * u),
+            radius=max(2, round(2.4 * u)),
+            outline=rgba,
+            width=max(1, round(stroke)),
+        )
+        draw.rounded_rectangle(
+            (8.6 * u, 2.8 * u, 15.4 * u, 6.2 * u),
+            radius=max(1, round(1.3 * u)),
+            fill=rgba,
+        )
+        for ry in (9.6, 13.0, 16.4):
+            _draw_round_stroke_polyline(
+                draw,
+                [(8.3 * u, ry * u), (9.3 * u, ry * u)],
+                2.0 * u,
+                rgba,
+            )
+            _draw_round_stroke_polyline(
+                draw,
+                [(11.4 * u, ry * u), (15.8 * u, ry * u)],
+                1.85 * u,
+                rgba,
+            )
 
     return img.resize((size_px, size_px), Image.Resampling.LANCZOS)
 
@@ -3462,7 +3508,7 @@ def _build_ui_primitives(tk_mod):
                     _draw_canvas_rounded_box(self, 11, 3, w - 11, h - 3, 11, fill=tile_fill, outline=tile_border or "")
                 if indicator_hex:
                     self.create_rectangle(3, 14, 6, h - 14, fill=indicator_hex, outline="")
-                fallback_glyph = {"nav_history": "H", "nav_profile": "P", "nav_settings": "S"}.get(self._icon_kind, "•")
+                fallback_glyph = {"nav_history": "H", "nav_orders": "O", "nav_profile": "P", "nav_settings": "S"}.get(self._icon_kind, "•")
                 self.create_text(w / 2.0, h / 2.0, text=fallback_glyph, fill=icon_hex, font=(p.font_family, 11, "bold"))
 
         def _handle_enter(self, _e=None) -> None:
@@ -3829,6 +3875,7 @@ class PepHudManagerWindow:
         shortcut_creator: Callable[..., ShortcutResult] | None = None,
         show_onboarding_fn: Callable[..., OnboardingState] | None = None,
         cleanup_confirm_fn: Callable[[str, str], bool] | None = None,
+        orders_confirm_fn: Callable[[str, str], bool] | None = None,
     ) -> None:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
@@ -3868,6 +3915,11 @@ class PepHudManagerWindow:
         self._shortcut_creator = shortcut_creator
         self._show_onboarding_fn = show_onboarding_fn
         self._cleanup_confirm_fn = cleanup_confirm_fn
+        self._orders_confirm_fn = orders_confirm_fn
+        self._orders_form_dialog: OrderFormDialog | None = None
+        self._orders_file_stamp: tuple[int, int] | None = None
+        self._orders_icon_refs: list[Any] = []
+        self._orders_history_filter: str = "all"
         self._onboarding_state: OnboardingState = load_onboarding_state(self.data_dir)
         self._cleanup_settings: CleanupSettings = load_cleanup_settings(self.data_dir)
         self._overlay_job = OverlayChildJob()
@@ -4061,6 +4113,11 @@ class PepHudManagerWindow:
         self._show_farm_goal_btn_var = tk.BooleanVar(
             value=bool(getattr(self.status_settings, "show_farm_goal_button", False)),
         )
+        self._show_orders_overlay_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "show_orders_overlay", True)),
+        )
+        self._orders_search_var = tk.StringVar(value="")
+        self._orders_search_var.trace_add("write", lambda *_a: self._refresh_orders_history_table())
         self._farm_timer_side_code: str = normalize_farm_timer_side(
             getattr(self.status_settings, "farm_timer_side", DEFAULT_FARM_TIMER_SIDE),
         )
@@ -4122,6 +4179,7 @@ class PepHudManagerWindow:
         self._refresh_status_indicators()
         self.refresh_profiles()
         self.refresh_history()
+        self.refresh_orders()
         _apply_win32_frameless_chrome(self.window)
         self._fit_initial_window_geometry()
         _apply_win32_dark_titlebar(
@@ -4217,9 +4275,12 @@ class PepHudManagerWindow:
         self.history_db_path = self.data_dir / HISTORY_DB_NAME
         self.overlay_settings_path = self.data_dir / OVERLAY_SETTINGS_NAME
         self.status_settings_path = self.data_dir / STATUS_BAR_SETTINGS_NAME
+        self.orders_path = self.data_dir / ORDERS_FILE_NAME
         self.profile_store = ProfileStore(self.profiles_db_path)
         self._overlay_store = OverlaySettingsStore(self.overlay_settings_path)
         self._status_store = StatusBarSettingsStore(self.status_settings_path)
+        self.order_manager = OrderManager(path=self.orders_path)
+        self._record_orders_file_stamp()
 
     def _dispatch_to_ui(self, fn: Callable[[], None]) -> None:
         if self._closed:
@@ -4451,8 +4512,9 @@ class PepHudManagerWindow:
             self._main_nav_items[index] = btn
             self._themed_controls.append(btn)
 
-        # Primary work surface (History) at top; Profiles & Settings anchored at bottom.
+        # Primary work surfaces (History + Orders) at top; Profiles & Settings at bottom.
         _add_main_nav(self._rail_top, 1, "nav_history", self._t("tabs.history"))
+        _add_main_nav(self._rail_top, 3, "nav_orders", self._t("tabs.orders"))
         _add_main_nav(self._rail_bottom, 0, "nav_profile", self._t("tabs.profiles"))
         _add_main_nav(self._rail_bottom, 2, "nav_settings", self._t("tabs.settings"))
 
@@ -4549,14 +4611,17 @@ class PepHudManagerWindow:
         self.tab_profiles = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
         self.tab_history = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
         self.tab_settings = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
+        self.tab_orders = tk.Frame(self.notebook.content_parent, bg=p.window_bg, bd=0, highlightthickness=0)
 
         self.notebook.add(self.tab_profiles, text=self._t("tabs.profiles"))
         self.notebook.add(self.tab_history, text=self._t("tabs.history"))
         self.notebook.add(self.tab_settings, text=self._t("tabs.settings"))
+        self.notebook.add(self.tab_orders, text=self._t("tabs.orders"))
 
         self._build_profiles_tab()
         self._build_history_tab()
         self._build_settings_tab()
+        self._build_orders_tab()
         self._refresh_main_nav_styles()
 
     def _show_main_nav_tooltip(self, index: int) -> None:
@@ -5137,6 +5202,952 @@ class PepHudManagerWindow:
         i_scroll = ttk.Scrollbar(items_wrap, orient="vertical", command=self.items_tree.yview, style="PEP.Vertical.TScrollbar")
         i_scroll.pack(side="right", fill="y")
         self.items_tree.configure(yscrollcommand=i_scroll.set)
+
+    # ------------------------------------------------------------------
+    # Tab 4 — Orders (Standalone Product-Management 3-Block Layout)
+    # ------------------------------------------------------------------
+
+    def _record_orders_file_stamp(self) -> None:
+        try:
+            st = self.orders_path.stat()
+            self._orders_file_stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._orders_file_stamp = None
+
+    def _orders_tab_selected(self) -> bool:
+        try:
+            return int(self.notebook.index(self.notebook.select())) == 3
+        except Exception:
+            return False
+
+    def _confirm_orders_action(self, title: str, body: str) -> bool:
+        if self._orders_confirm_fn is not None:
+            return bool(self._orders_confirm_fn(title, body))
+        return bool(self._messagebox.askyesno(title, body, parent=self.window))
+
+    def _build_orders_tab(self) -> None:
+        tk = self._tk
+        ttk = self._ttk
+        p = self._palette
+        root = self.tab_orders
+
+        # Top toolbar: Title + Orders Overlay quick toggle + Reset Position + [+ Add Order]
+        top_bar = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        top_bar.pack(side="top", fill="x", pady=(0, 8))
+
+        tk.Label(
+            top_bar,
+            text=self._t("orders.tab_title"),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 13, "bold"),
+        ).pack(side="left")
+
+        self.orders_add_btn = self._ui["CozyCapsuleButton"](
+            top_bar,
+            text=self._t("orders.btn_add_order"),
+            command=self.open_add_order_dialog,
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=32,
+            min_width=116,
+            padx=14,
+            bold=True,
+        )
+        self.orders_add_btn.pack(side="right", padx=(8, 0))
+        self._themed_controls.append(self.orders_add_btn)
+
+        self.orders_reset_pos_btn = self._ui["CozyCapsuleButton"](
+            top_bar,
+            text=self._t("orders.btn_reset_overlay_pos"),
+            command=self.reset_orders_overlay_pos,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=30,
+            min_width=108,
+            padx=12,
+            font_size=8,
+        )
+        self.orders_reset_pos_btn.pack(side="right", padx=(6, 0))
+        self._themed_controls.append(self.orders_reset_pos_btn)
+
+        ov_toggle_wrap = tk.Frame(top_bar, bg=p.window_bg, bd=0, highlightthickness=0)
+        ov_toggle_wrap.pack(side="right", padx=(0, 8))
+        tk.Label(
+            ov_toggle_wrap,
+            text=self._t("orders.overlay_toggle_label"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 8, "bold"),
+        ).pack(side="left", padx=(0, 6))
+        self.orders_overlay_toggle = self._ui["CozyToggleSwitch"](
+            ov_toggle_wrap,
+            variable=self._show_orders_overlay_var,
+            command=self._on_orders_overlay_toggle_changed,
+            palette=p,
+            parent_bg=p.window_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.orders_overlay_toggle.pack(side="left")
+        self._themed_controls.append(self.orders_overlay_toggle)
+
+        # Scrollable body so all 3 product-management blocks remain crisp at any height
+        scroll_host = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        scroll_host.pack(side="top", fill="both", expand=True)
+
+        self._orders_scroll_canvas = tk.Canvas(
+            scroll_host, bg=p.window_bg, bd=0, highlightthickness=0,
+        )
+        self._orders_scroll_canvas.pack(side="left", fill="both", expand=True)
+        o_scroll = ttk.Scrollbar(
+            scroll_host, orient="vertical", command=self._orders_scroll_canvas.yview,
+            style="PEP.Vertical.TScrollbar",
+        )
+        o_scroll.pack(side="right", fill="y")
+        self._orders_scroll_canvas.configure(yscrollcommand=o_scroll.set)
+
+        self._orders_body = tk.Frame(self._orders_scroll_canvas, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._orders_canvas_win = self._orders_scroll_canvas.create_window(
+            (0, 0), window=self._orders_body, anchor="nw",
+        )
+        self._orders_body.bind(
+            "<Configure>",
+            lambda _e: self._orders_scroll_canvas.configure(
+                scrollregion=self._orders_scroll_canvas.bbox("all")
+            ),
+        )
+        self._orders_scroll_canvas.bind(
+            "<Configure>",
+            lambda e: self._orders_scroll_canvas.itemconfigure(
+                self._orders_canvas_win, width=max(320, int(getattr(e, "width", 640)))
+            ),
+        )
+
+        # ---- Block A: Pinned Active Order Card ----
+        self._orders_active_card = self._ui["RoundedCard"](
+            self._orders_body, palette=p, parent_bg=p.window_bg, padx=14, pady=12,
+        )
+        self._orders_active_card.pack(side="top", fill="x", pady=(0, 10))
+        self._themed_cards.append(self._orders_active_card)
+        self._orders_active_host = tk.Frame(
+            self._orders_active_card.body, bg=p.card_bg, bd=0, highlightthickness=0,
+        )
+        self._orders_active_host.pack(fill="x")
+        self._orders_elapsed_lbl = None
+
+        # ---- Block B: Queue Table Card ----
+        self._orders_queue_card = self._ui["RoundedCard"](
+            self._orders_body, palette=p, parent_bg=p.window_bg, padx=14, pady=11,
+        )
+        self._orders_queue_card.pack(side="top", fill="x", pady=(0, 10))
+        self._themed_cards.append(self._orders_queue_card)
+
+        q_hdr = tk.Frame(self._orders_queue_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        q_hdr.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            q_hdr,
+            text=self._t("orders.section_queue"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(side="left")
+        self._orders_queue_count_lbl = tk.Label(
+            q_hdr,
+            text="0",
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=7,
+            pady=1,
+        )
+        self._orders_queue_count_lbl.pack(side="left", padx=(8, 0))
+
+        self._orders_queue_rows_host = tk.Frame(
+            self._orders_queue_card.body, bg=p.card_bg, bd=0, highlightthickness=0,
+        )
+        self._orders_queue_rows_host.pack(fill="x")
+
+        # ---- Block C: Completed / Cancelled History Card (ZERO CSV/Excel) ----
+        self._orders_history_card = self._ui["RoundedCard"](
+            self._orders_body, palette=p, parent_bg=p.window_bg, padx=14, pady=11,
+        )
+        self._orders_history_card.pack(side="top", fill="both", expand=True, pady=(0, 6))
+        self._themed_cards.append(self._orders_history_card)
+
+        h_hdr = tk.Frame(self._orders_history_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        h_hdr.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            h_hdr,
+            text=self._t("orders.section_history"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+        ).pack(side="left")
+
+        # Daily category totals summary strip
+        self._orders_daily_strip = tk.Frame(
+            self._orders_history_card.body, bg=p.card_alt, bd=0, highlightthickness=0, padx=10, pady=6,
+        )
+        self._orders_daily_strip.pack(fill="x", pady=(0, 8))
+
+        # Filter pills (Queued, Completed, Cancelled, All) + Search box
+        f_bar = tk.Frame(self._orders_history_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        f_bar.pack(fill="x", pady=(0, 8))
+
+        self._orders_filter_btns: dict[str, Any] = {}
+        for fkey, i18n_key in (
+            ("queued", "orders.filter_queued"),
+            ("completed", "orders.filter_completed"),
+            ("cancelled", "orders.filter_cancelled"),
+            ("all", "orders.filter_all"),
+        ):
+            btn = self._ui["CozyCapsuleButton"](
+                f_bar,
+                text=self._t(i18n_key),
+                command=lambda k=fkey: self.set_orders_history_filter(k),
+                palette=p,
+                variant="primary" if self._orders_history_filter == fkey else "secondary",
+                parent_bg=p.card_bg,
+                height=28,
+                min_width=64,
+                padx=10,
+                font_size=8,
+                bold=(self._orders_history_filter == fkey),
+            )
+            btn.pack(side="left", padx=(0, 5))
+            self._orders_filter_btns[fkey] = btn
+            self._themed_controls.append(btn)
+
+        self.orders_search_entry = self._ui["CozyEntry"](
+            f_bar,
+            textvariable=self._orders_search_var,
+            palette=p,
+            parent_bg=p.card_bg,
+            placeholder=self._t("orders.search_placeholder"),
+            width=22,
+            height=28,
+        )
+        self.orders_search_entry.pack(side="right", fill="x", expand=True, padx=(10, 0))
+        self._themed_controls.append(self.orders_search_entry)
+
+        # History table (8 columns, ZERO Excel/CSV buttons)
+        h_wrap = tk.Frame(self._orders_history_card.body, bg=p.tree_bg, bd=0, highlightthickness=0)
+        h_wrap.pack(fill="both", expand=True)
+        hcols = ("code", "completed_at", "customer", "uid", "items", "actual_target", "elapsed", "status")
+        self.orders_history_tree = ttk.Treeview(
+            h_wrap, columns=hcols, show="headings", height=6, style="PEP.Treeview",
+        )
+        col_specs = (
+            ("code", 64, 56, "center", False),
+            ("completed_at", 122, 108, "center", False),
+            ("customer", 110, 80, "w", True),
+            ("uid", 96, 80, "center", False),
+            ("items", 210, 130, "w", True),
+            ("actual_target", 96, 80, "center", False),
+            ("elapsed", 80, 72, "center", False),
+            ("status", 92, 76, "center", False),
+        )
+        for col_id, col_w, min_w, anchor, stretch in col_specs:
+            self.orders_history_tree.heading(col_id, text=self._t(f"orders.col_{col_id}"))
+            self.orders_history_tree.column(col_id, width=col_w, minwidth=min_w, anchor=anchor, stretch=stretch)
+        self.orders_history_tree.pack(side="left", fill="both", expand=True)
+        oh_scroll = ttk.Scrollbar(
+            h_wrap, orient="vertical", command=self.orders_history_tree.yview,
+            style="PEP.Vertical.TScrollbar",
+        )
+        oh_scroll.pack(side="right", fill="y")
+        self.orders_history_tree.configure(yscrollcommand=oh_scroll.set)
+
+    def _on_orders_overlay_toggle_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        self._persist_overlay_and_status_settings()
+
+    def reset_orders_overlay_pos(self) -> None:
+        """Reset custom Alt+Drag Orders Overlay coordinates back to the default safe anchor."""
+        self.status_settings = self._status_store.save(
+            reset_orders_overlay_position(self.status_settings)
+        )
+        self.overlay_settings = self._overlay_store.save(
+            reset_orders_overlay_position(self.overlay_settings)
+        )
+        self._status_bar_var.set(self._t("orders.overlay_pos_reset"))
+
+    def set_orders_history_filter(self, status_key: str) -> None:
+        filt = str(status_key or "all").strip().casefold()
+        if filt not in ("queued", "completed", "cancelled", "all"):
+            filt = "all"
+        self._orders_history_filter = filt
+        for key, btn in getattr(self, "_orders_filter_btns", {}).items():
+            active = key == filt
+            btn.configure(variant="primary" if active else "secondary", bold=active)
+        self._refresh_orders_history_table()
+
+    def _sync_orders_from_disk_if_changed(self) -> bool:
+        try:
+            st = self.orders_path.stat()
+            stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        if stamp == self._orders_file_stamp:
+            return False
+        self._orders_file_stamp = stamp
+        try:
+            self.order_manager.reload()
+            return True
+        except Exception:
+            return False
+
+    def _maybe_auto_refresh_orders(self) -> None:
+        if self._closed or self._hidden_to_tray:
+            return
+        changed = self._sync_orders_from_disk_if_changed()
+        if changed:
+            self.refresh_orders(reload_disk=False)
+        elif (
+            self._orders_tab_selected()
+            and self.order_manager.active_order is not None
+            and self.order_manager.active_order.status == OrderStatus.ACTIVE
+            and self._orders_elapsed_lbl is not None
+        ):
+            try:
+                if self._orders_elapsed_lbl.winfo_exists():
+                    self._orders_elapsed_lbl.configure(
+                        text=format_elapsed_hms(self.order_manager.current_elapsed_seconds())
+                    )
+            except Exception:
+                pass
+
+    def open_add_order_dialog(self, *, show: bool = True) -> OrderFormDialog:
+        self._close_orders_form_dialog()
+        self._sync_orders_from_disk_if_changed()
+        dlg = OrderFormDialog(
+            self.window,
+            manager=self.order_manager,
+            palette=self._palette,
+            ui_primitives=self._ui,
+            get_icon_photo=self._get_icon_photo,
+            locale=self.language,
+            edit_order=None,
+            on_saved=self._on_orders_mutated,
+        )
+        self._orders_form_dialog = dlg
+        if show:
+            dlg.show()
+        return dlg
+
+    def open_edit_order_dialog(self, order_id: str, *, show: bool = True) -> OrderFormDialog | None:
+        self._close_orders_form_dialog()
+        self._sync_orders_from_disk_if_changed()
+        order = self.order_manager.get_order(order_id)
+        if order is None or order.status not in (OrderStatus.QUEUED, OrderStatus.ACTIVE, OrderStatus.PAUSED):
+            return None
+        dlg = OrderFormDialog(
+            self.window,
+            manager=self.order_manager,
+            palette=self._palette,
+            ui_primitives=self._ui,
+            get_icon_photo=self._get_icon_photo,
+            locale=self.language,
+            edit_order=order,
+            on_saved=self._on_orders_mutated,
+        )
+        self._orders_form_dialog = dlg
+        if show:
+            dlg.show()
+        return dlg
+
+    def _close_orders_form_dialog(self) -> None:
+        dlg = getattr(self, "_orders_form_dialog", None)
+        self._orders_form_dialog = None
+        if dlg is not None:
+            dlg.close()
+
+    def _on_orders_mutated(self, _action: str = "") -> None:
+        self._record_orders_file_stamp()
+        self.refresh_orders(reload_disk=False)
+
+    def start_next_order_action(self) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            started = self.order_manager.start_next_order()
+        except OrderError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        if started is None:
+            return False
+        self._on_orders_mutated("start_next")
+        return True
+
+    def start_queued_order_action(self, order_id: str) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.start_order(order_id)
+        except (OrderError, KeyError) as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("start")
+        return True
+
+    def pause_active_order_action(self) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.pause_active_order()
+        except OrderError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("pause")
+        return True
+
+    def resume_active_order_action(self) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.resume_active_order()
+        except OrderError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("resume")
+        return True
+
+    def complete_active_order_action(self) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.complete_active_order(reason="manual_early")
+        except OrderError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("complete")
+        return True
+
+    def reset_active_order_action(self) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        if self.order_manager.active_order is None:
+            return False
+        if not self._confirm_orders_action(
+            self._t("orders.confirm_reset_title"),
+            self._t("orders.confirm_reset_body", code=self.order_manager.active_order.order_code),
+        ):
+            return False
+        try:
+            self.order_manager.reset_active_order_counts()
+        except OrderError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("reset")
+        return True
+
+    def cancel_active_order_action(self) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        if self.order_manager.active_order is None:
+            return False
+        if not self._confirm_orders_action(
+            self._t("orders.confirm_cancel_title"),
+            self._t("orders.confirm_cancel_body", code=self.order_manager.active_order.order_code),
+        ):
+            return False
+        try:
+            self.order_manager.cancel_order()
+        except OrderError as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("cancel")
+        return True
+
+    def delete_queued_order_action(self, order_id: str) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.delete_queued_order(order_id)
+        except (OrderError, KeyError) as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("delete")
+        return True
+
+    def refresh_orders(self, *, reload_disk: bool = True) -> None:
+        """Rebuild Active Card, Queue rows, Daily Summary strip, and History table."""
+        if not hasattr(self, "_orders_active_host"):
+            return
+        if reload_disk:
+            self._sync_orders_from_disk_if_changed()
+        self._orders_icon_refs.clear()
+        self._render_orders_active_card()
+        self._render_orders_queue_rows()
+        self._render_orders_daily_strip()
+        self._refresh_orders_history_table()
+
+    def _render_orders_active_card(self) -> None:
+        tk = self._tk
+        p = self._palette
+        host = self._orders_active_host
+        for child in list(host.winfo_children()):
+            child.destroy()
+        self._orders_elapsed_lbl = None
+
+        streamer = bool(self._streamer_mode_var.get())
+        active = self.order_manager.active_order
+        queued = self.order_manager.queued_orders
+
+        if active is None:
+            empty_row = tk.Frame(host, bg=p.card_bg, bd=0, highlightthickness=0)
+            empty_row.pack(fill="x")
+            left = tk.Frame(empty_row, bg=p.card_bg, bd=0, highlightthickness=0)
+            left.pack(side="left", fill="x", expand=True)
+            tk.Label(
+                left,
+                text=self._t("orders.active_empty_title"),
+                bg=p.card_bg,
+                fg=p.fg,
+                font=(p.font_family, 10, "bold"),
+            ).pack(anchor="w")
+            sub = (
+                self._t("orders.active_empty_with_queue", count=len(queued))
+                if queued
+                else self._t("orders.active_empty_hint")
+            )
+            tk.Label(
+                left,
+                text=sub,
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 8),
+            ).pack(anchor="w", pady=(2, 0))
+            if queued:
+                start_next_btn = self._ui["CozyCapsuleButton"](
+                    empty_row,
+                    text=self._t("orders.btn_next_order"),
+                    command=self.start_next_order_action,
+                    palette=p,
+                    variant="primary",
+                    parent_bg=p.card_bg,
+                    height=32,
+                    min_width=126,
+                    padx=14,
+                    bold=True,
+                )
+                start_next_btn.pack(side="right")
+            return
+
+        disp = format_order_display(
+            active,
+            streamer_mode=streamer,
+            mask_customer_name_in_streamer_mode=True,
+        )
+        is_paused = active.status == OrderStatus.PAUSED
+
+        # Header row: #code · Customer (UID) · Batch + Status Badge + Elapsed Time
+        hdr = tk.Frame(host, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x", pady=(0, 8))
+
+        tk.Label(
+            hdr,
+            text=disp["order_code"],
+            bg=p.card_bg,
+            fg=p.accent_gold,
+            font=(p.font_family, 12, "bold"),
+        ).pack(side="left")
+
+        if disp["customer_label"]:
+            tk.Label(
+                hdr,
+                text=f" · {disp['customer_label']}",
+                bg=p.card_bg,
+                fg=p.fg,
+                font=(p.font_family, 10, "bold"),
+            ).pack(side="left")
+
+        if disp["batch_label"]:
+            tk.Label(
+                hdr,
+                text=disp["batch_label"],
+                bg=p.badge_bg,
+                fg=p.badge_fg,
+                font=(p.font_family, 8, "bold"),
+                padx=6,
+                pady=1,
+            ).pack(side="left", padx=(8, 0))
+
+        # Status badge pill
+        st_bg = p.status_amber_bg if is_paused else p.status_green_bg
+        st_fg = p.status_amber_fg if is_paused else p.status_green_fg
+        tk.Label(
+            hdr,
+            text=localize_order_status(active.status, self.language),
+            bg=st_bg,
+            fg=st_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=8,
+            pady=2,
+        ).pack(side="right")
+
+        elapsed_lbl = tk.Label(
+            hdr,
+            text=format_elapsed_hms(disp["elapsed_seconds"]),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9, "bold"),
+        )
+        elapsed_lbl.pack(side="right", padx=(0, 10))
+        self._orders_elapsed_lbl = elapsed_lbl
+
+        if disp["note"]:
+            tk.Label(
+                host,
+                text=disp["note"],
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 8),
+                anchor="w",
+            ).pack(fill="x", pady=(0, 6))
+
+        # 1–3 Parallel category progress rows with real PNG icons
+        for item in disp["categories"]:
+            cat = item["category"]
+            row = tk.Frame(host, bg=p.card_bg, bd=0, highlightthickness=0)
+            row.pack(fill="x", pady=3)
+
+            photo = self._get_icon_photo(FAUNA_CATEGORY_ICON_KEYS[cat], 20)
+            if photo is not None:
+                self._orders_icon_refs.append(photo)
+                tk.Label(row, image=photo, bg=p.card_bg, bd=0).pack(side="left", padx=(0, 6))
+
+            tk.Label(
+                row,
+                text=localize_order_category(cat, self.language),
+                bg=p.card_bg,
+                fg=p.fg,
+                font=(p.font_family, 9, "bold"),
+                width=13,
+                anchor="w",
+            ).pack(side="left")
+
+            bar = tk.Canvas(row, height=10, bg=p.card_bg, bd=0, highlightthickness=0)
+            bar.pack(side="left", fill="x", expand=True, padx=(4, 10))
+            ratio = max(0.0, min(1.0, float(item["progress_ratio"])))
+            done = bool(item["completed"])
+
+            def _draw_bar(event=None, canvas=bar, r=ratio, is_done=done, pal=p):
+                w = max(40, int(getattr(event, "width", 0) or canvas.winfo_width() or 180))
+                h = 10
+                canvas.delete("all")
+                _draw_canvas_rounded_box(canvas, 0, 1, w, h - 1, 4, fill=pal.input_bg, outline=pal.card_border, width=1)
+                if r > 0:
+                    fw = max(8, round(w * r))
+                    fill_col = pal.status_green_dot if is_done else pal.accent_gold
+                    _draw_canvas_rounded_box(canvas, 0, 1, min(w, fw), h - 1, 4, fill=fill_col)
+
+            bar.bind("<Configure>", _draw_bar)
+            _draw_bar()
+
+            cnt_txt = f"{item['count']}/{item['target']}"
+            if int(item.get("overflow", 0)) > 0:
+                cnt_txt += f" (+{item['overflow']})"
+            if done:
+                cnt_txt += " ✓"
+            tk.Label(
+                row,
+                text=cnt_txt,
+                bg=p.card_bg,
+                fg=p.status_green_fg if done else p.fg,
+                font=(p.font_family, 9, "bold"),
+                width=14,
+                anchor="e",
+            ).pack(side="right")
+
+        # Action button row
+        tk.Frame(host, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(8, 8))
+        act_row = tk.Frame(host, bg=p.card_bg, bd=0, highlightthickness=0)
+        act_row.pack(fill="x")
+
+        if is_paused:
+            pr_btn = self._ui["CozyCapsuleButton"](
+                act_row,
+                text=self._t("orders.btn_resume"),
+                command=self.resume_active_order_action,
+                palette=p,
+                variant="primary",
+                parent_bg=p.card_bg,
+                height=30,
+                min_width=90,
+                padx=12,
+                bold=True,
+            )
+        else:
+            pr_btn = self._ui["CozyCapsuleButton"](
+                act_row,
+                text=self._t("orders.btn_pause"),
+                command=self.pause_active_order_action,
+                palette=p,
+                variant="secondary",
+                parent_bg=p.card_bg,
+                height=30,
+                min_width=90,
+                padx=12,
+            )
+        pr_btn.pack(side="left", padx=(0, 6))
+
+        comp_btn = self._ui["CozyCapsuleButton"](
+            act_row,
+            text=self._t("orders.btn_complete_early"),
+            command=self.complete_active_order_action,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=102,
+            padx=12,
+        )
+        comp_btn.pack(side="left", padx=(0, 6))
+
+        edit_btn = self._ui["CozyCapsuleButton"](
+            act_row,
+            text=self._t("orders.btn_edit"),
+            command=lambda oid=active.order_id: self.open_edit_order_dialog(oid),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=70,
+            padx=10,
+        )
+        edit_btn.pack(side="left", padx=(0, 6))
+
+        reset_btn = self._ui["CozyCapsuleButton"](
+            act_row,
+            text=self._t("orders.btn_reset"),
+            command=self.reset_active_order_action,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=76,
+            padx=10,
+        )
+        reset_btn.pack(side="left", padx=(0, 6))
+
+        cancel_btn = self._ui["CozyCapsuleButton"](
+            act_row,
+            text=self._t("orders.btn_cancel"),
+            command=self.cancel_active_order_action,
+            palette=p,
+            variant="danger",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=74,
+            padx=10,
+        )
+        cancel_btn.pack(side="right")
+
+    def _render_orders_queue_rows(self) -> None:
+        tk = self._tk
+        p = self._palette
+        host = self._orders_queue_rows_host
+        for child in list(host.winfo_children()):
+            child.destroy()
+
+        queued = self.order_manager.queued_orders
+        self._orders_queue_count_lbl.configure(text=str(len(queued)))
+        if not queued:
+            tk.Label(
+                host,
+                text=self._t("orders.queue_empty"),
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 9),
+                anchor="w",
+                pady=4,
+            ).pack(fill="x")
+            return
+
+        streamer = bool(self._streamer_mode_var.get())
+        has_active = self.order_manager.active_order is not None
+
+        # Column header row
+        hdr = tk.Frame(host, bg=p.card_alt, bd=0, highlightthickness=0, padx=8, pady=4)
+        hdr.pack(fill="x", pady=(0, 4))
+        for text, width, anchor, expand in (
+            (self._t("orders.col_code"), 7, "w", False),
+            (self._t("orders.col_customer"), 14, "w", False),
+            (self._t("orders.col_items"), 0, "w", True),
+            (self._t("orders.col_status"), 10, "center", False),
+            (self._t("orders.col_actions"), 24, "e", False),
+        ):
+            lbl = tk.Label(
+                hdr,
+                text=text,
+                bg=p.card_alt,
+                fg=p.muted,
+                font=(p.font_family, 8, "bold"),
+                anchor=anchor,
+                **({"width": width} if width else {}),
+            )
+            lbl.pack(side="left", fill="x" if expand else "none", expand=expand, padx=2)
+
+        for idx, order in enumerate(queued):
+            disp = format_order_display(
+                order,
+                streamer_mode=streamer,
+                mask_customer_name_in_streamer_mode=True,
+            )
+            row_bg = p.card_bg if idx % 2 == 0 else p.card_alt
+            row = tk.Frame(host, bg=row_bg, bd=0, highlightthickness=0, padx=8, pady=5)
+            row.pack(fill="x", pady=1)
+
+            tk.Label(
+                row,
+                text=disp["order_code"],
+                bg=row_bg,
+                fg=p.accent_gold,
+                font=(p.font_family, 9, "bold"),
+                width=7,
+                anchor="w",
+            ).pack(side="left", padx=2)
+
+            tk.Label(
+                row,
+                text=disp["customer_name"] or "—",
+                bg=row_bg,
+                fg=p.fg,
+                font=(p.font_family, 9),
+                width=14,
+                anchor="w",
+            ).pack(side="left", padx=2)
+
+            items_txt = format_order_items_detail(disp["categories"], locale=self.language)
+            tk.Label(
+                row,
+                text=items_txt,
+                bg=row_bg,
+                fg=p.fg_secondary,
+                font=(p.font_family, 8),
+                anchor="w",
+            ).pack(side="left", fill="x", expand=True, padx=2)
+
+            tk.Label(
+                row,
+                text=localize_order_status(order.status, self.language),
+                bg=row_bg,
+                fg=p.muted,
+                font=(p.font_family, 8),
+                width=10,
+                anchor="center",
+            ).pack(side="left", padx=2)
+
+            btns = tk.Frame(row, bg=row_bg, bd=0, highlightthickness=0)
+            btns.pack(side="right")
+
+            start_b = self._ui["CozyCapsuleButton"](
+                btns,
+                text=self._t("orders.btn_start"),
+                command=lambda oid=order.order_id: self.start_queued_order_action(oid),
+                palette=p,
+                variant="primary" if not has_active else "secondary",
+                parent_bg=row_bg,
+                height=24,
+                min_width=56,
+                padx=8,
+                font_size=8,
+                state="disabled" if has_active else "normal",
+            )
+            start_b.pack(side="left", padx=(0, 4))
+
+            edit_b = self._ui["CozyCapsuleButton"](
+                btns,
+                text=self._t("orders.btn_edit"),
+                command=lambda oid=order.order_id: self.open_edit_order_dialog(oid),
+                palette=p,
+                variant="secondary",
+                parent_bg=row_bg,
+                height=24,
+                min_width=48,
+                padx=8,
+                font_size=8,
+            )
+            edit_b.pack(side="left", padx=(0, 4))
+
+            del_b = self._ui["CozyCapsuleButton"](
+                btns,
+                text=self._t("orders.btn_delete"),
+                command=lambda oid=order.order_id: self.delete_queued_order_action(oid),
+                palette=p,
+                variant="danger",
+                parent_bg=row_bg,
+                height=24,
+                min_width=52,
+                padx=8,
+                font_size=8,
+            )
+            del_b.pack(side="left")
+
+    def _render_orders_daily_strip(self) -> None:
+        tk = self._tk
+        p = self._palette
+        strip = self._orders_daily_strip
+        for child in list(strip.winfo_children()):
+            child.destroy()
+
+        local_tz = datetime.now().astimezone().tzinfo
+        summary = self.order_manager.daily_summary(tz=local_tz)
+        tk.Label(
+            strip,
+            text=self._t(
+                "orders.daily_summary_prefix",
+                date=summary["date_key"],
+                completed=summary["completed_orders"],
+            ),
+            bg=p.card_alt,
+            fg=p.fg,
+            font=(p.font_family, 8, "bold"),
+        ).pack(side="left", padx=(0, 12))
+
+        for cat in FAUNA_CATEGORY_KEYS:
+            bucket = summary["categories"][cat]
+            item_box = tk.Frame(strip, bg=p.card_alt, bd=0, highlightthickness=0)
+            item_box.pack(side="left", padx=(0, 12))
+            photo = self._get_icon_photo(FAUNA_CATEGORY_ICON_KEYS[cat], 16)
+            if photo is not None:
+                self._orders_icon_refs.append(photo)
+                tk.Label(item_box, image=photo, bg=p.card_alt, bd=0).pack(side="left", padx=(0, 4))
+            tk.Label(
+                item_box,
+                text=f"{localize_order_category(cat, self.language)}: {bucket['count']}/{bucket['target']}",
+                bg=p.card_alt,
+                fg=p.fg_secondary,
+                font=(p.font_family, 8, "bold"),
+            ).pack(side="left")
+
+    def _refresh_orders_history_table(self) -> list[dict[str, Any]]:
+        if not hasattr(self, "orders_history_tree"):
+            return []
+        for iid in self.orders_history_tree.get_children():
+            self.orders_history_tree.delete(iid)
+        rows = build_orders_history_rows(
+            self.order_manager,
+            status_filter=self._orders_history_filter,
+            query=self._orders_search_var.get(),
+            streamer_mode=bool(self._streamer_mode_var.get()),
+            locale=self.language,
+        )
+        for idx, row in enumerate(rows):
+            zebra = "even" if idx % 2 == 0 else "odd"
+            self.orders_history_tree.insert(
+                "",
+                "end",
+                values=(
+                    row["order_code"],
+                    row["completed_at"],
+                    row["customer"],
+                    row["uid"],
+                    row["items_detail"],
+                    row["actual_target"],
+                    row["elapsed"],
+                    row["status_label"],
+                ),
+                tags=(zebra,),
+            )
+        return rows
 
     def _update_items_tree_headings(self) -> None:
         if not hasattr(self, "items_tree"):
@@ -9356,6 +10367,11 @@ class PepHudManagerWindow:
         auto_install = bool(self._auto_install_updates_var.get())
         exclude_cap = bool(self._exclude_capture_var.get())
         streamer_mode = bool(self._streamer_mode_var.get())
+        show_orders_overlay = bool(self._show_orders_overlay_var.get())
+        # Preserve any Alt+Drag Orders Overlay coordinates written on disk by DesktopOverlay.
+        disk_status = self._status_store.load()
+        orders_rel_x = getattr(disk_status, "orders_overlay_rel_x", self.status_settings.orders_overlay_rel_x)
+        orders_rel_y = getattr(disk_status, "orders_overlay_rel_y", self.status_settings.orders_overlay_rel_y)
 
         self.close_to_tray = close_tray
         self.start_with_windows = start_win
@@ -9386,6 +10402,9 @@ class PepHudManagerWindow:
                 farm_goals=farm_goals_map,
                 session_goal_enabled=goal_enabled,
                 session_goal_target=goal_target,
+                show_orders_overlay=show_orders_overlay,
+                orders_overlay_rel_x=orders_rel_x,
+                orders_overlay_rel_y=orders_rel_y,
             )
         )
         self.status_settings = self._status_store.save(
@@ -9415,6 +10434,9 @@ class PepHudManagerWindow:
                 farm_goals=farm_goals_map,
                 session_goal_enabled=goal_enabled,
                 session_goal_target=goal_target,
+                show_orders_overlay=show_orders_overlay,
+                orders_overlay_rel_x=orders_rel_x,
+                orders_overlay_rel_y=orders_rel_y,
             )
         )
         if self.tray is not None:
@@ -9430,6 +10452,7 @@ class PepHudManagerWindow:
         self._set_update_buttons_state(busy=self._update_in_progress)
         self.refresh_profiles()
         self.refresh_history()
+        self.refresh_orders()
         try:
             self.notebook.select(selected_tab)
         except Exception:
@@ -9542,6 +10565,7 @@ class PepHudManagerWindow:
         self._persist_overlay_and_status_settings()
         self.refresh_profiles()
         self.refresh_history()
+        self.refresh_orders()
 
     def _on_start_with_windows_changed(self) -> None:
         enabled = bool(self._start_windows_var.get())
@@ -9578,6 +10602,7 @@ class PepHudManagerWindow:
             self._data_dir_var.set(str(new_dir))
             self.refresh_profiles()
             self.refresh_history()
+            self.refresh_orders()
             self._status_bar_var.set(self._t("settings.folder_updated", path=str(new_dir)))
             return new_dir
         except OSError as exc:
@@ -9620,6 +10645,7 @@ class PepHudManagerWindow:
                 self._gather_vars[cat].set(bool(st.status_gather_categories.get(cat, True)))
             self._show_farm_rate_var.set(bool(st.show_farm_rate_on_status))
             self._show_farm_goal_btn_var.set(bool(st.show_farm_goal_button))
+            self._show_orders_overlay_var.set(bool(getattr(st, "show_orders_overlay", True)))
             goals = normalize_farm_goals(st.farm_goals)
             for cat in FARM_GOAL_CATEGORIES:
                 self._farm_goal_enabled_vars[cat].set(bool(goals[cat]["enabled"]))
@@ -11089,6 +12115,7 @@ class PepHudManagerWindow:
             self._refresh_status_indicators()
             self._maybe_auto_start_overlay_with_game()
             self._maybe_auto_refresh_history()
+            self._maybe_auto_refresh_orders()
             self._poll_job = self.root.after(1500, self._schedule_poll)
         except Exception:
             pass
@@ -11104,6 +12131,7 @@ class PepHudManagerWindow:
         self._close_donate_dialog()
         self._icon_photo_cache.clear()
         self._donate_qr_photos.clear()
+        self._orders_icon_refs.clear()
         self._sessions_cache.clear()
         self._profiles_cache.clear()
         self._tray_memory_trimmed = True
@@ -11290,6 +12318,7 @@ class PepHudManagerWindow:
             try:
                 self.refresh_profiles()
                 self.refresh_history()
+                self.refresh_orders()
             except Exception:
                 pass
         try:
@@ -11337,6 +12366,7 @@ class PepHudManagerWindow:
             self._cleanup_staged_update()
         self._close_donate_dialog()
         self._close_report_issue_dialog()
+        self._close_orders_form_dialog()
         self._hide_main_nav_tooltip()
         self._tray_popup.close()
         for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job", "_resize_repaint_job"):
@@ -11347,9 +12377,16 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
                 setattr(self, attr, None)
+        overlay_was_running = bool(self._overlay_running_fn())
         if stop_running_overlay:
             self._terminate_owned_overlay(timeout=2.5)
             self._overlay_job.close()
+        if hasattr(self, "order_manager") and not overlay_was_running:
+            try:
+                self._sync_orders_from_disk_if_changed()
+                self.order_manager.suspend_for_shutdown()
+            except Exception:
+                pass
         if self.tray is not None:
             try:
                 self.tray.stop()
