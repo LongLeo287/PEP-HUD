@@ -80,7 +80,7 @@
       "origin": "app_ui"
     },
     "live_waiting_overlay": {
-      "value": "Chờ Overlay",
+      "value": "Chưa kích chạy Overlay",
       "origin": "app_ui"
     },
     "live_connecting": {
@@ -93,6 +93,10 @@
     },
     "live_error": {
       "value": "Lỗi kết nối",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Chưa mở game (hãy mở Petit Planet)",
       "origin": "app_ui"
     }
   },
@@ -1281,6 +1285,128 @@
     },
     "count_unit": {
       "value": "{count} con",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Gửi báo lỗi",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Gửi báo lỗi lên GitHub",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Tự động tạo GitHub Issue trên repo PEP-HUD; mọi UID, tên hồ sơ và đường dẫn máy đều được che kín.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Loại lỗi",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Lỗi / Treo ứng dụng",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "Nhận diện OCR / Banner",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Giao diện Overlay / Cửa sổ",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Cập nhật tự động",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Khác / Góp ý",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Tóm tắt ngắn",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Mô tả ngắn lỗi bạn gặp phải...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Chi tiết / các bước tái hiện (tùy chọn)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Xem trước dữ liệu đã che (nội dung gửi đi — KHÔNG chứa UID, tên, đường dẫn hay ảnh màn hình)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Cập nhật xem trước",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "Tôi đã xem trước nội dung đã che ở trên và đồng ý gửi báo lỗi",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Đồng thời lưu gói ZIP chẩn đoán đã che trên máy",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Gửi báo lỗi tự động",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Xuất ZIP & Mở GitHub",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "Ủy quyền GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Đăng xuất",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "Đã ủy quyền GitHub (chỉ quyền tạo Issue)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "Chưa ủy quyền GitHub — bấm Gửi sẽ mở trình duyệt đăng nhập hoặc dùng Xuất ZIP",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "Nhập mã {code} trên trình duyệt ({url}) để ủy quyền PEP HUD, đang chờ...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Hãy xem trước nội dung đã che và tích xác nhận đồng ý trước khi gửi.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Đang gửi báo lỗi đã che lên GitHub...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Đã tạo Issue #{number}: {url}",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "Báo lỗi giống hệt vừa được gửi ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "Đã xuất gói ZIP đã che ({filename}) và mở trang tạo Issue trên GitHub.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "Không kết nối được GitHub ({error}). Hãy dùng nút Xuất ZIP & Mở GitHub.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Đóng",
       "origin": "app_ui"
     }
   }

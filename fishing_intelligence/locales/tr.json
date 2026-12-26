@@ -80,7 +80,7 @@
       "origin": "app_ui"
     },
     "live_waiting_overlay": {
-      "value": "Overlay Paused",
+      "value": "Overlay başlatılmadı",
       "origin": "app_ui"
     },
     "live_connecting": {
@@ -93,6 +93,10 @@
     },
     "live_error": {
       "value": "Connection Error",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Oyun açık değil (Petit Planet açın)",
       "origin": "app_ui"
     }
   },
@@ -1331,6 +1335,128 @@
     },
     "count_unit": {
       "value": "{count}",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Hata Bildir",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Report Issue to GitHub",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Automatically creates a GitHub Issue on PEP-HUD with all UIDs, names, and local paths redacted.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Issue type",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Bug / Crash",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / Banner Detection",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Overlay / Window UI",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Auto-Updater",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Other / Question",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Short summary",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Briefly describe what went wrong...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Details / steps (optional)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Redacted preview (exact content sent — zero UID, player name, path, or screenshot)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Refresh Preview",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "I reviewed the redacted preview above and consent to send this report",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Also save redacted diagnostic ZIP bundle locally",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Submit to GitHub",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Export ZIP & Open GitHub",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "Sign in with GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Sign out",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub authorized (issues write only)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "Not signed in to GitHub — clicking Submit opens browser login or you can use ZIP fallback",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "Enter code {code} in browser ({url}) to authorize PEP HUD, waiting...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Please review the redacted preview and tick the consent checkbox first.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Submitting redacted issue to GitHub...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Issue #{number} created: {url}",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "An identical report was already submitted ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "Exported redacted ZIP ({filename}) and opened pre-filled GitHub Issue page.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub unavailable ({error}). Use Export ZIP & Open GitHub fallback.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Close",
       "origin": "app_ui"
     }
   }

@@ -321,6 +321,9 @@ class ProfileStore:
         if clean_name in {default_label, uid}:
             clean_name = None
         incoming_user_setting = (name_source == "user_setting")
+        # Fail-closed against untrusted center-screen nameplate OCR (e.g. stray NPC/UI words like "Lam").
+        if name_source == "center_nameplate_ocr":
+            clean_name = None
         with self._connect() as db:
             row = db.execute(
                 "SELECT id, label, uid, server_region, star_code, name_source FROM profiles WHERE uid=?", (uid,),

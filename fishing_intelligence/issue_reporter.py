@@ -1,0 +1,774 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Privacy-first GitHub Issue Reporter for PEP HUD v1.0.3.
+
+Allows players to report bugs from ``ManagerWindow`` without knowing Git:
+- Strict redaction of UIDs, player names, star codes, local paths, and tokens
+  (never includes raw frames, screenshots, or SQLite databases).
+- Transparent preview & explicit user consent before submission or bundle export.
+- Official GitHub OAuth Device Flow (zero embedded PAT/secret in source or exe),
+  minimum scope (``public_repo`` for public issue creation), and Windows DPAPI
+  encrypted current-user token persistence.
+- Automatic duplicate-submit protection (in-flight lock + content hash dedupe).
+- Guaranteed offline / GitHub-unavailable fallback: export redacted ZIP bundle
+  and open a pre-filled GitHub new-issue URL in the browser.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import logging
+import os
+from pathlib import Path
+import platform
+import re
+import sqlite3
+import sys
+import time
+from typing import Any, Callable, Mapping, Sequence
+from urllib import error as urllib_error
+from urllib import parse as urllib_parse
+from urllib import request as urllib_request
+import zipfile
+
+from .error_log import collect_error_log_entries, redact_log_text
+from .i18n import APP_VERSION
+from .launcher_profiles import ProfileStore
+from .overlay_history import OverlayHistory
+from .overlay_settings import OverlaySettingsStore, StatusBarSettingsStore
+
+_LOG = logging.getLogger(__name__)
+
+GITHUB_OWNER = "LongLeo287"
+GITHUB_REPO = "PEP-HUD"
+GITHUB_API_BASE = "https://api.github.com"
+GITHUB_OAUTH_BASE = "https://github.com"
+GITHUB_ISSUES_NEW_URL = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/issues/new"
+# Public non-secret OAuth App client_id may be configured via environment variable;
+# NO PAT or client secret is ever embedded in source or packaged binaries.
+GITHUB_OAUTH_CLIENT_ID_ENV = "PEP_HUD_GITHUB_OAUTH_CLIENT_ID"
+GITHUB_OAUTH_SCOPE = "public_repo"
+
+DPAPI_TOKEN_FILENAME = "github-oauth-token.dpapi"
+_CRYPTPROTECT_UI_FORBIDDEN = 0x01
+
+ISSUE_CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("bug", "bug"),
+    ("ocr", "ocr"),
+    ("overlay_ui", "ui"),
+    ("updater", "updater"),
+    ("other", "question"),
+)
+
+_TOKEN_SECRET_RE = re.compile(
+    r"(?i)\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}\b|\bgithub_pat_[A-Za-z0-9_]{10,}\b|Bearer\s+[A-Za-z0-9._\-]{12,}"
+)
+_LOCAL_ABS_PATH_RE = re.compile(r"(?i)\b[A-Z]:[\\/][^\s\"'<>|)\]]+")
+_GENERIC_UID_DIGITS_RE = re.compile(r"(?<![0-9A-Za-z._:/\\-])\d{7,12}(?![0-9A-Za-z._-])")
+
+
+class IssueReporterError(RuntimeError):
+    """Base error raised by the GitHub Issue Reporter."""
+
+
+class AuthRequiredError(IssueReporterError):
+    """Raised when user has not authorized GitHub OAuth yet."""
+
+
+class DuplicateSubmissionError(IssueReporterError):
+    """Raised when an identical report is already in flight or was just submitted."""
+
+    def __init__(self, message: str, *, existing_url: str | None = None) -> None:
+        super().__init__(message)
+        self.existing_url = existing_url
+
+
+class GitHubApiError(IssueReporterError):
+    """Raised when the GitHub API is unreachable or rejects a request."""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceAuthChallenge:
+    """GitHub OAuth Device Flow challenge returned to display to the user."""
+
+    device_code: str
+    user_code: str
+    verification_uri: str
+    expires_in: int
+    interval: int
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticPreview:
+    """Strictly redacted diagnostic payload & rendered GitHub Issue preview."""
+
+    category: str
+    title: str
+    labels: tuple[str, ...]
+    body_markdown: str
+    diagnostic_json: str
+    redacted_logs: str
+    content_hash: str
+    redaction_counts: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class IssueSubmitResult:
+    """Result returned by either automatic GitHub API creation or offline ZIP fallback."""
+
+    mode: str  # "github_api" | "offline_fallback"
+    issue_url: str
+    issue_number: int | None = None
+    zip_path: Path | None = None
+    duplicate_reused: bool = False
+
+
+def collect_sensitive_terms(data_dir: Path | None) -> tuple[str, ...]:
+    """Read local profile names, star codes, and UIDs read-only strictly to redact them."""
+    if data_dir is None:
+        return ()
+    base = Path(data_dir)
+    if not base.is_dir():
+        return ()
+    terms: set[str] = set()
+    prof_db = base / "profiles.sqlite3"
+    if prof_db.is_file():
+        try:
+            store = ProfileStore(prof_db)
+            for prof in store.list():
+                for val in (prof.uid, prof.label, prof.star_code):
+                    if isinstance(val, str) and len(val.strip()) >= 2:
+                        terms.add(val.strip())
+        except (OSError, sqlite3.Error, ValueError):
+            pass
+    hist_db = base / "overlay-history.sqlite3"
+    if hist_db.is_file():
+        try:
+            with OverlayHistory(hist_db, read_only=True) as hist:
+                for entry in hist.uid_profiles():
+                    for key in ("uid", "display_name", "star_code"):
+                        val = entry.get(key)
+                        if isinstance(val, str) and len(val.strip()) >= 2:
+                            terms.add(val.strip())
+        except (OSError, sqlite3.Error, ValueError):
+            pass
+    # Sort longest-first so compound names redact before short substrings
+    return tuple(sorted(terms, key=len, reverse=True))
+
+
+def redact_issue_text(
+    text: str,
+    *,
+    sensitive_terms: Sequence[str] = (),
+    app_root: Path | None = None,
+    data_dir: Path | None = None,
+) -> tuple[str, dict[str, int]]:
+    """Aggressively redact UIDs, names, paths, and tokens from user/diagnostic text."""
+    counts = {"tokens": 0, "paths": 0, "uids": 0, "sensitive_terms": 0}
+    if not text:
+        return "", counts
+
+    out = redact_log_text(text)
+
+    # 1. Strip any secret/token patterns
+    out, n_tok = _TOKEN_SECRET_RE.subn("[REDACTED_TOKEN]", out)
+    counts["tokens"] += n_tok
+
+    # 2. Replace explicit app_root / data_dir paths before generic drive paths
+    for label, path_obj in (("<DATA_DIR>", data_dir), ("<APP_DIR>", app_root)):
+        if path_obj is None:
+            continue
+        raw_p = str(Path(path_obj).resolve())
+        for variant in {raw_p, raw_p.replace("\\", "/")}:
+            if variant and variant.casefold() in out.casefold():
+                pat = re.compile(re.escape(variant), re.IGNORECASE)
+                out, n_p = pat.subn(label, out)
+                counts["paths"] += n_p
+
+    # 3. Redact any remaining Windows drive paths (keeping only basename for stack traces)
+    def _mask_abs_path(match: re.Match[str]) -> str:
+        counts["paths"] += 1
+        raw = match.group(0)
+        leaf = raw.replace("\\", "/").rsplit("/", 1)[-1]
+        if leaf and "." in leaf and not re.search(r"\d{7,}", leaf):
+            return f"<LOCAL_PATH>/{leaf}"
+        return "<LOCAL_PATH>"
+
+    out = _LOCAL_ABS_PATH_RE.sub(_mask_abs_path, out)
+
+    # 4. Redact known profile names, star codes, and UIDs from local DBs
+    for term in sensitive_terms:
+        clean = str(term or "").strip()
+        if len(clean) < 2:
+            continue
+        if clean.isdigit():
+            pat = re.compile(rf"(?<!\d){re.escape(clean)}(?!\d)")
+            out, n = pat.subn("UID:[REDACTED]", out)
+            counts["uids"] += n
+        else:
+            pat = re.compile(rf"(?<!\w){re.escape(clean)}(?!\w)", re.IGNORECASE)
+            out, n = pat.subn("[REDACTED_PROFILE]", out)
+            counts["sensitive_terms"] += n
+
+    # 5. Final sweep for any remaining standalone 7-12 digit numeric IDs
+    out, n_uid = _GENERIC_UID_DIGITS_RE.subn("UID:[REDACTED]", out)
+    counts["uids"] += n_uid
+
+    return out, counts
+
+
+def _collect_safe_diagnostic_summary(
+    *,
+    data_dir: Path | None,
+    app_version: str = APP_VERSION,
+    edition: str = "latin",
+    app_language: str = "vi",
+    game_language: str = "auto",
+    detected_game_language: str | None = None,
+    theme: str = "system",
+) -> dict[str, Any]:
+    """Build a strictly non-PII technical summary (never reads UIDs, names, or frames)."""
+    summary: dict[str, Any] = {
+        "app_version": str(app_version),
+        "edition": str(edition),
+        "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "python": platform.python_version(),
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "theme": str(theme),
+        "app_language": str(app_language),
+        "game_language": str(game_language),
+        "detected_game_language": str(detected_game_language) if detected_game_language else None,
+        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    if data_dir is not None:
+        base = Path(data_dir)
+        ov_path = base / "overlay-settings.json"
+        st_path = base / "status-bar-settings.json"
+        if ov_path.is_file():
+            try:
+                ov = OverlaySettingsStore(ov_path).load()
+                summary["overlay_exclude_capture"] = bool(ov.exclude_from_capture)
+                summary["streamer_mode"] = bool(ov.streamer_mode)
+                summary["auto_start_with_game"] = bool(ov.auto_start_overlay_with_game)
+                summary["opacity"] = round(float(ov.opacity), 2)
+            except Exception:
+                pass
+        if st_path.is_file():
+            try:
+                st = StatusBarSettingsStore(st_path).load()
+                summary["show_row3"] = bool(st.show_status_gather_row)
+                summary["row3_auto_hide_s"] = int(st.row3_auto_hide_seconds)
+                summary["status_auto_hide_s"] = int(st.status_auto_hide_seconds)
+                summary["show_farm_rate"] = bool(st.show_farm_rate_on_status)
+                summary["show_farm_goal_btn"] = bool(st.show_farm_goal_button)
+            except Exception:
+                pass
+    return summary
+
+
+def build_redacted_diagnostic_preview(
+    *,
+    category: str,
+    user_summary: str,
+    user_details: str,
+    data_dir: Path | None,
+    app_root: Path | None = None,
+    app_version: str = APP_VERSION,
+    edition: str = "latin",
+    app_language: str = "vi",
+    game_language: str = "auto",
+    detected_game_language: str | None = None,
+    theme: str = "system",
+    extra_sensitive_terms: Sequence[str] = (),
+    max_log_lines: int = 80,
+) -> DiagnosticPreview:
+    """Build a complete, privacy-redacted GitHub Issue preview ready for user consent."""
+    cat_map = dict(ISSUE_CATEGORIES)
+    norm_cat = category if category in cat_map else "bug"
+    cat_label = cat_map[norm_cat]
+
+    sensitive = tuple(dict.fromkeys((*collect_sensitive_terms(data_dir), *extra_sensitive_terms)))
+
+    raw_logs = ""
+    if data_dir is not None and Path(data_dir).is_dir():
+        raw_logs, _cnt = collect_error_log_entries(Path(data_dir), max_lines=max_log_lines)
+
+    redacted_summary, c1 = redact_issue_text(
+        (user_summary or "").strip(), sensitive_terms=sensitive, app_root=app_root, data_dir=data_dir,
+    )
+    redacted_details, c2 = redact_issue_text(
+        (user_details or "").strip(), sensitive_terms=sensitive, app_root=app_root, data_dir=data_dir,
+    )
+    redacted_logs, c3 = redact_issue_text(
+        raw_logs, sensitive_terms=sensitive, app_root=app_root, data_dir=data_dir,
+    )
+
+    total_counts = {
+        k: c1.get(k, 0) + c2.get(k, 0) + c3.get(k, 0)
+        for k in ("tokens", "paths", "uids", "sensitive_terms")
+    }
+
+    diag_dict = _collect_safe_diagnostic_summary(
+        data_dir=data_dir,
+        app_version=app_version,
+        edition=edition,
+        app_language=app_language,
+        game_language=game_language,
+        detected_game_language=detected_game_language,
+        theme=theme,
+    )
+    diag_dict["category"] = norm_cat
+    diag_json = json.dumps(diag_dict, ensure_ascii=False, indent=2)
+
+    clean_title_tail = redacted_summary or f"{norm_cat} report"
+    clean_title_tail = " ".join(clean_title_tail.splitlines()).strip()[:110]
+    title = f"[{norm_cat.upper()}][v{app_version}] {clean_title_tail}"
+
+    labels = tuple(dict.fromkeys(("user-report", f"v{app_version}", cat_label)))
+
+    log_excerpt = redacted_logs.strip()
+    if len(log_excerpt) > 4000:
+        log_excerpt = "...(truncated)...\n" + log_excerpt[-3950:]
+
+    body_lines = [
+        "## Issue Summary",
+        redacted_summary or "_No short summary provided._",
+        "",
+        "## Details / Steps to Reproduce",
+        redacted_details or "_No extra details provided._",
+        "",
+        "## Environment & Diagnostic Summary (Redacted)",
+        "```json",
+        diag_json,
+        "```",
+    ]
+    if log_excerpt:
+        body_lines.extend([
+            "",
+            "## Recent Error Logs (Redacted)",
+            "```text",
+            log_excerpt,
+            "```",
+        ])
+    else:
+        body_lines.extend([
+            "",
+            "## Recent Error Logs (Redacted)",
+            "_No warning/error entries recorded._",
+        ])
+    body_lines.extend([
+        "",
+        "---",
+        "_Submitted via PEP HUD built-in privacy-redacted Issue Reporter (no UID, player name, local path, or game frame included)._",
+    ])
+    body_md = "\n".join(body_lines)
+
+    # Stable dedupe fingerprint ignores volatile timestamp so duplicate clicks collide cleanly
+    dedupe_basis = json.dumps(
+        {
+            "category": norm_cat,
+            "title": title,
+            "summary": redacted_summary,
+            "details": redacted_details,
+            "logs": log_excerpt,
+            "version": app_version,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    content_hash = sha256(dedupe_basis.encode("utf-8")).hexdigest()[:24]
+
+    return DiagnosticPreview(
+        category=norm_cat,
+        title=title,
+        labels=labels,
+        body_markdown=body_md,
+        diagnostic_json=diag_json,
+        redacted_logs=redacted_logs,
+        content_hash=content_hash,
+        redaction_counts=total_counts,
+    )
+
+
+def export_redacted_diagnostic_zip(
+    preview: DiagnosticPreview,
+    target_dir: Path,
+    *,
+    consent_confirmed: bool = False,
+) -> Path:
+    """Export a strictly redacted diagnostic ZIP bundle after explicit user consent."""
+    if not consent_confirmed:
+        raise PermissionError("Explicit user preview & consent is required before exporting diagnostic bundle.")
+    out_dir = Path(target_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    zip_path = out_dir / f"pep-hud-report-v{APP_VERSION}-{stamp}-{preview.content_hash[:8]}.zip"
+    with zipfile.ZipFile(zip_path, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("issue-preview.md", preview.body_markdown.encode("utf-8"))
+        zf.writestr("diagnostic-summary.json", preview.diagnostic_json.encode("utf-8"))
+        zf.writestr(
+            "redacted-error-logs.txt",
+            (preview.redacted_logs or "No warning/error entries recorded.\n").encode("utf-8"),
+        )
+    return zip_path
+
+
+def build_prefilled_github_issue_url(
+    preview: DiagnosticPreview,
+    *,
+    base_url: str = GITHUB_ISSUES_NEW_URL,
+    max_body_chars: int = 3200,
+) -> str:
+    """Build a browser-safe pre-filled GitHub New Issue URL for offline/unauthenticated fallback."""
+    body = preview.body_markdown
+    if len(body) > max_body_chars:
+        body = body[:max_body_chars].rstrip() + "\n\n...(truncated for URL length; attach exported redacted ZIP if needed)..."
+    params = {
+        "title": preview.title,
+        "labels": ",".join(preview.labels),
+        "body": body,
+    }
+    return f"{base_url}?{urllib_parse.urlencode(params)}"
+
+
+# ---------------------------------------------------------------------------
+# Windows DPAPI Encrypted Token Store (Zero Plaintext Secrets on Disk)
+# ---------------------------------------------------------------------------
+
+
+class _DATA_BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi_protect(raw: bytes) -> bytes:
+    if sys.platform != "win32":
+        raise OSError("Windows DPAPI is only available on win32.")
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt32.CryptProtectData.argtypes = (
+        ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB),
+    )
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = (wintypes.HLOCAL,)
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptProtectData(
+        ctypes.byref(in_blob), "PEPHUD.GitHubOAuth", None, None, None,
+        _CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(out_blob),
+    ):
+        raise OSError(f"CryptProtectData failed (err={ctypes.get_last_error()})")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+def _dpapi_unprotect(protected: bytes) -> bytes:
+    if sys.platform != "win32":
+        raise OSError("Windows DPAPI is only available on win32.")
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt32.CryptUnprotectData.argtypes = (
+        ctypes.POINTER(_DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB),
+    )
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = (wintypes.HLOCAL,)
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+
+    buf = ctypes.create_string_buffer(protected, len(protected))
+    in_blob = _DATA_BLOB(len(protected), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob), None, None, None, None,
+        _CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(out_blob),
+    ):
+        raise OSError(f"CryptUnprotectData failed (err={ctypes.get_last_error()})")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+class DpapiTokenStore:
+    """Stores a user-authorized GitHub OAuth token encrypted via Windows DPAPI."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.path = Path(data_dir).resolve() / DPAPI_TOKEN_FILENAME
+
+    def has_token(self) -> bool:
+        return bool(self.load())
+
+    def load(self) -> str | None:
+        if not self.path.is_file():
+            return None
+        try:
+            blob = self.path.read_bytes()
+            if not blob:
+                return None
+            raw = _dpapi_unprotect(blob).decode("utf-8").strip()
+            return raw or None
+        except Exception:
+            return None
+
+    def save(self, token: str) -> None:
+        clean = str(token or "").strip()
+        if not clean:
+            self.clear()
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        protected = _dpapi_protect(clean.encode("utf-8"))
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_bytes(protected)
+        os.replace(tmp, self.path)
+
+    def clear(self) -> None:
+        try:
+            if self.path.exists():
+                self.path.unlink()
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# GitHub OAuth Device Flow + Issue Submission Client
+# ---------------------------------------------------------------------------
+
+
+def _default_http_post_json(
+    url: str,
+    payload: Mapping[str, Any],
+    headers: Mapping[str, str],
+    timeout: float = 15.0,
+) -> tuple[int, dict[str, Any]]:
+    data = json.dumps(dict(payload)).encode("utf-8")
+    req_headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": f"PEP-HUD/{APP_VERSION}",
+        **dict(headers),
+    }
+    req = urllib_request.Request(url, data=data, headers=req_headers, method="POST")
+    try:
+        with urllib_request.urlopen(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200))
+            body = resp.read().decode("utf-8", errors="replace")
+            return status, (json.loads(body) if body.strip() else {})
+    except urllib_error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        parsed: dict[str, Any] = {}
+        try:
+            parsed = json.loads(body) if body.strip() else {}
+        except ValueError:
+            parsed = {"message": body[:300]}
+        return int(exc.code), parsed
+    except (urllib_error.URLError, TimeoutError, OSError) as exc:
+        raise GitHubApiError(f"GitHub unavailable: {exc}") from exc
+
+
+class GitHubIssueReporter:
+    """Coordinates OAuth Device Flow, duplicate guard, API submit, and offline fallback."""
+
+    def __init__(
+        self,
+        *,
+        data_dir: Path,
+        token_store: DpapiTokenStore | None = None,
+        oauth_client_id: str | None = None,
+        http_post_fn: Callable[[str, Mapping[str, Any], Mapping[str, str], float], tuple[int, dict[str, Any]]] | None = None,
+        clock_fn: Callable[[], float] | None = None,
+        dedupe_cooldown_seconds: float = 120.0,
+    ) -> None:
+        self.data_dir = Path(data_dir).resolve()
+        self.token_store = token_store or DpapiTokenStore(self.data_dir)
+        env_cid = os.environ.get(GITHUB_OAUTH_CLIENT_ID_ENV, "").strip()
+        self.oauth_client_id = (oauth_client_id if oauth_client_id is not None else env_cid).strip()
+        self._http_post = http_post_fn or _default_http_post_json
+        self._clock = clock_fn or time.monotonic
+        self._dedupe_cooldown = max(5.0, float(dedupe_cooldown_seconds))
+        self._in_flight_hashes: set[str] = set()
+        self._submitted_cache: dict[str, tuple[float, str, int | None]] = {}
+
+    def is_authenticated(self) -> bool:
+        return bool(self.token_store.load())
+
+    def sign_out(self) -> None:
+        self.token_store.clear()
+
+    def start_device_flow(self) -> DeviceAuthChallenge:
+        """Initiate GitHub OAuth Device Flow (browser login, minimum issues scope)."""
+        if not self.oauth_client_id:
+            raise AuthRequiredError(
+                "GitHub OAuth Client ID is not configured; use the Export ZIP + Browser Issue fallback."
+            )
+        status, data = self._http_post(
+            f"{GITHUB_OAUTH_BASE}/login/device/code",
+            {"client_id": self.oauth_client_id, "scope": GITHUB_OAUTH_SCOPE},
+            {},
+            15.0,
+        )
+        if status >= 400 or not data.get("device_code") or not data.get("user_code"):
+            msg = str(data.get("error_description") or data.get("message") or f"HTTP {status}")
+            raise GitHubApiError(f"Device auth initiation failed: {msg}", status_code=status)
+        return DeviceAuthChallenge(
+            device_code=str(data["device_code"]),
+            user_code=str(data["user_code"]),
+            verification_uri=str(data.get("verification_uri") or "https://github.com/login/device"),
+            expires_in=max(60, int(data.get("expires_in") or 900)),
+            interval=max(1, int(data.get("interval") or 5)),
+        )
+
+    def poll_device_token(self, challenge: DeviceAuthChallenge) -> str | None:
+        """Single poll step for Device Flow; returns access token when approved, None while pending."""
+        if not self.oauth_client_id:
+            raise AuthRequiredError("GitHub OAuth Client ID is not configured.")
+        status, data = self._http_post(
+            f"{GITHUB_OAUTH_BASE}/login/oauth/access_token",
+            {
+                "client_id": self.oauth_client_id,
+                "device_code": challenge.device_code,
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+            },
+            {},
+            15.0,
+        )
+        if status >= 500:
+            raise GitHubApiError(f"GitHub auth service error (HTTP {status})", status_code=status)
+        token = data.get("access_token")
+        if isinstance(token, str) and token.strip():
+            self.token_store.save(token.strip())
+            return token.strip()
+        err = str(data.get("error") or "").strip()
+        if err in {"authorization_pending", "slow_down"}:
+            return None
+        if err in {"expired_token", "access_denied"}:
+            raise AuthRequiredError(str(data.get("error_description") or err))
+        raise GitHubApiError(str(data.get("error_description") or data.get("message") or f"OAuth error: {err or status}"), status_code=status)
+
+    def submit_issue(
+        self,
+        preview: DiagnosticPreview,
+        *,
+        consent_confirmed: bool,
+        export_zip_bundle: bool = False,
+    ) -> IssueSubmitResult:
+        """Create a GitHub Issue via user's OAuth token with consent & duplicate-submit guard."""
+        if not consent_confirmed:
+            raise PermissionError("Explicit user consent is required after reviewing the redacted preview.")
+
+        now = float(self._clock())
+        if preview.content_hash in self._in_flight_hashes:
+            raise DuplicateSubmissionError("This report is already being submitted.")
+        cached = self._submitted_cache.get(preview.content_hash)
+        if cached is not None and (now - cached[0]) < self._dedupe_cooldown:
+            raise DuplicateSubmissionError(
+                "An identical issue was already submitted moments ago.",
+                existing_url=cached[1],
+            )
+
+        token = self.token_store.load()
+        if not token:
+            raise AuthRequiredError("GitHub OAuth sign-in is required before automatic submission.")
+
+        self._in_flight_hashes.add(preview.content_hash)
+        try:
+            zip_path = (
+                export_redacted_diagnostic_zip(
+                    preview, self.data_dir / "reports", consent_confirmed=True,
+                )
+                if export_zip_bundle
+                else None
+            )
+            status, data = self._http_post(
+                f"{GITHUB_API_BASE}/repos/{GITHUB_OWNER}/{GITHUB_REPO}/issues",
+                {
+                    "title": preview.title,
+                    "body": preview.body_markdown,
+                    "labels": list(preview.labels),
+                },
+                {
+                    "Authorization": f"Bearer {token}",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+                15.0,
+            )
+            if status in (401, 403):
+                # Revoked or insufficient token -> clear stored token and ask user to re-auth
+                if status == 401:
+                    self.token_store.clear()
+                    raise AuthRequiredError("GitHub authorization expired; please sign in again.")
+                msg = str(data.get("message") or f"HTTP {status}")
+                raise GitHubApiError(f"GitHub rejected issue creation: {msg}", status_code=status)
+            if status >= 400 or not data.get("html_url"):
+                msg = str(data.get("message") or f"HTTP {status}")
+                raise GitHubApiError(f"GitHub API error: {msg}", status_code=status)
+            issue_url = str(data["html_url"])
+            issue_num = int(data["number"]) if isinstance(data.get("number"), int) else None
+            self._submitted_cache[preview.content_hash] = (float(self._clock()), issue_url, issue_num)
+            return IssueSubmitResult(
+                mode="github_api",
+                issue_url=issue_url,
+                issue_number=issue_num,
+                zip_path=zip_path,
+            )
+        finally:
+            self._in_flight_hashes.discard(preview.content_hash)
+
+    def create_offline_fallback(
+        self,
+        preview: DiagnosticPreview,
+        *,
+        consent_confirmed: bool,
+    ) -> IssueSubmitResult:
+        """Offline / fallback path: export redacted ZIP and build pre-filled GitHub Issue URL."""
+        zip_path = export_redacted_diagnostic_zip(
+            preview,
+            self.data_dir / "reports",
+            consent_confirmed=consent_confirmed,
+        )
+        url = build_prefilled_github_issue_url(preview)
+        return IssueSubmitResult(
+            mode="offline_fallback",
+            issue_url=url,
+            issue_number=None,
+            zip_path=zip_path,
+        )
+
+
+__all__ = [
+    "AuthRequiredError",
+    "DeviceAuthChallenge",
+    "DiagnosticPreview",
+    "DpapiTokenStore",
+    "DuplicateSubmissionError",
+    "GITHUB_ISSUES_NEW_URL",
+    "GITHUB_OAUTH_CLIENT_ID_ENV",
+    "GITHUB_OAUTH_SCOPE",
+    "GitHubApiError",
+    "GitHubIssueReporter",
+    "ISSUE_CATEGORIES",
+    "IssueReporterError",
+    "IssueSubmitResult",
+    "build_prefilled_github_issue_url",
+    "build_redacted_diagnostic_preview",
+    "collect_sensitive_terms",
+    "export_redacted_diagnostic_zip",
+    "redact_issue_text",
+]

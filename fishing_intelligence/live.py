@@ -4234,59 +4234,17 @@ class LiveUidAdapter:
         min_confidence: float = 0.90,
         confirm_frames: int = 2,
     ) -> str | None:
-        """Read the center avatar nameplate to auto-map ``uid <-> display_name``.
+        """Fail-closed placeholder for center avatar nameplate reading.
 
-        Fails closed on empty, multi-line, low-confidence, foreign, or catalog
-        labels.  Requires ``confirm_frames`` consistent observations before
-        returning a newly discovered player name.
+        Floating center-screen text in gameplay frequently contains nearby NPC
+        names, interaction prompts, or short UI labels (e.g. ``"Lam"``) that do
+        not identify the local player's account.  Until an unambiguous profile
+        identity anchor is verified, this method strictly fails closed and
+        returns ``None`` so bogus OCR words never overwrite user profiles.
         """
-        if frame.payload is None or frame.pixel_format != "BGRA32":
-            return None
-        try:
-            rect = _RIBBON_ROIS["reward_actor"].for_frame(frame)
-        except ValueError:
-            return None
-        if isinstance(self.ocr, OnnxOcrProvider):
-            # Lightweight pixel stroke pre-check before OCR
-            crop = _bgr(frame, rect)
-            b, g, r = crop.transpose(2, 0, 1)
-            ink = (r >= 219) & (g >= 208) & (b >= 118) & (r >= b.astype("int16") - 15)
-            if float(ink.mean()) < 0.008:
-                return None
-        vision = VisionResult(ui_visible=True, confidence=1.0, regions={"ownership_anchor": rect})
-        try:
-            result = self.ocr.read(frame, vision)
-        except Exception:
-            return None
-        score = float(result.field_confidence.get("ownership_anchor", result.confidence))
-        if not (min_confidence <= score <= 1.0):
-            return None
-        observed = (result.get("ownership_anchor") or "").strip()
-        normalized = normalize_ocr_text(observed)
-        if not normalized or len(observed) < 2 or len(observed) > 40:
-            return None
-        if any(normalize_ocr_text(line) != normalized or not (0.80 <= float(conf) <= 1.0)
-               for line, conf in result.lines.get("ownership_anchor", ())):
-            return None
-        blocked = {normalize_ocr_text(name) for name in foreign_names if normalize_ocr_text(name)}
-        if normalized in blocked:
-            return None
-        if catalog_resolver is not None:
-            try:
-                if catalog_resolver(observed) or catalog_resolver(normalized):
-                    return None
-            except Exception:
-                pass
-        if normalized == normalize_ocr_text(self._name_pending):
-            self._name_pending_count += 1
-        else:
-            self._name_pending = observed
-            self._name_pending_count = 1
-        if self._name_pending_count >= max(1, int(confirm_frames)):
-            confirmed = observed
-            self._name_pending = None
-            self._name_pending_count = 0
-            return confirmed
+        del frame, foreign_names, catalog_resolver, min_confidence, confirm_frames
+        self._name_pending = None
+        self._name_pending_count = 0
         return None
 
 

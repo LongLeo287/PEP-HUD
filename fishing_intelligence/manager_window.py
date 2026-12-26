@@ -107,6 +107,17 @@ from .error_log import (
     install_global_exception_hooks,
     log_unhandled_exception,
 )
+from .issue_reporter import (
+    AuthRequiredError,
+    DeviceAuthChallenge,
+    DiagnosticPreview,
+    DuplicateSubmissionError,
+    GitHubApiError,
+    GitHubIssueReporter,
+    ISSUE_CATEGORIES,
+    IssueSubmitResult,
+    build_redacted_diagnostic_preview,
+)
 from .overlay_control import (
     OverlayChildJob,
     find_running_game_pid,
@@ -171,6 +182,9 @@ _ERROR_ALREADY_EXISTS = 183
 _EVENT_MODIFY_STATE = 0x0002
 _SYNCHRONIZE = 0x00100000
 _GWL_STYLE = -16
+_GWLP_WNDPROC = -4
+_WM_NCDESTROY = 0x0082
+_WM_NCCALCSIZE = 0x0083
 _WS_CAPTION = 0x00C00000
 _WS_THICKFRAME = 0x00040000
 _WS_MINIMIZEBOX = 0x00020000
@@ -1093,24 +1107,62 @@ def _redraw_win32_window_tree(window) -> bool:
         return False
 
 
-def _apply_win32_frameless_chrome(window) -> bool:
-    """Remove only the native OS caption bar while keeping Taskbar, Alt-Tab, minimize, and resize.
+if sys.platform == "win32":
+    class _NCCALCSIZE_PARAMS(ctypes.Structure):
+        _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
 
-    Stripping ``WS_CAPTION`` on a normal (non-``overrideredirect``) Win32 window
-    preserves ``WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME``, ``WM_SETICON``,
-    and ``AppUserModelID`` so the custom PEP HUD header is the single titlebar.
+    _WNDPROC_TYPE = ctypes.WINFUNCTYPE(
+        ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+    )
+else:
+    _NCCALCSIZE_PARAMS = None
+    _WNDPROC_TYPE = None
+
+_FRAMELESS_WNDPROC_HOOKS: dict[int, tuple[Any, int]] = {}
+
+
+def _uninstall_win32_frameless_chrome(window) -> None:
+    """Restore original Win32 WndProc before destroying a frameless Tk window."""
+    if sys.platform != "win32":
+        return
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = _resolve_win32_frame_hwnd(window, user32)
+        entry = _FRAMELESS_WNDPROC_HOOKS.pop(hwnd, None)
+        if hwnd > 0 and entry is not None:
+            _cb, prev_proc = entry
+            set_ptr = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
+            set_ptr.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
+            set_ptr.restype = ctypes.c_ssize_t
+            set_ptr(wintypes.HWND(hwnd), _GWLP_WNDPROC, prev_proc)
+    except Exception:
+        pass
+
+
+def _apply_win32_frameless_chrome(window) -> bool:
+    """Remove native OS caption bar AND top non-client inset while keeping resize, Taskbar & rounded corners.
+
+    Stripping ``WS_CAPTION`` on a normal Win32 window preserves ``WS_SYSMENU |
+    WS_MINIMIZEBOX | WS_THICKFRAME``, ``WM_SETICON``, and ``AppUserModelID``.
+    A pure-Win32 ``WM_NCCALCSIZE`` subclass (zero Tcl/Tk calls) restores
+    ``rgrc[0].top`` to ``0`` so Windows 11 neither paints a ~7px top accent/brown
+    caption band nor draws an inner horizontal seam line above our custom header.
     """
     if sys.platform != "win32":
         return False
     try:
         window.update_idletasks()
         user32 = ctypes.WinDLL("user32", use_last_error=True)
-        get_style = getattr(user32, "GetWindowLongPtrW", None) or user32.GetWindowLongW
-        set_style = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
-        get_style.argtypes = (wintypes.HWND, ctypes.c_int)
-        get_style.restype = ctypes.c_ssize_t
-        set_style.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
-        set_style.restype = ctypes.c_ssize_t
+        get_ptr = getattr(user32, "GetWindowLongPtrW", None) or user32.GetWindowLongW
+        set_ptr = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
+        get_ptr.argtypes = (wintypes.HWND, ctypes.c_int)
+        get_ptr.restype = ctypes.c_ssize_t
+        set_ptr.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
+        set_ptr.restype = ctypes.c_ssize_t
+        user32.CallWindowProcW.argtypes = (
+            ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+        )
+        user32.CallWindowProcW.restype = ctypes.c_ssize_t
         user32.SetWindowPos.argtypes = (
             wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
             ctypes.c_int, ctypes.c_int, wintypes.UINT,
@@ -1119,10 +1171,42 @@ def _apply_win32_frameless_chrome(window) -> bool:
         hwnd = _resolve_win32_frame_hwnd(window, user32)
         if hwnd <= 0:
             return False
-        cur = int(get_style(wintypes.HWND(hwnd), _GWL_STYLE))
+        cur = int(get_ptr(wintypes.HWND(hwnd), _GWL_STYLE))
         nxt = (cur & ~_WS_CAPTION) | _WS_SYSMENU | _WS_MINIMIZEBOX | _WS_THICKFRAME
-        if nxt != cur:
-            set_style(wintypes.HWND(hwnd), _GWL_STYLE, nxt)
+        style_changed = nxt != cur
+        if style_changed:
+            set_ptr(wintypes.HWND(hwnd), _GWL_STYLE, nxt)
+
+        hook_installed = hwnd in _FRAMELESS_WNDPROC_HOOKS
+        if not hook_installed and _WNDPROC_TYPE is not None and _NCCALCSIZE_PARAMS is not None:
+            call_prev = user32.CallWindowProcW
+            prev_box = [0]
+
+            def _frameless_wndproc(h, msg, wp, lp):
+                prev = prev_box[0]
+                if msg == _WM_NCCALCSIZE and wp:
+                    params_ptr = ctypes.cast(lp, ctypes.POINTER(_NCCALCSIZE_PARAMS))
+                    orig_top = int(params_ptr.contents.rgrc[0].top)
+                    res = call_prev(prev, h, msg, wp, lp)
+                    params_ptr.contents.rgrc[0].top = orig_top
+                    return res
+                if msg == _WM_NCDESTROY:
+                    _FRAMELESS_WNDPROC_HOOKS.pop(int(h), None)
+                    try:
+                        set_ptr(h, _GWLP_WNDPROC, prev)
+                    except Exception:
+                        pass
+                    return call_prev(prev, h, msg, wp, lp)
+                return call_prev(prev, h, msg, wp, lp)
+
+            cb = _WNDPROC_TYPE(_frameless_wndproc)
+            cb_addr = ctypes.cast(cb, ctypes.c_void_p).value
+            prev_proc = int(set_ptr(wintypes.HWND(hwnd), _GWLP_WNDPROC, cb_addr))
+            prev_box[0] = prev_proc
+            _FRAMELESS_WNDPROC_HOOKS[hwnd] = (cb, prev_proc)
+            hook_installed = True
+
+        if style_changed or hook_installed:
             user32.SetWindowPos(
                 wintypes.HWND(hwnd), None, 0, 0, 0, 0,
                 _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER | _SWP_NOACTIVATE | _SWP_FRAMECHANGED,
@@ -3644,6 +3728,9 @@ class PepHudManagerWindow:
         self._emblem_photo = None
         self._donate_dialog = None
         self._close_confirm_dialog = None
+        self._report_issue_dialog = None
+        self._issue_reporter = GitHubIssueReporter(data_dir=self.data_dir)
+        self._overlay_start_without_game: bool = False
         self._donate_qr_photos: list[object] = []
         self._icon_photo_cache: dict[tuple[str, int, bool], object] = {}
         self._profiles_cache: list[LauncherProfile] = []
@@ -3942,14 +4029,13 @@ class PepHudManagerWindow:
         self.window.title(self._t("app.name"))
         self.window.configure(bg=p.window_bg)
 
-        # Top HoYoPlay Titlebar: [Logo A1] PEP HUD left; single live status pill
-        # + crisp Minimize / Close vector icon buttons right.
-        # On Win11 DWM paints the ~6px top resize strip in header_bg via
-        # DWMWA_CAPTION_COLOR, so pady=(3, 9) vertically centers the header row.
+        # Top HoYoPlay Titlebar: [Logo A1] PEP HUD left; crisp Minimize / Close
+        # vector icon buttons right (status badge lives cleanly in Footer).
+        # With WM_NCCALCSIZE top=0, client y=0 is flush against the Win11 border.
         self._header_bar = tk.Frame(self.window, bg=p.header_bg, bd=0, highlightthickness=0)
         self._header_bar.pack(side="top", fill="x")
         self._header_inner = tk.Frame(self._header_bar, bg=p.header_bg, bd=0, highlightthickness=0)
-        self._header_inner.pack(fill="x", padx=(14, 10), pady=(3, 9))
+        self._header_inner.pack(fill="x", padx=(14, 10), pady=(8, 8))
 
         # Brand left: crisp Logo A1 (26x26) + "PEP HUD" (never show version in title/header)
         self._brand_row = tk.Frame(self._header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
@@ -3989,21 +4075,9 @@ class PepHudManagerWindow:
         )
         self._brand_title_lbl.pack(side="left", anchor="center")
 
-        # Top-Right: Single Live Status Pill + hairline separator + Minimize/Close buttons
+        # Top-Right: Clean HoYoPlay Minimize / Close buttons only
         self._right_chrome = tk.Frame(self._header_inner, bg=p.header_bg, bd=0, highlightthickness=0)
         self._right_chrome.pack(side="right", anchor="center")
-
-        self.live_status_pill = self._ui["LiveStatusPill"](
-            self._right_chrome, palette=p, parent_bg=p.header_bg,
-        )
-        self.live_status_pill.pack(side="left", anchor="center", padx=(0, 12))
-        self._themed_controls.append(self.live_status_pill)
-
-        self._header_ctrl_sep = tk.Frame(
-            self._right_chrome, bg=p.divider, width=1, height=16, bd=0, highlightthickness=0,
-        )
-        self._header_ctrl_sep.pack(side="left", anchor="center", padx=(0, 10))
-        self._header_ctrl_sep.pack_propagate(False)
 
         self._win_ctrl_row = tk.Frame(self._right_chrome, bg=p.header_bg, bd=0, highlightthickness=0)
         self._win_ctrl_row.pack(side="right", anchor="center")
@@ -4035,7 +4109,7 @@ class PepHudManagerWindow:
         # Bind smooth Win32 SetWindowPos(SWP_NOSIZE) click-drag onto header chrome
         drag_targets = [
             self._header_bar, self._header_inner, self._brand_row, self._brand_title_lbl,
-            self._right_chrome, self.live_status_pill, self._header_ctrl_sep,
+            self._right_chrome,
         ]
         if self._brand_emblem_lbl is not None:
             drag_targets.append(self._brand_emblem_lbl)
@@ -4120,8 +4194,40 @@ class PepHudManagerWindow:
             font_size=10,
             bold=True,
         )
-        self.overlay_toggle_btn.pack(side="left", padx=(0, 14))
+        self.overlay_toggle_btn.pack(side="left", padx=(0, 10))
         self._themed_controls.append(self.overlay_toggle_btn)
+
+        self.live_status_pill = self._ui["LiveStatusPill"](
+            self._footer_inner, palette=p, parent_bg=p.header_bg,
+        )
+        self.live_status_pill.pack(side="left", anchor="center", padx=(0, 10))
+        self._themed_controls.append(self.live_status_pill)
+
+        self._footer_watermark_lbl = tk.Label(
+            self._footer_inner,
+            text=f"v{APP_VERSION} · © 2026 LongLeo",
+            bg=p.header_bg,
+            fg=p.muted,
+            anchor="e",
+            font=(p.font_family, 8),
+        )
+        self._footer_watermark_lbl.pack(side="right", padx=(10, 0))
+
+        self.report_issue_btn = self._ui["CozyCapsuleButton"](
+            self._footer_inner,
+            text=self._t("report_issue.button"),
+            command=self.open_report_issue_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.header_bg,
+            height=28,
+            min_width=88,
+            padx=12,
+            font_size=8,
+            bold=False,
+        )
+        self.report_issue_btn.pack(side="right", padx=(8, 0))
+        self._themed_controls.append(self.report_issue_btn)
 
         self._footer_status_lbl = tk.Label(
             self._footer_inner,
@@ -4132,16 +4238,6 @@ class PepHudManagerWindow:
             font=(p.font_family, 9),
         )
         self._footer_status_lbl.pack(side="left", fill="x", expand=True)
-
-        self._footer_watermark_lbl = tk.Label(
-            self._footer_inner,
-            text=f"v{APP_VERSION} · © 2026 LongLeo",
-            bg=p.header_bg,
-            fg=p.muted,
-            anchor="e",
-            font=(p.font_family, 8),
-        )
-        self._footer_watermark_lbl.pack(side="right", padx=(12, 0))
 
         # Main workspace area fills exact remaining space inside main column
         self._container = tk.Frame(self._main_column, bg=p.window_bg, bd=0, highlightthickness=0)
@@ -4344,6 +4440,7 @@ class PepHudManagerWindow:
             grid, textvariable=self._prof_uid_var, palette=p, parent_bg=p.card_bg, readonly=False, width=18,
         )
         uid_entry.grid(row=0, column=1, sticky="ew", padx=(0, 18), pady=4)
+        self._prof_uid_entry = uid_entry
         self._themed_controls.append(uid_entry)
 
         tk.Label(grid, text=self._t("profiles.field_display_name"), bg=p.card_bg, fg=p.fg_secondary, font=(p.font_family, 9)).grid(
@@ -4353,6 +4450,7 @@ class PepHudManagerWindow:
             grid, textvariable=self._prof_name_var, palette=p, parent_bg=p.card_bg, width=20,
         )
         name_entry.grid(row=0, column=3, sticky="ew", pady=4)
+        self._prof_name_entry = name_entry
         self._themed_controls.append(name_entry)
 
         tk.Label(grid, text=self._t("profiles.field_server"), bg=p.card_bg, fg=p.fg_secondary, font=(p.font_family, 9)).grid(
@@ -4413,19 +4511,6 @@ class PepHudManagerWindow:
 
         btn_group = tk.Frame(act_row, bg=p.card_bg, bd=0, highlightthickness=0)
         btn_group.pack(side="right")
-
-        self.set_tracking_uid_btn = self._ui["CozyCapsuleButton"](
-            btn_group,
-            text=self._t("profiles.set_tracking_uid"),
-            command=self.set_selected_profile_as_tracking_uid,
-            palette=p,
-            variant="secondary",
-            parent_bg=p.card_bg,
-            height=34,
-            min_width=132,
-        )
-        self.set_tracking_uid_btn.pack(side="left", padx=(0, 8))
-        self._themed_controls.append(self.set_tracking_uid_btn)
 
         self.delete_profile_btn = self._ui["CozyCapsuleButton"](
             btn_group,
@@ -6251,8 +6336,22 @@ class PepHudManagerWindow:
             min_width=84,
             padx=10,
         )
-        self.error_log_clear_btn.pack(side="left")
+        self.error_log_clear_btn.pack(side="left", padx=(0, 6))
         self._themed_controls.append(self.error_log_clear_btn)
+
+        self.error_log_report_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("report_issue.button"),
+            command=self.open_report_issue_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=96,
+            padx=10,
+        )
+        self.error_log_report_btn.pack(side="left")
+        self._themed_controls.append(self.error_log_report_btn)
 
         self._error_log_status_lbl = tk.Label(
             card.body,
@@ -6569,6 +6668,530 @@ class PepHudManagerWindow:
         dlg.lift()
         return dlg
 
+    # ------------------------------------------------------------------
+    # Privacy-Redacted GitHub Issue Reporter Modal (OAuth Device Flow + ZIP Fallback)
+    # ------------------------------------------------------------------
+
+    def _close_report_issue_dialog(self) -> None:
+        stop_ev = getattr(self, "_report_auth_cancel", None)
+        if stop_ev is not None:
+            stop_ev.set()
+            self._report_auth_cancel = None
+        dlg = getattr(self, "_report_issue_dialog", None)
+        self._report_issue_dialog = None
+        if dlg is not None:
+            try:
+                dlg.destroy()
+            except Exception:
+                pass
+
+    def build_issue_preview(
+        self,
+        *,
+        category: str = "bug",
+        summary: str = "",
+        details: str = "",
+    ) -> DiagnosticPreview:
+        """Build a strictly redacted diagnostic & GitHub Issue preview."""
+        return build_redacted_diagnostic_preview(
+            category=category,
+            user_summary=summary,
+            user_details=details,
+            data_dir=self.data_dir,
+            app_root=self.app_root,
+            app_version=APP_VERSION,
+            edition=self.edition,
+            app_language=self.language,
+            game_language=self.game_language,
+            detected_game_language=getattr(self, "_detected_game_language", None),
+            theme=self.theme,
+        )
+
+    def submit_issue_report(
+        self,
+        preview: DiagnosticPreview,
+        *,
+        consent_confirmed: bool,
+        export_zip_bundle: bool = False,
+    ) -> IssueSubmitResult:
+        """Submit a previewed, consented issue via GitHub OAuth API."""
+        return self._issue_reporter.submit_issue(
+            preview,
+            consent_confirmed=consent_confirmed,
+            export_zip_bundle=export_zip_bundle,
+        )
+
+    def export_issue_fallback(
+        self,
+        preview: DiagnosticPreview,
+        *,
+        consent_confirmed: bool,
+        open_browser: bool = True,
+    ) -> IssueSubmitResult:
+        """Offline/fallback path: export redacted ZIP and open pre-filled GitHub Issue URL."""
+        result = self._issue_reporter.create_offline_fallback(
+            preview,
+            consent_confirmed=consent_confirmed,
+        )
+        if open_browser and result.issue_url:
+            self.open_external_url(result.issue_url)
+        return result
+
+    def open_report_issue_dialog(self):
+        """Open the privacy-first Report Issue modal (preview -> consent -> GitHub API / ZIP fallback)."""
+        tk = self._tk
+        ttk = self._ttk
+        p = self._palette
+
+        existing = getattr(self, "_report_issue_dialog", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    existing.deiconify()
+                    existing.lift()
+                    existing.focus_force()
+                    return existing
+            except Exception:
+                pass
+
+        dlg = tk.Toplevel(self.window)
+        self._report_issue_dialog = dlg
+        self._report_auth_cancel = None
+        dlg.withdraw()
+        dlg.title(f"{self._t('app.name')} — {self._t('report_issue.title')}")
+        dlg.configure(bg=p.window_bg)
+        dlg.transient(self.window)
+        dlg.resizable(True, True)
+        dlg.minsize(620, 560)
+        dlg.protocol("WM_DELETE_WINDOW", self._close_report_issue_dialog)
+        if sys.platform == "win32" and self._branding_ico is not None and self._branding_ico.is_file():
+            try:
+                dlg.iconbitmap(str(self._branding_ico))
+            except Exception:
+                pass
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=18, pady=14)
+
+        tk.Label(
+            outer,
+            text=self._t("report_issue.title"),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 13, "bold"),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            outer,
+            text=self._t("report_issue.subtitle"),
+            bg=p.window_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+            justify="left",
+            wraplength=600,
+        ).pack(fill="x", pady=(2, 10))
+
+        # Category + Summary row
+        cat_display_to_key = {
+            self._t(f"report_issue.cat_{key}"): key for key, _lbl in ISSUE_CATEGORIES
+        }
+        cat_labels = tuple(cat_display_to_key.keys())
+        cat_var = tk.StringVar(value=cat_labels[0])
+        summary_var = tk.StringVar(value="")
+        consent_var = tk.BooleanVar(value=False)
+        attach_zip_var = tk.BooleanVar(value=False)
+        status_var = tk.StringVar(value="")
+        auth_var = tk.StringVar(value="")
+        state_box: dict[str, Any] = {"preview": None, "busy": False}
+
+        form_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        form_row.pack(fill="x", pady=(0, 8))
+
+        cat_col = tk.Frame(form_row, bg=p.window_bg, bd=0, highlightthickness=0)
+        cat_col.pack(side="left", padx=(0, 12))
+        tk.Label(
+            cat_col, text=self._t("report_issue.category_label"),
+            bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9, "bold"), anchor="w",
+        ).pack(anchor="w", pady=(0, 3))
+        cat_combo = self._ui["CozyDropdown"](
+            cat_col,
+            textvariable=cat_var,
+            values=cat_labels,
+            palette=p,
+            parent_bg=p.window_bg,
+            width=210,
+        )
+        cat_combo.pack(anchor="w")
+
+        sum_col = tk.Frame(form_row, bg=p.window_bg, bd=0, highlightthickness=0)
+        sum_col.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            sum_col, text=self._t("report_issue.summary_label"),
+            bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9, "bold"), anchor="w",
+        ).pack(anchor="w", pady=(0, 3))
+        summary_entry = self._ui["CozyEntry"](
+            sum_col,
+            textvariable=summary_var,
+            palette=p,
+            parent_bg=p.window_bg,
+            placeholder=self._t("report_issue.summary_placeholder"),
+            width=36,
+            height=34,
+        )
+        summary_entry.pack(fill="x", expand=True)
+
+        # Optional Details text box
+        tk.Label(
+            outer, text=self._t("report_issue.details_label"),
+            bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9, "bold"), anchor="w",
+        ).pack(anchor="w", pady=(0, 3))
+        details_wrap = tk.Frame(
+            outer, bg=p.input_bg, bd=0, highlightthickness=1, highlightbackground=p.input_border,
+        )
+        details_wrap.pack(fill="x", pady=(0, 10))
+        details_text = tk.Text(
+            details_wrap,
+            height=3,
+            wrap="word",
+            bd=0,
+            highlightthickness=0,
+            bg=p.input_bg,
+            fg=p.fg,
+            insertbackground=p.accent_gold,
+            selectbackground=p.tree_sel_bg,
+            selectforeground=p.tree_sel_fg,
+            font=(p.font_family, 9),
+            padx=8,
+            pady=6,
+        )
+        details_text.pack(fill="x", expand=True)
+
+        # Redacted Preview Header + Read-Only Text
+        prev_hdr = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        prev_hdr.pack(fill="x", pady=(0, 4))
+        tk.Label(
+            prev_hdr,
+            text=self._t("report_issue.preview_label"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+
+        prev_wrap = tk.Frame(
+            outer, bg=p.tree_bg, bd=0, highlightthickness=1, highlightbackground=p.card_border,
+        )
+        prev_wrap.pack(fill="both", expand=True, pady=(0, 10))
+        preview_text = tk.Text(
+            prev_wrap,
+            height=11,
+            wrap="word",
+            bd=0,
+            highlightthickness=0,
+            bg=p.tree_bg,
+            fg=p.fg,
+            selectbackground=p.tree_sel_bg,
+            selectforeground=p.tree_sel_fg,
+            font=("Consolas", 8),
+            padx=8,
+            pady=6,
+            state="disabled",
+        )
+        preview_scroll = ttk.Scrollbar(
+            prev_wrap, orient="vertical", command=preview_text.yview, style="PEP.Vertical.TScrollbar",
+        )
+        preview_text.configure(yscrollcommand=preview_scroll.set)
+        preview_text.pack(side="left", fill="both", expand=True)
+        preview_scroll.pack(side="right", fill="y")
+
+        def _refresh_preview(_e=None) -> DiagnosticPreview:
+            cat_key = cat_display_to_key.get(cat_var.get(), "bug")
+            summary_raw = "" if getattr(summary_entry, "_showing_placeholder", False) else summary_entry.entry.get()
+            details_raw = details_text.get("1.0", "end-1c")
+            prev = self.build_issue_preview(category=cat_key, summary=summary_raw, details=details_raw)
+            state_box["preview"] = prev
+            preview_text.configure(state="normal")
+            preview_text.delete("1.0", "end")
+            preview_text.insert("1.0", f"Title: {prev.title}\nLabels: {', '.join(prev.labels)}\n\n{prev.body_markdown}")
+            preview_text.configure(state="disabled")
+            return prev
+
+        refresh_prev_btn = self._ui["CozyCapsuleButton"](
+            prev_hdr,
+            text=self._t("report_issue.refresh_preview"),
+            command=_refresh_preview,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=26,
+            min_width=104,
+            padx=10,
+            font_size=8,
+        )
+        refresh_prev_btn.pack(side="right")
+
+        cat_combo.bind("<<ComboboxSelected>>", _refresh_preview)
+        summary_entry.entry.bind("<KeyRelease>", _refresh_preview, add="+")
+        details_text.bind("<KeyRelease>", _refresh_preview, add="+")
+
+        # Consent + Optional ZIP checkboxes
+        consent_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        consent_row.pack(fill="x", pady=(0, 4))
+        self._ui["CozyToggleSwitch"](
+            consent_row, variable=consent_var, palette=p, parent_bg=p.window_bg,
+        ).pack(side="left", padx=(0, 8))
+        tk.Label(
+            consent_row, text=self._t("report_issue.consent_label"),
+            bg=p.window_bg, fg=p.fg, font=(p.font_family, 9, "bold"), anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+
+        zip_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        zip_row.pack(fill="x", pady=(0, 8))
+        self._ui["CozyToggleSwitch"](
+            zip_row, variable=attach_zip_var, palette=p, parent_bg=p.window_bg,
+        ).pack(side="left", padx=(0, 8))
+        tk.Label(
+            zip_row, text=self._t("report_issue.attach_zip_label"),
+            bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9), anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+
+        # Auth status bar
+        auth_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        auth_row.pack(fill="x", pady=(0, 6))
+        tk.Label(
+            auth_row, textvariable=auth_var, bg=p.window_bg, fg=p.muted,
+            font=(p.font_family, 8), anchor="w", justify="left", wraplength=480,
+        ).pack(side="left", fill="x", expand=True)
+
+        def _sync_auth_ui() -> None:
+            if self._issue_reporter.is_authenticated():
+                auth_var.set(self._t("report_issue.auth_signed_in"))
+                auth_btn.configure(text=self._t("report_issue.sign_out_btn"))
+            else:
+                auth_var.set(self._t("report_issue.auth_not_signed_in"))
+                auth_btn.configure(text=self._t("report_issue.sign_in_btn"))
+
+        def _begin_oauth_flow(auto_submit_after: bool = False) -> None:
+            if state_box["busy"]:
+                return
+            state_box["busy"] = True
+            submit_btn.configure(state="disabled")
+            cancel_ev = threading.Event()
+            self._report_auth_cancel = cancel_ev
+
+            def _worker() -> None:
+                try:
+                    challenge = self._issue_reporter.start_device_flow()
+
+                    def _show_challenge() -> None:
+                        try:
+                            dlg.clipboard_clear()
+                            dlg.clipboard_append(challenge.user_code)
+                        except Exception:
+                            pass
+                        status_var.set(
+                            self._t(
+                                "report_issue.auth_device_prompt",
+                                code=challenge.user_code,
+                                url=challenge.verification_uri,
+                            )
+                        )
+                        self.open_external_url(challenge.verification_uri)
+
+                    self._dispatch_to_ui(_show_challenge)
+                    deadline = time.monotonic() + min(challenge.expires_in, 600)
+                    token = None
+                    while not cancel_ev.is_set() and time.monotonic() < deadline:
+                        if cancel_ev.wait(challenge.interval):
+                            break
+                        token = self._issue_reporter.poll_device_token(challenge)
+                        if token:
+                            break
+                    if token:
+                        def _done_auth() -> None:
+                            state_box["busy"] = False
+                            submit_btn.configure(state="normal")
+                            _sync_auth_ui()
+                            if auto_submit_after:
+                                _on_submit()
+                        self._dispatch_to_ui(_done_auth)
+                        return
+                except (AuthRequiredError, GitHubApiError) as exc:
+                    err_msg = str(exc)
+                    self._dispatch_to_ui(lambda m=err_msg: (
+                        state_box.__setitem__("busy", False),
+                        submit_btn.configure(state="normal"),
+                        status_var.set(self._t("report_issue.api_failed_fallback", error=m)),
+                    ))
+                    return
+                self._dispatch_to_ui(lambda: (
+                    state_box.__setitem__("busy", False),
+                    submit_btn.configure(state="normal"),
+                ))
+
+            threading.Thread(target=_worker, name="pep-github-oauth", daemon=True).start()
+
+        def _on_auth_toggle() -> None:
+            if self._issue_reporter.is_authenticated():
+                self._issue_reporter.sign_out()
+                _sync_auth_ui()
+            else:
+                _begin_oauth_flow(auto_submit_after=False)
+
+        auth_btn = self._ui["CozyCapsuleButton"](
+            auth_row,
+            text=self._t("report_issue.sign_in_btn"),
+            command=_on_auth_toggle,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=26,
+            min_width=108,
+            padx=10,
+            font_size=8,
+        )
+        auth_btn.pack(side="right")
+
+        status_lbl = tk.Label(
+            outer, textvariable=status_var, bg=p.window_bg, fg=p.accent_gold if p.is_dark else p.badge_fg,
+            font=(p.font_family, 9), anchor="w", justify="left", wraplength=600,
+        )
+        status_lbl.pack(fill="x", pady=(0, 10))
+
+        def _on_submit() -> None:
+            if state_box["busy"]:
+                return
+            prev = _refresh_preview()
+            if not bool(consent_var.get()):
+                status_var.set(self._t("report_issue.consent_required"))
+                return
+            if not self._issue_reporter.is_authenticated():
+                _begin_oauth_flow(auto_submit_after=True)
+                return
+            state_box["busy"] = True
+            submit_btn.configure(state="disabled")
+            status_var.set(self._t("report_issue.submitting"))
+            want_zip = bool(attach_zip_var.get())
+
+            def _submit_worker() -> None:
+                try:
+                    res = self.submit_issue_report(prev, consent_confirmed=True, export_zip_bundle=want_zip)
+
+                    def _ok() -> None:
+                        state_box["busy"] = False
+                        submit_btn.configure(state="normal")
+                        msg = self._t("report_issue.submit_success", number=res.issue_number or "?", url=res.issue_url)
+                        status_var.set(msg)
+                        self._status_bar_var.set(msg)
+                        self.open_external_url(res.issue_url)
+
+                    self._dispatch_to_ui(_ok)
+                except DuplicateSubmissionError as exc:
+                    url = exc.existing_url or ""
+                    self._dispatch_to_ui(lambda u=url: (
+                        state_box.__setitem__("busy", False),
+                        submit_btn.configure(state="normal"),
+                        status_var.set(self._t("report_issue.duplicate_blocked", url=u)),
+                    ))
+                except AuthRequiredError:
+                    self._dispatch_to_ui(lambda: (
+                        state_box.__setitem__("busy", False),
+                        submit_btn.configure(state="normal"),
+                        _sync_auth_ui(),
+                        _begin_oauth_flow(auto_submit_after=True),
+                    ))
+                except GitHubApiError as exc:
+                    err_txt = str(exc)
+                    self._dispatch_to_ui(lambda m=err_txt: (
+                        state_box.__setitem__("busy", False),
+                        submit_btn.configure(state="normal"),
+                        status_var.set(self._t("report_issue.api_failed_fallback", error=m)),
+                    ))
+
+            threading.Thread(target=_submit_worker, name="pep-github-submit", daemon=True).start()
+
+        def _on_fallback() -> None:
+            prev = _refresh_preview()
+            if not bool(consent_var.get()):
+                status_var.set(self._t("report_issue.consent_required"))
+                return
+            res = self.export_issue_fallback(prev, consent_confirmed=True, open_browser=True)
+            fname = res.zip_path.name if res.zip_path is not None else "report.zip"
+            msg = self._t("report_issue.fallback_success", filename=fname)
+            status_var.set(msg)
+            self._status_bar_var.set(msg)
+
+        # Action footer
+        footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x")
+
+        fallback_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("report_issue.fallback_btn"),
+            command=_on_fallback,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=152,
+            padx=12,
+        )
+        fallback_btn.pack(side="left")
+
+        close_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("report_issue.close"),
+            command=self._close_report_issue_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=84,
+            padx=12,
+        )
+        close_btn.pack(side="right", padx=(8, 0))
+
+        submit_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("report_issue.submit_btn"),
+            command=_on_submit,
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=148,
+            padx=14,
+        )
+        submit_btn.pack(side="right")
+
+        # Expose dialog handles cleanly for automated UI tests
+        dlg._cat_var = cat_var
+        dlg._summary_var = summary_var
+        dlg._consent_var = consent_var
+        dlg._attach_zip_var = attach_zip_var
+        dlg._status_var = status_var
+        dlg._preview_text = preview_text
+        dlg._refresh_preview = _refresh_preview
+        dlg._on_submit = _on_submit
+        dlg._on_fallback = _on_fallback
+
+        _sync_auth_ui()
+        _refresh_preview()
+        dlg.bind("<Escape>", lambda _e: self._close_report_issue_dialog())
+        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
+        dlg.update_idletasks()
+        dw, dh = max(650, dlg.winfo_reqwidth()), max(600, dlg.winfo_reqheight())
+        try:
+            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
+            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
+            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
+        except Exception:
+            dlg.geometry(f"{dw}x{dh}")
+        dlg.deiconify()
+        dlg.lift()
+        return dlg
+
     def _sync_update_status_visibility(self) -> None:
         divider = getattr(self, "_update_divider", None)
         use_before = False
@@ -6824,12 +7447,17 @@ class PepHudManagerWindow:
             uid = entry.get("uid")
             if isinstance(uid, str) and uid:
                 raw_name = entry.get("display_name")
+                entry_source = str(entry.get("name_source") or "").strip() or None
+                # Fail-closed: never import speculative center_nameplate_ocr text (e.g. "Lam") into profiles.
                 clean_name = (
                     raw_name.strip()
-                    if isinstance(raw_name, str) and raw_name.strip() not in {"", uid, f"UID {uid}"}
+                    if (
+                        entry_source != "center_nameplate_ocr"
+                        and isinstance(raw_name, str)
+                        and raw_name.strip() not in {"", uid, f"UID {uid}"}
+                    )
                     else None
                 )
-                entry_source = str(entry.get("name_source") or "").strip() or None
                 try:
                     stored = self.profile_store.upsert_detected(
                         uid,
@@ -6838,12 +7466,12 @@ class PepHudManagerWindow:
                         server_region=entry.get("server_region"),
                     )
                     # If profiles.sqlite3 holds a manual user_setting name while
-                    # overlay-history still shows an older OCR name, heal history
+                    # overlay-history still shows an older/OCR name, heal history
                     # so restarting Overlay/Manager never reverts the display name.
                     if (
                         getattr(stored, "name_source", None) == "user_setting"
                         and stored.label
-                        and (entry_source != "user_setting" or clean_name != stored.label)
+                        and (entry_source != "user_setting" or (raw_name or "").strip() != stored.label)
                     ):
                         try:
                             with OverlayHistory(self.history_db_path) as wh:
@@ -6941,6 +7569,24 @@ class PepHudManagerWindow:
         return clean_uid
 
     def save_selected_profile(self) -> LauncherProfile | None:
+        uid_widget = getattr(self, "_prof_uid_entry", None)
+        if uid_widget is not None:
+            try:
+                if uid_widget.entry.winfo_exists():
+                    live_uid_txt = uid_widget.entry.get()
+                    if live_uid_txt != self._prof_uid_var.get():
+                        self._prof_uid_var.set(live_uid_txt)
+            except Exception:
+                pass
+        name_widget = getattr(self, "_prof_name_entry", None)
+        if name_widget is not None:
+            try:
+                if name_widget.entry.winfo_exists():
+                    live_name_txt = name_widget.entry.get()
+                    if live_name_txt != self._prof_name_var.get():
+                        self._prof_name_var.set(live_name_txt)
+            except Exception:
+                pass
         raw_uid_field = self._prof_uid_var.get().strip()
         old_uid = self._selected_uid
         edited_uid = "" if raw_uid_field == "••••••••" else raw_uid_field
@@ -8327,12 +8973,18 @@ class PepHudManagerWindow:
         if self._overlay_running_fn():
             self._status_bar_var.set(self._t("controls.overlay_already_running"))
             return None
+        game_open = bool(self._game_running_fn())
+        self._overlay_start_without_game = not game_open
         try:
             if self._start_overlay_fn is not None:
                 pid = self._start_overlay_fn()
                 if pid is not None:
                     self._live_status_error = False
-                    self._status_bar_var.set(self._t("controls.overlay_started", pid=pid))
+                    if game_open:
+                        self._status_bar_var.set(self._t("controls.overlay_started", pid=pid))
+                    else:
+                        # Prominent red Footer status pill already shows game-not-open clearly.
+                        self._status_bar_var.set("")
                 self._refresh_status_indicators()
                 return pid
             if getattr(sys, "frozen", False):
@@ -8362,7 +9014,10 @@ class PepHudManagerWindow:
             self._overlay_proc = proc
             self._overlay_job.assign(proc)
             self._live_status_error = False
-            self._status_bar_var.set(self._t("controls.overlay_started", pid=proc.pid))
+            if game_open:
+                self._status_bar_var.set(self._t("controls.overlay_started", pid=proc.pid))
+            else:
+                self._status_bar_var.set("")
             self._refresh_status_indicators()
             return int(proc.pid)
         except OSError as exc:
@@ -8372,6 +9027,7 @@ class PepHudManagerWindow:
             return None
 
     def stop_overlay(self) -> bool:
+        self._overlay_start_without_game = False
         if self._game_running_fn is is_game_running:
             self._manual_stopped_game_pid = find_running_game_pid()
         else:
@@ -8611,14 +9267,31 @@ class PepHudManagerWindow:
         self._refresh_detected_game_language()
         attached = bool(self._game_running_fn())
         overlay_on = bool(self._overlay_running_fn())
-        state_key, dot_hex, label_key = resolve_live_status(
-            game_running=attached,
-            overlay_running=overlay_on,
-            error=self._live_status_error,
-        )
+        if attached:
+            self._overlay_start_without_game = False
+        if self._live_status_error:
+            state_key = "error"
+            dot_hex = self._palette.status_red_dot
+            pill_text = self._t("status.live_error")
+        elif attached and overlay_on:
+            state_key = "connected"
+            dot_hex = self._palette.status_green_dot
+            pill_text = self._t("status.overlay_running")
+        elif not attached and (overlay_on or self._overlay_start_without_game):
+            # User started Overlay while PetitPlanet.exe is NOT open -> prominent red alert!
+            state_key = "not_found"
+            dot_hex = self._palette.status_red_dot
+            pill_text = self._t("status.live_game_not_open")
+        elif attached and not overlay_on:
+            state_key = "waiting_overlay"
+            dot_hex = self._palette.status_amber_dot
+            pill_text = self._t("status.live_waiting_overlay")
+        else:
+            state_key = "not_found"
+            dot_hex = self._palette.status_red_dot
+            pill_text = self._t("status.live_not_found")
         self._live_status_state = state_key
         self._live_status_dot = dot_hex
-        pill_text = self._t(label_key)
         self._game_pill_var.set(pill_text)
         self._overlay_pill_var.set(self._t("status.overlay_running" if overlay_on else "status.overlay_stopped"))
         if hasattr(self, "live_status_pill"):
@@ -8890,6 +9563,7 @@ class PepHudManagerWindow:
         if cleanup_staged_update:
             self._cleanup_staged_update()
         self._close_donate_dialog()
+        self._close_report_issue_dialog()
         self._hide_main_nav_tooltip()
         self._tray_popup.close()
         for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job", "_resize_repaint_job"):
@@ -8913,6 +9587,7 @@ class PepHudManagerWindow:
             self._guard.release()
         _destroy_win32_hicons(getattr(self, "_win32_hicons", ()))
         self._win32_hicons = []
+        _uninstall_win32_frameless_chrome(self.window)
         close_manager_error_logging(self.data_dir)
         try:
             if self._owns_root:

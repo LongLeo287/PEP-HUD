@@ -2212,7 +2212,14 @@ class StatusBarRenderer:
                     tier = activity_tier_token(raw_tier)
                     if tier and type(count) is int and count > 0:
                         breakdown_counts[tier] = breakdown_counts.get(tier, 0) + count
-            breakdown = sorted(f"{rarity_label(tier)} {count}" for tier, count in breakdown_counts.items())
+            def _localized_tier_label(tier_key: str) -> str:
+                if tier_key in {"gold", "purple", "white"}:
+                    loc = i18n_t(f"tiers.{tier_key}", lang)
+                    if loc and loc != f"tiers.{tier_key}":
+                        return loc
+                return rarity_label(tier_key)
+
+            breakdown = sorted(f"{_localized_tier_label(tier)} {count}" for tier, count in breakdown_counts.items())
             return (key, label, icon, " · ".join((str(numeric_total), *breakdown)))
 
         chip_by_key = {key: (label, icon) for key, label, icon in self._CHIPS}
@@ -3173,7 +3180,10 @@ _COMPACT_COUNTER_LABELS = {
     "crop_harvest": "Cây trồng",
 }
 
-_COMMON_TIER_PREFIXES = ("xám", "thường", "grey", "gray", "common", "standard", "normal")
+_COMMON_TIER_PREFIXES = (
+    "xám", "thường", "trắng", "grey", "gray", "white", "common", "standard", "normal",
+    "weiß", "weiss", "común", "blanc", "putih", "bianco", "白", "일반", "ธรรมดา", "beyaz", "обыч",
+)
 _TIER_TOKEN_PREFIXES = (
     ("vàng rực rỡ", "vivid"),
     ("sặc sỡ", "vivid"),
@@ -3184,10 +3194,33 @@ _TIER_TOKEN_PREFIXES = (
     ("vàng", "gold"),
     ("gold", "gold"),
     ("epic", "gold"),
+    ("oro", "gold"),
+    ("or", "gold"),
+    ("ouro", "gold"),
+    ("emas", "gold"),
+    ("altın", "gold"),
+    ("altin", "gold"),
+    ("золот", "gold"),
+    ("ทอง", "gold"),
+    ("金", "gold"),
+    ("골드", "gold"),
+    ("황금", "gold"),
     ("tím", "purple"),
     ("hiếm", "purple"),
     ("purple", "purple"),
     ("rare", "purple"),
+    ("lila", "purple"),
+    ("morado", "purple"),
+    ("púrpura", "purple"),
+    ("violet", "purple"),
+    ("ungu", "purple"),
+    ("viola", "purple"),
+    ("roxo", "purple"),
+    ("mor", "purple"),
+    ("фиолет", "purple"),
+    ("ม่วง", "purple"),
+    ("紫", "purple"),
+    ("보라", "purple"),
 )
 
 
@@ -6209,6 +6242,8 @@ class DesktopOverlay:
             )
             self._save_hud_metrics()
         if rerender and (changed or self._active_app_language() != prev_effective):
+            self._activity_draw_key = None
+            self._status_draw_key = None
             self._published_snapshot = None
             self._refresh_ui_font_for_language(self._active_app_language())
             self._rerender_visible_surfaces_for_settings()
@@ -7961,9 +7996,12 @@ class DesktopOverlay:
                     stored_prof = profile_store.find_by_uid(uid)
                     if stored_prof is not None:
                         uid_server_region = stored_prof.server_region
-                        if stored_prof.label and stored_prof.label.strip() not in {f"UID {uid}", uid}:
-                            stored_label = stored_prof.label.strip()
-                            stored_user_locked = (getattr(stored_prof, "name_source", None) == "user_setting")
+                        stored_user_locked = (getattr(stored_prof, "name_source", None) == "user_setting")
+                        raw_stored = stored_prof.label.strip() if stored_prof.label else ""
+                        if stored_user_locked and raw_stored:
+                            stored_label = raw_stored
+                        elif raw_stored and raw_stored not in {f"UID {uid}", uid} and getattr(stored_prof, "name_source", None) != "center_nameplate_ocr":
+                            stored_label = raw_stored
                 except (ValueError, OSError, sqlite3.Error):
                     pass
             if history is not None:
@@ -7973,14 +8011,17 @@ class DesktopOverlay:
                     hist_user_locked = False
                     if existing_profile and existing_profile.get("display_name"):
                         candidate_name = str(existing_profile["display_name"]).strip()
-                        if candidate_name and candidate_name not in {f"UID {uid}", uid}:
+                        hist_src = str(existing_profile.get("name_source") or "").strip()
+                        hist_user_locked = (hist_src == "user_setting")
+                        if hist_user_locked and candidate_name:
                             hist_name = candidate_name
-                            hist_user_locked = (existing_profile.get("name_source") == "user_setting")
-                    # Strict manual-first priority:
+                        elif candidate_name and candidate_name not in {f"UID {uid}", uid} and hist_src != "center_nameplate_ocr":
+                            hist_name = candidate_name
+                    # Strict manual-first & fail-closed priority:
                     # 1) user_setting in profiles.sqlite3 or overlay-history.sqlite3
-                    # 2) existing non-default label in profiles.sqlite3
-                    # 3) existing non-default name in overlay-history.sqlite3
-                    # 4) live center nameplate OCR (only when no saved name exists)
+                    # 2) existing verified non-default label in profiles.sqlite3 / overlay-history.sqlite3
+                    # 3) explicit discovered_name only when no saved name exists (live center nameplate OCR
+                    #    is fail-closed and returns None so bogus words like "Lam" never arrive here).
                     if stored_user_locked and stored_label is not None:
                         mapped_name = stored_label
                     elif hist_user_locked and hist_name is not None:
@@ -8007,12 +8048,12 @@ class DesktopOverlay:
                             server_region=uid_server_region,
                         )
                     else:
-                        allow_ocr_save = not (stored_user_locked or hist_user_locked or stored_label is not None or hist_name is not None)
-                        ocr_name_to_save = clean_discovered if allow_ocr_save else None
+                        allow_discovered_save = not (stored_user_locked or hist_user_locked or stored_label is not None or hist_name is not None)
+                        name_to_save = clean_discovered if allow_discovered_save else None
                         history.record_uid_seen(
                             uid,
-                            display_name=ocr_name_to_save,
-                            name_source="center_nameplate_ocr" if ocr_name_to_save else None,
+                            display_name=name_to_save,
+                            name_source="detected_profile" if name_to_save else None,
                             seen_at=observed_at,
                             increment_session=True,
                             server_region=uid_server_region,
@@ -8023,7 +8064,7 @@ class DesktopOverlay:
                 mapped_name = stored_label if stored_label is not None else clean_discovered
             if profile_store is not None:
                 try:
-                    sync_source = "user_setting" if (stored_user_locked or (mapped_name and mapped_name != clean_discovered and history is not None and (existing_profile or {}).get("name_source") == "user_setting")) else None
+                    sync_source = "user_setting" if (stored_user_locked or (mapped_name and history is not None and (existing_profile or {}).get("name_source") == "user_setting")) else None
                     profile_store.upsert_detected(
                         uid,
                         display_name=mapped_name,
@@ -8118,44 +8159,8 @@ class DesktopOverlay:
             if mapped_name and panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
                 panel_adapter.set_local_player_name(mapped_name)
             self._sync_uid_mask()
-        elif clean_discovered and clean_discovered != getattr(self, "_active_player_name", None):
-            # Never overwrite a user-customized or already-saved profile name from OCR.
-            user_locked_name = False
-            if profile_store is not None:
-                try:
-                    st_prof = profile_store.find_by_uid(uid)
-                    if st_prof is not None and (
-                        getattr(st_prof, "name_source", None) == "user_setting"
-                        or (st_prof.label and st_prof.label.strip() not in {"", uid, f"UID {uid}"})
-                    ):
-                        user_locked_name = True
-                except (ValueError, OSError, sqlite3.Error):
-                    pass
-            if not user_locked_name and history is not None:
-                try:
-                    ex_prof = history.uid_profile(uid)
-                    if ex_prof and ex_prof.get("name_source") == "user_setting" and ex_prof.get("display_name"):
-                        user_locked_name = True
-                except sqlite3.Error:
-                    pass
-            if not user_locked_name:
-                self._active_player_name = clean_discovered
-                if history is not None:
-                    try:
-                        history.record_uid_seen(
-                            uid, display_name=clean_discovered, name_source="center_nameplate_ocr", seen_at=observed_at,
-                        )
-                    except (ValueError, sqlite3.Error):
-                        _LOG.debug("failed to update uid player mapping", exc_info=True)
-                if profile_store is not None:
-                    try:
-                        profile_store.upsert_detected(uid, display_name=clean_discovered)
-                    except (ValueError, OSError, sqlite3.Error):
-                        _LOG.debug("failed to sync mapped player name to profile store", exc_info=True)
-                panel_adapter = getattr(self, "catch_panel_adapter", None)
-                if panel_adapter is not None and callable(getattr(panel_adapter, "set_local_player_name", None)):
-                    panel_adapter.set_local_player_name(clean_discovered)
-                _LOG.info("uid_mapped_player uid=%s display_name=%r source=center_nameplate_ocr", uid, clean_discovered)
+        # Do not auto-overwrite or populate profile names from speculative
+        # center-screen nameplate OCR; manual user_setting remains authoritative.
 
     def _map_uid_from_local_event(self, event: ActivityEvent) -> None:
         """Auto-map locked UID to confirmed local actor name from an accepted local event."""
@@ -8603,7 +8608,10 @@ class DesktopOverlay:
                                 gather_burst.upgrade_latest_quantity(upgraded_ev.canonical_id, qty_delta)
                             self._publish_notification(notification_from_event(upgraded_ev))
                             accepted_new_activity = True
-                            self._sync_detected_game_language()
+                            self._sync_detected_game_language(
+                                preferred_recognizer=getattr(self, "activity_banner_recognizer", None),
+                                source="banner_gather",
+                            )
                         state = "result"
                         continue
                     event = replace(recognized_gather[idx], banner_id=new_gather_by_idx[idx])
@@ -8634,7 +8642,10 @@ class DesktopOverlay:
                             self._catch_retention.record(upgraded)
                             self._publish_notification(notification_from_event(upgraded))
                             accepted_new_activity = True
-                            self._sync_detected_game_language()
+                            self._sync_detected_game_language(
+                                preferred_recognizer=getattr(self, "catch_panel_recognizer", None),
+                                source="banner_fauna",
+                            )
                         state = "result"
                         continue
                     restored_fence = (
