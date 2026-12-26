@@ -357,6 +357,7 @@ class OverlaySettings:
     status_auto_hide_seconds: int = DEFAULT_STATUS_AUTO_HIDE_SECONDS
     show_farm_rate_on_status: bool = False
     show_farm_goal_button: bool = False
+    farm_dock_hint_seen: bool = False
     farm_timer_side: str = DEFAULT_FARM_TIMER_SIDE
     farm_goals: dict[str, dict[str, int | bool]] = field(default_factory=default_farm_goals)
     session_goal_enabled: bool = False
@@ -416,6 +417,7 @@ class OverlaySettings:
             status_auto_hide_seconds=normalize_status_auto_hide_seconds(self.status_auto_hide_seconds),
             show_farm_rate_on_status=bool(self.show_farm_rate_on_status),
             show_farm_goal_button=bool(self.show_farm_goal_button),
+            farm_dock_hint_seen=bool(self.farm_dock_hint_seen),
             farm_timer_side=normalize_farm_timer_side(self.farm_timer_side),
             farm_goals=normalize_farm_goals(self.farm_goals),
             session_goal_enabled=bool(self.session_goal_enabled),
@@ -491,6 +493,7 @@ class OverlaySettings:
             ),
             show_farm_rate_on_status=value.get("show_farm_rate_on_status", default.show_farm_rate_on_status) is True,
             show_farm_goal_button=value.get("show_farm_goal_button", default.show_farm_goal_button) is True,
+            farm_dock_hint_seen=value.get("farm_dock_hint_seen", default.farm_dock_hint_seen) is True,
             farm_timer_side=normalize_farm_timer_side(value.get("farm_timer_side", default.farm_timer_side)),
             farm_goals=normalized_goals,
             session_goal_enabled=effective_goal_enabled,
@@ -536,6 +539,7 @@ class OverlaySettings:
             "status_auto_hide_seconds": settings.status_auto_hide_seconds,
             "show_farm_rate_on_status": settings.show_farm_rate_on_status,
             "show_farm_goal_button": settings.show_farm_goal_button,
+            "farm_dock_hint_seen": settings.farm_dock_hint_seen,
             "farm_timer_side": settings.farm_timer_side,
             "farm_goals": {
                 cat: {"enabled": bool(entry["enabled"]), "target": int(entry["target"])}
@@ -700,6 +704,7 @@ class OverlaySettingsStore:
         *,
         screen_width: int | None = None,
         screen_height: int | None = None,
+        _allow_clear_hint_seen: bool = False,
     ) -> OverlaySettings:
         normalized = settings.clamped(screen_width=screen_width, screen_height=screen_height)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -710,6 +715,16 @@ class OverlaySettingsStore:
                 prev_bytes = self.path.read_bytes()
                 prev_raw = json.loads(prev_bytes.decode("utf-8"))
                 migrate_settings_mapping(prev_raw)
+                # Preserve the one-time dock hint acknowledgement across concurrent
+                # writers (e.g. ManagerWindow saving stale in-memory settings after
+                # DesktopOverlay already persisted farm_dock_hint_seen=True).
+                if (
+                    not _allow_clear_hint_seen
+                    and not normalized.farm_dock_hint_seen
+                    and isinstance(prev_raw, dict)
+                    and prev_raw.get("farm_dock_hint_seen") is True
+                ):
+                    normalized = replace(normalized, farm_dock_hint_seen=True)
                 _atomic_write_bytes(self.backup_path, prev_bytes)
             except (OSError, ValueError, TypeError, json.JSONDecodeError):
                 pass
@@ -725,7 +740,7 @@ class OverlaySettingsStore:
         return normalized
 
     def reset(self) -> OverlaySettings:
-        return self.save(self.settings_type())
+        return self.save(self.settings_type(), _allow_clear_hint_seen=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1013,6 +1028,7 @@ class OverlaySettingsWindow:
             status_auto_hide_seconds=self.settings.status_auto_hide_seconds,
             show_farm_rate_on_status=self.settings.show_farm_rate_on_status,
             show_farm_goal_button=self.settings.show_farm_goal_button,
+            farm_dock_hint_seen=self.settings.farm_dock_hint_seen,
             farm_timer_side=self.settings.farm_timer_side,
             farm_goals=self.settings.farm_goals,
             session_goal_enabled=self.settings.session_goal_enabled,

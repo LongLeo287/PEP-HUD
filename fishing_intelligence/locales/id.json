@@ -1533,6 +1533,10 @@
     "count_unit": {
       "value": "{count}",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Tahan Alt + klik ikon untuk buka",
+      "origin": "app_ui"
     }
   },
   "report_issue": {

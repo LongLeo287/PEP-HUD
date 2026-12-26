@@ -1532,6 +1532,10 @@
     "count_unit": {
       "value": "{count}",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Удерживайте Alt + клик по значку",
+      "origin": "app_ui"
     }
   },
   "report_issue": {

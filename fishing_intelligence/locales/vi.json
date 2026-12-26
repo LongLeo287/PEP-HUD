@@ -1482,6 +1482,10 @@
     "count_unit": {
       "value": "{count} con",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Giữ Alt + click biểu tượng để mở",
+      "origin": "app_ui"
     }
   },
   "report_issue": {
