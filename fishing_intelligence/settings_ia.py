@@ -88,6 +88,17 @@ SETTINGS_SECTIONS: tuple[SettingsSectionSpec, ...] = (
             "settings.theme_dark",
             "settings.theme_light",
             "settings.theme_system",
+        ),
+        fallback_keywords=("language", "locale", "theme", "dark", "light", "system"),
+    ),
+    SettingsSectionSpec(
+        key="hud_overlay",
+        group="overlay",
+        icon="entity:icon:wood:30104",
+        title_key="settings.nav_hud_overlay",
+        subtitle_key="settings.subtitle_hud_overlay",
+        search_keys=(
+            "settings.section_hud_overlay",
             "settings.opacity",
             "settings.opacity_hint",
             "settings.exclude_from_capture",
@@ -96,16 +107,6 @@ SETTINGS_SECTIONS: tuple[SettingsSectionSpec, ...] = (
             "settings.streamer_mode_hint",
             "settings.status_auto_hide",
             "settings.status_auto_hide_hint",
-        ),
-        fallback_keywords=("language", "theme", "dark", "light", "opacity", "obs", "streamer", "privacy", "idle", "auto-hide"),
-    ),
-    SettingsSectionSpec(
-        key="row3",
-        group="overlay",
-        icon="entity:icon:wood:30104",
-        title_key="settings.nav_row3",
-        subtitle_key="settings.subtitle_row3",
-        search_keys=(
             "settings.show_row3",
             "settings.row3_hint",
             "settings.row3_auto_hide",
@@ -121,7 +122,10 @@ SETTINGS_SECTIONS: tuple[SettingsSectionSpec, ...] = (
             "gather.weed",
             "gather.crop",
         ),
-        fallback_keywords=("row 3", "gather", "wood", "ore", "coral", "shell", "mushroom", "crop", "auto-hide"),
+        fallback_keywords=(
+            "hud", "overlay", "opacity", "obs", "streamer", "privacy", "idle", "auto-hide",
+            "row 3", "gather", "wood", "ore", "coral", "shell", "mushroom", "crop",
+        ),
     ),
     SettingsSectionSpec(
         key="farm_goal",

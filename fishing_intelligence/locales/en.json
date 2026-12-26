@@ -1251,7 +1251,7 @@
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Configure app language, in-game HUD language sync, theme, opacity, and privacy.",
+      "value": "Configure app language, in-game HUD language sync, and light/dark theme.",
       "origin": "app_ui"
     },
     "subtitle_row3": {
@@ -1432,6 +1432,18 @@
     },
     "diagnostics_reset_onboarding_done": {
       "value": "First-run wizard marker reset. It will show on next launch.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD & Overlay",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Display & Privacy",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Configure opacity, privacy, Status Bar auto-collapse, and Row 3 (10 gather groups).",
       "origin": "app_ui"
     }
   },

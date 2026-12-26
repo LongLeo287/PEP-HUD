@@ -1222,7 +1222,7 @@
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Tùy chỉnh ngôn ngữ ứng dụng, đồng bộ ngôn ngữ game, giao diện, độ mờ và quyền riêng tư.",
+      "value": "Tùy chỉnh ngôn ngữ ứng dụng, đồng bộ ngôn ngữ trong game và giao diện sáng/tối.",
       "origin": "app_ui"
     },
     "subtitle_row3": {
@@ -1403,6 +1403,18 @@
     },
     "diagnostics_reset_onboarding_done": {
       "value": "Đã đặt lại dấu hiệu thiết lập lần đầu. Màn hình sẽ hiện lại khi mở ứng dụng lần tới.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD & Overlay",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Hiển thị & Quyền riêng tư",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Tùy chỉnh độ mờ, chế độ riêng tư, tự động thu gọn Status Bar và Hàng 3 (10 nhóm phần nhặt).",
       "origin": "app_ui"
     }
   },
