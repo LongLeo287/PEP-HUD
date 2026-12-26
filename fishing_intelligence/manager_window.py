@@ -2687,6 +2687,7 @@ def _build_ui_primitives(tk_mod):
             placeholder: str = "",
             width: int = 20,
             height: int = 34,
+            pixel_width: int | None = None,
         ) -> None:
             self._var = textvariable
             self._palette = palette
@@ -2695,12 +2696,21 @@ def _build_ui_primitives(tk_mod):
             self._placeholder = placeholder
             self._focused = False
             self._showing_placeholder = False
+            self._syncing_var = False
             self._height = height
             self._bg_photo = None
             self._last_size: tuple[int, int] = (0, 0)
             self._pil_redraw_job: str | None = None
+            self._var_trace_id: str | None = None
             outer_bg = parent_bg or palette.card_bg
-            super().__init__(master, bg=outer_bg, height=height, bd=0, highlightthickness=0)
+            outer_px_w = (
+                max(56, int(pixel_width))
+                if pixel_width is not None
+                else max(76, int(width) * 8 + 24)
+            )
+            super().__init__(
+                master, bg=outer_bg, width=outer_px_w, height=height, bd=0, highlightthickness=0,
+            )
             self.pack_propagate(False)
             self._canvas = tk_mod.Canvas(self, bg=outer_bg, height=height, bd=0, highlightthickness=0)
             self._canvas.place(x=0, y=0, relwidth=1.0, relheight=1.0)
@@ -2722,16 +2732,28 @@ def _build_ui_primitives(tk_mod):
                 font=(palette.font_family, 9),
                 state="readonly" if readonly else "normal",
             )
-            self.entry.pack(fill="both", expand=True, padx=10, pady=6)
+            self.entry.pack(fill="both", expand=True, padx=10, pady=5)
             tk_mod.Misc.lower(self._canvas)
             self.bind("<Configure>", self._on_configure)
             self.bind("<Destroy>", self._on_destroy)
+            self.bind("<Button-1>", self._focus_entry)
+            self._canvas.bind("<Button-1>", self._focus_entry)
             self.entry.bind("<FocusIn>", self._on_focus_in)
             self.entry.bind("<FocusOut>", self._on_focus_out)
             if placeholder and not readonly:
                 self.entry.bind("<KeyRelease>", self._sync_var_from_entry)
+                self.entry.bind("<<Paste>>", lambda _e: self.after_idle(self._sync_var_from_entry))
+                self.entry.bind("<<Cut>>", lambda _e: self.after_idle(self._sync_var_from_entry))
+                self._var_trace_id = self._var.trace_add("write", self._on_var_external_write)
                 self._sync_entry_from_var()
             self._redraw(allow_pil=True)
+
+        def _focus_entry(self, _e=None) -> None:
+            if not self._readonly:
+                try:
+                    self.entry.focus_set()
+                except Exception:
+                    pass
 
         def _cancel_pil_redraw(self) -> None:
             job = self._pil_redraw_job
@@ -2744,6 +2766,37 @@ def _build_ui_primitives(tk_mod):
 
         def _on_destroy(self, _e=None) -> None:
             self._cancel_pil_redraw()
+            if self._var_trace_id is not None:
+                try:
+                    self._var.trace_remove("write", self._var_trace_id)
+                except Exception:
+                    pass
+                self._var_trace_id = None
+
+        def _on_var_external_write(self, *_args) -> None:
+            if self._syncing_var or not self._placeholder or self._readonly:
+                return
+            try:
+                if not self.winfo_exists():
+                    return
+                val = self._var.get()
+                cur = "" if self._showing_placeholder else self.entry.get()
+                if val != cur:
+                    self._sync_entry_from_var()
+            except Exception:
+                pass
+
+        def sync_to_var(self) -> str:
+            """Flush live Entry text into its backing StringVar and return the value."""
+            if self._placeholder and not self._readonly:
+                if not self._showing_placeholder:
+                    self._sync_var_from_entry()
+                return str(self._var.get())
+            return str(self._var.get())
+
+        def get_text(self) -> str:
+            """Return current live user text (never placeholder text)."""
+            return self.sync_to_var()
 
         def _on_configure(self, event) -> None:
             actual_w = int(getattr(event, "width", 0)) or int(self.winfo_width())
@@ -2788,7 +2841,11 @@ def _build_ui_primitives(tk_mod):
 
         def _sync_var_from_entry(self, _e=None) -> None:
             if not self._showing_placeholder:
-                self._var.set(self.entry.get())
+                self._syncing_var = True
+                try:
+                    self._var.set(self.entry.get())
+                finally:
+                    self._syncing_var = False
 
         def _on_focus_in(self, _e=None) -> None:
             self._focused = True
@@ -2802,7 +2859,11 @@ def _build_ui_primitives(tk_mod):
             self._focused = False
             if self._placeholder and not self._readonly:
                 cur = self.entry.get()
-                self._var.set(cur)
+                self._syncing_var = True
+                try:
+                    self._var.set(cur)
+                finally:
+                    self._syncing_var = False
                 if not cur:
                     self._showing_placeholder = True
                     self.entry.configure(fg=self._palette.muted)
@@ -3139,15 +3200,35 @@ def _build_ui_primitives(tk_mod):
 
             items_frame.update_idletasks()
             scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
+            pop._is_dropdown_popup = True
+            pop._dropdown_scroll_canvas = scroll_canvas
+            pop._dropdown_scrollable = len(self._values) > visible
             if len(self._values) > visible:
-                scroll_canvas.bind(
-                    "<MouseWheel>",
-                    lambda e: scroll_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
-                )
-                items_frame.bind(
-                    "<MouseWheel>",
-                    lambda e: scroll_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
-                )
+                _popup_accum = [0.0]
+
+                def _on_popup_wheel(e, _c=scroll_canvas, _acc=_popup_accum):
+                    try:
+                        d = int(getattr(e, "delta", 0))
+                    except (TypeError, ValueError):
+                        d = 0
+                    if d == 0:
+                        rn = getattr(e, "num", None)
+                        d = 120 if rn in (4, "4") else (-120 if rn in (5, "5") else 0)
+                    if d == 0:
+                        return "break"
+                    if _acc[0] * d > 0:
+                        _acc[0] = 0.0
+                    _acc[0] += -d / 40.0
+                    steps = int(_acc[0])
+                    if steps != 0:
+                        _acc[0] -= steps
+                        _c.yview_scroll(steps, "units")
+                    return "break"
+
+                for _w in (pop, scroll_canvas, items_frame, *items_frame.winfo_children()):
+                    _w.bind("<MouseWheel>", _on_popup_wheel, add="+")
+                    _w.bind("<Button-4>", _on_popup_wheel, add="+")
+                    _w.bind("<Button-5>", _on_popup_wheel, add="+")
 
             rx = self.winfo_rootx()
             ry = self.winfo_rooty() + self.winfo_height() + 3
@@ -3202,10 +3283,12 @@ def _build_ui_primitives(tk_mod):
             parent_bg: str | None = None,
             width: int = 260,
             height: int = 26,
+            step: float = 1.0,
         ) -> None:
             self._var = variable
             self._from = float(from_)
             self._to = float(to)
+            self._step = max(1.0, float(step))
             self._command = command
             self._palette = palette
             self._parent_bg = parent_bg
@@ -3227,10 +3310,11 @@ def _build_ui_primitives(tk_mod):
             self.bind("<ButtonRelease-1>", self._on_release)
             self.bind("<FocusIn>", lambda _e: self._set_focus(True))
             self.bind("<FocusOut>", lambda _e: self._set_focus(False))
-            self.bind("<Left>", lambda _e: self._step_by(-5.0))
-            self.bind("<Down>", lambda _e: self._step_by(-5.0))
-            self.bind("<Right>", lambda _e: self._step_by(5.0))
-            self.bind("<Up>", lambda _e: self._step_by(5.0))
+            key_step = self._step if self._step > 1.0 else 5.0
+            self.bind("<Left>", lambda _e, s=key_step: self._step_by(-s))
+            self.bind("<Down>", lambda _e, s=key_step: self._step_by(-s))
+            self.bind("<Right>", lambda _e, s=key_step: self._step_by(s))
+            self.bind("<Up>", lambda _e, s=key_step: self._step_by(s))
             self.bind("<Home>", lambda _e: self._set_exact(self._from))
             self.bind("<End>", lambda _e: self._set_exact(self._to))
             self.bind("<Configure>", self._on_configure)
@@ -3266,9 +3350,21 @@ def _build_ui_primitives(tk_mod):
             self._focused = val
             self._redraw()
 
+        def _snap(self, value: float) -> float:
+            clamped = max(self._from, min(self._to, float(value)))
+            if self._step > 1.0:
+                snapped = self._from + round((clamped - self._from) / self._step) * self._step
+                return float(round(max(self._from, min(self._to, snapped))))
+            return float(round(clamped))
+
+        def _write_var(self, value: float) -> None:
+            if isinstance(self._var, tk_mod.IntVar):
+                self._var.set(int(round(value)))
+            else:
+                self._var.set(float(value))
+
         def _set_exact(self, value: float) -> str:
-            clamped = round(max(self._from, min(self._to, float(value))))
-            self._var.set(float(clamped))
+            self._write_var(self._snap(value))
             if self._command is not None:
                 self._command()
             return "break"
@@ -3282,8 +3378,8 @@ def _build_ui_primitives(tk_mod):
             pad = 12.0
             span = max(1.0, w - 2 * pad)
             ratio = max(0.0, min(1.0, (x - pad) / span))
-            val = round(self._from + ratio * (self._to - self._from))
-            self._var.set(float(val))
+            val = self._snap(self._from + ratio * (self._to - self._from))
+            self._write_var(val)
             if self._command is not None:
                 self._command()
 
@@ -4469,6 +4565,9 @@ class PepHudManagerWindow:
 
         self._themed_cards: list[Any] = []
         self._themed_controls: list[Any] = []
+        self._scrollable_canvases: dict[Any, tuple[Any, int]] = {}
+        self._scrollbar_targets: dict[Any, Any] = {}
+        self._wheel_accum: dict[int, float] = {}
         self._settings_nav_rows: dict[str, tuple[Any, Any, Any, Any]] = {}
         self._settings_nav_labels: dict[str, str] = {}
         self._settings_nav_group_headers: dict[str, Any] = {}
@@ -4701,11 +4800,23 @@ class PepHudManagerWindow:
         self._container = tk.Frame(self._main_column, bg=p.window_bg, bd=0, highlightthickness=0)
         self._container.pack(side="top", fill="both", expand=True, padx=18, pady=(14, 12))
 
+        def _on_main_tab_changed(_idx: int) -> None:
+            self._refresh_main_nav_styles()
+            if _idx == 2:
+                self._refresh_settings_scrollregion(reset_top=False)
+            elif _idx == 3:
+                self._refresh_canvas_scrollregion(
+                    getattr(self, "_orders_scroll_canvas", None),
+                    getattr(self, "_orders_body", None),
+                    getattr(self, "_orders_canvas_win", None),
+                    reset_top=False,
+                )
+
         # Keep the existing notebook API for internal navigation and tests, but
         # hide its horizontal tab strip; the edge-to-edge rail is the single main nav.
         self.notebook = self._ui["SegmentedTabBar"](
             self._container, palette=p, parent_bg=p.window_bg,
-            on_change=lambda _idx: self._refresh_main_nav_styles(),
+            on_change=_on_main_tab_changed,
         )
         self.notebook._bar_host.pack_forget()
         self.notebook.pack(side="left", fill="both", expand=True)
@@ -5042,6 +5153,7 @@ class PepHudManagerWindow:
         p_scroll = ttk.Scrollbar(table_wrap, orient="vertical", command=self.profiles_tree.yview, style="PEP.Vertical.TScrollbar")
         p_scroll.pack(side="right", fill="y")
         self.profiles_tree.configure(yscrollcommand=p_scroll.set)
+        self._scrollbar_targets[p_scroll] = self.profiles_tree
 
     def _is_streamer_mode(self) -> bool:
         var = getattr(self, "_streamer_mode_var", None)
@@ -5186,6 +5298,7 @@ class PepHudManagerWindow:
         h_scroll = ttk.Scrollbar(sess_wrap, orient="vertical", command=self.history_tree.yview, style="PEP.Vertical.TScrollbar")
         h_scroll.pack(side="right", fill="y")
         self.history_tree.configure(yscrollcommand=h_scroll.set)
+        self._scrollbar_targets[h_scroll] = self.history_tree
 
         # Card 2: Redesigned Selected Session Detail (KPI Strip + Filter/Sort Bar + Localized Table)
         detail_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=12, pady=10)
@@ -5305,6 +5418,7 @@ class PepHudManagerWindow:
         i_scroll = ttk.Scrollbar(items_wrap, orient="vertical", command=self.items_tree.yview, style="PEP.Vertical.TScrollbar")
         i_scroll.pack(side="right", fill="y")
         self.items_tree.configure(yscrollcommand=i_scroll.set)
+        self._scrollbar_targets[i_scroll] = self.items_tree
 
     # ------------------------------------------------------------------
     # Tab 4 — Orders (Standalone Product-Management 3-Block Layout)
@@ -5416,16 +5530,18 @@ class PepHudManagerWindow:
         self._orders_canvas_win = self._orders_scroll_canvas.create_window(
             (0, 0), window=self._orders_body, anchor="nw",
         )
+        self._scrollable_canvases[self._orders_scroll_canvas] = (self._orders_body, self._orders_canvas_win)
+        self._scrollbar_targets[o_scroll] = self._orders_scroll_canvas
         self._orders_body.bind(
             "<Configure>",
-            lambda _e: self._orders_scroll_canvas.configure(
-                scrollregion=self._orders_scroll_canvas.bbox("all")
+            lambda _e: self._refresh_canvas_scrollregion(
+                self._orders_scroll_canvas, self._orders_body, self._orders_canvas_win, reset_top=False,
             ),
         )
         self._orders_scroll_canvas.bind(
             "<Configure>",
-            lambda e: self._orders_scroll_canvas.itemconfigure(
-                self._orders_canvas_win, width=max(320, int(getattr(e, "width", 640)))
+            lambda _e: self._refresh_canvas_scrollregion(
+                self._orders_scroll_canvas, self._orders_body, self._orders_canvas_win, reset_top=False,
             ),
         )
 
@@ -5563,6 +5679,7 @@ class PepHudManagerWindow:
         )
         oh_scroll.pack(side="right", fill="y")
         self.orders_history_tree.configure(yscrollcommand=oh_scroll.set)
+        self._scrollbar_targets[oh_scroll] = self.orders_history_tree
 
     def _on_orders_overlay_toggle_changed(self) -> None:
         if self._suppress_settings_events:
@@ -5636,6 +5753,8 @@ class PepHudManagerWindow:
             locale=self.language,
             edit_order=None,
             on_saved=self._on_orders_mutated,
+            ico_path=self._branding_ico,
+            logo_path=self._branding_logo,
         )
         self._orders_form_dialog = dlg
         if show:
@@ -5657,6 +5776,8 @@ class PepHudManagerWindow:
             locale=self.language,
             edit_order=order,
             on_saved=self._on_orders_mutated,
+            ico_path=self._branding_ico,
+            logo_path=self._branding_logo,
         )
         self._orders_form_dialog = dlg
         if show:
@@ -5780,6 +5901,7 @@ class PepHudManagerWindow:
         self._render_orders_queue_rows()
         self._render_orders_daily_strip()
         self._refresh_orders_history_table()
+        self._refresh_orders_scrollregion(reset_top=False)
 
     def _render_orders_active_card(self) -> None:
         tk = self._tk
@@ -6618,6 +6740,11 @@ class PepHudManagerWindow:
         self._settings_window_id = self._settings_right_canvas.create_window(
             (0, 0), window=self._settings_right_host, anchor="nw",
         )
+        self._scrollable_canvases[self._settings_right_canvas] = (
+            self._settings_right_host,
+            self._settings_window_id,
+        )
+        self._scrollbar_targets[settings_scroll] = self._settings_right_canvas
         self._settings_right_host.bind(
             "<Configure>",
             lambda _e: self._refresh_settings_scrollregion(reset_top=False),
@@ -6630,9 +6757,17 @@ class PepHudManagerWindow:
 
         if not getattr(self, "_settings_wheel_bound", False):
             try:
-                self.window.bind("<MouseWheel>", self._on_settings_mousewheel, add="+")
-                self.window.bind("<Button-4>", self._on_settings_mousewheel, add="+")
-                self.window.bind("<Button-5>", self._on_settings_mousewheel, add="+")
+                self._global_wheel_bind_id = self.window.bind_all(
+                    "<MouseWheel>", self._on_global_mousewheel, add="+",
+                )
+                self._global_b4_bind_id = self.window.bind_all(
+                    "<Button-4>", self._on_global_mousewheel, add="+",
+                )
+                self._global_b5_bind_id = self.window.bind_all(
+                    "<Button-5>", self._on_global_mousewheel, add="+",
+                )
+                self.window.bind("<Prior>", lambda _e: self._on_page_scroll(-1), add="+")
+                self.window.bind("<Next>", lambda _e: self._on_page_scroll(1), add="+")
                 self._settings_wheel_bound = True
             except Exception:
                 pass
@@ -6663,22 +6798,29 @@ class PepHudManagerWindow:
         except Exception:
             return False
 
-    def _refresh_settings_scrollregion(self, *, reset_top: bool = False) -> None:
-        """Anchor the Settings viewport at (0, 0), size scrollregion accurately, and clamp yview."""
-        canvas = getattr(self, "_settings_right_canvas", None)
-        host = getattr(self, "_settings_right_host", None)
-        win_id = getattr(self, "_settings_window_id", None)
+    def _refresh_canvas_scrollregion(
+        self,
+        canvas: Any,
+        host: Any,
+        win_id: Any,
+        *,
+        reset_top: bool = False,
+    ) -> None:
+        """Anchor a scrollable Canvas host at (0, 0), sync scrollregion >= viewport, and clamp yview."""
         if canvas is None or host is None or win_id is None:
             return
         try:
             if not canvas.winfo_exists() or not host.winfo_exists():
                 return
+            canvas.update_idletasks()
             view_w = max(1, int(canvas.winfo_width()))
             view_h = max(1, int(canvas.winfo_height()))
             canvas.coords(win_id, 0, 0)
             if view_w > 1:
                 canvas.itemconfigure(win_id, width=view_w)
             host.update_idletasks()
+            view_w = max(view_w, int(canvas.winfo_width()))
+            view_h = max(view_h, int(canvas.winfo_height()))
             content_h = max(1, int(host.winfo_reqheight()))
             scroll_h = max(content_h, view_h)
             canvas.configure(scrollregion=(0, 0, view_w, scroll_h))
@@ -6693,6 +6835,24 @@ class PepHudManagerWindow:
         except Exception:
             pass
 
+    def _refresh_settings_scrollregion(self, *, reset_top: bool = False) -> None:
+        """Anchor the Settings viewport at (0, 0), size scrollregion accurately, and clamp yview."""
+        self._refresh_canvas_scrollregion(
+            getattr(self, "_settings_right_canvas", None),
+            getattr(self, "_settings_right_host", None),
+            getattr(self, "_settings_window_id", None),
+            reset_top=reset_top,
+        )
+
+    def _refresh_orders_scrollregion(self, *, reset_top: bool = False) -> None:
+        """Anchor the Orders viewport at (0, 0), size scrollregion accurately, and clamp yview."""
+        self._refresh_canvas_scrollregion(
+            getattr(self, "_orders_scroll_canvas", None),
+            getattr(self, "_orders_body", None),
+            getattr(self, "_orders_canvas_win", None),
+            reset_top=reset_top,
+        )
+
     def _widget_is_descendant(self, widget: Any, ancestor: Any) -> bool:
         if widget is None or ancestor is None:
             return False
@@ -6705,74 +6865,233 @@ class PepHudManagerWindow:
             cur = getattr(cur, "master", None)
         return False
 
-    def _on_settings_mousewheel(self, event=None) -> str | None:
-        """Route mouse-wheel events from any descendant inside the Settings viewport."""
-        if event is None or self._closed or self._hidden_to_tray:
-            return None
-        if not self._is_settings_tab_active():
-            return None
-        canvas = getattr(self, "_settings_right_canvas", None)
-        host = getattr(self, "_settings_right_host", None)
-        right_view = getattr(self, "_settings_right_view", None)
-        if canvas is None or host is None or right_view is None:
-            return None
+    @staticmethod
+    def _parse_wheel_delta(event: Any) -> float:
+        """Safely extract signed wheel delta (120 = 1 notch up, -120 = 1 notch down).
+
+        Handles real Tk events where ``event.num`` is ``'??'`` on Windows as well
+        as fractional precision-touchpad deltas (``abs(delta) < 120``) and X11
+        ``Button-4`` / ``Button-5`` events.
+        """
+        raw_delta = getattr(event, "delta", 0)
         try:
-            if not canvas.winfo_exists() or not right_view.winfo_exists():
+            delta_val = int(raw_delta)
+        except (TypeError, ValueError):
+            delta_val = 0
+        if delta_val != 0:
+            return float(delta_val)
+        raw_num = getattr(event, "num", None)
+        if raw_num in (4, "4"):
+            return 120.0
+        if raw_num in (5, "5"):
+            return -120.0
+        return 0.0
+
+    @staticmethod
+    def _hit_test_widget_at(widget: Any, x_root: int, y_root: int) -> Any:
+        """Recursively find the deepest mapped widget whose screen rect contains (x_root, y_root)."""
+        try:
+            if not widget.winfo_exists() or not widget.winfo_ismapped():
                 return None
-            src_widget = getattr(event, "widget", None)
-            if src_widget is not None:
-                # Never hijack scrolling inside open dropdown popups or independent dialogs.
-                try:
-                    if src_widget.winfo_toplevel() != self.window:
-                        return None
-                except Exception:
-                    return None
-                # Let dedicated scrollable text/list/tree widgets (e.g. Error Log) scroll themselves.
-                w_cls = str(src_widget.winfo_class() or "")
-                if w_cls in ("Text", "Listbox", "Treeview", "TCombobox"):
-                    return None
-
-            in_viewport = self._widget_is_descendant(src_widget, right_view)
-            if not in_viewport:
-                x_root = getattr(event, "x_root", None)
-                y_root = getattr(event, "y_root", None)
-                if isinstance(x_root, (int, float)) and isinstance(y_root, (int, float)):
-                    vx = int(right_view.winfo_rootx())
-                    vy = int(right_view.winfo_rooty())
-                    vw = int(right_view.winfo_width())
-                    vh = int(right_view.winfo_height())
-                    in_viewport = (vx <= x_root <= vx + vw) and (vy <= y_root <= vy + vh)
-            if not in_viewport:
+            wx = int(widget.winfo_rootx())
+            wy = int(widget.winfo_rooty())
+            ww = int(widget.winfo_width())
+            wh = int(widget.winfo_height())
+            if ww <= 0 or wh <= 0 or not (wx <= x_root < wx + ww and wy <= y_root < wy + wh):
                 return None
-
-            self._refresh_settings_scrollregion(reset_top=False)
-            content_h = max(1, int(host.winfo_reqheight()))
-            view_h = max(1, int(canvas.winfo_height()))
-            if content_h <= view_h:
-                canvas.yview_moveto(0.0)
-                return "break"
-
-            delta = int(getattr(event, "delta", 0) or 0)
-            num = int(getattr(event, "num", 0) or 0)
-            if delta != 0:
-                notches = -delta / 120.0
-                if abs(notches) < 0.25:
-                    notches = -0.25 if delta > 0 else 0.25
-            elif num == 4:
-                notches = -1.0
-            elif num == 5:
-                notches = 1.0
-            else:
-                return None
-
-            step_px = notches * 52.0
-            cur_top_px = float(canvas.yview()[0]) * float(content_h)
-            max_top_px = max(0.0, float(content_h - view_h))
-            new_top_px = max(0.0, min(max_top_px, cur_top_px + step_px))
-            canvas.yview_moveto(new_top_px / float(content_h))
-            return "break"
         except Exception:
             return None
+        try:
+            children = list(widget.winfo_children())
+        except Exception:
+            children = []
+        for child in reversed(children):
+            try:
+                if str(child.winfo_class() or "") == "Toplevel":
+                    continue
+            except Exception:
+                continue
+            hit = PepHudManagerWindow._hit_test_widget_at(child, x_root, y_root)
+            if hit is not None:
+                return hit
+        return widget
+
+    def _hit_test_app_windows(self, x_root: int, y_root: int) -> Any:
+        """Hit-test open popups/dialogs first, then the main window at screen coordinates."""
+        try:
+            children = list(self.window.winfo_children())
+        except Exception:
+            children = []
+        # Check open dropdown popups & modal dialogs first (they float above main window).
+        for child in reversed(children):
+            try:
+                if str(child.winfo_class() or "") != "Toplevel":
+                    continue
+                if not child.winfo_exists() or not child.winfo_ismapped():
+                    continue
+            except Exception:
+                continue
+            hit = self._hit_test_widget_at(child, x_root, y_root)
+            if hit is not None:
+                return hit
+        try:
+            hit = self.window.winfo_containing(x_root, y_root)
+            if hit is not None:
+                return hit
+        except Exception:
+            pass
+        return self._hit_test_widget_at(self.window, x_root, y_root)
+
+    def _resolve_wheel_target_widget(self, event: Any) -> Any:
+        """Find the deepest widget directly under the mouse cursor (independent of keyboard focus)."""
+        # 1) Prefer event.x_root/y_root when valid integers (set from Win32 WM_MOUSEWHEEL lParam)
+        rx = getattr(event, "x_root", None)
+        ry = getattr(event, "y_root", None)
+        has_event_coords = False
+        try:
+            if rx is not None and ry is not None:
+                rx_i = int(rx)
+                ry_i = int(ry)
+                if rx_i > -32000 and ry_i > -32000:
+                    has_event_coords = True
+                    hit = self._hit_test_app_windows(rx_i, ry_i)
+                    if hit is not None:
+                        return hit
+        except Exception:
+            pass
+        if has_event_coords:
+            # Explicit screen coords were outside all our Tk windows; do not hijack unrelated scrolls.
+            return None
+        # 2) Synthetic event without screen coords: honor explicit event.widget first.
+        ev_widget = getattr(event, "widget", None)
+        if ev_widget is not None:
+            return ev_widget
+        # 3) Fallback to live pointer screen coordinates.
+        try:
+            px, py = self.window.winfo_pointerxy()
+            if isinstance(px, int) and isinstance(py, int) and px > -32000 and py > -32000:
+                return self._hit_test_app_windows(px, py)
+        except Exception:
+            pass
+        return None
+
+    def _scroll_canvas_by_delta(self, canvas: Any, host: Any, win_id: Any, delta: float) -> bool:
+        """Scroll a registered Canvas smoothly by pixel delta, clamping strictly inside [0, max]."""
+        self._refresh_canvas_scrollregion(canvas, host, win_id, reset_top=False)
+        content_h = max(1, int(host.winfo_reqheight()))
+        view_h = max(1, int(canvas.winfo_height()))
+        if content_h <= view_h:
+            canvas.yview_moveto(0.0)
+            return True
+        step_px = -(float(delta) / 120.0) * 52.0
+        cur_top_px = float(canvas.yview()[0]) * float(content_h)
+        max_top_px = max(0.0, float(content_h - view_h))
+        new_top_px = max(0.0, min(max_top_px, cur_top_px + step_px))
+        canvas.yview_moveto(new_top_px / float(content_h))
+        return True
+
+    def _scroll_unit_widget_by_delta(self, widget: Any, delta: float, *, allow_bubble_at_edge: bool = False) -> bool:
+        """Scroll a Treeview/Text/Listbox with fractional touchpad accumulation."""
+        lo, hi = widget.yview()
+        if (hi - lo) >= 0.9999:
+            return not allow_bubble_at_edge
+        scrolling_down = delta < 0
+        if allow_bubble_at_edge:
+            if scrolling_down and hi >= 0.9999:
+                return False
+            if (not scrolling_down) and lo <= 0.0001:
+                return False
+        key = id(widget)
+        acc = float(self._wheel_accum.get(key, 0.0))
+        if acc * delta > 0:
+            acc = 0.0
+        acc += -(float(delta) / 40.0)
+        units = int(acc)
+        self._wheel_accum[key] = acc - units
+        if units != 0:
+            widget.yview_scroll(units, "units")
+        return True
+
+    def _on_global_mousewheel(self, event=None) -> str | None:
+        """App-wide cursor-first mouse-wheel router for all tabs, tables, editors, and popups."""
+        if event is None or self._closed or self._hidden_to_tray:
+            return None
+        delta = self._parse_wheel_delta(event)
+        if delta == 0.0:
+            return None
+        try:
+            target = self._resolve_wheel_target_widget(event)
+            if target is None:
+                return None
+            # Map hovering directly over a ttk.Scrollbar to its paired scrollable widget.
+            mapped_target = getattr(self, "_scrollbar_targets", {}).get(target)
+            if mapped_target is not None:
+                target = mapped_target
+
+            # 1) Open CozyDropdown popup always captures scrolling (never scrolls page underneath).
+            try:
+                top = target.winfo_toplevel()
+            except Exception:
+                top = None
+            if top is not None and getattr(top, "_is_dropdown_popup", False):
+                if getattr(top, "_dropdown_scrollable", False):
+                    pop_canvas = getattr(top, "_dropdown_scroll_canvas", None)
+                    if pop_canvas is not None and pop_canvas.winfo_exists():
+                        self._scroll_unit_widget_by_delta(pop_canvas, delta, allow_bubble_at_edge=False)
+                return "break"
+
+            # 2) Walk ancestor chain from cursor widget to first scrollable surface.
+            canvases = getattr(self, "_scrollable_canvases", {})
+            ancestors: list[Any] = []
+            cur = target
+            for _ in range(48):
+                if cur is None:
+                    break
+                ancestors.append(cur)
+                if cur == top:
+                    break
+                cur = getattr(cur, "master", None)
+
+            has_outer_canvas = any(w in canvases for w in ancestors)
+            for w in ancestors:
+                if w in canvases:
+                    host, win_id = canvases[w]
+                    self._scroll_canvas_by_delta(w, host, win_id, delta)
+                    return "break"
+                try:
+                    w_cls = str(w.winfo_class() or "")
+                except Exception:
+                    w_cls = ""
+                if w_cls in ("Treeview", "Text", "Listbox"):
+                    if self._scroll_unit_widget_by_delta(w, delta, allow_bubble_at_edge=has_outer_canvas):
+                        return "break"
+            return None
+        except Exception:
+            return None
+
+    def _on_settings_mousewheel(self, event=None) -> str | None:
+        """Backwards-compatible entry point delegating to the unified global mouse-wheel router."""
+        return self._on_global_mousewheel(event)
+
+    def _on_page_scroll(self, direction: int) -> str | None:
+        """Scroll active Canvas tab by PageUp/PageDown when focus is not in an editable/list widget."""
+        if self._closed or self._hidden_to_tray:
+            return None
+        try:
+            focus_w = self.window.focus_get()
+            if focus_w is not None:
+                f_cls = str(focus_w.winfo_class() or "")
+                if f_cls in ("Entry", "TEntry", "Text", "Treeview", "Listbox", "TCombobox"):
+                    return None
+            for canvas, (host, win_id) in getattr(self, "_scrollable_canvases", {}).items():
+                if canvas.winfo_exists() and canvas.winfo_ismapped():
+                    view_h = max(1, int(canvas.winfo_height()))
+                    delta = -direction * (view_h / 52.0) * 120.0 * 0.85
+                    self._scroll_canvas_by_delta(canvas, host, win_id, delta)
+                    return "break"
+        except Exception:
+            pass
+        return None
 
     def _on_settings_right_resize(self, event=None) -> None:
         w = int(getattr(event, "width", 0) or (
@@ -8783,6 +9102,7 @@ class PepHudManagerWindow:
         self._error_log_text.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self._error_log_text.pack(side="left", fill="both", expand=True)
+        self._scrollbar_targets[scroll] = self._error_log_text
         # Prevent keyboard Tab focus trap inside read-only tk.Text viewer
         self._error_log_text.bind("<Tab>", self._on_readonly_text_tab)
         self._error_log_text.bind("<Shift-Tab>", self._on_readonly_text_shift_tab)
@@ -9317,6 +9637,7 @@ class PepHudManagerWindow:
         preview_text.configure(yscrollcommand=preview_scroll.set)
         preview_text.pack(side="left", fill="both", expand=True)
         preview_scroll.pack(side="right", fill="y")
+        self._scrollbar_targets[preview_scroll] = preview_text
 
         def _refresh_preview(_e=None) -> DiagnosticPreview:
             cat_key = cat_display_to_key.get(cat_var.get(), "bug")
@@ -12783,6 +13104,18 @@ class PepHudManagerWindow:
         self._hide_main_nav_tooltip()
         self._tray_popup.close()
         self._cancel_restore_repaint_jobs()
+        for seq, attr in (
+            ("<MouseWheel>", "_global_wheel_bind_id"),
+            ("<Button-4>", "_global_b4_bind_id"),
+            ("<Button-5>", "_global_b5_bind_id"),
+        ):
+            bid = getattr(self, attr, None)
+            if bid:
+                try:
+                    self.window.unbind_all(seq)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
         for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job", "_resize_repaint_job"):
             job = getattr(self, attr, None)
             if job is not None:

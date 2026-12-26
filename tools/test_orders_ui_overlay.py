@@ -857,6 +857,118 @@ class TestManagerWindowOrdersTabSmoke(unittest.TestCase):
             finally:
                 win.exit_application(stop_running_overlay=False)
 
+    def test_order_form_dialog_inputs_geometry_independent_targets_slider_and_edit(self) -> None:
+        try:
+            import tkinter as tk
+            probe = tk.Tk()
+            probe.withdraw()
+            probe.destroy()
+        except Exception as exc:
+            self.skipTest(f"Tk unavailable in test environment: {exc}")
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+        from fishing_intelligence.onboarding import complete_onboarding
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            win = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                win.notebook.select(3)
+                win.root.update()
+
+                # 1) Open Add Order dialog visibly and assert usable input geometry + title
+                dlg = win.open_add_order_dialog(show=True)
+                win.root.update()
+                self.assertEqual(dlg.window.title(), "PEP HUD")
+                for cat in ("fish", "shore_creature", "bug"):
+                    ce = dlg._cat_entries[cat]
+                    self.assertEqual(str(ce.entry.cget("state")), "normal")
+                    self.assertGreaterEqual(ce.entry.winfo_width(), 60)
+                    self.assertGreaterEqual(ce.entry.winfo_height(), 22)
+                for meta_ent in (dlg.batch_entry, dlg.name_entry, dlg.uid_entry, dlg.note_entry):
+                    self.assertEqual(str(meta_ent.entry.cget("state")), "normal")
+                    self.assertGreaterEqual(meta_ent.entry.winfo_width(), 60)
+                    self.assertGreaterEqual(meta_ent.entry.winfo_height(), 20)
+
+                # 2) Slider & preset chip update checked categories + live readout label
+                dlg.toggle_all_three()
+                dlg.target_slider._set_exact(270)
+                self.assertEqual(dlg._slider_readout_var.get(), "270")
+                for cat in ("fish", "shore_creature", "bug"):
+                    self.assertEqual(dlg._cat_target_vars[cat].get(), "270")
+                dlg.apply_quick_target(500)
+                self.assertEqual(dlg._slider_readout_var.get(), "500")
+                for cat in ("fish", "shore_creature", "bug"):
+                    self.assertEqual(dlg._cat_target_vars[cat].get(), "500")
+
+                # 3) Independent per-category targets typed directly into Entry boxes
+                for cat, val in (("fish", "100"), ("shore_creature", "50"), ("bug", "200")):
+                    ent = dlg._cat_entries[cat].entry
+                    ent.delete(0, "end")
+                    ent.insert(0, val)
+                # Customer Name, UID, Note, Order Count typed directly into inner Entry widgets
+                dlg.batch_entry.entry.delete(0, "end")
+                dlg.batch_entry.entry.insert(0, "2")
+                for ce, txt in (
+                    (dlg.name_entry, "CustomerOne"),
+                    (dlg.uid_entry, "100000123"),
+                    (dlg.note_entry, "Rush order"),
+                ):
+                    ce._on_focus_in()
+                    ce.entry.delete(0, "end")
+                    ce.entry.insert(0, txt)
+                self.assertTrue(dlg.submit(start_now=True))
+
+                active = win.order_manager.active_order
+                self.assertIsNotNone(active)
+                self.assertEqual(active.targets, {"fish": 100, "shore_creature": 50, "bug": 200})
+                self.assertEqual(active.customer_name, "CustomerOne")
+                self.assertEqual(active.customer_uid, "100000123")
+                self.assertEqual(active.note, "Rush order")
+                self.assertEqual(len(win.order_manager.queued_orders), 1)
+
+                # 4) Edit active order #001 preserves caught count (1/100 -> 1/270 -> 1/500)
+                win.order_manager.adjust_active_count("fish", 1)
+                ed = win.open_edit_order_dialog(active.order_id, show=True)
+                win.root.update()
+                self.assertIsNotNone(ed)
+                self.assertEqual(ed.window.title(), "PEP HUD")
+                ed._cat_entries["fish"].entry.delete(0, "end")
+                ed._cat_entries["fish"].entry.insert(0, "270")
+                self.assertTrue(ed.submit())
+                self.assertEqual(win.order_manager.active_order.targets["fish"], 270)
+                self.assertEqual(win.order_manager.active_order.counts["fish"], 1)
+
+                # Edit again while paused (1/270 -> 1/500) via slider + stepper
+                self.assertTrue(win.pause_active_order_action())
+                ed2 = win.open_edit_order_dialog(active.order_id, show=True)
+                win.root.update()
+                self.assertIsNotNone(ed2)
+                ed2._cat_entries["fish"].entry.delete(0, "end")
+                ed2._cat_entries["fish"].entry.insert(0, "490")
+                ed2._nudge_cat_target("fish", 10)
+                self.assertEqual(ed2._cat_target_vars["fish"].get(), "500")
+                self.assertTrue(ed2.submit())
+                self.assertEqual(win.order_manager.active_order.targets["fish"], 500)
+                self.assertEqual(win.order_manager.active_order.counts["fish"], 1)
+
+                # 5) Orders tab search input accepts text and filters history cleanly
+                win.orders_search_entry._on_focus_in()
+                win.orders_search_entry.entry.delete(0, "end")
+                win.orders_search_entry.entry.insert(0, "#002")
+                win.orders_search_entry.sync_to_var()
+                win.set_orders_history_filter("all")
+                self.assertEqual(len(win.orders_history_tree.get_children()), 1)
+            finally:
+                win.exit_application(stop_running_overlay=False)
+
 
 class TestOrders15LocaleParity(unittest.TestCase):
     def test_all_15_locales_have_orders_keys_and_verified_fallback(self) -> None:

@@ -9,6 +9,7 @@ create/edit validation are straightforward to maintain and unit-test.
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .i18n import DEFAULT_LANGUAGE, normalize_language, t as i18n_t
@@ -169,6 +170,8 @@ class OrderFormDialog:
         locale: str = DEFAULT_LANGUAGE,
         edit_order: Order | None = None,
         on_saved: Callable[[str], None] | None = None,
+        ico_path: Path | None = None,
+        logo_path: Path | None = None,
     ) -> None:
         import tkinter as tk
 
@@ -181,6 +184,21 @@ class OrderFormDialog:
         self._locale = normalize_language(locale)
         self._edit_order = edit_order
         self._on_saved = on_saved
+        self._ico_path = Path(ico_path).resolve() if ico_path is not None else None
+        self._logo_path = Path(logo_path).resolve() if logo_path is not None else None
+        if self._ico_path is None or self._logo_path is None:
+            try:
+                from .assets import resolve_asset_root, resolve_branding_icon, resolve_branding_logo
+
+                asset_root = resolve_asset_root()
+                if self._ico_path is None:
+                    self._ico_path = resolve_branding_icon(asset_root)
+                if self._logo_path is None:
+                    self._logo_path = resolve_branding_logo(asset_root)
+            except Exception:
+                pass
+        self._hicon_handles: list[int] = []
+        self._window_icon_photo: Any = None
         self.result_action: str | None = None
         self.result_orders: list[Order] = []
         self._updating_bulk = False
@@ -189,14 +207,15 @@ class OrderFormDialog:
         p = palette
         self.window = tk.Toplevel(parent)
         self.window.withdraw()
-        self.window.title(
-            self._t("orders.dialog_edit_title", code=edit_order.order_code)
-            if edit_order is not None
-            else self._t("orders.dialog_add_title")
-        )
+        self.window.title("PEP HUD")
         self.window.configure(bg=p.window_bg)
         self.window.resizable(False, False)
-        self.window.transient(parent)
+        if parent is not None:
+            try:
+                if parent.state() != "withdrawn":
+                    self.window.transient(parent)
+            except tk.TclError:
+                pass
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
         # Initialize form variables
@@ -213,9 +232,9 @@ class OrderFormDialog:
             value=all(self._cat_enabled_vars[c].get() for c in FAUNA_CATEGORY_KEYS)
         )
         first_tgt = next(iter(existing_targets.values()), 100)
-        self._slider_var = tk.IntVar(
-            value=max(ORDER_SLIDER_MIN, min(ORDER_SLIDER_MAX, int(first_tgt)))
-        )
+        init_slider = max(ORDER_SLIDER_MIN, min(ORDER_SLIDER_MAX, int(first_tgt)))
+        self._slider_var = tk.IntVar(value=init_slider)
+        self._slider_readout_var = tk.StringVar(value=str(init_slider))
         self._batch_count_var = tk.StringVar(value="1")
         self._customer_name_var = tk.StringVar(
             value=(edit_order.customer_name or "") if edit_order is not None else ""
@@ -229,6 +248,7 @@ class OrderFormDialog:
         self._error_var = tk.StringVar(value="")
 
         self._build_ui()
+        self._apply_window_chrome()
         self.window.bind("<Escape>", lambda _e: self.close())
 
     def _t(self, key: str, **kwargs: object) -> str:
@@ -298,9 +318,10 @@ class OrderFormDialog:
         self.all_three_btn.pack(side="right")
 
         self._cat_entries: dict[str, Any] = {}
+        self._cat_steppers: dict[str, tuple[Any, Any]] = {}
         for cat in FAUNA_CATEGORY_KEYS:
             row = tk.Frame(cat_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-            row.pack(fill="x", pady=4)
+            row.pack(fill="x", pady=5)
 
             chk = tk.Checkbutton(
                 row,
@@ -314,6 +335,7 @@ class OrderFormDialog:
                 bd=0,
                 highlightthickness=0,
                 takefocus=True,
+                cursor="hand2",
             )
             chk.pack(side="left", padx=(0, 4))
 
@@ -343,16 +365,53 @@ class OrderFormDialog:
                     font=(p.font_family, 8),
                 ).pack(side="left", padx=(0, 8))
 
+            ctrl_box = tk.Frame(row, bg=p.card_bg, bd=0, highlightthickness=0)
+            ctrl_box.pack(side="right")
+
+            minus_btn = self._ui["CozyCapsuleButton"](
+                ctrl_box,
+                text="-",
+                command=lambda c=cat: self._nudge_cat_target(c, -10),
+                palette=p,
+                variant="secondary",
+                parent_bg=p.card_bg,
+                height=30,
+                min_width=30,
+                padx=6,
+                font_size=10,
+                bold=True,
+            )
+            minus_btn.pack(side="left", padx=(0, 5))
+
             entry = self._ui["CozyEntry"](
-                row,
+                ctrl_box,
                 textvariable=self._cat_target_vars[cat],
                 palette=p,
                 parent_bg=p.card_bg,
-                width=10,
-                height=30,
+                width=8,
+                height=34,
+                pixel_width=96,
             )
-            entry.pack(side="right")
+            entry.entry.configure(justify="center", font=(p.font_family, 10, "bold"))
+            entry.entry.bind("<KeyPress>", lambda ev, c=cat: self._on_cat_entry_keypress(c, ev), add="+")
+            entry.pack(side="left")
             self._cat_entries[cat] = entry
+
+            plus_btn = self._ui["CozyCapsuleButton"](
+                ctrl_box,
+                text="+",
+                command=lambda c=cat: self._nudge_cat_target(c, 10),
+                palette=p,
+                variant="secondary",
+                parent_bg=p.card_bg,
+                height=30,
+                min_width=30,
+                padx=6,
+                font_size=10,
+                bold=True,
+            )
+            plus_btn.pack(side="left", padx=(5, 0))
+            self._cat_steppers[cat] = (minus_btn, plus_btn)
 
         # Quick preset chips row (10 / 50 / 100 / 200 / 500 / 1000)
         tk.Frame(cat_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(8, 8))
@@ -374,8 +433,8 @@ class OrderFormDialog:
                 palette=p,
                 variant="secondary",
                 parent_bg=p.card_bg,
-                height=24,
-                min_width=40,
+                height=26,
+                min_width=44,
                 padx=8,
                 font_size=8,
                 bold=False,
@@ -383,9 +442,9 @@ class OrderFormDialog:
             pbtn.pack(side="left", padx=2)
             self.preset_buttons[val] = pbtn
 
-        # Quick slider (10 - 1000)
+        # Cozy honey-gold quick slider (10 - 1000) + live numeric readout pill
         slider_row = tk.Frame(cat_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        slider_row.pack(fill="x", pady=(2, 0))
+        slider_row.pack(fill="x", pady=(4, 0))
         tk.Label(
             slider_row,
             text=f"{ORDER_SLIDER_MIN}",
@@ -393,23 +452,17 @@ class OrderFormDialog:
             fg=p.muted,
             font=(p.font_family, 8),
         ).pack(side="left")
-        self.target_slider = tk.Scale(
+        self.target_slider = self._ui["CozySlider"](
             slider_row,
+            variable=self._slider_var,
             from_=ORDER_SLIDER_MIN,
             to=ORDER_SLIDER_MAX,
-            resolution=10,
-            orient="horizontal",
-            variable=self._slider_var,
+            step=10,
             command=self._on_slider_changed,
-            showvalue=False,
-            bg=p.card_bg,
-            fg=p.fg,
-            troughcolor=p.input_bg,
-            activebackground=p.accent_gold,
-            highlightthickness=0,
-            bd=0,
-            sliderlength=16,
-            takefocus=True,
+            palette=p,
+            parent_bg=p.card_bg,
+            width=320,
+            height=26,
         )
         self.target_slider.pack(side="left", fill="x", expand=True, padx=8)
         tk.Label(
@@ -418,17 +471,37 @@ class OrderFormDialog:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-        ).pack(side="right")
+        ).pack(side="left", padx=(0, 10))
+        self._slider_readout_lbl = tk.Label(
+            slider_row,
+            textvariable=self._slider_readout_var,
+            bg=p.badge_bg,
+            fg=p.accent_gold,
+            font=(p.font_family, 9, "bold"),
+            width=5,
+            padx=6,
+            pady=3,
+            anchor="center",
+        )
+        self._slider_readout_lbl.pack(side="right")
 
         # Card 2: Order count (create mode only) + Customer Name + Customer UID + Note
         meta_card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=14, pady=12)
         meta_card.pack(fill="x", pady=(0, 8))
 
-        def _add_field(label_text: str, var, *, placeholder: str = "", width: int = 24, hint: str = ""):
+        def _add_field(
+            label_text: str,
+            var,
+            *,
+            placeholder: str = "",
+            width: int = 24,
+            pixel_width: int = 230,
+            hint: str = "",
+        ):
             r = tk.Frame(meta_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
             r.pack(fill="x", pady=4)
             left = tk.Frame(r, bg=p.card_bg, bd=0, highlightthickness=0)
-            left.pack(side="left", fill="x", expand=True, padx=(0, 10))
+            left.pack(side="left", fill="x", expand=True, padx=(0, 12))
             tk.Label(
                 left,
                 text=label_text,
@@ -451,7 +524,8 @@ class OrderFormDialog:
                 parent_bg=p.card_bg,
                 placeholder=placeholder,
                 width=width,
-                height=30,
+                height=32,
+                pixel_width=pixel_width,
             )
             ent.pack(side="right")
             return ent
@@ -460,24 +534,29 @@ class OrderFormDialog:
             self.batch_entry = _add_field(
                 self._t("orders.form_order_count"),
                 self._batch_count_var,
-                width=10,
+                width=8,
+                pixel_width=94,
                 hint=self._t("orders.form_order_count_hint"),
             )
+            self.batch_entry.entry.configure(justify="center", font=(p.font_family, 10, "bold"))
         self.name_entry = _add_field(
             self._t("orders.form_customer_name"),
             self._customer_name_var,
             placeholder=self._t("orders.form_optional"),
+            pixel_width=236,
         )
         self.uid_entry = _add_field(
             self._t("orders.form_customer_uid"),
             self._customer_uid_var,
             placeholder=self._t("orders.form_optional"),
             hint=self._t("orders.form_customer_uid_hint"),
+            pixel_width=236,
         )
         self.note_entry = _add_field(
             self._t("orders.form_note"),
             self._note_var,
             placeholder=self._t("orders.form_optional"),
+            pixel_width=236,
         )
 
         # Inline validation error label
@@ -556,10 +635,65 @@ class OrderFormDialog:
             )
             self.add_queue_btn.pack(side="right")
 
+    def _apply_window_chrome(self) -> None:
+        """Apply Logo A1 icon and dark espresso DWM titlebar/border chrome."""
+        try:
+            from .manager_window import (
+                _apply_win32_dark_titlebar,
+                _apply_win32_dialog_chrome,
+                _apply_win32_window_icons,
+                _destroy_win32_hicons,
+            )
+
+            if self._hicon_handles:
+                _destroy_win32_hicons(self._hicon_handles)
+                self._hicon_handles.clear()
+            h_big, h_small, icon_photo = _apply_win32_window_icons(
+                self.window,
+                self._ico_path,
+                self._logo_path,
+            )
+            if h_big:
+                self._hicon_handles.append(h_big)
+            if h_small:
+                self._hicon_handles.append(h_small)
+            if icon_photo is not None:
+                self._window_icon_photo = icon_photo
+            p = self._palette
+            _apply_win32_dialog_chrome(self.window, hide_minmax=True)
+            _apply_win32_dark_titlebar(
+                self.window,
+                p.is_dark,
+                p.window_border,
+                caption_hex=p.header_bg,
+                text_hex=p.fg,
+            )
+        except Exception:
+            pass
+
     def _on_cat_toggle(self, _cat: str) -> None:
         all_on = all(self._cat_enabled_vars[c].get() for c in FAUNA_CATEGORY_KEYS)
         self._all_three_var.set(all_on)
         self.all_three_btn.configure(variant="primary" if all_on else "secondary")
+
+    def _on_cat_entry_keypress(self, cat: str, event=None) -> None:
+        """Auto-enable a category row when the user types digits directly into its box."""
+        ch = getattr(event, "char", "") or ""
+        if ch.isdigit() and not self._cat_enabled_vars[cat].get():
+            self._cat_enabled_vars[cat].set(True)
+            self._on_cat_toggle(cat)
+
+    def _nudge_cat_target(self, cat: str, delta: int) -> None:
+        """Adjust a single category's target independently via its -/+ stepper buttons."""
+        if not self._cat_enabled_vars[cat].get():
+            self._cat_enabled_vars[cat].set(True)
+            self._on_cat_toggle(cat)
+        try:
+            cur = int(self._cat_target_vars[cat].get().strip() or "0")
+        except (TypeError, ValueError):
+            cur = 100
+        nxt = max(1, cur + int(delta))
+        self._cat_target_vars[cat].set(str(nxt))
 
     def toggle_all_three(self) -> bool:
         """Toggle all 3 fauna category rows on or off together."""
@@ -577,22 +711,41 @@ class OrderFormDialog:
         self._updating_bulk = True
         try:
             self._slider_var.set(max(ORDER_SLIDER_MIN, min(ORDER_SLIDER_MAX, clamped)))
+            self._slider_readout_var.set(str(clamped))
             for cat in FAUNA_CATEGORY_KEYS:
                 if self._cat_enabled_vars[cat].get():
                     self._cat_target_vars[cat].set(str(clamped))
         finally:
             self._updating_bulk = False
 
-    def _on_slider_changed(self, raw_val: str) -> None:
+    def _on_slider_changed(self, raw_val: Any = None) -> None:
         if self._updating_bulk:
             return
         try:
-            val = int(round(float(raw_val)))
+            src = self._slider_var.get() if raw_val is None else raw_val
+            val = int(round(float(src)))
         except (TypeError, ValueError):
             return
+        val = max(ORDER_SLIDER_MIN, min(ORDER_SLIDER_MAX, val))
+        self._slider_readout_var.set(str(val))
         for cat in FAUNA_CATEGORY_KEYS:
             if self._cat_enabled_vars[cat].get():
                 self._cat_target_vars[cat].set(str(val))
+
+    def _sync_entries_to_vars(self) -> None:
+        """Flush live Entry contents into their backing StringVars before validation."""
+        for ent in (
+            *self._cat_entries.values(),
+            getattr(self, "batch_entry", None),
+            getattr(self, "name_entry", None),
+            getattr(self, "uid_entry", None),
+            getattr(self, "note_entry", None),
+        ):
+            if ent is not None and hasattr(ent, "sync_to_var"):
+                try:
+                    ent.sync_to_var()
+                except Exception:
+                    pass
 
     def _parse_targets(self) -> dict[str, int] | None:
         targets: dict[str, int] = {}
@@ -617,6 +770,7 @@ class OrderFormDialog:
     def submit(self, *, start_now: bool = False) -> bool:
         """Validate form fields and commit create/edit directly to ``OrderManager``."""
         self._error_var.set("")
+        self._sync_entries_to_vars()
         targets = self._parse_targets()
         if targets is None:
             return False
@@ -669,18 +823,35 @@ class OrderFormDialog:
     def show(self) -> None:
         try:
             self.window.update_idletasks()
-            dw = max(520, self.window.winfo_reqwidth() + 10)
-            dh = max(420, self.window.winfo_reqheight() + 10)
+            dw = max(560, self.window.winfo_reqwidth() + 14)
+            dh = max(470, self.window.winfo_reqheight() + 14)
             px = self._parent.winfo_rootx() + max(0, (self._parent.winfo_width() - dw) // 2)
             py = self._parent.winfo_rooty() + max(0, (self._parent.winfo_height() - dh) // 2)
             self.window.geometry(f"{dw}x{dh}+{px}+{py}")
+            self._apply_window_chrome()
             self.window.deiconify()
+            self.window.update_idletasks()
+            self._apply_window_chrome()
             self.window.lift()
+            self.window.focus_force()
             self.window.grab_set()
+            for cat in FAUNA_CATEGORY_KEYS:
+                if self._cat_enabled_vars[cat].get() and cat in self._cat_entries:
+                    self._cat_entries[cat].entry.focus_set()
+                    self._cat_entries[cat].entry.select_range(0, "end")
+                    break
         except Exception:
             pass
 
     def close(self) -> None:
+        if self._hicon_handles:
+            try:
+                from .manager_window import _destroy_win32_hicons
+
+                _destroy_win32_hicons(self._hicon_handles)
+            except Exception:
+                pass
+            self._hicon_handles.clear()
         try:
             if self.window.winfo_exists():
                 self.window.grab_release()
