@@ -16,7 +16,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import time
-from typing import Mapping
+from typing import Mapping, Sequence
 
 from .activity import (
     ACTIVE_ACTIVITY_TYPES, DEFAULT_SERVER_REGION, GATHER_ALLOWED_CATEGORIES, GATHER_EVENT_TYPES,
@@ -118,6 +118,46 @@ class ProcessSession:
         return max(0.0, monotonic - self.monotonic_origin)
 
 
+@dataclass(frozen=True, slots=True)
+class CommittedLedgerEvent:
+    """One canonical committed row from ``accepted_events`` in commit order."""
+
+    rowid: int
+    event_id: str
+    session_id: str
+    status_session_id: str | None
+    event: ActivityEvent
+
+
+@dataclass(frozen=True, slots=True)
+class PendingRenderEntry:
+    """One FIFO unrendered event in ``overlay_render_outbox`` joined with ``accepted_events``."""
+
+    seq: int
+    event_rowid: int
+    event_id: str
+    session_id: str
+    status_session_id: str | None
+    enqueued_at: str
+    event: ActivityEvent
+
+
+def _deserialize_activity_event(payload_json: str) -> ActivityEvent:
+    data = json.loads(payload_json)
+    data.pop("stamina_spent", None)
+    data.pop("uid", None)
+    data["occurred_at"] = datetime.fromisoformat(data["occurred_at"])
+    if data.get("catch"):
+        data["catch"]["roi"] = tuple(data["catch"]["roi"])
+        data["catch"] = CatchPanelEvent(**data["catch"])
+    if data.get("source_roi"):
+        data["source_roi"] = tuple(data["source_roi"])
+    data["metadata_source_ids"] = tuple(data.get("metadata_source_ids", ()))
+    data["exclusive_regions"] = tuple(data.get("exclusive_regions", ()))
+    data["availability_constraints"] = tuple(data.get("availability_constraints", ()))
+    return ActivityEvent(**data)
+
+
 def _normalize_uid(value: str | None) -> str | None:
     if value is None:
         return None
@@ -151,6 +191,9 @@ class OverlayHistory:
                 r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(accepted_events)")
             )
             self._has_farm_timer_runs = "farm_timer_runs" in tables
+            self._has_render_outbox = "overlay_render_outbox" in tables
+            self._has_render_cursors = "overlay_render_cursors" in tables
+            self._mutation_seq = 0
             return
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -158,7 +201,8 @@ class OverlayHistory:
         self.connection.row_factory = sqlite3.Row
         tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         if tables - {"process_sessions", "accepted_events", "banner_continuity", "session_metrics",
-                     "status_sessions", "status_metrics", "uid_profiles", "farm_timer_runs"}:
+                     "status_sessions", "status_metrics", "uid_profiles", "farm_timer_runs",
+                     "overlay_render_outbox", "overlay_render_cursors"}:
             self.connection.close()
             raise ValueError("history path contains a different SQLite database")
         self.connection.execute("PRAGMA foreign_keys=ON")
@@ -222,6 +266,28 @@ class OverlayHistory:
             );
             CREATE INDEX IF NOT EXISTS idx_farm_timer_runs_session ON farm_timer_runs(session_id);
             CREATE INDEX IF NOT EXISTS idx_farm_timer_runs_uid ON farm_timer_runs(uid, session_id);
+            CREATE TABLE IF NOT EXISTS overlay_render_outbox (
+                seq INTEGER PRIMARY KEY,
+                event_id TEXT NOT NULL UNIQUE REFERENCES accepted_events(event_id),
+                session_id TEXT NOT NULL REFERENCES process_sessions(session_id),
+                status_session_id TEXT REFERENCES status_sessions(status_session_id),
+                enqueued_at TEXT NOT NULL,
+                rendered_at TEXT,
+                render_mode TEXT,
+                render_batch_id TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_render_outbox_pending
+                ON overlay_render_outbox(session_id, status_session_id, rendered_at, seq);
+            CREATE TABLE IF NOT EXISTS overlay_render_cursors (
+                consumer_id TEXT NOT NULL,
+                session_id TEXT NOT NULL REFERENCES process_sessions(session_id),
+                status_session_id TEXT NOT NULL DEFAULT '',
+                last_outbox_seq INTEGER NOT NULL DEFAULT 0,
+                last_event_rowid INTEGER NOT NULL DEFAULT 0,
+                last_event_id TEXT,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (consumer_id, session_id, status_session_id)
+            );
         """)
         # Old receipts remain readable without guessing which day/session/UID owned them.
         with self.connection:
@@ -260,6 +326,9 @@ class OverlayHistory:
         self._uid_scoped_sessions = True
         self._uid_scoped_events = True
         self._has_farm_timer_runs = True
+        self._has_render_outbox = True
+        self._has_render_cursors = True
+        self._mutation_seq = 0
 
     def __enter__(self):
         return self
@@ -1335,6 +1404,14 @@ class OverlayHistory:
                        ON CONFLICT(session_id) DO UPDATE SET active_event_id=excluded.active_event_id,
                        active_banners=excluded.active_banners""", (session.session_id, event_id, json.dumps(sorted(active_banners))),
                 )
+                if self._has_render_outbox:
+                    self.connection.execute(
+                        """INSERT OR IGNORE INTO overlay_render_outbox
+                           (event_id, session_id, status_session_id, enqueued_at, rendered_at, render_mode, render_batch_id)
+                           VALUES (?, ?, ?, ?, NULL, NULL, NULL)""",
+                        (event_id, session.session_id, status_session_id, utc_text(utcnow())),
+                    )
+                self._mutation_seq += 1
         return cursor.rowcount == 1
 
     def update_event_quantity(self, session: ProcessSession, frame_id: str, quantity: int) -> bool:
@@ -1360,6 +1437,28 @@ class OverlayHistory:
                 "UPDATE accepted_events SET payload_json=? WHERE event_id=?",
                 (json.dumps(payload, ensure_ascii=False), row["event_id"]),
             )
+            self._mutation_seq += 1
+        return True
+
+    def update_event_metadata(self, session: ProcessSession, frame_id: str, upgraded: ActivityEvent) -> bool:
+        """Persist upgraded fauna tier/quality/New Codex metadata in-place on ``accepted_events``."""
+        if not frame_id or not upgraded.verified_local:
+            return False
+        row = self.connection.execute(
+            "SELECT event_id, banner_id, payload_json, uid FROM accepted_events WHERE session_id=? AND frame_id=?",
+            (session.session_id, frame_id),
+        ).fetchone()
+        if row is None:
+            return False
+        payload = {**asdict(upgraded), "banner_id": row["banner_id"], "stamina_spent": upgraded.stamina_cost}
+        if row["uid"] is not None:
+            payload["uid"] = row["uid"]
+        with self.connection:
+            self.connection.execute(
+                "UPDATE accepted_events SET payload_json=? WHERE event_id=?",
+                (json.dumps(payload, default=lambda value: value.isoformat(), ensure_ascii=False), row["event_id"]),
+            )
+            self._mutation_seq += 1
         return True
 
     def replace_event_identity(
@@ -1393,6 +1492,7 @@ class OverlayHistory:
                     row["event_id"],
                 ),
             )
+            self._mutation_seq += 1
         return True
 
     def clear_banner(self, session: ProcessSession) -> None:
@@ -1409,13 +1509,31 @@ class OverlayHistory:
         ).fetchone()
         return row is None or row["active_event_id"] is not None
 
-    def events(self, session_id: str | None = None, *, status_session_id: str | None = None,
-               unscoped_only: bool = False) -> list[ActivityEvent]:
+    def ledger_version(
+        self,
+        session_id: str | None = None,
+        *,
+        status_session_id: str | None = None,
+    ) -> tuple[int, int, str | None, str | None]:
+        """Cheap monotonic revision key covering both same-connection and cross-connection commits."""
+        row = self.connection.execute("PRAGMA data_version").fetchone()
+        data_version = int(row[0]) if row else 0
+        return (data_version, int(getattr(self, "_mutation_seq", 0)), session_id, status_session_id)
+
+    def committed_events(
+        self,
+        session_id: str | None = None,
+        *,
+        status_session_id: str | None = None,
+        unscoped_only: bool = False,
+    ) -> list[CommittedLedgerEvent]:
+        """Return canonical committed events from ``accepted_events`` ordered by commit rowid."""
         if status_session_id is not None:
             if not self._scoped_events:
                 return []
             rows = self.connection.execute(
-                """SELECT e.payload_json FROM accepted_events e
+                """SELECT e.rowid AS event_rowid, e.event_id, e.session_id, e.status_session_id, e.payload_json
+                   FROM accepted_events e
                    JOIN status_sessions s ON e.status_session_id=s.status_session_id
                    WHERE e.session_id=? AND e.status_session_id=? AND s.process_session_id=e.session_id
                    AND s.ended_at IS NULL ORDER BY e.rowid""",
@@ -1423,26 +1541,249 @@ class OverlayHistory:
             )
         else:
             scope = "AND status_session_id IS NULL" if unscoped_only and self._scoped_events else ""
+            status_col = "status_session_id" if self._scoped_events else "NULL AS status_session_id"
             rows = self.connection.execute(
-                f"SELECT payload_json FROM accepted_events WHERE (? IS NULL OR session_id=?) {scope} ORDER BY rowid",
+                f"SELECT rowid AS event_rowid, event_id, session_id, {status_col}, payload_json "
+                f"FROM accepted_events WHERE (? IS NULL OR session_id=?) {scope} ORDER BY rowid",
                 (session_id, session_id),
             )
-        events = []
-        for row in rows:
-            data = json.loads(row["payload_json"])
-            data.pop("stamina_spent", None)
-            data.pop("uid", None)
-            data["occurred_at"] = datetime.fromisoformat(data["occurred_at"])
-            if data["catch"]:
-                data["catch"]["roi"] = tuple(data["catch"]["roi"])
-                data["catch"] = CatchPanelEvent(**data["catch"])
-            if data["source_roi"]:
-                data["source_roi"] = tuple(data["source_roi"])
-            data["metadata_source_ids"] = tuple(data.get("metadata_source_ids", ()))
-            data["exclusive_regions"] = tuple(data.get("exclusive_regions", ()))
-            data["availability_constraints"] = tuple(data.get("availability_constraints", ()))
-            events.append(ActivityEvent(**data))
-        return events
+        return [
+            CommittedLedgerEvent(
+                rowid=int(row["event_rowid"]),
+                event_id=str(row["event_id"]),
+                session_id=str(row["session_id"]),
+                status_session_id=str(row["status_session_id"]) if row["status_session_id"] is not None else None,
+                event=_deserialize_activity_event(row["payload_json"]),
+            )
+            for row in rows
+        ]
+
+    def events(self, session_id: str | None = None, *, status_session_id: str | None = None,
+               unscoped_only: bool = False) -> list[ActivityEvent]:
+        return [
+            entry.event
+            for entry in self.committed_events(
+                session_id, status_session_id=status_session_id, unscoped_only=unscoped_only,
+            )
+        ]
+
+    def pending_render_count(
+        self,
+        session_id: str,
+        *,
+        status_session_id: str | None = None,
+    ) -> int:
+        """Count unrendered outbox entries for the active session/status scope."""
+        if not getattr(self, "_has_render_outbox", False) or not session_id:
+            return 0
+        if status_session_id is not None:
+            row = self.connection.execute(
+                "SELECT count(*) FROM overlay_render_outbox "
+                "WHERE session_id=? AND status_session_id=? AND rendered_at IS NULL",
+                (session_id, status_session_id),
+            ).fetchone()
+        else:
+            row = self.connection.execute(
+                "SELECT count(*) FROM overlay_render_outbox "
+                "WHERE session_id=? AND status_session_id IS NULL AND rendered_at IS NULL",
+                (session_id,),
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def is_event_pending(self, session_id: str, frame_id: str) -> bool:
+        """Return True when ``(session_id, frame_id)`` is still unrendered in the durable outbox."""
+        if not getattr(self, "_has_render_outbox", False) or not session_id or not frame_id:
+            return False
+        row = self.connection.execute(
+            """SELECT 1 FROM overlay_render_outbox o
+               JOIN accepted_events e ON e.event_id=o.event_id
+               WHERE o.session_id=? AND e.frame_id=? AND o.rendered_at IS NULL LIMIT 1""",
+            (session_id, frame_id),
+        ).fetchone()
+        return row is not None
+
+    def pending_render_events(
+        self,
+        session_id: str,
+        *,
+        status_session_id: str | None = None,
+        limit: int | None = None,
+    ) -> list[PendingRenderEntry]:
+        """Return FIFO pending events from ``overlay_render_outbox`` joined with live ``accepted_events``."""
+        if not getattr(self, "_has_render_outbox", False) or not session_id:
+            return []
+        limit_clause = ""
+        params: list[object] = [session_id]
+        if status_session_id is not None:
+            scope_clause = "AND o.status_session_id=?"
+            params.append(status_session_id)
+        else:
+            scope_clause = "AND o.status_session_id IS NULL"
+        if limit is not None:
+            limit_clause = " LIMIT ?"
+            params.append(max(0, int(limit)))
+        rows = self.connection.execute(
+            f"""SELECT o.seq, e.rowid AS event_rowid, o.event_id, o.session_id,
+                       o.status_session_id, o.enqueued_at, e.payload_json
+                FROM overlay_render_outbox o
+                JOIN accepted_events e ON e.event_id=o.event_id
+                WHERE o.session_id=? {scope_clause} AND o.rendered_at IS NULL
+                ORDER BY o.seq ASC{limit_clause}""",
+            params,
+        )
+        return [
+            PendingRenderEntry(
+                seq=int(row["seq"]),
+                event_rowid=int(row["event_rowid"]),
+                event_id=str(row["event_id"]),
+                session_id=str(row["session_id"]),
+                status_session_id=str(row["status_session_id"]) if row["status_session_id"] is not None else None,
+                enqueued_at=str(row["enqueued_at"]),
+                event=_deserialize_activity_event(row["payload_json"]),
+            )
+            for row in rows
+        ]
+
+    def ack_render_events(
+        self,
+        entries: Sequence[PendingRenderEntry | str],
+        *,
+        session_id: str | None = None,
+        status_session_id: str | None = None,
+        consumer_id: str = "activity_overlay",
+        render_mode: str = "banner",
+        render_batch_id: str | None = None,
+    ) -> int:
+        """Mark outbox entries as rendered and durably advance ``overlay_render_cursors``."""
+        if not getattr(self, "_has_render_outbox", False) or not entries:
+            return 0
+        now_text = utc_text(utcnow())
+        acked = 0
+        max_seq = 0
+        max_rowid = 0
+        last_event_id: str | None = None
+        eff_session = session_id
+        eff_status = status_session_id
+        with self.connection:
+            for item in entries:
+                if isinstance(item, PendingRenderEntry):
+                    event_id = item.event_id
+                    seq = item.seq
+                    event_rowid = item.event_rowid
+                    if eff_session is None:
+                        eff_session = item.session_id
+                    if eff_status is None and item.status_session_id is not None:
+                        eff_status = item.status_session_id
+                else:
+                    event_id = str(item)
+                    row = self.connection.execute(
+                        """SELECT o.seq, e.rowid AS event_rowid, o.session_id, o.status_session_id
+                           FROM overlay_render_outbox o
+                           JOIN accepted_events e ON e.event_id=o.event_id
+                           WHERE o.event_id=?""",
+                        (event_id,),
+                    ).fetchone()
+                    if row is None:
+                        continue
+                    seq = int(row["seq"])
+                    event_rowid = int(row["event_rowid"])
+                    if eff_session is None:
+                        eff_session = str(row["session_id"])
+                    if eff_status is None and row["status_session_id"] is not None:
+                        eff_status = str(row["status_session_id"])
+                cur = self.connection.execute(
+                    """UPDATE overlay_render_outbox
+                       SET rendered_at=?, render_mode=?, render_batch_id=?
+                       WHERE event_id=? AND rendered_at IS NULL""",
+                    (now_text, str(render_mode), render_batch_id, event_id),
+                )
+                if cur.rowcount:
+                    acked += 1
+                if seq >= max_seq:
+                    max_seq = seq
+                    max_rowid = max(max_rowid, event_rowid)
+                    last_event_id = event_id
+            if getattr(self, "_has_render_cursors", False) and eff_session and max_seq > 0:
+                status_key = eff_status or ""
+                self.connection.execute(
+                    """INSERT INTO overlay_render_cursors(
+                           consumer_id, session_id, status_session_id,
+                           last_outbox_seq, last_event_rowid, last_event_id, updated_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(consumer_id, session_id, status_session_id) DO UPDATE SET
+                           last_outbox_seq=CASE
+                               WHEN excluded.last_outbox_seq > overlay_render_cursors.last_outbox_seq
+                               THEN excluded.last_outbox_seq
+                               ELSE overlay_render_cursors.last_outbox_seq
+                           END,
+                           last_event_rowid=CASE
+                               WHEN excluded.last_event_rowid > overlay_render_cursors.last_event_rowid
+                               THEN excluded.last_event_rowid
+                               ELSE overlay_render_cursors.last_event_rowid
+                           END,
+                           last_event_id=CASE
+                               WHEN excluded.last_outbox_seq >= overlay_render_cursors.last_outbox_seq
+                               THEN excluded.last_event_id
+                               ELSE overlay_render_cursors.last_event_id
+                           END,
+                           updated_at=excluded.updated_at""",
+                    (str(consumer_id), eff_session, status_key, max_seq, max_rowid, last_event_id, now_text),
+                )
+        return acked
+
+    def render_cursor(
+        self,
+        session_id: str,
+        *,
+        status_session_id: str | None = None,
+        consumer_id: str = "activity_overlay",
+    ) -> dict | None:
+        """Return durable render cursor state for ``(consumer_id, session_id, status_session_id)``."""
+        if not getattr(self, "_has_render_cursors", False) or not session_id:
+            return None
+        row = self.connection.execute(
+            """SELECT consumer_id, session_id, status_session_id,
+                      last_outbox_seq, last_event_rowid, last_event_id, updated_at
+               FROM overlay_render_cursors
+               WHERE consumer_id=? AND session_id=? AND status_session_id=?""",
+            (str(consumer_id), session_id, status_session_id or ""),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def outbox_records(
+        self,
+        session_id: str,
+        *,
+        status_session_id: str | None = None,
+    ) -> list[dict]:
+        """Inspect all outbox rows (pending + rendered) in FIFO order."""
+        if not getattr(self, "_has_render_outbox", False) or not session_id:
+            return []
+        if status_session_id is not None:
+            rows = self.connection.execute(
+                """SELECT o.seq, o.event_id, o.session_id, o.status_session_id,
+                          o.enqueued_at, o.rendered_at, o.render_mode, o.render_batch_id,
+                          e.event_type, e.category, e.canonical_id,
+                          json_extract(e.payload_json, '$.quantity') AS quantity
+                   FROM overlay_render_outbox o
+                   JOIN accepted_events e ON e.event_id=o.event_id
+                   WHERE o.session_id=? AND o.status_session_id=?
+                   ORDER BY o.seq ASC""",
+                (session_id, status_session_id),
+            )
+        else:
+            rows = self.connection.execute(
+                """SELECT o.seq, o.event_id, o.session_id, o.status_session_id,
+                          o.enqueued_at, o.rendered_at, o.render_mode, o.render_batch_id,
+                          e.event_type, e.category, e.canonical_id,
+                          json_extract(e.payload_json, '$.quantity') AS quantity
+                   FROM overlay_render_outbox o
+                   JOIN accepted_events e ON e.event_id=o.event_id
+                   WHERE o.session_id=? AND o.status_session_id IS NULL
+                   ORDER BY o.seq ASC""",
+                (session_id,),
+            )
+        return [dict(row) for row in rows]
 
     def _aggregate_rows(self, rows) -> dict:
         items = {}

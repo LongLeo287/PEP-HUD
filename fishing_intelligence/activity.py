@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 import math
 import os
 import re
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .catch_panel import (
@@ -1027,6 +1027,8 @@ class ActivityLedger:
         self._latest_frame_ids: set[str] = set()
         self._seen_frames: set[str] = set()
         self._seen_banners: set[str] = set()
+        self._applied_event_ids: set[str] = set()
+        self._stamina_applied_frames: set[str] = set()
         self._active_banner_id: str | None = None
         self._last_monotonic = float("-inf")
         self._clear_frames = 0
@@ -1179,6 +1181,8 @@ class ActivityLedger:
         self._latest_frame_ids.clear()
         self._seen_frames.clear()
         self._seen_banners.clear()
+        self._applied_event_ids.clear()
+        self._stamina_applied_frames.clear()
         self._active_banner_id = None
         self._clear_frames = 0
         self.event_count = 0
@@ -1191,6 +1195,8 @@ class ActivityLedger:
         self._hud_stamina_spent = 0
         self._hud_stamina_current = None
         self._hud_stamina_frames.clear()
+        self._applied_event_ids.clear()
+        self._stamina_applied_frames.clear()
         self._last_hud_at = self._last_stamina_at = None
         self._rebase_hud = False
         self._food_slots.clear()
@@ -1306,38 +1312,21 @@ class ActivityLedger:
         self.project(event)
         return True
 
-    def project(self, event: ActivityEvent) -> None:
-        if not self.accepts_server_time(event.occurred_at):
-            return
-        if not event.verified_local or event.frame_id in self._seen_frames or (
-            event.banner_id and event.banner_id in self._seen_banners
-        ):
-            return
-        self._seen_frames.add(event.frame_id)
-        if event.banner_id:
-            # When a new item replaces the previous item on the same banner slot
-            # (e.g. activity_banner_row_1:fishA -> activity_banner_row_1:fishB),
-            # release the replaced item's slot dedupe key so a subsequent catch of
-            # fishA on that slot is never dropped if 2 empty frames were skipped.
-            if ":" in event.banner_id:
-                slot_prefix = event.banner_id.split(":", 1)[0] + ":"
-                if slot_prefix.startswith(("activity_banner_row_", "catch_result_")):
-                    self._seen_banners = {
-                        bid for bid in self._seen_banners
-                        if not bid.startswith(slot_prefix) or bid == event.banner_id
-                    }
-            self._seen_banners.add(event.banner_id)
-        self._active_banner_id = event.banner_id
-        self.active = event.identity
+    def _accumulate_event(self, event: ActivityEvent, *, apply_hud_stamina: bool = True) -> None:
         self.last_event = event
         self.event_count += 1
         cost = event.stamina_cost
         if cost is not None:
             self._stamina_spent += cost
             self._verified_stamina_events += 1
-            if self.server_day_key is not None:
+            if (
+                apply_hud_stamina
+                and self.server_day_key is not None
+                and event.frame_id not in self._stamina_applied_frames
+            ):
                 pair = event.stamina_evidence
                 self._apply_stamina(pair["after"], event.occurred_at, paired_before=pair["before"])
+                self._stamina_applied_frames.add(event.frame_id)
         tier = activity_tier_token(event.quality_class) or activity_tier_token(event.tier)
         item_quantity = event.quantity if event.quantity is not None else 1
         if event.event_type in FAUNA_COIN_EVENT_TYPES:
@@ -1363,6 +1352,113 @@ class ActivityLedger:
                 self.quantities[key] += event.quantity
             if tier:
                 self.tier_counts[key][tier] += item_quantity
+
+    def project(self, event: ActivityEvent, *, event_id: str | None = None) -> None:
+        if not self.accepts_server_time(event.occurred_at):
+            return
+        if event_id is not None and event_id in self._applied_event_ids:
+            return
+        if not event.verified_local or event.frame_id in self._seen_frames or (
+            event.banner_id and event.banner_id in self._seen_banners
+        ):
+            return
+        self._seen_frames.add(event.frame_id)
+        if event_id is not None:
+            self._applied_event_ids.add(event_id)
+        if event.banner_id:
+            # When a new item replaces the previous item on the same banner slot
+            # (e.g. activity_banner_row_1:fishA -> activity_banner_row_1:fishB),
+            # release the replaced item's slot dedupe key so a subsequent catch of
+            # fishA on that slot is never dropped if 2 empty frames were skipped.
+            if ":" in event.banner_id:
+                slot_prefix = event.banner_id.split(":", 1)[0] + ":"
+                if slot_prefix.startswith(("activity_banner_row_", "catch_result_")):
+                    self._seen_banners = {
+                        bid for bid in self._seen_banners
+                        if not bid.startswith(slot_prefix) or bid == event.banner_id
+                    }
+            self._seen_banners.add(event.banner_id)
+        self._active_banner_id = event.banner_id
+        self.active = event.identity
+        self._accumulate_event(event, apply_hud_stamina=True)
+
+    def rebuild_from_events(
+        self,
+        events: Iterable[Any],
+        *,
+        preserve_hud_metrics: bool = True,
+        preserve_presence: bool = True,
+    ) -> int:
+        """Idempotently rebuild event-derived Status counters from committed ``accepted_events``.
+
+        Calling this repeatedly with the same committed stream produces identical
+        counts, quantities, coins, and tiers without double-counting delayed
+        callbacks or disrupting live HUD stamina/food or banner presence fences.
+        """
+        self.counts.clear()
+        self.quantities.clear()
+        self.status_counts.clear()
+        self.item_tiers.clear()
+        self.tier_counts.clear()
+        self.event_count = 0
+        self._session_coins = 0
+        self._pickup_coins = 0
+        self._priced_fauna_count = 0
+        self._unpriced_fauna_count = 0
+        self._stamina_spent = 0
+        self._verified_stamina_events = 0
+        self._applied_event_ids.clear()
+        self.last_event = None
+        if not preserve_presence:
+            self._seen_frames.clear()
+            self._seen_banners.clear()
+            self._active_banner_id = None
+            self.active = None
+        if not preserve_hud_metrics:
+            self._hud_stamina_spent = 0
+            self._hud_stamina_current = None
+            self._hud_stamina_frames.clear()
+            self._stamina_applied_frames.clear()
+            self._last_hud_at = self._last_stamina_at = None
+            self._rebase_hud = False
+            self._food_slots.clear()
+            self._food_current_total = None
+            self._food_used = 0
+            self._hud_metrics_observed = False
+
+        seen_in_pass: set[str] = set()
+        seen_frames_in_pass: set[str] = set()
+        for item in events:
+            event_id: str | None = None
+            if isinstance(item, ActivityEvent):
+                event = item
+            elif isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], ActivityEvent):
+                event_id = str(item[0]) if item[0] is not None else None
+                event = item[1]
+            elif hasattr(item, "event") and isinstance(getattr(item, "event"), ActivityEvent):
+                raw_id = getattr(item, "event_id", None)
+                event_id = str(raw_id) if raw_id is not None else None
+                event = getattr(item, "event")
+            else:
+                continue
+            if not event.verified_local or not self.accepts_server_time(event.occurred_at):
+                continue
+            if event_id is not None:
+                if event_id in seen_in_pass:
+                    continue
+                seen_in_pass.add(event_id)
+                self._applied_event_ids.add(event_id)
+            elif event.frame_id in seen_frames_in_pass:
+                continue
+            seen_frames_in_pass.add(event.frame_id)
+            self._seen_frames.add(event.frame_id)
+            if not preserve_presence:
+                if event.banner_id:
+                    self._seen_banners.add(event.banner_id)
+                self._active_banner_id = event.banner_id
+                self.active = event.identity
+            self._accumulate_event(event, apply_hud_stamina=True)
+        return self.event_count
 
     _TIER_RANK = {None: 0, "grey": 1, "purple": 2, "gold": 3, "vivid": 4}
 
@@ -1624,6 +1720,8 @@ class ActivityLedger:
         self._hud_stamina_spent = 0
         self._hud_stamina_current = None
         self._hud_stamina_frames.clear()
+        self._applied_event_ids.clear()
+        self._stamina_applied_frames.clear()
         self._last_hud_at = self._last_stamina_at = None
         self._rebase_hud = False
         self._food_slots.clear()
@@ -1982,3 +2080,222 @@ class GatherBurstTracker:
     def clear(self) -> None:
         self._entries.clear()
         self._last_summary = None
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityRenderSlot:
+    """One active Activity Overlay banner slot produced from the durable outbox."""
+
+    batch_id: str
+    event_ids: tuple[str, ...]
+    outbox_seqs: tuple[int, ...]
+    display_event: ActivityEvent
+    burst_summary: GatherBurstSummary | None
+    render_mode: str
+    rendered_at: float
+    total_quantity: int
+
+
+class ActivityRenderQueue:
+    """Ledger-first FIFO consumer for Activity Overlay banners.
+
+    - Consumes committed events strictly in FIFO outbox order without deduping
+      duplicate items (every distinct ``event_id`` is rendered or folded into a
+      ``GatherBurstSummary`` with its exact quantity preserved).
+    - Enforces ``max_concurrent_banners`` by keeping excess events pending in
+      the durable outbox instead of dropping them.
+    - Never triggers OCR, never reads game memory, and never sends input.
+    """
+
+    def __init__(
+        self,
+        *,
+        burst_tracker: GatherBurstTracker | None = None,
+        max_concurrent_banners: int = 1,
+        min_slot_duration_s: float = 0.0,
+    ) -> None:
+        if max_concurrent_banners < 1:
+            raise ValueError("max_concurrent_banners must be at least 1")
+        if min_slot_duration_s < 0:
+            raise ValueError("min_slot_duration_s must be non-negative")
+        self.burst_tracker = burst_tracker if burst_tracker is not None else GatherBurstTracker(window_seconds=2.5)
+        self.max_concurrent_banners = int(max_concurrent_banners)
+        self.min_slot_duration_s = float(min_slot_duration_s)
+        self._active_slots: list[ActivityRenderSlot] = []
+        self._batch_seq = 0
+        self._last_burst_occurred_at: datetime | None = None
+
+    @property
+    def active_slots(self) -> tuple[ActivityRenderSlot, ...]:
+        return tuple(self._active_slots)
+
+    def _within_burst_window(self, prev_at: datetime | None, next_at: datetime) -> bool:
+        if prev_at is None:
+            return True
+        delta = (next_at - prev_at).total_seconds()
+        return -self.burst_tracker.window_seconds <= delta <= self.burst_tracker.window_seconds
+
+    def retire_elapsed(self, now: float) -> list[ActivityRenderSlot]:
+        if not self._active_slots:
+            return []
+        retired: list[ActivityRenderSlot] = []
+        remaining: list[ActivityRenderSlot] = []
+        for slot in self._active_slots:
+            if (now - slot.rendered_at) >= self.min_slot_duration_s:
+                retired.append(slot)
+            else:
+                remaining.append(slot)
+        self._active_slots = remaining
+        return retired
+
+    def release_slot(self, batch_id: str) -> bool:
+        for idx, slot in enumerate(self._active_slots):
+            if slot.batch_id == batch_id:
+                del self._active_slots[idx]
+                return True
+        return False
+
+    def can_drain(self, pending: Sequence[Any], now: float) -> bool:
+        if not pending:
+            return False
+        if len(self._active_slots) < self.max_concurrent_banners:
+            return True
+        if any((now - slot.rendered_at) >= self.min_slot_duration_s for slot in self._active_slots):
+            return True
+        head = pending[0]
+        head_event = getattr(head, "event", None)
+        if (
+            self._active_slots
+            and isinstance(head_event, ActivityEvent)
+            and head_event.event_type in GATHER_EVENT_TYPES
+            and self._active_slots[-1].display_event.event_type in GATHER_EVENT_TYPES
+            and self._within_burst_window(self._last_burst_occurred_at, head_event.occurred_at)
+        ):
+            return True
+        return False
+
+    def _next_batch_id(self, first_seq: int, last_seq: int) -> str:
+        self._batch_seq += 1
+        return f"render-{self._batch_seq}:{first_seq}-{last_seq}"
+
+    def _collect_gather_batch(self, pending: Sequence[Any], start_idx: int) -> int:
+        end_idx = start_idx + 1
+        prev_at = pending[start_idx].event.occurred_at
+        while end_idx < len(pending):
+            cand = pending[end_idx].event
+            if not cand.verified_local or cand.event_type not in GATHER_EVENT_TYPES:
+                break
+            if not self._within_burst_window(prev_at, cand.occurred_at):
+                break
+            prev_at = cand.occurred_at
+            end_idx += 1
+        return end_idx
+
+    def _build_gather_slot(
+        self,
+        batch: Sequence[Any],
+        now: float,
+        *,
+        continue_existing_burst: bool,
+    ) -> ActivityRenderSlot:
+        first_event = batch[0].event
+        if not continue_existing_burst:
+            self.burst_tracker.clear()
+        summary: GatherBurstSummary | None = None
+        total_qty = 0
+        for entry in batch:
+            ev = entry.event
+            qty = ev.quantity if (ev.quantity is not None and ev.quantity > 0) else 1
+            total_qty += qty
+            summary = self.burst_tracker.record(ev, now)
+            self._last_burst_occurred_at = ev.occurred_at
+        last_event = batch[-1].event
+        is_merged = (
+            len(batch) > 1
+            or continue_existing_burst
+            or (
+                summary is not None
+                and (
+                    bool(summary.other_items)
+                    or summary.latest_count > (first_event.quantity if first_event.quantity else 1)
+                )
+            )
+        )
+        return ActivityRenderSlot(
+            batch_id=self._next_batch_id(int(batch[0].seq), int(batch[-1].seq)),
+            event_ids=tuple(str(entry.event_id) for entry in batch),
+            outbox_seqs=tuple(int(entry.seq) for entry in batch),
+            display_event=last_event,
+            burst_summary=summary,
+            render_mode="burst_summary" if is_merged else "banner",
+            rendered_at=now,
+            total_quantity=total_qty,
+        )
+
+    def drain_next(self, pending: Sequence[Any], now: float) -> list[ActivityRenderSlot]:
+        """Drain up to ``max_concurrent_banners`` FIFO slots from ``pending`` without dropping."""
+        if not pending:
+            return []
+        self.retire_elapsed(now)
+        produced: list[ActivityRenderSlot] = []
+        idx = 0
+
+        # If all banner slots are full but the active card is an ongoing gather
+        # burst and the FIFO head continues that same burst window, update the
+        # active burst slot in place while keeping concurrency <= max_concurrent_banners.
+        if (
+            len(self._active_slots) >= self.max_concurrent_banners
+            and self._active_slots
+            and pending[0].event.verified_local
+            and pending[0].event.event_type in GATHER_EVENT_TYPES
+            and self._active_slots[-1].display_event.event_type in GATHER_EVENT_TYPES
+            and self._within_burst_window(self._last_burst_occurred_at, pending[0].event.occurred_at)
+        ):
+            end_idx = self._collect_gather_batch(pending, 0)
+            slot = self._build_gather_slot(pending[0:end_idx], now, continue_existing_burst=True)
+            self._active_slots[-1] = slot
+            produced.append(slot)
+            return produced
+
+        while idx < len(pending) and len(self._active_slots) < self.max_concurrent_banners:
+            entry = pending[idx]
+            ev = entry.event
+            if not ev.verified_local:
+                idx += 1
+                continue
+            if ev.event_type in GATHER_EVENT_TYPES:
+                continue_burst = (
+                    self._last_burst_occurred_at is not None
+                    and self._within_burst_window(self._last_burst_occurred_at, ev.occurred_at)
+                    and self.burst_tracker.current() is not None
+                )
+                end_idx = self._collect_gather_batch(pending, idx)
+                slot = self._build_gather_slot(
+                    pending[idx:end_idx], now, continue_existing_burst=continue_burst,
+                )
+                self._active_slots.append(slot)
+                produced.append(slot)
+                idx = end_idx
+            else:
+                self.burst_tracker.clear()
+                self._last_burst_occurred_at = None
+                qty = ev.quantity if (ev.quantity is not None and ev.quantity > 0) else 1
+                slot = ActivityRenderSlot(
+                    batch_id=self._next_batch_id(int(entry.seq), int(entry.seq)),
+                    event_ids=(str(entry.event_id),),
+                    outbox_seqs=(int(entry.seq),),
+                    display_event=ev,
+                    burst_summary=None,
+                    render_mode="banner",
+                    rendered_at=now,
+                    total_quantity=qty,
+                )
+                self._active_slots.append(slot)
+                produced.append(slot)
+                idx += 1
+        return produced
+
+    def reset(self) -> None:
+        self._active_slots.clear()
+        self._last_burst_occurred_at = None
+        self.burst_tracker.clear()
