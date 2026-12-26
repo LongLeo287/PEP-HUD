@@ -714,6 +714,25 @@ class FarmTimerController:
         self.caught_count += qty
         return True
 
+    def reconcile_refined_event(self, prev_event: ActivityEvent, new_event: ActivityEvent) -> bool:
+        """Adjust ``caught_count`` when an accepted event's category changes on prefix refinement."""
+        if self.active_category is None or not getattr(new_event, "verified_local", False):
+            return False
+        old_mapped = map_activity_to_farm_timer_category(prev_event.event_type, prev_event.category)
+        new_mapped = map_activity_to_farm_timer_category(new_event.event_type, new_event.category)
+        if old_mapped == new_mapped:
+            return False
+        changed = False
+        if old_mapped == self.active_category:
+            old_qty = prev_event.quantity if (isinstance(prev_event.quantity, int) and prev_event.quantity > 0) else 1
+            self.caught_count = max(0, self.caught_count - old_qty)
+            changed = True
+        if new_mapped == self.active_category:
+            new_qty = new_event.quantity if (isinstance(new_event.quantity, int) and new_event.quantity > 0) else 1
+            self.caught_count += new_qty
+            changed = True
+        return changed
+
     def active_display_parts(
         self,
         now_monotonic: float,
@@ -6086,6 +6105,29 @@ class DesktopOverlay:
             self._orders_layered_key = None
             self._sync_orders_overlay()
 
+    def _reconcile_refined_order_event(self, prev_event: ActivityEvent, refined: ActivityEvent) -> None:
+        """Reconcile Orders when an accepted event is refined in place (e.g. crop -> fish)."""
+        mgr = getattr(self, "_order_manager", None)
+        if mgr is None:
+            return
+        self.reload_orders(force=False)
+        try:
+            reconcile_fn = getattr(mgr, "reconcile_refined_event", None)
+            if callable(reconcile_fn):
+                result = reconcile_fn(prev_event, refined)
+            else:
+                result = mgr.ingest_event(refined)
+        except Exception:
+            _LOG.debug("OrderManager.reconcile_refined_event failed", exc_info=True)
+            return
+        self._record_orders_file_stamp()
+        ctrl = getattr(self, "_orders_controller", None)
+        if result.order_completed and result.completed_snapshot is not None and ctrl is not None:
+            ctrl.set_completed_banner(result.completed_snapshot)
+        if result.applied or result.order_completed:
+            self._orders_layered_key = None
+            self._sync_orders_overlay()
+
     def _suspend_orders_for_shutdown(self) -> None:
         """Freeze active elapsed duration on game close / app exit without resetting any order."""
         mgr = getattr(self, "_order_manager", None)
@@ -8666,6 +8708,13 @@ class DesktopOverlay:
             self._fauna_queue.reset()
         if hasattr(self, "_last_slot_commit"):
             self._last_slot_commit.clear()
+        capture_provider = getattr(self.observer, "capture", None)
+        notify_refocus = getattr(capture_provider, "notify_target_refocus", None)
+        if callable(notify_refocus):
+            try:
+                notify_refocus(reason="foreground_reset")
+            except Exception:
+                pass
         if getattr(self, "_deferred_retry_queue", None) is not None:
             self._deferred_retry_queue.clear()
         if getattr(self, "_accepted_slot_epochs", None) is not None:
@@ -8732,6 +8781,13 @@ class DesktopOverlay:
             self._fauna_queue.reset()
         if hasattr(self, "_last_slot_commit"):
             self._last_slot_commit.clear()
+        capture_provider = getattr(self.observer, "capture", None)
+        notify_refocus = getattr(capture_provider, "notify_target_refocus", None)
+        if callable(notify_refocus):
+            try:
+                notify_refocus(reason="foreground_reset")
+            except Exception:
+                pass
         if getattr(self, "_gather_burst", None) is not None:
             self._gather_burst.clear()
         if getattr(self, "_render_queue", None) is not None:
@@ -9267,6 +9323,13 @@ class DesktopOverlay:
             self._fauna_queue.reset()
         if hasattr(self, "_last_slot_commit"):
             self._last_slot_commit.clear()
+        capture_provider = getattr(self.observer, "capture", None)
+        notify_refocus = getattr(capture_provider, "notify_target_refocus", None)
+        if callable(notify_refocus):
+            try:
+                notify_refocus(reason="foreground_reset")
+            except Exception:
+                pass
         self._farm_toolbar_visible = False
         self._status_dock_tier = STATUS_DOCK_DEFAULT
         self._last_fast_dock_monotonic = None
@@ -9783,6 +9846,23 @@ class DesktopOverlay:
         except Exception:
             # Enrichment is optional and must not affect render/ledger state.
             _LOG.exception("Gameta refresh trigger failed")
+
+    def _on_refined_activity(self, prev_event: ActivityEvent, refined: ActivityEvent) -> None:
+        """Propagate in-place prefix refinement to FarmTimerController, OrderManager, and Gameta."""
+        self._note_status_activity()
+        controller = getattr(self, "_farm_timer_controller", None)
+        if controller is not None and hasattr(controller, "reconcile_refined_event"):
+            if controller.reconcile_refined_event(prev_event, refined):
+                if getattr(self, "_farm_timer_visible", False):
+                    self._sync_farm_timer_dock()
+        self._reconcile_refined_order_event(prev_event, refined)
+        manager = getattr(self, "gameta_refresh", None)
+        if manager is None or getattr(self, "_stopped", False):
+            return
+        try:
+            manager.trigger(refined)
+        except Exception:
+            _LOG.exception("Gameta refresh trigger failed on refinement")
 
     def _publish_notification(self, notification: StatusNotification | None) -> bool:
         gate = getattr(self, "_notification_gate", None)
@@ -10683,6 +10763,7 @@ class DesktopOverlay:
                                 if gather_burst is not None:
                                     gather_burst.replace_latest_event(prev_ev.canonical_id, refined)
                             self._publish_notification(notification_from_event(refined))
+                            self._on_refined_activity(prev_ev, refined)
                             if idx in recognized_gather:
                                 self._sync_detected_game_language(
                                     preferred_recognizer=getattr(self, "activity_banner_recognizer", None),

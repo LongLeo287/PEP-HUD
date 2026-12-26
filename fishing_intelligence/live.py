@@ -2567,7 +2567,69 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._closed_reward_drops = 0
         self._closed_frames_copied = 0
         self._last_gate_evidences: dict[str, GameplaySurfaceEvidence] = {}
-        self._force_gdi_fallback = False
+        self._monotonic = time.monotonic
+        self._gdi_fallback_until: float = 0.0
+        self._gdi_fallback_started_at: float = 0.0
+        self._wgc_fallback_strikes: int = 0
+        self._gdi_black_frame_streak: int = 0
+        self._using_gdi_fallback: bool = False
+        self._last_fallback_handle: int | None = None
+
+    _WGC_FALLBACK_BACKOFF_SECONDS: tuple[float, ...] = (5.0, 15.0, 30.0, 60.0)
+    _GDI_BLACK_FRAME_RESET_STREAK: int = 3
+
+    @property
+    def _force_gdi_fallback(self) -> bool:
+        return self._using_gdi_fallback or (self._monotonic() < self._gdi_fallback_until)
+
+    @_force_gdi_fallback.setter
+    def _force_gdi_fallback(self, value: bool) -> None:
+        if value:
+            now = self._monotonic()
+            self._using_gdi_fallback = True
+            self._gdi_fallback_started_at = now
+            self._gdi_fallback_until = max(self._gdi_fallback_until, now + self._WGC_FALLBACK_BACKOFF_SECONDS[0])
+        else:
+            self._using_gdi_fallback = False
+            self._gdi_fallback_until = 0.0
+            self._gdi_black_frame_streak = 0
+
+    @staticmethod
+    def _is_all_black_frame(width: int, height: int, payload: bytes | object | None) -> bool:
+        """Fast strided check for all-black PrintWindow/BitBlt GPU-accelerated frames."""
+        if payload is None or width <= 0 or height <= 0:
+            return False
+        try:
+            import numpy as np
+            if isinstance(payload, np.ndarray):
+                arr = payload
+            else:
+                expected = width * height * 4
+                if len(payload) < expected:
+                    return False
+                arr = np.frombuffer(payload, dtype=np.uint8, count=expected).reshape((height, width, 4))
+            step_y = max(1, height // 16)
+            step_x = max(1, width // 16)
+            sample = arr[::step_y, ::step_x, :3]
+            return int(sample.max()) <= 2
+        except Exception:
+            return False
+
+    def notify_target_refocus(self, *, reason: str = "refocus") -> bool:
+        """Clear any active WGC->GDI fallback cooldown on foreground recovery or handle change."""
+        had_fallback = self._using_gdi_fallback or (self._monotonic() < self._gdi_fallback_until)
+        self._gdi_fallback_until = 0.0
+        self._gdi_black_frame_streak = 0
+        self._retry_at = 0.0
+        if self._using_gdi_fallback:
+            self._using_gdi_fallback = False
+            self._close_stream()
+            _LOG.info("WGC fallback cleared (%s); retrying WGC on next capture", reason)
+            return True
+        if had_fallback:
+            _LOG.info("WGC fallback cooldown cleared (%s); retrying WGC on next capture", reason)
+            return True
+        return False
 
     @property
     def active_window_handle(self) -> int | None:
@@ -2623,6 +2685,9 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             "stream_starts": self._starts,
             "consecutive_failures": self._failures,
             "frames_replayed": self._replayed,
+            "wgc_fallback_strikes": self._wgc_fallback_strikes,
+            "gdi_fallback_active": self._using_gdi_fallback,
+            "gdi_black_frame_streak": self._gdi_black_frame_streak,
             "scene": self._last_captured_frames[-1].scene_rect if self._last_captured_frames else None,
             "batch_span_ms": round((self._last_captured_frames[-1].captured_at -
                                     self._last_captured_frames[0].captured_at).total_seconds()*1000, 1)
@@ -2699,19 +2764,37 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self.close()
 
     def _ensure_stream(self, handle: int):
+        now = self._monotonic()
+        if self._using_gdi_fallback or now < self._gdi_fallback_until:
+            if self._last_fallback_handle is not None and handle != self._last_fallback_handle:
+                _LOG.info("WGC fallback cleared (handle_changed %s -> %s); retrying WGC", self._last_fallback_handle, handle)
+                self._using_gdi_fallback = False
+                self._gdi_fallback_until = 0.0
+                self._gdi_black_frame_streak = 0
+                self._last_fallback_handle = None
+                self._close_stream()
+            elif now >= self._gdi_fallback_until:
+                _LOG.info("WGC fallback cooldown expired (strikes=%d); retrying WGC", self._wgc_fallback_strikes)
+                self._using_gdi_fallback = False
+                self._gdi_fallback_until = 0.0
+                self._gdi_black_frame_streak = 0
+                self._close_stream()
         if self._stream is not None and self._stream_handle == handle:
             return self._stream
         self._close_stream()
-        if self._force_gdi_fallback and hasattr(self._backend, "start_fallback_stream"):
+        if now < self._gdi_fallback_until and hasattr(self._backend, "start_fallback_stream"):
             try:
-                self._stream = self._backend.start_fallback_stream(handle, reason="prior_wgc_fallback")
+                self._stream = self._backend.start_fallback_stream(handle, reason="wgc_cooldown")
             except Exception:
                 self._stream = None
                 self._stream_handle = None
                 raise
             self._stream_handle = handle
+            self._using_gdi_fallback = True
+            self._last_fallback_handle = handle
             self._starts += 1
             return self._stream
+        self._using_gdi_fallback = False
         start_stream = getattr(self._backend, "start_stream", None)
         if start_stream is None:
             return None
@@ -2740,7 +2823,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                 raise WindowCaptureError(f"no visible window title contains {self.title_contains!r}")
         self._active_window_handle = int(handle)
         handle = int(handle)
-        if time.monotonic() < self._retry_at:
+        if self._monotonic() < self._retry_at:
             raise WindowCaptureError("capture reconnect cooling down")
         try:
             stream = self._ensure_stream(handle)
@@ -2754,8 +2837,20 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                     else:
                         raw_frames = (stream.next_frame(),)
                 except WgcFallbackRequired as fallback_exc:
-                    if not self._force_gdi_fallback and hasattr(self._backend, "start_fallback_stream"):
-                        self._force_gdi_fallback = True
+                    if not self._using_gdi_fallback and hasattr(self._backend, "start_fallback_stream"):
+                        now_fb = self._monotonic()
+                        self._wgc_fallback_strikes += 1
+                        backoff_idx = min(self._wgc_fallback_strikes - 1, len(self._WGC_FALLBACK_BACKOFF_SECONDS) - 1)
+                        cooldown = self._WGC_FALLBACK_BACKOFF_SECONDS[backoff_idx]
+                        self._gdi_fallback_started_at = now_fb
+                        self._gdi_fallback_until = now_fb + cooldown
+                        self._using_gdi_fallback = True
+                        self._last_fallback_handle = handle
+                        self._gdi_black_frame_streak = 0
+                        _LOG.warning(
+                            "WGC fallback active for %.1fs (strike=%d reason=%s)",
+                            cooldown, self._wgc_fallback_strikes, fallback_exc,
+                        )
                         self._close_stream()
                         stream = self._backend.start_fallback_stream(handle, reason=str(fallback_exc))
                         self._stream = stream
@@ -2824,14 +2919,41 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                 self._capture_count += 1
                 self._last_capture_ms = (time.perf_counter() - started) * 1000
                 self._last_frame_timestamp = frames[-1].captured_at
-                return frames[-1]
+                newest = frames[-1]
+                if self._using_gdi_fallback:
+                    if self._is_all_black_frame(newest.width, newest.height, newest.payload):
+                        self._gdi_black_frame_streak += 1
+                        if self._gdi_black_frame_streak >= self._GDI_BLACK_FRAME_RESET_STREAK:
+                            now_blk = self._monotonic()
+                            _LOG.warning(
+                                "PrintWindow/BitBlt fallback returned %d consecutive all-black frames; clearing fallback to retry WGC (strikes=%d)",
+                                self._gdi_black_frame_streak, self._wgc_fallback_strikes,
+                            )
+                            self._gdi_black_frame_streak = 0
+                            self._using_gdi_fallback = False
+                            self._gdi_fallback_until = 0.0
+                            self._close_stream()
+                            if self._wgc_fallback_strikes >= 2:
+                                backoff_idx = min(
+                                    self._wgc_fallback_strikes - 1,
+                                    len(self._WGC_FALLBACK_BACKOFF_SECONDS) - 1,
+                                )
+                                self._retry_at = now_blk + self._WGC_FALLBACK_BACKOFF_SECONDS[backoff_idx]
+                    else:
+                        self._gdi_black_frame_streak = 0
+                elif self._wgc_fallback_strikes > 0:
+                    _LOG.info("WGC stream recovered cleanly after %d fallback strike(s)", self._wgc_fallback_strikes)
+                    self._wgc_fallback_strikes = 0
+                    self._gdi_fallback_until = 0.0
+                    self._gdi_black_frame_streak = 0
+                return newest
         except Exception as exc:
             # A closed/recreated HWND invalidates the stream; reconnect once on
             # the next capture while preserving the read-only boundary.
             self.close()
             self._failures += 1
             if self._failures >= 2:
-                self._retry_at = time.monotonic() + min(8, 2 ** min(3, self._failures-2))
+                self._retry_at = self._monotonic() + min(8, 2 ** min(3, self._failures-2))
             if isinstance(exc, WindowCaptureError):
                 raise
             raise WindowCaptureError(f"Windows Graphics Capture stream failed: {exc}") from exc
@@ -4629,6 +4751,8 @@ class LiveCatchPanelAdapter:
         self._diag_deferred_promotions = 0
         self._diag_visual_slot_shifts = 0
         self._diag_owner_reject_reasons: dict[str, int] = {}
+        self._diag_silent_ribbon_drop_reasons: dict[str, int] = {}
+        self._diag_silent_drop_last_log: float = 0.0
         self._last_frame_dims: tuple[int, int, tuple[int, int, int, int] | None] | None = None
         self._icon_pool_registered = False
         self._staged_deferred_crops: list[DeferredBannerCrop] = []
@@ -4648,7 +4772,27 @@ class LiveCatchPanelAdapter:
             "deferred_promotions": self._diag_deferred_promotions,
             "visual_slot_shifts": self._diag_visual_slot_shifts,
             "owner_reject_reasons": dict(self._diag_owner_reject_reasons),
+            "silent_ribbon_drop_reasons": dict(self._diag_silent_ribbon_drop_reasons),
         }
+
+    def _record_silent_ribbon_drop(
+        self,
+        reason: str,
+        *,
+        frame_id: str,
+        roi_name: str,
+        now_mono: float | None = None,
+    ) -> None:
+        key = str(reason or "other")
+        self._diag_silent_ribbon_drop_reasons[key] = self._diag_silent_ribbon_drop_reasons.get(key, 0) + 1
+        _LOG.debug("banner_silent_ribbon_drop reason=%s frame=%s roi=%s", key, frame_id, roi_name)
+        now = float(now_mono) if now_mono is not None else time.monotonic()
+        if (now - self._diag_silent_drop_last_log) >= 5.0 or self._diag_silent_drop_last_log <= 0.0:
+            self._diag_silent_drop_last_log = now
+            _LOG.info(
+                "banner_silent_ribbon_drop reason=%s frame=%s roi=%s totals=%s",
+                key, frame_id, roi_name, dict(self._diag_silent_ribbon_drop_reasons),
+            )
 
     def drain_deferred_crops(self) -> tuple[DeferredBannerCrop, ...]:
         """Pop staged compact banner crops captured under backlog/uncertain OCR."""
@@ -5533,6 +5677,10 @@ class LiveCatchPanelAdapter:
                 self._diag_ribbon_score_hits += 1
             visible, changed, _digest = self.appearance.inspect(frame, rect)
             if not visible:
+                if ribbon_scored:
+                    self._record_silent_ribbon_drop(
+                        "not_visible", frame_id=frame.frame_id, roi_name=roi.name, now_mono=frame.captured_monotonic,
+                    )
                 self._mark_slot_absent(roi.name, monotonic=frame.captured_monotonic)
                 continue
             # In the catalog-aware live path, geometry/contrast is a cheap
@@ -5761,6 +5909,10 @@ class LiveCatchPanelAdapter:
                         action_score, action_text = next(iter(actions.values()))
                         identity_resolver = self.activity_identity_resolver
                 if generic_activity and not action_text:
+                    if ribbon_scored:
+                        self._record_silent_ribbon_drop(
+                            "generic_no_action", frame_id=frame.frame_id, roi_name=roi.name, now_mono=frame.captured_monotonic,
+                        )
                     continue
                 if panel_lines and identity_resolver:
                     identities = {}
@@ -5772,6 +5924,10 @@ class LiveCatchPanelAdapter:
                     if len(identities) == 1:
                         ocr_confidence, ocr_text = next(iter(identities.values()))
                     elif len(identities) > 1:
+                        if ribbon_scored:
+                            self._record_silent_ribbon_drop(
+                                "multi_identity_ambiguous", frame_id=frame.frame_id, roi_name=roi.name, now_mono=frame.captured_monotonic,
+                            )
                         continue
             except Exception as exc:  # optional provider boundary
                 diagnostic = str(exc)
@@ -5827,6 +5983,7 @@ class LiveCatchPanelAdapter:
             # High-confidence icon-only backup fallback (0% extra CPU on normal
             # frames): invoke ONLY when text OCR yielded zero catalog match on a
             # strict 1-line local ribbon with ZERO guest/foreign/multi-line cues.
+            icon_backup_attempted = False
             if (ribbon and not has_text_evidence and not provider_unavailable and not action_text
                     and self.icon_matcher is not None and live_icon_vec is not None
                     and not true_left_edge_slide
@@ -5850,6 +6007,7 @@ class LiveCatchPanelAdapter:
                     else bool(_main_hud_present(frame) or GameplaySurfaceGate._precision_farming_landmarks(frame))
                 )
                 if not has_blocking_actor and hud_ok_for_icon_only:
+                    icon_backup_attempted = True
                     self._ensure_icon_only_pool()
                     matched_id, matched_sim, matched_margin = self.icon_matcher.match_icon_only(live_icon_vec)
                     matched_name = self.icon_matcher.canonical_name_for(matched_id) if matched_id else None
@@ -5898,6 +6056,23 @@ class LiveCatchPanelAdapter:
             # an available provider with no text/icon is not a result panel.
             has_identity_evidence = has_text_evidence or bool(icon_key or icon_hash)
             if not has_identity_evidence and not provider_unavailable:
+                if ribbon_scored:
+                    has_any_ocr_text = bool((ocr_text and ocr_text.strip()) or any(t.strip() for t, _ in panel_lines))
+                    max_line_conf = max(
+                        [float(ocr_confidence or 0.0), *(float(s or 0.0) for _, s in panel_lines)],
+                        default=0.0,
+                    )
+                    if icon_backup_attempted:
+                        drop_reason = "icon_no_match"
+                    elif not has_any_ocr_text:
+                        drop_reason = "empty_ocr"
+                    elif max_line_conf < 0.72:
+                        drop_reason = "low_conf"
+                    else:
+                        drop_reason = "no_catalog_match"
+                    self._record_silent_ribbon_drop(
+                        drop_reason, frame_id=frame.frame_id, roi_name=roi.name, now_mono=frame.captured_monotonic,
+                    )
                 # If OCR ran degraded under backlog_pressure (1 variant) on a
                 # clean local single-line ribbon and missed text, stage a compact
                 # banner-only crop for one post-backlog multi-variant re-check.

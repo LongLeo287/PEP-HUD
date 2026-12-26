@@ -9,6 +9,7 @@ import ctypes
 from ctypes import wintypes
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ import sqlite3
 import sys
 import time
 from typing import Mapping, Sequence
+import unicodedata
 
 from .activity import (
     ACTIVE_ACTIVITY_TYPES, DEFAULT_SERVER_REGION, GATHER_ALLOWED_CATEGORIES, GATHER_EVENT_TYPES,
@@ -1405,7 +1407,7 @@ class OverlayHistory:
         return {row["banner_id"].split("#occurrence:", 1)[0]} if row["banner_id"] else set()
 
     def record(self, session: ProcessSession, event: ActivityEvent, *, status_session_id: str | None = None,
-               uid: str | None = None) -> bool:
+               uid: str | None = None, exclude_uncertain_queue_id: int | None = None) -> bool:
         if not event.verified_local:
             return False
         uid = _normalize_uid(uid)
@@ -1465,6 +1467,14 @@ class OverlayHistory:
                            (event_id, session_id, status_session_id, enqueued_at, rendered_at, render_mode, render_batch_id)
                            VALUES (?, ?, ?, ?, NULL, NULL, NULL)""",
                         (event_id, session.session_id, status_session_id, utc_text(utcnow())),
+                    )
+                if getattr(self, "_has_uncertain_events", False):
+                    self._resolve_adjacent_uncertain_events_locked(
+                        session.session_id,
+                        event,
+                        event_id=event_id,
+                        window_seconds=2.0,
+                        exclude_queue_id=exclude_uncertain_queue_id,
                     )
                 self._mutation_seq += 1
         return cursor.rowcount == 1
@@ -1840,6 +1850,108 @@ class OverlayHistory:
             )
         return [dict(row) for row in rows]
 
+    @staticmethod
+    def _fold_match_text(text: str | None) -> str:
+        if not text:
+            return ""
+        decomposed = unicodedata.normalize("NFKD", str(text).replace("đ", "d").replace("Đ", "D"))
+        stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+        return " ".join(stripped.casefold().split())
+
+    @classmethod
+    def _uncertain_matches_accepted(
+        cls,
+        *,
+        unc_ocr: str | None,
+        unc_anchor: str | None,
+        unc_candidates: Sequence[str],
+        acc_canonical_id: str | None,
+        acc_name: str | None,
+        acc_frame_id: str | None,
+        acc_banner_id: str | None,
+    ) -> bool:
+        if acc_canonical_id and acc_canonical_id in unc_candidates:
+            return True
+        if unc_anchor:
+            if (acc_frame_id and unc_anchor in acc_frame_id) or (acc_banner_id and unc_anchor in acc_banner_id):
+                return True
+        f_unc = cls._fold_match_text(unc_ocr)
+        f_acc = cls._fold_match_text(acc_name)
+        if f_unc and f_acc:
+            if f_unc == f_acc or f_unc in f_acc or f_acc in f_unc:
+                return True
+            u_tokens = set(f_unc.split())
+            a_tokens = set(f_acc.split())
+            if u_tokens and a_tokens:
+                overlap = len(u_tokens & a_tokens)
+                if overlap >= max(1, min(len(u_tokens), len(a_tokens))):
+                    return True
+            if SequenceMatcher(None, f_unc, f_acc).ratio() >= 0.72:
+                return True
+        return False
+
+    def _resolve_adjacent_uncertain_events_locked(
+        self,
+        session_id: str,
+        event: ActivityEvent,
+        *,
+        event_id: str,
+        window_seconds: float = 2.0,
+        exclude_queue_id: int | None = None,
+    ) -> int:
+        """Auto-dismiss transient pending uncertain_events matching a newly accepted event within ±window_seconds."""
+        if not getattr(self, "_has_uncertain_events", False) or window_seconds <= 0.0:
+            return 0
+        occ = event.occurred_at
+        occ_dt = occ if occ.tzinfo is not None else occ.replace(tzinfo=timezone.utc)
+        rows = self.connection.execute(
+            """SELECT queue_id, occurred_at, ocr_text, anchor_name, candidate_ids_json
+               FROM uncertain_events
+               WHERE session_id=? AND status='pending'
+               ORDER BY queue_id DESC LIMIT 32""",
+            (session_id,),
+        ).fetchall()
+        matched_ids: list[int] = []
+        for row in rows:
+            qid = int(row["queue_id"])
+            if exclude_queue_id is not None and qid == int(exclude_queue_id):
+                continue
+            try:
+                u_dt = datetime.fromisoformat(str(row["occurred_at"]))
+                if u_dt.tzinfo is None:
+                    u_dt = u_dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if abs((occ_dt.astimezone(timezone.utc) - u_dt.astimezone(timezone.utc)).total_seconds()) > window_seconds:
+                continue
+            try:
+                cands = tuple(str(c) for c in json.loads(row["candidate_ids_json"]) if isinstance(c, str))
+            except Exception:
+                cands = ()
+            if self._uncertain_matches_accepted(
+                unc_ocr=row["ocr_text"],
+                unc_anchor=row["anchor_name"],
+                unc_candidates=cands,
+                acc_canonical_id=event.canonical_id,
+                acc_name=event.name,
+                acc_frame_id=event.frame_id,
+                acc_banner_id=event.banner_id,
+            ):
+                matched_ids.append(qid)
+        if not matched_ids:
+            return 0
+        now_txt = utc_text(utcnow())
+        resolved = 0
+        for qid in matched_ids:
+            cur = self.connection.execute(
+                """UPDATE uncertain_events
+                   SET status='dismissed', resolved_event_id=?, resolved_at=?
+                   WHERE queue_id=? AND status='pending'""",
+                (event_id, now_txt, qid),
+            )
+            resolved += int(cur.rowcount or 0)
+        return resolved
+
     def record_uncertain(
         self,
         session: ProcessSession,
@@ -1856,6 +1968,7 @@ class OverlayHistory:
         status_session_id: str | None = None,
         uid: str | None = None,
         coalesce_seconds: float = 3.0,
+        suppress_accepted_window_seconds: float = 1.5,
     ) -> int | None:
         """Queue a non-foreign uncertain/unmatched banner without polluting ``accepted_events``.
 
@@ -1906,6 +2019,43 @@ class OverlayHistory:
             roi_vals = (0, 0, 0, 0)
         clean_candidates = tuple(dict.fromkeys(str(c).strip() for c in candidate_ids if isinstance(c, str) and c.strip()))[:8]
         conf_val = float(ocr_confidence) if isinstance(ocr_confidence, (int, float)) and not isinstance(ocr_confidence, bool) else None
+
+        # Suppress transient slide-in/fade-out duplicate pollution when an
+        # accepted event for the same candidate/slot/item already exists within ±1.5s.
+        if suppress_accepted_window_seconds > 0.0:
+            recent_accepted = self.connection.execute(
+                """SELECT frame_id, banner_id, canonical_id, occurred_at, payload_json
+                   FROM accepted_events
+                   WHERE session_id=?
+                   ORDER BY rowid DESC LIMIT 16""",
+                (session.session_id,),
+            ).fetchall()
+            for acc in recent_accepted:
+                try:
+                    a_dt = datetime.fromisoformat(str(acc["occurred_at"]))
+                    if a_dt.tzinfo is None:
+                        a_dt = a_dt.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+                if abs((occ_dt.astimezone(timezone.utc) - a_dt.astimezone(timezone.utc)).total_seconds()) > suppress_accepted_window_seconds:
+                    continue
+                acc_name = None
+                try:
+                    acc_payload = json.loads(acc["payload_json"])
+                    if isinstance(acc_payload, dict):
+                        acc_name = acc_payload.get("name")
+                except Exception:
+                    pass
+                if self._uncertain_matches_accepted(
+                    unc_ocr=redacted_ocr,
+                    unc_anchor=clean_anchor,
+                    unc_candidates=clean_candidates,
+                    acc_canonical_id=str(acc["canonical_id"] or ""),
+                    acc_name=str(acc_name) if acc_name else None,
+                    acc_frame_id=str(acc["frame_id"] or ""),
+                    acc_banner_id=str(acc["banner_id"] or ""),
+                ):
+                    return None
 
         # Coalesce identical consecutive pending noise within coalesce_seconds.
         if coalesce_seconds > 0.0:
@@ -2075,7 +2225,13 @@ class OverlayHistory:
             return False
         eff_status = status_session_id if status_session_id is not None else row["status_session_id"]
         eff_uid = uid if uid is not None else row["uid"]
-        if not self.record(session, event, status_session_id=eff_status, uid=eff_uid):
+        if not self.record(
+            session,
+            event,
+            status_session_id=eff_status,
+            uid=eff_uid,
+            exclude_uncertain_queue_id=int(queue_id),
+        ):
             return False
         ev_row = self.connection.execute(
             "SELECT event_id FROM accepted_events WHERE session_id=? AND frame_id=?",

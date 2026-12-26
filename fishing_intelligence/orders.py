@@ -2564,6 +2564,112 @@ class OrderManager:
             self._touch_and_maybe_save(now=now, force_save=save)
         return result
 
+    def reconcile_refined_event(
+        self,
+        prev_event: Any,
+        new_event: Any,
+        *,
+        prev_event_key: str | None = None,
+        new_event_key: str | None = None,
+        now: datetime | None = None,
+        save: bool | None = None,
+    ) -> EventIngestionResult:
+        """Reconcile an in-place prefix-refined event without undercounting or double-counting.
+
+        Handles all category transitions cleanly:
+        - non-fauna -> fauna (e.g. ``crops:garlic`` -> ``fish:shadow-bass``): ingests ``new_event`` (+1 once).
+        - fauna -> same fauna category (e.g. ``fish:A`` -> ``fish:B``): marks ``new_key`` seen (+0 net).
+        - fauna -> non-fauna or different fauna category: reverses ``prev_event``'s undo entry on the
+          active/paused order if it was counted, then ingests ``new_event`` if it is fauna.
+        """
+        old_cat = resolve_event_category(prev_event)
+        new_cat = resolve_event_category(new_event)
+        old_key = (
+            resolve_event_key(prev_event, explicit_key=prev_event_key)
+            if (old_cat is not None or prev_event_key is not None or _event_field(prev_event, "event_id") is not None)
+            else "non_fauna"
+        )
+        new_key = (
+            resolve_event_key(new_event, explicit_key=new_event_key)
+            if (new_cat is not None or new_event_key is not None or _event_field(new_event, "event_id") is not None)
+            else "non_fauna"
+        )
+
+        # Case 1: non-fauna -> non-fauna
+        if old_cat is None and new_cat is None:
+            return EventIngestionResult(
+                event_key=new_key,
+                category=None,
+                delta=0,
+                applied=False,
+                duplicate=False,
+                reason="non_fauna",
+            )
+
+        # Case 2: non-fauna -> fauna (previously ignored by Orders; ingest cleanly once!)
+        if old_cat is None and new_cat is not None:
+            return self.ingest_event(new_event, event_key=new_event_key, now=now, save=save)
+
+        # Case 3: same fauna category (e.g. fish A -> fish B) -> never double-count!
+        if old_cat == new_cat:
+            dirty = False
+            if old_key in self._seen_set:
+                if new_key not in self._seen_set:
+                    self._mark_event_seen(new_key)
+                    dirty = True
+                if dirty:
+                    self._touch_and_maybe_save(now=now, force_save=save)
+                return EventIngestionResult(
+                    event_key=new_key,
+                    category=new_cat,
+                    delta=0,
+                    applied=False,
+                    duplicate=True,
+                    reason="refined_same_category",
+                    order_id=self._state.active_order.order_id if self._state.active_order else None,
+                )
+            return self.ingest_event(new_event, event_key=new_event_key, now=now, save=save)
+
+        # Case 4: fauna -> non-fauna OR fauna category X -> fauna category Y
+        reversed_dirty = False
+        reversed_delta = 0
+        order = self._state.active_order
+        if order is not None and old_key in self._seen_set:
+            for idx in range(len(order.undo_stack) - 1, -1, -1):
+                entry = order.undo_stack[idx]
+                if entry.event_key == old_key and entry.category == old_cat:
+                    prog = order.categories.get(old_cat)
+                    if prog is not None:
+                        order.undo_stack.pop(idx)
+                        new_actual = max(0, prog.actual_count - entry.delta)
+                        prog.actual_count = new_actual
+                        prog.count = min(prog.target, new_actual)
+                        if prog.count < prog.target:
+                            prog.completed = False
+                            prog.completed_at = None
+                        order.updated_at = self._now_iso(now)
+                        reversed_dirty = True
+                        reversed_delta = -entry.delta
+                    break
+
+        if new_cat is None:
+            if reversed_dirty:
+                self._touch_and_maybe_save(now=now, force_save=save)
+            return EventIngestionResult(
+                event_key=new_key,
+                category=old_cat,
+                delta=reversed_delta,
+                applied=reversed_dirty,
+                duplicate=False,
+                reason="refined_reversed_to_non_fauna" if reversed_dirty else "non_fauna",
+                order_id=order.order_id if order is not None else None,
+            )
+
+        res, ingest_dirty = self._ingest_one(new_event, event_key=new_event_key, now=now)
+        if reversed_dirty or ingest_dirty:
+            self._touch_and_maybe_save(now=now, force_save=save)
+        return res
+
     def ingest_events(
         self,
         events: Iterable[Any],
