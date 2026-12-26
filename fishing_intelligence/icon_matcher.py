@@ -17,11 +17,13 @@ Used for three fail-closed banner reliability improvements:
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
+import threading
 import time
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
-from .assets import resolve_asset_root, resolve_entity_icon
+from .assets import load_asset_manifest, resolve_asset_root, resolve_entity_icon
 
 try:
     import numpy as np
@@ -34,6 +36,13 @@ except ImportError:  # pragma: no cover - bare clean-install venvs
 
 _ICON_WORK_SIZE = 32
 _WARM_BADGE_BG = (246.0, 244.0, 238.0)
+
+# Calibrated strict thresholds for text-free icon-only backup matching across
+# unique-SHA banner-eligible catalog icons (~712 unique icons; 0.05ms dot).
+# Pairs with shared icon SHA-256 or narrow (<0.06) top-1 vs top-2 margin stay
+# strictly fail-closed rather than guessing.
+DEFAULT_ICON_ONLY_MIN_SIMILARITY: float = 0.88
+DEFAULT_ICON_ONLY_MIN_MARGIN: float = 0.06
 
 
 def apply_illuminant_gains(rgb, gains: tuple[float, float, float] | None):
@@ -341,6 +350,12 @@ class CatalogIconMatcher:
     def __init__(self, *, asset_root: str | Path | None = None, illuminant_ttl: float = 2.0) -> None:
         self._asset_root = resolve_asset_root(asset_root)
         self._cache: dict[str, Any] = {}
+        self._catalog_pool: dict[str, str] = {}
+        self._icon_only_cids: tuple[str, ...] = ()
+        self._icon_only_matrix: Any = None
+        self._icon_only_dirty: bool = True
+        self._warmup_started: bool = False
+        self._lock = threading.RLock()
         self.illuminant_cache = IlluminantCache(ttl_seconds=illuminant_ttl)
 
     @property
@@ -349,7 +364,161 @@ class CatalogIconMatcher:
 
     def register_descriptor(self, canonical_id: str, descriptor: Any) -> None:
         """Register or override a descriptor (useful for unit/stress tests)."""
-        self._cache[canonical_id] = descriptor
+        with self._lock:
+            self._cache[canonical_id] = descriptor
+            if canonical_id in self._catalog_pool:
+                self._icon_only_dirty = True
+
+    def register_catalog_pool(self, entries: Mapping[str, str]) -> None:
+        """Register banner-eligible ``{canonical_id: canonical_name}`` for icon-only backup."""
+        if not entries:
+            return
+        with self._lock:
+            changed = False
+            for cid, cname in entries.items():
+                if isinstance(cid, str) and cid and isinstance(cname, str) and cname.strip():
+                    if self._catalog_pool.get(cid) != cname.strip():
+                        self._catalog_pool[cid] = cname.strip()
+                        changed = True
+            if changed:
+                self._icon_only_dirty = True
+
+    def canonical_name_for(self, canonical_id: str | None) -> str | None:
+        if not canonical_id:
+            return None
+        return self._catalog_pool.get(canonical_id)
+
+    def _unique_sha_pool_cids(self) -> list[str]:
+        """Return pool canonical IDs excluding any entities sharing an identical icon asset."""
+        with self._lock:
+            pool_cids = list(self._catalog_pool.keys())
+        if not pool_cids:
+            return []
+        manifest = load_asset_manifest(self._asset_root) if self._asset_root is not None else None
+        entity_icons = manifest.get("entity_icons") if isinstance(manifest, dict) else None
+        assets = manifest.get("assets") if isinstance(manifest, dict) else None
+        if not isinstance(entity_icons, dict) or not isinstance(assets, dict):
+            return pool_cids
+        sha_counts: Counter[str] = Counter()
+        cid_sha: dict[str, str] = {}
+        for cid in pool_cids:
+            if cid in self._cache and self._cache[cid] is not None and cid not in entity_icons:
+                # Explicitly injected test descriptor without manifest entry.
+                continue
+            ak = entity_icons.get(cid)
+            if not isinstance(ak, str) or not ak:
+                continue
+            ent = assets.get(ak)
+            if not isinstance(ent, dict) or ent.get("kind") != "icon":
+                continue
+            sha = str(ent.get("sha256") or ent.get("filename") or "")
+            if sha:
+                sha_counts[sha] += 1
+                cid_sha[cid] = sha
+        unique: list[str] = []
+        for cid in pool_cids:
+            sha = cid_sha.get(cid)
+            if sha is not None:
+                if sha_counts[sha] == 1:
+                    unique.append(cid)
+            elif cid in self._cache and self._cache[cid] is not None:
+                unique.append(cid)
+        return unique
+
+    def _build_icon_only_matrix(self) -> int:
+        if not _CV_DEPS_AVAILABLE:
+            return 0
+        eligible = self._unique_sha_pool_cids()
+        cids: list[str] = []
+        vecs: list[Any] = []
+        for cid in eligible:
+            vec = self.descriptor_for(cid)
+            if vec is not None:
+                cids.append(cid)
+                vecs.append(vec)
+        mat = np.vstack(vecs).astype(np.float32) if vecs else None
+        with self._lock:
+            self._icon_only_cids = tuple(cids)
+            self._icon_only_matrix = mat
+            self._icon_only_dirty = False
+        return len(cids)
+
+    def warm_icon_only_index(self, *, blocking: bool = False) -> int:
+        """Build the vectorized icon-only index (async by default to avoid frame stalls)."""
+        if not _CV_DEPS_AVAILABLE:
+            return 0
+        if blocking:
+            return self._build_icon_only_matrix()
+        with self._lock:
+            if not self._icon_only_dirty and self._icon_only_matrix is not None:
+                return len(self._icon_only_cids)
+            if self._warmup_started:
+                return len(self._icon_only_cids)
+            self._warmup_started = True
+
+        def _worker() -> None:
+            try:
+                self._build_icon_only_matrix()
+            finally:
+                with self._lock:
+                    self._warmup_started = False
+
+        t = threading.Thread(target=_worker, name="PEP-IconOnlyWarmup", daemon=True)
+        t.start()
+        return len(self._icon_only_cids)
+
+    def match_icon_only(
+        self,
+        live_vec: Any,
+        *,
+        min_similarity: float = DEFAULT_ICON_ONLY_MIN_SIMILARITY,
+        min_margin: float = DEFAULT_ICON_ONLY_MIN_MARGIN,
+        allow_sync_build: bool = False,
+    ) -> tuple[str | None, float, float]:
+        """High-confidence text-free icon backup match with strict top-1 & margin gates.
+
+        Returns ``(canonical_id_or_None, top1_similarity, top1_minus_top2_margin)``.
+        Never blocks a live frame on cold disk I/O unless ``allow_sync_build=True``
+        or all pool descriptors are already cached in RAM.
+        """
+        if not _CV_DEPS_AVAILABLE or live_vec is None:
+            return None, 0.0, 0.0
+        with self._lock:
+            need_build = self._icon_only_dirty or self._icon_only_matrix is None
+            pool_keys = tuple(self._catalog_pool.keys())
+            all_cached = bool(pool_keys) and all(cid in self._cache for cid in pool_keys)
+        if need_build:
+            if not pool_keys:
+                return None, 0.0, 0.0
+            if all_cached or allow_sync_build:
+                self._build_icon_only_matrix()
+            else:
+                self.warm_icon_only_index(blocking=False)
+                return None, 0.0, 0.0
+        with self._lock:
+            mat = self._icon_only_matrix
+            cids = self._icon_only_cids
+        if mat is None or not cids:
+            return None, 0.0, 0.0
+        scores = mat @ np.asarray(live_vec, dtype=np.float32)
+        if scores.size == 0:
+            return None, 0.0, 0.0
+        if scores.size == 1:
+            top1 = max(-1.0, min(1.0, float(scores[0])))
+            margin = top1
+            if top1 >= float(min_similarity) and margin >= float(min_margin):
+                return cids[0], top1, margin
+            return None, top1, margin
+        top2_idx = np.argpartition(scores, -2)[-2:]
+        i1, i2 = int(top2_idx[0]), int(top2_idx[1])
+        if float(scores[i2]) > float(scores[i1]):
+            i1, i2 = i2, i1
+        top1 = max(-1.0, min(1.0, float(scores[i1])))
+        top2 = max(-1.0, min(1.0, float(scores[i2])))
+        margin = top1 - top2
+        if top1 < float(min_similarity) or margin < float(min_margin):
+            return None, top1, margin
+        return cids[i1], top1, margin
 
     def descriptor_for(self, canonical_id: str | None) -> Any:
         if not _CV_DEPS_AVAILABLE or not canonical_id:
@@ -431,6 +600,8 @@ class CatalogIconMatcher:
 
 __all__ = [
     "CatalogIconMatcher",
+    "DEFAULT_ICON_ONLY_MIN_MARGIN",
+    "DEFAULT_ICON_ONLY_MIN_SIMILARITY",
     "IlluminantCache",
     "apply_illuminant_gains",
     "cosine_similarity",

@@ -668,12 +668,22 @@ class ActivityEvent:
             signals.append("OCR")
         if (event.icon_confidence or 0) >= .5:
             signals.append("icon")
-        source = f"Banner · {' + '.join(signals)}" if signals else "Banner kết quả"
+        sig_ev = dict(event.signal_evidence) if isinstance(event.signal_evidence, Mapping) else {}
+        match_source = str(sig_ev.get("match_source") or "")
+        if match_source == "icon_backup":
+            source = "Banner · Icon Backup"
+        elif match_source == "backlog_reocr_icon_backup":
+            source = "Banner · Re-OCR + Icon Backup"
+        elif match_source == "backlog_reocr":
+            source = "Banner · Re-OCR Backup"
+        else:
+            source = f"Banner · {' + '.join(signals)}" if signals else "Banner kết quả"
         return cls(
             event.activity_type or ("catch" if event.category == "fish" else "shellfish_pickup"), event.category,
             event.canonical_id, name, stamp, event.frame_id, event.confidence, event.ownership,
             event.ownership_evidence or "", source, event.catalog_status,
             observed_quantity(event.catch_count), banner_id, event, source_roi=event.roi,
+            signal_evidence=sig_ev,
         )
 
 
@@ -850,6 +860,21 @@ class ActivityBannerRecognizer:
         rows = self._matches(label)
         return next(iter(rows)) if len(rows) == 1 else None
 
+    def banner_catalog_names(self) -> dict[str, str]:
+        """Return active gather ``{canonical_id: canonical_name}`` for icon-only backup matching."""
+        self._refresh_index()
+        out: dict[str, str] = {}
+        for bucket in getattr(self, "_names", {}).values():
+            for cid, row in bucket.items():
+                if cid == COIN_PICKUP_CANONICAL_ID:
+                    continue
+                if not self._eligible(row, "gather"):
+                    continue
+                cname = row.get("canonical_name")
+                if isinstance(cid, str) and cid and isinstance(cname, str) and cname.strip():
+                    out.setdefault(cid, cname.strip())
+        return out
+
     def candidate_catalog_matches(self, label: str | None) -> list[tuple[str, str]]:
         """Return close multi-word catalog ``(canonical_id, canonical_name)`` candidates for icon CV rescue."""
         if not label or not label.strip():
@@ -967,7 +992,11 @@ class ActivityBannerRecognizer:
         if len(rows) != 1:
             return None
         row = next(iter(rows.values()))
-        if row.get("_vowel_repaired") and (panel.ocr_confidence or 0) < 0.85:
+        icon_verified = bool(
+            isinstance(panel.signal_evidence, Mapping)
+            and panel.signal_evidence.get("icon_verified")
+        )
+        if row.get("_vowel_repaired") and (panel.ocr_confidence or 0) < (0.72 if icon_verified else 0.85):
             return None
         if not self._eligible(row, action):
             return None
@@ -989,11 +1018,20 @@ class ActivityBannerRecognizer:
         else:
             event_type = action
             category = row["category"]
+        match_source = str(panel.signal_evidence.get("match_source") or "") if isinstance(panel.signal_evidence, Mapping) else ""
+        if match_source == "icon_backup":
+            ev_source = "Banner · Icon Backup"
+        elif match_source == "backlog_reocr_icon_backup":
+            ev_source = "Banner · Re-OCR + Icon Backup"
+        elif match_source == "backlog_reocr":
+            ev_source = "Banner · Re-OCR Backup"
+        else:
+            ev_source = "Banner · OCR tên vật phẩm" if inferred_gather else "Banner · OCR hành động"
         return ActivityEvent(
             event_type, category, row["canonical_id"], row["canonical_name"], stamp, panel.frame_id,
             min(panel.ocr_confidence, action_confidence), panel.ownership,
             panel.ownership_evidence,
-            "Banner · OCR tên vật phẩm" if inferred_gather else "Banner · OCR hành động",
+            ev_source,
             row["verification_status"], quantity, panel.banner_id,
             action_evidence=panel.activity_action or "tên vật phẩm trên banner",
             source_roi=panel.roi,

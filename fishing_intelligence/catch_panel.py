@@ -425,7 +425,11 @@ class CatchPanelRecognizer:
         if row is not None and not confidence_values:
             observation_status = "low_confidence"
             reason = "missing identity confidence"
-        min_conf = 0.85 if (row is not None and row.get("_vowel_repaired")) else 0.5
+        icon_verified = bool(
+            isinstance(panel.signal_evidence, Mapping)
+            and panel.signal_evidence.get("icon_verified")
+        )
+        min_conf = (0.72 if icon_verified else 0.85) if (row is not None and row.get("_vowel_repaired")) else 0.5
         if confidence_values and min(confidence_values) < min_conf:
             observation_status = "low_confidence"
             reason = (
@@ -509,6 +513,17 @@ class CatchPanelRecognizer:
         normalized = normalize_ocr_text(value)
         rows = self._rows_for_name(normalized, allow_vowel_repair=False) if normalized else []
         return len(rows) == 1
+
+    def banner_catalog_names(self) -> dict[str, str]:
+        """Return active fauna ``{canonical_id: canonical_name}`` for icon-only backup matching."""
+        self._rows_for_name("__init_index__", allow_vowel_repair=False)
+        out: dict[str, str] = {}
+        for bucket in getattr(self, "_catch_lookup", {}).values():
+            for cid, row in bucket.items():
+                cname = row.get("canonical_name")
+                if isinstance(cid, str) and cid and isinstance(cname, str) and cname.strip():
+                    out.setdefault(cid, cname.strip())
+        return out
 
     def resolve_catalog_id(self, value: str | None) -> str | None:
         """Resolve a result label with the exact catch index, never the HUD matcher."""

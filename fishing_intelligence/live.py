@@ -4419,6 +4419,135 @@ class BannerCandidate:
     confidence: float
 
 
+@dataclass(frozen=True, slots=True)
+class DeferredBannerCrop:
+    """Bounded in-memory cropped banner ROI retained for post-backlog multi-variant re-OCR.
+
+    Stores ONLY the small banner row crop (BGRA32, ~200 KB) — never full
+    screenshots, never persisted to disk, and zero UID/personal path data.
+    """
+
+    frame_id: str
+    captured_at: datetime
+    captured_monotonic: float
+    enqueued_at: float
+    anchor_name: str
+    source_roi: tuple[int, int, int, int]
+    frame_size: tuple[int, int]
+    viewport: tuple[int, int, int, int]
+    name_roi_rel: tuple[int, int, int, int]
+    crop_frame: CaptureFrame
+    slot_epoch: int | None = None
+    live_icon_vec: Any = None
+    reason: str = "backlog_pressure"
+    uncertain_queue_id: int | None = None
+
+
+class DeferredBannerRetryQueue:
+    """Bounded in-memory queue (hard cap + TTL) for deferred banner re-OCR retries."""
+
+    def __init__(self, *, max_entries: int = 8, ttl_seconds: float = 4.0) -> None:
+        self.max_entries = max(1, int(max_entries))
+        self.ttl_seconds = max(0.5, float(ttl_seconds))
+        self._items: deque[DeferredBannerCrop] = deque()
+        self.evicted_capacity: int = 0
+        self.evicted_expired: int = 0
+        self.skipped_already_accepted: int = 0
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def clear(self) -> None:
+        self._items.clear()
+
+    def evict_expired(self, now: float) -> list[DeferredBannerCrop]:
+        expired: list[DeferredBannerCrop] = []
+        kept: deque[DeferredBannerCrop] = deque()
+        for item in self._items:
+            if (float(now) - float(item.enqueued_at)) > self.ttl_seconds:
+                expired.append(item)
+                self.evicted_expired += 1
+            else:
+                kept.append(item)
+        self._items = kept
+        return expired
+
+    def enqueue(self, entry: DeferredBannerCrop, now: float) -> None:
+        self.evict_expired(now)
+        # Replace older pending entry for the exact same (anchor, slot_epoch)
+        # so rapid backlog frames keep only the sharpest newest crop per slot.
+        if entry.slot_epoch is not None:
+            for idx, existing in enumerate(self._items):
+                if existing.anchor_name == entry.anchor_name and existing.slot_epoch == entry.slot_epoch:
+                    del self._items[idx]
+                    break
+        while len(self._items) >= self.max_entries:
+            self._items.popleft()
+            self.evicted_capacity += 1
+        self._items.append(entry)
+
+    def attach_uncertain_queue_id(self, frame_id: str, queue_id: int | None) -> bool:
+        if queue_id is None:
+            return False
+        for idx in range(len(self._items) - 1, -1, -1):
+            item = self._items[idx]
+            if item.frame_id == frame_id and item.uncertain_queue_id is None:
+                self._items[idx] = replace(item, uncertain_queue_id=int(queue_id))
+                return True
+        return False
+
+    def pop_ready(
+        self,
+        now: float,
+        *,
+        is_already_accepted: Callable[[DeferredBannerCrop], bool] | None = None,
+    ) -> DeferredBannerCrop | None:
+        self.evict_expired(now)
+        while self._items:
+            item = self._items.popleft()
+            if is_already_accepted is not None and is_already_accepted(item):
+                self.skipped_already_accepted += 1
+                continue
+            return item
+        return None
+
+
+def _crop_capture_frame(frame: CaptureFrame, rect: tuple[int, int, int, int]) -> CaptureFrame | None:
+    """Slice a compact BGRA32 ROI crop from ``frame`` into a lightweight ``CaptureFrame``."""
+    if frame.payload is None or frame.pixel_format != "BGRA32":
+        return None
+    x, y, w, h = (int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]))
+    if w < 8 or h < 8 or x < 0 or y < 0 or x + w > frame.width or y + h > frame.height:
+        return None
+    try:
+        import numpy as np
+
+        stride = int(frame.stride or (frame.width * 4))
+        buf = np.frombuffer(frame.payload, dtype=np.uint8)
+        if buf.size < (y + h - 1) * stride + (x + w) * 4:
+            return None
+        rows = np.lib.stride_tricks.as_strided(
+            buf[y * stride + x * 4:],
+            shape=(h, w * 4),
+            strides=(stride, 1),
+        )
+        crop_bytes = np.ascontiguousarray(rows).tobytes()
+        return CaptureFrame(
+            frame_id=frame.frame_id,
+            captured_at=frame.captured_at,
+            width=w,
+            height=h,
+            payload=crop_bytes,
+            pixel_format="BGRA32",
+            stride=w * 4,
+            scene_rect=(0, 0, w, h),
+            captured_monotonic=frame.captured_monotonic,
+            horizontal_scale=getattr(frame, "horizontal_scale", 1.0),
+        )
+    except Exception:
+        return None
+
+
 class LiveCatchPanelAdapter:
     """Wire a live BGRA window capture to the catch-panel recognizer contract."""
 
@@ -4495,9 +4624,14 @@ class LiveCatchPanelAdapter:
         self._diag_settle_waits = 0
         self._diag_icon_vetoes = 0
         self._diag_icon_rescues = 0
+        self._diag_icon_backups = 0
+        self._diag_deferred_enqueued = 0
+        self._diag_deferred_promotions = 0
         self._diag_visual_slot_shifts = 0
         self._diag_owner_reject_reasons: dict[str, int] = {}
         self._last_frame_dims: tuple[int, int, tuple[int, int, int, int] | None] | None = None
+        self._icon_pool_registered = False
+        self._staged_deferred_crops: list[DeferredBannerCrop] = []
 
     @property
     def diagnostics(self) -> dict[str, object]:
@@ -4509,9 +4643,37 @@ class LiveCatchPanelAdapter:
             "settle_waits": self._diag_settle_waits,
             "icon_vetoes": self._diag_icon_vetoes,
             "icon_rescues": self._diag_icon_rescues,
+            "icon_backups": self._diag_icon_backups,
+            "deferred_enqueued": self._diag_deferred_enqueued,
+            "deferred_promotions": self._diag_deferred_promotions,
             "visual_slot_shifts": self._diag_visual_slot_shifts,
             "owner_reject_reasons": dict(self._diag_owner_reject_reasons),
         }
+
+    def drain_deferred_crops(self) -> tuple[DeferredBannerCrop, ...]:
+        """Pop staged compact banner crops captured under backlog/uncertain OCR."""
+        if not self._staged_deferred_crops:
+            return ()
+        drained = tuple(self._staged_deferred_crops)
+        self._staged_deferred_crops.clear()
+        return drained
+
+    def _ensure_icon_only_pool(self) -> None:
+        if self._icon_pool_registered or self.icon_matcher is None:
+            return
+        pool: dict[str, str] = {}
+        for res_fn in (self.identity_resolver, self.activity_identity_resolver):
+            owner_obj = getattr(res_fn, "__self__", None)
+            names_fn = getattr(owner_obj, "banner_catalog_names", None) if owner_obj is not None else None
+            if callable(names_fn):
+                try:
+                    for cid, cname in names_fn().items():
+                        pool.setdefault(cid, cname)
+                except Exception:
+                    pass
+        if pool:
+            self.icon_matcher.register_catalog_pool(pool)
+        self._icon_pool_registered = True
 
     def _record_owner_reject(self, ownership: PanelOwnership, evidence: str | None) -> None:
         ev = (evidence or "").casefold()
@@ -4580,6 +4742,7 @@ class LiveCatchPanelAdapter:
         self._prev_slot_icon_sigs.clear()
         self._slot_ocr_cache.clear()
         self._foreign_confirm_counts.clear()
+        self._staged_deferred_crops.clear()
 
     def _ribbon_actor_labels(
         self,
@@ -5616,6 +5779,8 @@ class LiveCatchPanelAdapter:
                 ocr_confidence = 0.0
             canonical = None
             icon_rescued = False
+            icon_backup_matched = False
+            icon_backup_meta: dict[str, object] | None = None
             has_text_evidence = bool(ocr_text and ocr_text.strip())
             if has_text_evidence and identity_resolver is not None:
                 try:
@@ -5656,6 +5821,56 @@ class LiveCatchPanelAdapter:
                         icon_confidence = rescued_sim
                         ocr_confidence = max(float(ocr_confidence or 0.0), 0.88)
                         self._diag_icon_rescues += 1
+            upper_half_guest_layout = bool(getattr(self.ocr, "_last_read_banner_upper_half", False))
+            subline_guest_layout = bool(getattr(self.ocr, "_last_read_banner_subline_ink", False))
+            has_line2_actor = bool(getattr(self.ocr, "_last_read_banner_has_line2", False))
+            # High-confidence icon-only backup fallback (0% extra CPU on normal
+            # frames): invoke ONLY when text OCR yielded zero catalog match on a
+            # strict 1-line local ribbon with ZERO guest/foreign/multi-line cues.
+            if (ribbon and not has_text_evidence and not provider_unavailable and not action_text
+                    and self.icon_matcher is not None and live_icon_vec is not None
+                    and not true_left_edge_slide
+                    and not guest_compact_layout
+                    and not upper_half_guest_layout
+                    and not subline_guest_layout
+                    and not has_line2_actor
+                    and len(panel_lines) <= 1):
+                pre_actor_lines = self._actor_lines(ocr_result, panel_lines, ocr_text, identity_resolver)
+                pre_actor_labels = self._ribbon_actor_labels(pre_actor_lines, identity_resolver)
+                # Empty OCR or a single low-confidence (<0.72) garbled Line-1 item
+                # reading is NOT a guest actor; any configured foreign name or
+                # readable (>=0.72) non-catalog text still blocks fail-closed.
+                has_blocking_actor = any(
+                    (name in self.foreign_names) or (score >= 0.72)
+                    for name, score in pre_actor_labels
+                )
+                hud_ok_for_icon_only = (
+                    bool(gameplay_hud_verified)
+                    if gameplay_hud_verified is not None
+                    else bool(_main_hud_present(frame) or GameplaySurfaceGate._precision_farming_landmarks(frame))
+                )
+                if not has_blocking_actor and hud_ok_for_icon_only:
+                    self._ensure_icon_only_pool()
+                    matched_id, matched_sim, matched_margin = self.icon_matcher.match_icon_only(live_icon_vec)
+                    matched_name = self.icon_matcher.canonical_name_for(matched_id) if matched_id else None
+                    if matched_id is not None and matched_name:
+                        canonical = matched_id
+                        ocr_text = matched_name
+                        has_text_evidence = True
+                        icon_rescued = True
+                        icon_backup_matched = True
+                        icon_confidence = matched_sim
+                        ocr_confidence = max(float(ocr_confidence or 0.0), float(matched_sim))
+                        icon_backup_meta = {
+                            "canonical_id": matched_id,
+                            "similarity": round(float(matched_sim), 4),
+                            "margin": round(float(matched_margin), 4),
+                        }
+                        self._diag_icon_backups += 1
+                        _LOG.info(
+                            "banner_icon_backup frame=%s roi=%s id=%s sim=%.3f margin=%.3f",
+                            frame.frame_id, roi.name, matched_id, float(matched_sim), float(matched_margin),
+                        )
             if has_text_evidence and isinstance(canonical, str) and canonical and not provider_unavailable:
                 # Diagnostic only. Desktop publication waits for ownership
                 # and the complete batch. No UI is wired to this callback.
@@ -5671,7 +5886,9 @@ class LiveCatchPanelAdapter:
                     except Exception:
                         _LOG.warning("banner candidate listener failed", exc_info=True)
             try:
-                icon_key, icon_hash, icon_confidence = self.icon.extract(frame, rect)
+                icon_key, icon_hash, icon_confidence_provider = self.icon.extract(frame, rect)
+                if icon_key or icon_hash or icon_confidence is None:
+                    icon_confidence = icon_confidence_provider
             except Exception as exc:  # optional provider boundary
                 diagnostic = f"{diagnostic}; icon: {exc}" if diagnostic else f"icon: {exc}"
                 icon_confidence = 0.0
@@ -5681,14 +5898,51 @@ class LiveCatchPanelAdapter:
             # an available provider with no text/icon is not a result panel.
             has_identity_evidence = has_text_evidence or bool(icon_key or icon_hash)
             if not has_identity_evidence and not provider_unavailable:
+                # If OCR ran degraded under backlog_pressure (1 variant) on a
+                # clean local single-line ribbon and missed text, stage a compact
+                # banner-only crop for one post-backlog multi-variant re-check.
+                if (ribbon and backlog_pressure and not action_text
+                        and not true_left_edge_slide and not guest_compact_layout
+                        and not upper_half_guest_layout and not subline_guest_layout
+                        and not has_line2_actor and len(panel_lines) <= 1):
+                    crop_frame = _crop_capture_frame(frame, rect)
+                    if crop_frame is not None:
+                        cn = regions["catch_name"]
+                        rel_cn = (
+                            max(0, cn[0] - rect[0]),
+                            max(0, cn[1] - rect[1]),
+                            min(rect[2] - max(0, cn[0] - rect[0]), cn[2]),
+                            min(rect[3] - max(0, cn[1] - rect[1]), cn[3]),
+                        )
+                        self._staged_deferred_crops.append(
+                            DeferredBannerCrop(
+                                frame_id=f"{frame.frame_id}|{roi.name}",
+                                captured_at=frame.captured_at,
+                                captured_monotonic=float(frame.captured_monotonic if frame.captured_monotonic is not None else time.monotonic()),
+                                enqueued_at=float(frame.captured_monotonic if frame.captured_monotonic is not None else time.monotonic()),
+                                anchor_name=roi.name,
+                                source_roi=rect,
+                                frame_size=(frame.width, frame.height),
+                                viewport=frame.scene_rect or (0, 0, frame.width, frame.height),
+                                name_roi_rel=rel_cn,
+                                crop_frame=crop_frame,
+                                slot_epoch=self._slot_epochs.get(roi.name),
+                                live_icon_vec=live_icon_vec,
+                                reason="backlog_pressure",
+                            )
+                        )
+                        self._diag_deferred_enqueued += 1
                 if (ribbon and ink is not None and self.overlay_sampling
                         and isinstance(self.ocr, OnnxOcrProvider) and frame.captured_monotonic is not None):
                     empty_tag = "empty_nolines" if not panel_lines else "empty"
                     if empty_tag == "empty_nolines" or ink.any():
                         self._slot_ocr_cache[roi.name] = (regions["catch_name"], frame.captured_monotonic, ink, empty_tag)
                 continue
-            actor_lines = self._actor_lines(ocr_result, panel_lines, ocr_text, identity_resolver) if ribbon else panel_lines
-            actor_labels = self._ribbon_actor_labels(actor_lines, identity_resolver)
+            if icon_backup_matched:
+                actor_labels = ()
+            else:
+                actor_lines = self._actor_lines(ocr_result, panel_lines, ocr_text, identity_resolver) if ribbon else panel_lines
+                actor_labels = self._ribbon_actor_labels(actor_lines, identity_resolver)
             is_gather_row = False
             is_catalog_row = bool(ribbon and has_text_evidence and ocr_text and bool(canonical))
             if ribbon and has_text_evidence and ocr_text and self.activity_identity_resolver is not None:
@@ -5698,9 +5952,6 @@ class LiveCatchPanelAdapter:
                     is_gather_row = bool(act_match) and not bool(fauna_match)
                 except Exception:
                     is_gather_row = False
-            upper_half_guest_layout = bool(getattr(self.ocr, "_last_read_banner_upper_half", False))
-            subline_guest_layout = bool(getattr(self.ocr, "_last_read_banner_subline_ink", False))
-            has_line2_actor = bool(getattr(self.ocr, "_last_read_banner_has_line2", False))
             # If the pixel heuristic widened the OCR crop (e.g. bright white rim
             # on a local circular creature icon at x=65..96) yet PP-OCRv5 found
             # only 1 centered line whose text box starts at the normal local
@@ -5863,6 +6114,38 @@ class LiveCatchPanelAdapter:
                 self._slot_ocr_cache[roi.name] = (regions["catch_name"], frame.captured_monotonic, ink, "foreign")
             if ownership != PanelOwnership.LOCAL_PLAYER:
                 self._record_owner_reject(ownership, ownership_evidence)
+                if (ribbon and ownership == PanelOwnership.UNKNOWN and not action_text
+                        and not true_left_edge_slide and not upper_half_guest_layout
+                        and not subline_guest_layout and not has_line2_actor
+                        and not guest_compact_layout
+                        and not any(name in self.foreign_names for name, _ in actor_labels)):
+                    crop_frame = _crop_capture_frame(frame, rect)
+                    if crop_frame is not None:
+                        cn = regions["catch_name"]
+                        rel_cn = (
+                            max(0, cn[0] - rect[0]),
+                            max(0, cn[1] - rect[1]),
+                            min(rect[2] - max(0, cn[0] - rect[0]), cn[2]),
+                            min(rect[3] - max(0, cn[1] - rect[1]), cn[3]),
+                        )
+                        self._staged_deferred_crops.append(
+                            DeferredBannerCrop(
+                                frame_id=f"{frame.frame_id}|{roi.name}",
+                                captured_at=frame.captured_at,
+                                captured_monotonic=float(frame.captured_monotonic if frame.captured_monotonic is not None else time.monotonic()),
+                                enqueued_at=float(frame.captured_monotonic if frame.captured_monotonic is not None else time.monotonic()),
+                                anchor_name=roi.name,
+                                source_roi=rect,
+                                frame_size=(frame.width, frame.height),
+                                viewport=frame.scene_rect or (0, 0, frame.width, frame.height),
+                                name_roi_rel=rel_cn,
+                                crop_frame=crop_frame,
+                                slot_epoch=self._slot_epochs.get(roi.name),
+                                live_icon_vec=live_icon_vec,
+                                reason="backlog_pressure" if backlog_pressure else "uncertain_ocr",
+                            )
+                        )
+                        self._diag_deferred_enqueued += 1
             if self.local_name and ownership != PanelOwnership.LOCAL_PLAYER:
                 _LOG.info("candidate frame=%s roi=%s identity=%s confidence=%s owner=%s",
                           frame.frame_id, rect, has_identity_evidence, ocr_confidence, ownership.value)
@@ -5888,11 +6171,16 @@ class LiveCatchPanelAdapter:
                 ocr_texts = {k: v for k, v in ocr_texts.items() if k not in ("activity_quantity", "catch_count")}
             elif quantity["value"] is not None and not ocr_texts.get("catch_count"):
                 ocr_texts = {**ocr_texts, "activity_quantity": str(quantity["value"])}
+            extra_cand_meta = {
+                "icon_verified": bool(icon_verified),
+                "match_source": "icon_backup" if icon_backup_matched else None,
+                "icon_backup": icon_backup_meta,
+            }
             candidates.append((
                 int(has_identity_evidence), int(changed), rect, changed, diagnostic,
                 ocr_text, ocr_confidence, ocr_diagnostic, icon_key, icon_hash,
                 icon_confidence, ocr_texts, ownership, ownership_evidence, metric_evidence,
-                action_text, action_score, roi.name,
+                action_text, action_score, roi.name, extra_cand_meta,
             ))
             _LOG.debug("result_candidate frame=%s shape=%s name_roi=%s confidence=%s action=%s owner=%s provider=%s",
                        frame.frame_id, rect, regions["catch_name"], ocr_confidence, action_score,
@@ -5943,7 +6231,7 @@ class LiveCatchPanelAdapter:
             _identity, _changed, rect, changed, diagnostic, ocr_text,
             ocr_confidence, ocr_diagnostic, icon_key, icon_hash,
             icon_confidence, ocr_texts, ownership, ownership_evidence, metric_evidence,
-            action_text, action_score, anchor_name,
+            action_text, action_score, anchor_name, extra_cand_meta,
         ) = max(candidates, key=lambda item: (item[0], item[12] == PanelOwnership.LOCAL_PLAYER,
                                                max(item[6] or 0, item[10] or 0), item[1]))
         visible = True
@@ -5974,6 +6262,38 @@ class LiveCatchPanelAdapter:
         else:
             self._last_metric_diagnostic = None
         color = _average_color(frame, rect)
+        sig_ev: dict[str, Any] = {
+            "geometry": {"anchor": anchor_name, "roi": rect,
+                         "viewport": frame.scene_rect or (0, 0, frame.width, frame.height),
+                         "frame_size": (frame.width, frame.height)},
+            "ocr": {
+                "detected": bool(ocr_text), "confidence": float(ocr_confidence or 0.0),
+                "provider": ocr_diagnostic or "ocr", "evidence": ocr_text,
+            },
+            "icon": {
+                "detected": bool(icon_key or icon_hash or extra_cand_meta.get("icon_backup")),
+                "confidence": float(icon_confidence or 0.0),
+                "provider": (
+                    "CatalogIconMatcher"
+                    if extra_cand_meta.get("icon_backup")
+                    else type(self.icon).__name__
+                ),
+                "evidence": {"key": icon_key, "hash": icon_hash},
+            },
+            "color": {
+                "detected": bool(visible), "confidence": 0.25 if visible else 0.0,
+                "provider": "average-pixel-color", "evidence": color,
+                "diagnostic": "coarse ROI average; not identity by itself",
+            },
+            "quantity": metric_evidence["quantity"],
+            "metrics": metric_evidence,
+        }
+        if extra_cand_meta.get("icon_verified"):
+            sig_ev["icon_verified"] = True
+        if extra_cand_meta.get("match_source"):
+            sig_ev["match_source"] = extra_cand_meta["match_source"]
+        if extra_cand_meta.get("icon_backup"):
+            sig_ev["icon_backup"] = extra_cand_meta["icon_backup"]
         return CatchPanelFrame(
             frame_id=frame.frame_id, captured_at=frame.captured_at, roi=rect,
             panel_visible=visible, panel_changed=changed, diagnostic=diagnostic, ocr_diagnostic=ocr_diagnostic,
@@ -5989,26 +6309,213 @@ class LiveCatchPanelAdapter:
             activity_quantity=numeric("activity_quantity"),
             captured_monotonic=frame.captured_monotonic, result_presence="candidate", shaped_rois=tuple(shaped_rois),
             anchor_name=anchor_name, shaped_anchors=tuple(shaped_anchors),
-            signal_evidence={
-                "geometry": {"anchor": anchor_name, "roi": rect,
-                             "viewport": frame.scene_rect or (0, 0, frame.width, frame.height),
-                             "frame_size": (frame.width, frame.height)},
-                "ocr": {
-                    "detected": bool(ocr_text), "confidence": float(ocr_confidence or 0.0),
-                    "provider": ocr_diagnostic or "ocr", "evidence": ocr_text,
-                },
-                "icon": {
-                    "detected": bool(icon_key or icon_hash), "confidence": float(icon_confidence or 0.0),
-                    "provider": type(self.icon).__name__, "evidence": {"key": icon_key, "hash": icon_hash},
-                },
-                "color": {
-                    "detected": bool(visible), "confidence": 0.25 if visible else 0.0,
-                    "provider": "average-pixel-color", "evidence": color,
-                    "diagnostic": "coarse ROI average; not identity by itself",
-                },
-                "quantity": metric_evidence["quantity"],
-                "metrics": metric_evidence,
+            signal_evidence=sig_ev,
+        )
+
+    def recheck_deferred_crop(self, crop: DeferredBannerCrop) -> CatchPanelFrame | None:
+        """Run one full multi-variant re-OCR + icon-backup check on a buffered banner crop.
+
+        Strictly fail-closed: rejects ANY guest layout cue, Line-2 actor, or
+        ambiguous match, and never touches full-frame capture or disk.
+        """
+        identity_resolver = (
+            self._result_identity if self.activity_identity_resolver else self.identity_resolver
+        )
+        if identity_resolver is None or self.ocr is None:
+            return None
+        vision = VisionResult(ui_visible=True, confidence=1.0, regions={"catch_name": crop.name_roi_rel})
+        try:
+            if callable(getattr(type(self.ocr), "read_banner", None)):
+                if isinstance(self.ocr, OnnxOcrProvider) and type(self.ocr).read_banner is OnnxOcrProvider.read_banner:
+                    result = self.ocr.read_banner(
+                        crop.crop_frame,
+                        vision,
+                        lambda label: identity_resolver(_ribbon_name(label) or label),
+                        primary_only=False,
+                        max_variants=3,
+                    )
+                else:
+                    result = self.ocr.read_banner(
+                        crop.crop_frame,
+                        vision,
+                        lambda label: identity_resolver(_ribbon_name(label) or label),
+                        primary_only=False,
+                    )
+            else:
+                result = self.ocr.read(crop.crop_frame, vision)
+        except Exception:
+            return None
+
+        upper_half = bool(getattr(self.ocr, "_last_read_banner_upper_half", False))
+        subline = bool(getattr(self.ocr, "_last_read_banner_subline_ink", False))
+        has_line2 = bool(getattr(self.ocr, "_last_read_banner_has_line2", False))
+        if upper_half or subline or has_line2:
+            return None
+
+        raw_lines = result.lines.get("catch_name", ())
+        panel_lines = tuple((_ribbon_name(lbl) or lbl, score) for lbl, score in raw_lines)
+        ocr_text = _ribbon_name(result.get("catch_name"))
+        ocr_conf = float(result.field_confidence.get("catch_name", result.confidence) or 0.0)
+        if panel_lines:
+            identities: dict[str, tuple[float, str]] = {}
+            for lbl, sc in panel_lines:
+                ident = None if activity_action(lbl) else identity_resolver(lbl)
+                if ident:
+                    k = ident if isinstance(ident, str) else normalize_ocr_text(lbl)
+                    identities[k] = max(identities.get(k, (0.0, "")), (sc, lbl))
+            if len(identities) == 1:
+                ocr_conf, ocr_text = next(iter(identities.values()))
+            elif len(identities) > 1:
+                return None
+
+        canonical = None
+        has_text = bool(ocr_text and ocr_text.strip())
+        if has_text:
+            try:
+                canonical = identity_resolver(ocr_text.strip())
+            except Exception:
+                canonical = None
+            has_text = bool(canonical)
+
+        icon_rescued = False
+        icon_backup_matched = False
+        icon_backup_meta: dict[str, object] | None = None
+        icon_conf: float = 0.0
+        live_vec = crop.live_icon_vec
+        if not has_text and self.icon_matcher is not None and live_vec is not None:
+            probe_labels = [ocr_text.strip()] if (ocr_text and ocr_text.strip()) else []
+            for pl_lbl, pl_sc in panel_lines:
+                if pl_lbl and pl_lbl.strip() and pl_sc >= 0.72 and pl_lbl.strip() not in probe_labels:
+                    probe_labels.append(pl_lbl.strip())
+            cand_by_id: dict[str, str] = {}
+            for res_fn in (self.identity_resolver, self.activity_identity_resolver):
+                owner_obj = getattr(res_fn, "__self__", None)
+                cand_fn = getattr(owner_obj, "candidate_catalog_matches", None) if owner_obj is not None else None
+                if callable(cand_fn):
+                    for p_lbl in probe_labels:
+                        try:
+                            for cid, cname in cand_fn(p_lbl):
+                                cand_by_id.setdefault(cid, cname)
+                        except Exception:
+                            pass
+            if cand_by_id:
+                rescued_id, rescued_sim = self.icon_matcher.rescue_candidates(live_vec, tuple(cand_by_id.keys()))
+                if rescued_id is not None:
+                    canonical = rescued_id
+                    ocr_text = cand_by_id[rescued_id]
+                    has_text = True
+                    icon_rescued = True
+                    icon_conf = float(rescued_sim)
+                    ocr_conf = max(ocr_conf, 0.88)
+
+        actor_lines = self._actor_lines(result, panel_lines, ocr_text, identity_resolver)
+        actor_labels = self._ribbon_actor_labels(actor_lines, identity_resolver)
+        has_blocking_recheck_actor = any(
+            (name in self.foreign_names) or (score >= 0.72)
+            for name, score in actor_labels
+        )
+
+        if not has_text and not has_blocking_recheck_actor and len(panel_lines) <= 1 and self.icon_matcher is not None and live_vec is not None:
+            self._ensure_icon_only_pool()
+            matched_id, matched_sim, matched_margin = self.icon_matcher.match_icon_only(live_vec)
+            matched_name = self.icon_matcher.canonical_name_for(matched_id) if matched_id else None
+            if matched_id is not None and matched_name:
+                canonical = matched_id
+                ocr_text = matched_name
+                has_text = True
+                icon_rescued = True
+                icon_backup_matched = True
+                actor_labels = ()
+                icon_conf = float(matched_sim)
+                ocr_conf = max(ocr_conf, float(matched_sim))
+                icon_backup_meta = {
+                    "canonical_id": matched_id,
+                    "similarity": round(float(matched_sim), 4),
+                    "margin": round(float(matched_margin), 4),
+                }
+
+        if not has_text or not isinstance(canonical, str) or not canonical:
+            return None
+
+        vowel_repaired = bool(not icon_rescued and not self._is_exact_catalog_match(ocr_text))
+        icon_verified = bool(icon_rescued)
+        needs_icon_verify = bool(ocr_conf < 0.85 or (vowel_repaired and ocr_conf < 0.90))
+        if self.icon_matcher is not None and live_vec is not None and not icon_rescued and (needs_icon_verify or actor_labels):
+            icon_ok, icon_sim = self.icon_matcher.verify_candidate(live_vec, canonical)
+            if icon_sim is not None:
+                icon_conf = float(icon_sim)
+            if needs_icon_verify and not icon_ok:
+                return None
+            if icon_ok and icon_sim is not None:
+                icon_verified = True
+
+        # Strict fail-closed ownership gate: no foreign/ambiguous actors allowed.
+        if actor_labels:
+            if not (icon_verified and not any(n in self.foreign_names for n, _ in actor_labels) and all(s < 0.80 for _, s in actor_labels)):
+                return None
+        min_conf = 0.72 if (not vowel_repaired or icon_verified) else 0.85
+        if ocr_conf < min_conf:
+            return None
+        if self.ownership == PanelOwnership.FOREIGN_PLAYER:
+            return None
+
+        is_gather_row = False
+        if self.activity_identity_resolver is not None:
+            try:
+                act_match = self.activity_identity_resolver(ocr_text.strip())
+                fauna_match = self.identity_resolver(ocr_text.strip()) if self.identity_resolver else None
+                is_gather_row = bool(act_match) and not bool(fauna_match)
+            except Exception:
+                is_gather_row = False
+        kind = "gather" if is_gather_row else "fauna"
+        match_source = "backlog_reocr_icon_backup" if icon_backup_matched else "backlog_reocr"
+        quantity = _reward_quantity((*raw_lines, (result.get("catch_name"), ocr_conf)), {}, {})
+        sig_ev: dict[str, Any] = {
+            "geometry": {
+                "anchor": crop.anchor_name,
+                "roi": crop.source_roi,
+                "viewport": crop.viewport,
+                "frame_size": crop.frame_size,
             },
+            "ocr": {
+                "detected": True,
+                "confidence": ocr_conf,
+                "provider": result.diagnostic or "deferred-reocr",
+                "evidence": ocr_text,
+            },
+            "icon": {
+                "detected": bool(icon_verified or icon_backup_matched),
+                "confidence": icon_conf,
+                "provider": "CatalogIconMatcher" if (icon_verified or icon_backup_matched) else type(self.icon).__name__,
+                "evidence": {"key": None, "hash": None},
+            },
+            "quantity": quantity,
+            "metrics": {"quantity": quantity},
+            "match_source": match_source,
+            "deferred_reason": crop.reason,
+        }
+        if icon_verified:
+            sig_ev["icon_verified"] = True
+        if icon_backup_meta is not None:
+            sig_ev["icon_backup"] = icon_backup_meta
+        return CatchPanelFrame(
+            frame_id=crop.frame_id,
+            captured_at=crop.captured_at,
+            roi=crop.source_roi,
+            panel_visible=True,
+            panel_changed=True,
+            diagnostic=f"deferred_{match_source}",
+            ocr_diagnostic=result.diagnostic,
+            ocr_text=ocr_text,
+            ocr_confidence=ocr_conf,
+            icon_confidence=icon_conf,
+            ownership=PanelOwnership.LOCAL_PLAYER,
+            ownership_evidence=f"single-line local {kind} ribbon ({match_source}) on gameplay HUD in ROI {crop.source_roi}",
+            activity_quantity=quantity["value"] if quantity["status"] == "observed" else None,
+            captured_monotonic=crop.captured_monotonic,
+            result_presence="candidate",
+            anchor_name=crop.anchor_name,
+            signal_evidence=sig_ev,
         )
 
     def _calibrated_metrics(self, frame, evidence):

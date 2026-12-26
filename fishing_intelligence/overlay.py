@@ -89,6 +89,8 @@ from .live import (
     DEFAULT_CATCH_PANEL_ROI,
     DEFAULT_CURRENT_FISH_ROI,
     DEFAULT_REFERENCE_SIZE,
+    DeferredBannerCrop,
+    DeferredBannerRetryQueue,
     GameplayHudMetricsAdapter,
     GameplaySurfaceGate,
     LiveCurrentFishAdapter,
@@ -4335,6 +4337,9 @@ class DesktopOverlay:
         self._last_reconciled_ledger_version = None
         self._pending_render_rollback = None
         self._last_slot_commit: dict[str, tuple[ActivityEvent, float, int | None]] = {}
+        self._deferred_retry_queue = DeferredBannerRetryQueue(max_entries=8, ttl_seconds=4.0)
+        self._accepted_slot_epochs: dict[str, tuple[int | None, str, float]] = {}
+        self._last_sample_backlog_pressure: bool = False
         self._menu_closed_pending_grace = False
         self._post_menu_banner_grace_until = 0.0
         self._post_menu_grace_logged = False
@@ -8661,6 +8666,10 @@ class DesktopOverlay:
             self._fauna_queue.reset()
         if hasattr(self, "_last_slot_commit"):
             self._last_slot_commit.clear()
+        if getattr(self, "_deferred_retry_queue", None) is not None:
+            self._deferred_retry_queue.clear()
+        if getattr(self, "_accepted_slot_epochs", None) is not None:
+            self._accepted_slot_epochs.clear()
         if getattr(self, "_gather_burst", None) is not None:
             self._gather_burst.clear()
         if getattr(self, "_render_queue", None) is not None:
@@ -9142,6 +9151,15 @@ class DesktopOverlay:
                     panels.extend(batch)
                 else:
                     panels.append(self.catch_panel_adapter.observe(candidate))
+            self._last_sample_backlog_pressure = backlog_pressure
+            drain_crops = getattr(self.catch_panel_adapter, "drain_deferred_crops", None)
+            retry_q = getattr(self, "_deferred_retry_queue", None)
+            if callable(drain_crops) and retry_q is not None:
+                now_enqueue = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+                for crop in drain_crops():
+                    retry_q.enqueue(replace(crop, enqueued_at=now_enqueue), now_enqueue)
+        else:
+            self._last_sample_backlog_pressure = False
 
         # One semantic OCR lane per capture. An unreadable toast must not
         # get a second chance as HUD text (frame 715), nor can a dialogue
@@ -9842,15 +9860,15 @@ class DesktopOverlay:
         self._last_reconciled_ledger_version = version
         return True
 
-    def _enqueue_uncertain_banner(self, panel: CatchPanelFrame, *, reason: str) -> None:
+    def _enqueue_uncertain_banner(self, panel: CatchPanelFrame, *, reason: str) -> int | None:
         """Record a non-foreign uncertain/unmatched banner candidate without incrementing counters."""
         history = getattr(self, "_history", None)
         session = getattr(self, "_process_session", None)
         if history is None or session is None or not hasattr(history, "record_uncertain"):
-            return
+            return None
         own_val = str(getattr(panel.ownership, "value", panel.ownership) or "unknown").strip().casefold()
         if own_val == "foreign_player":
-            return
+            return None
         candidates: list[str] = []
         raw_text = panel.ocr_text if isinstance(panel.ocr_text, str) else None
         if raw_text and raw_text.strip():
@@ -9865,7 +9883,7 @@ class DesktopOverlay:
                     except Exception:
                         pass
         try:
-            history.record_uncertain(
+            queue_id = history.record_uncertain(
                 session,
                 frame_id=panel.frame_id,
                 occurred_at=panel.captured_at,
@@ -9879,8 +9897,124 @@ class DesktopOverlay:
                 status_session_id=getattr(self, "_status_session_id", None),
                 uid=getattr(self, "_active_uid", None),
             )
+            retry_q = getattr(self, "_deferred_retry_queue", None)
+            if retry_q is not None and queue_id is not None:
+                retry_q.attach_uncertain_queue_id(panel.frame_id, queue_id)
+            return queue_id
         except Exception:
             _LOG.debug("uncertain event enqueue skipped", exc_info=True)
+            return None
+
+    def _is_deferred_crop_already_accepted(
+        self,
+        crop: DeferredBannerCrop,
+        *,
+        canonical_id: str | None = None,
+    ) -> bool:
+        """Return True when this frame or (slot, epoch) already committed an accepted event."""
+        ledger = getattr(self, "_ledger", None)
+        if ledger is not None and crop.frame_id in getattr(ledger, "_seen_frames", ()):
+            return True
+        accepted_slots = getattr(self, "_accepted_slot_epochs", None) or {}
+        slot_rec = accepted_slots.get(crop.anchor_name)
+        if slot_rec is not None:
+            acc_ep, acc_cid, acc_mono = slot_rec
+            if crop.slot_epoch is not None and acc_ep is not None and acc_ep == crop.slot_epoch:
+                if canonical_id is None or acc_cid == canonical_id:
+                    return True
+            if canonical_id is not None and acc_cid == canonical_id:
+                if abs(float(acc_mono) - float(crop.captured_monotonic)) <= 1.2:
+                    return True
+        return False
+
+    def _process_deferred_banner_retries(self, *, now: float, draw: bool) -> bool:
+        """Run at most ONE bounded multi-variant re-OCR retry once backlog clears.
+
+        Promotes via ``promote_uncertain_event`` (or canonical ledger record)
+        ONLY when both canonical match and strict local ownership succeed AND
+        the slot/epoch has not already been accepted. Never mutates live
+        ``BannerStackQueueTracker._prev_stack`` with stale frames.
+        """
+        retry_q = getattr(self, "_deferred_retry_queue", None)
+        adapter = getattr(self, "catch_panel_adapter", None)
+        recheck_fn = getattr(adapter, "recheck_deferred_crop", None)
+        if retry_q is None or not callable(recheck_fn):
+            return False
+        expired = retry_q.evict_expired(now)
+        history = getattr(self, "_history", None)
+        if history is not None and hasattr(history, "dismiss_uncertain_event"):
+            for exp in expired:
+                if exp.uncertain_queue_id is not None:
+                    try:
+                        history.dismiss_uncertain_event(exp.uncertain_queue_id, status="expired")
+                    except Exception:
+                        pass
+        crop = retry_q.pop_ready(now, is_already_accepted=self._is_deferred_crop_already_accepted)
+        if crop is None:
+            return False
+        rechecked = recheck_fn(crop)
+        if rechecked is None:
+            return False
+        event = self._recognize_activity(rechecked)
+        if event is None or not event.verified_local:
+            return False
+        if self._is_deferred_crop_already_accepted(crop, canonical_id=event.canonical_id):
+            retry_q.skipped_already_accepted += 1
+            return False
+        if not self._ledger.accepts_server_time(event.occurred_at) or event.frame_id in self._ledger._seen_frames:
+            return False
+        banner_id = f"deferred:{crop.anchor_name}:{crop.slot_epoch or 0}:{event.canonical_id}:{crop.frame_id}"
+        event = replace(event, banner_id=banner_id)
+        session = getattr(self, "_process_session", None)
+        if (
+            crop.uncertain_queue_id is not None
+            and history is not None
+            and session is not None
+            and hasattr(history, "promote_uncertain_event")
+        ):
+            try:
+                promoted = bool(
+                    history.promote_uncertain_event(
+                        crop.uncertain_queue_id,
+                        session,
+                        event,
+                        status_session_id=getattr(self, "_status_session_id", None),
+                        uid=getattr(self, "_active_uid", None),
+                    )
+                )
+            except Exception:
+                _LOG.debug("deferred uncertain promotion failed", exc_info=True)
+                promoted = False
+            if not promoted:
+                return False
+            if getattr(self, "_lifetime", None) is not None:
+                self._lifetime += 1
+            self._ledger.project(event)
+        else:
+            if not self._persist_activity(event):
+                return False
+            self._ledger.project(event)
+
+        accepted_slots = getattr(self, "_accepted_slot_epochs", None)
+        if accepted_slots is not None and crop.anchor_name:
+            accepted_slots[crop.anchor_name] = (crop.slot_epoch, event.canonical_id, crop.captured_monotonic)
+        if hasattr(adapter, "_diag_deferred_promotions"):
+            adapter._diag_deferred_promotions += 1
+        ledger_backed = history is not None and session is not None
+        gather_burst = getattr(self, "_gather_burst", None)
+        if not (ledger_backed and draw):
+            self._catch_retention.record(event)
+            if gather_burst is not None:
+                gather_burst.record(event, now)
+                if ledger_backed:
+                    self._burst_dirty_from_headless = True
+        self._publish_notification(notification_from_event(event))
+        self._on_accepted_activity(event)
+        _LOG.info(
+            "local_activity_deferred_promoted frame=%s queue_id=%s id=%s name=%r source=%s",
+            event.frame_id, crop.uncertain_queue_id, event.canonical_id, event.name, event.source,
+        )
+        return True
 
     def _ack_activity_render_slots(self, slots: list[ActivityRenderSlot]) -> int:
         history = getattr(self, "_history", None)
@@ -10570,6 +10704,13 @@ class DesktopOverlay:
                     continue
                 if anchor_key:
                     slot_commits[anchor_key] = (event, queue_now, cur_slot_epoch)
+                    acc_slots = getattr(self, "_accepted_slot_epochs", None)
+                    if acc_slots is not None:
+                        acc_slots[anchor_key] = (
+                            cur_slot_epoch,
+                            event.canonical_id,
+                            float(panel.captured_monotonic if panel.captured_monotonic is not None else queue_now),
+                        )
                 if idx in recognized_gather:
                     self._sync_detected_game_language(
                         preferred_recognizer=getattr(self, "activity_banner_recognizer", None),
@@ -10630,6 +10771,11 @@ class DesktopOverlay:
                           event.habitat, event.tier, event.tier_color, event.tier_field, event.metadata_source_ids,
                           catch.stamina_after if catch else None,
                           catch.food_count if catch else None)
+        # Process at most ONE bounded deferred banner re-OCR retry when caught up.
+        if not getattr(self, "_last_sample_backlog_pressure", False):
+            now_retry = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+            if self._process_deferred_banner_retries(now=now_retry, draw=draw):
+                accepted_new_activity = True
         # Reconcile Status Bar projections idempotently from committed accepted_events
         # before building the dashboard or draining the Activity Overlay outbox.
         self.reconcile_status_from_ledger()
@@ -11605,6 +11751,11 @@ def run_overlay(
             overlay_sampling=True,
             local_name=local_player_name, foreign_names=tuple(foreign_player_names),
         )
+        # Warm unique-SHA icon-only backup index asynchronously in a low-priority
+        # daemon thread so live capture frames never stall on cold disk reads.
+        panel._ensure_icon_only_pool()
+        if panel.icon_matcher is not None:
+            panel.icon_matcher.warm_icon_only_index(blocking=False)
         profile_store = (
             ProfileStore(Path(history.path).parent / "profiles.sqlite3")
             if history.path != ":memory:"
