@@ -3849,11 +3849,38 @@ class PepHudManagerWindow:
         self._bind_stores(self.data_dir)
         self.overlay_settings = self._overlay_store.load()
         self.status_settings = self._status_store.load()
-        self.language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
+        stored_language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
+        self.language = self._coerce_language_for_build(stored_language)
         self.game_language = normalize_game_language(
             getattr(self.overlay_settings, "game_language", DEFAULT_GAME_LANGUAGE),
             default=DEFAULT_GAME_LANGUAGE,
         )
+        self.game_language = self._coerce_game_language_for_build(self.game_language)
+        # A user may reuse ./data between the Latin and CJK portable editions.
+        # Never let a stale Latin language (notably Vietnamese) leak into the
+        # CJK selector or into the child Overlay's settings.
+        if self.language != stored_language or self.game_language != normalize_game_language(
+            getattr(self.overlay_settings, "game_language", DEFAULT_GAME_LANGUAGE),
+            default=DEFAULT_GAME_LANGUAGE,
+        ):
+            self.overlay_settings = self._overlay_store.save(
+                replace(
+                    self.overlay_settings,
+                    locale=self.language,
+                    language=self.language,
+                    game_language=self.game_language,
+                    edition=self.edition,
+                )
+            )
+            self.status_settings = self._status_store.save(
+                replace(
+                    self.status_settings,
+                    locale=self.language,
+                    language=self.language,
+                    game_language=self.game_language,
+                    edition=self.edition,
+                )
+            )
         self.theme = normalize_theme(self.overlay_settings.theme)
         self._palette: ManagerPalette = resolve_manager_palette(self.theme)
         self.close_to_tray = bool(self.overlay_settings.close_to_tray)
@@ -4182,6 +4209,31 @@ class PepHudManagerWindow:
 
     def _t(self, key: str, **kwargs: object) -> str:
         return t(key, self.language, **kwargs)
+
+    def _coerce_language_for_build(self, value: object) -> str:
+        """Keep a portable build's app language inside its bundled edition.
+
+        ``./data`` is intentionally portable and can be reused between the
+        Latin and CJK archives.  A stale ``vi`` value from the Latin archive
+        must not be injected back into the CJK Settings dropdown, where its
+        locale pack is not bundled.
+        """
+        normalized = normalize_language(value, default=DEFAULT_LANGUAGE)
+        if self._language_filter_edition is None:
+            return normalized
+        selectable = tuple(list_selectable_locales(edition=self._language_filter_edition))
+        allowed = {item.code for item in selectable}
+        if normalized in allowed:
+            return normalized
+        return selectable[0].code if selectable else "en"
+
+    def _coerce_game_language_for_build(self, value: object) -> str:
+        """Reject explicit OCR languages whose recognizer is absent in this edition."""
+        normalized = normalize_game_language(value, default=DEFAULT_GAME_LANGUAGE)
+        if normalized == GAME_LANGUAGE_AUTO or self._language_filter_edition is None:
+            return normalized
+        allowed = {item.code for item in list_selectable_locales(edition=self._language_filter_edition)}
+        return normalized if normalized in allowed else GAME_LANGUAGE_AUTO
 
     def _get_icon_photo(self, icon_key: str, size_px: int = 18):
         key = (icon_key, size_px, self._palette.is_dark)
@@ -5503,7 +5555,7 @@ class PepHudManagerWindow:
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
         selectable = list(list_selectable_locales(edition=self._language_filter_edition))
-        if not any(item.code == self.language for item in selectable):
+        if self._language_filter_edition is None and not any(item.code == self.language for item in selectable):
             selectable.insert(0, get_locale_info(self.language))
         for info in selectable:
             disp = f"{info.native_name} ({info.code})"
@@ -5549,7 +5601,7 @@ class PepHudManagerWindow:
         self._game_lang_display_to_code[auto_disp] = GAME_LANGUAGE_AUTO
         self._game_lang_code_to_display[GAME_LANGUAGE_AUTO] = auto_disp
         game_selectable = list(list_selectable_locales(edition=self._language_filter_edition))
-        if self.game_language != GAME_LANGUAGE_AUTO and not any(item.code == self.game_language for item in game_selectable):
+        if self._language_filter_edition is None and self.game_language != GAME_LANGUAGE_AUTO and not any(item.code == self.game_language for item in game_selectable):
             game_selectable.insert(0, get_locale_info(self.game_language))
         for info in game_selectable:
             disp = f"{info.native_name} ({info.code})"
@@ -9248,8 +9300,9 @@ class PepHudManagerWindow:
         """Synchronize all ManagerWindow settings variables and UI chrome after restore/reset."""
         self.overlay_settings = ov
         self.status_settings = st
-        self.language = normalize_language(ov.language, default=DEFAULT_LANGUAGE)
+        self.language = self._coerce_language_for_build(ov.language)
         self.game_language = normalize_game_language(ov.game_language, default=DEFAULT_GAME_LANGUAGE)
+        self.game_language = self._coerce_game_language_for_build(self.game_language)
         self.theme = normalize_theme(ov.theme)
         self.close_to_tray = bool(ov.close_to_tray)
         self._tracking_uid_override = ov.tracking_uid_override
