@@ -4484,6 +4484,7 @@ class LiveCatchPanelAdapter:
         self._frame_stationary_slots: dict[str, str] = {}
         self._slot_ink_telemetry: dict[str, dict[str, object]] = {}
         self._slot_epochs: dict[str, int] = {}
+        self._slot_shifted_from_saturated: dict[str, int] = {}
         self._slot_icon_sigs: dict[str, tuple[str, object, float | None]] = {}
         self._prev_slot_icon_sigs: dict[str, tuple[str, object, float | None]] = {}
         self._slot_ocr_cache: dict[str, tuple[tuple[int, int, int, int], float | None, object, str]] = {}
@@ -4574,6 +4575,7 @@ class LiveCatchPanelAdapter:
         self._frame_stationary_slots.clear()
         self._slot_ink_telemetry.clear()
         self._slot_epochs.clear()
+        self._slot_shifted_from_saturated.clear()
         self._slot_icon_sigs.clear()
         self._prev_slot_icon_sigs.clear()
         self._slot_ocr_cache.clear()
@@ -4668,6 +4670,8 @@ class LiveCatchPanelAdapter:
         subline_guest_layout: bool = False, ocr_confidence: float = 0.0,
         gameplay_hud_verified: bool | None = None,
         vowel_repaired: bool = False,
+        icon_verified: bool = False,
+        has_line2_actor: bool = False,
     ) -> tuple[PanelOwnership, str | None]:
         """An explicit veto wins over every positive signal, including a local row label."""
         owner, evidence = self.ownership, self.ownership_evidence
@@ -4682,7 +4686,7 @@ class LiveCatchPanelAdapter:
                 and (_main_hud_present(frame)
                      or GameplaySurfaceGate._precision_farming_landmarks(frame))
             )
-        min_single_line_conf = 0.85 if vowel_repaired else 0.72
+        min_single_line_conf = 0.72 if (not vowel_repaired or icon_verified) else 0.85
         single_line_local_eligible = bool(
             ribbon and not action
             and not guest_layout and not upper_half_guest_layout and not subline_guest_layout
@@ -4704,9 +4708,30 @@ class LiveCatchPanelAdapter:
                 and (resolver is None or isinstance(resolver, NameAnchorOwnershipResolver))):
             return PanelOwnership.UNKNOWN, "fixed actor anchor cannot identify a secondary row"
 
-        if actor_labels:
-            actors = {name for name, _ in actor_labels}
-            if len(actors) != 1 or any(not name or not .8 <= score <= 1 for name, score in actor_labels):
+        # On bright snow/specular gameplay backgrounds, PP-OCRv5 can emit a
+        # sub-0.80 noise fragment inside a strictly 1-line centered local ribbon
+        # even when there is zero Line-2 / subline / upper-half guest geometry
+        # and the real circular catalog icon matches the item. Filter ONLY those
+        # sub-0.80 background speckles when icon_verified holds; ANY real guest
+        # layout, ANY >=0.80 actor label, or ANY configured foreign name still
+        # rejects fail-closed.
+        effective_actor_labels = actor_labels
+        if (
+            actor_labels
+            and ribbon
+            and not action
+            and icon_verified
+            and not has_line2_actor
+            and not subline_guest_layout
+            and not upper_half_guest_layout
+            and not any(name in self.foreign_names for name, _ in actor_labels)
+            and all(score < 0.80 for _, score in actor_labels)
+        ):
+            effective_actor_labels = ()
+
+        if effective_actor_labels:
+            actors = {name for name, _ in effective_actor_labels}
+            if len(actors) != 1 or any(not name or not .8 <= score <= 1 for name, score in effective_actor_labels):
                 return PanelOwnership.UNKNOWN, f"ambiguous actor OCR in result ROI {rect}"
             actor = next(iter(actors))
             if actor in self.foreign_names or (self.local_name and actor != self.local_name):
@@ -4900,11 +4925,14 @@ class LiveCatchPanelAdapter:
         self._prev_local_ribbons = current_local_slots
         stationary = dict(self._frame_stationary_slots)
         slot_epochs = dict(self._slot_epochs)
+        saturated_shift_epochs = dict(self._slot_shifted_from_saturated)
         extra_ev: dict[str, object] = {}
         if stationary:
             extra_ev["stationary_slots"] = stationary
         if slot_epochs:
             extra_ev["slot_epochs"] = slot_epochs
+        if saturated_shift_epochs:
+            extra_ev["saturated_shift_epochs"] = saturated_shift_epochs
         if extra_ev:
             if observed:
                 observed = [
@@ -5135,11 +5163,17 @@ class LiveCatchPanelAdapter:
         state["absent_pulse"] = False
         state["absent_frames"] = 0
         state["absent_since"] = None
-        state["pulse_armed"] = pulse
+        # Keep a genuine shift pulse sticky across transient unknown-ownership
+        # frames until _commit_slot_epoch consumes and clears it (fixes live
+        # 02:07:12 3rd Mảnh Gỗ Vỡ dropped when frames 1277-1280 were unknown).
+        sticky_pulse = bool(state.get("pulse_armed") or pulse)
+        state["pulse_armed"] = sticky_pulse
+        if pulse and is_saturated_stack:
+            state["pulse_saturated"] = True
         state["last_seen_y"] = y_center
         state["last_seen_count"] = count
         state["last_seen_mono"] = monotonic
-        return pulse, metrics
+        return sticky_pulse, metrics
 
     def _commit_slot_epoch(
         self,
@@ -5164,6 +5198,7 @@ class LiveCatchPanelAdapter:
                     state["resting_ink"] = metrics["count"]
                     state["resting_mask"] = metrics.get("mask")
                 state["pulse_armed"] = False
+                state["pulse_saturated"] = False
                 state.setdefault("pulse_reasons", set()).clear()
                 state["last_epoch_at"] = monotonic
                 if canonical_id:
@@ -5176,6 +5211,7 @@ class LiveCatchPanelAdapter:
             # Slot 2 visually matches the exact icon + item that just shifted
             # up from Slot 1: absorb any motion pulse without bumping epoch.
             state["pulse_armed"] = False
+            state["pulse_saturated"] = False
             reasons.clear()
             if canonical_id:
                 state["last_committed_cid"] = canonical_id
@@ -5191,6 +5227,7 @@ class LiveCatchPanelAdapter:
             # metrics and last_epoch_at immediately so slide-in settling never
             # trips a 99ms phantom second epoch (fixes live 23:51:36 Nhánh San Hô).
             state["pulse_armed"] = False
+            state["pulse_saturated"] = False
             reasons.clear()
             state["last_committed_cid"] = canonical_id
             state["last_epoch_at"] = monotonic
@@ -5201,6 +5238,7 @@ class LiveCatchPanelAdapter:
                 state["resting_mask"] = metrics.get("mask")
             return
         if state.get("pulse_armed"):
+            effective_saturated = bool(saturated_stack or state.get("pulse_saturated"))
             # Wave/Snow/Camera-proof Anti-Dup Guard: when a continuous single
             # non-saturated slot still shows the exact same item with NO real
             # absence gap, NO left-edge slide-in, and NO vertical scroll, pure
@@ -5210,10 +5248,11 @@ class LiveCatchPanelAdapter:
             same_continuous_item = bool(canonical_id and prev_cid and canonical_id == prev_cid)
             genuine_rearm = bool(
                 (reasons & {"absent", "slide", "scroll"})
-                or (saturated_stack and (reasons & {"fade", "left_jump"}))
+                or (effective_saturated and (reasons & {"fade", "left_jump"}))
             )
             if same_continuous_item and not genuine_rearm:
                 state["pulse_armed"] = False
+                state["pulse_saturated"] = False
                 reasons.clear()
                 if metrics is not None:
                     state["resting_x_max"] = metrics["x_max"]
@@ -5227,16 +5266,22 @@ class LiveCatchPanelAdapter:
             if metrics is not None and int(metrics["count"]) < int(0.72 * rest_ink):
                 return
             last_at = state.get("last_epoch_at")
-            min_cd = 0.40 if (saturated_stack or (reasons & {"absent", "slide", "scroll"})) else 0.65
+            min_cd = 0.40 if (effective_saturated or (reasons & {"absent", "slide", "scroll"})) else 0.65
             cooldown_ok = (
                 monotonic is None
                 or last_at is None
                 or (monotonic - float(last_at)) >= min_cd
             )
             if cooldown_ok:
-                self._slot_epochs[slot_name] = self._slot_epochs.get(slot_name, 1) + 1
+                new_ep = self._slot_epochs.get(slot_name, 1) + 1
+                self._slot_epochs[slot_name] = new_ep
+                if effective_saturated:
+                    self._slot_shifted_from_saturated[slot_name] = new_ep
+                else:
+                    self._slot_shifted_from_saturated.pop(slot_name, None)
                 state["last_epoch_at"] = monotonic
             state["pulse_armed"] = False
+            state["pulse_saturated"] = False
             reasons.clear()
             if canonical_id:
                 state["last_committed_cid"] = canonical_id
@@ -5688,28 +5733,39 @@ class LiveCatchPanelAdapter:
                          or (not is_saturated_now and previous is None))):
                 self._diag_settle_waits += 1
                 continue
-            # Cross-Verification (Fail-Closed Anti-False-Positive): only cross-
-            # check low-confidence (<0.85) or vowel-repaired borderline (<0.90)
-            # readings against the circular banner icon. High-confidence (>=0.90)
-            # uniquely-resolved PP-OCRv5 readings are ground truth and must never
-            # be vetoed by icon lighting/crop differences on snow or night scenes.
+            # Cross-Verification (Fail-Closed Anti-False-Positive): cross-check
+            # low-confidence (<0.85) or vowel-repaired borderline (<0.90) readings
+            # against the circular banner icon (vetoing mismatches), and also
+            # compute ``icon_verified`` when bright snow triggered heuristic
+            # ``guest_compact_layout`` or low-conf noise ``actor_labels``.
             ocr_conf_val = float(ocr_confidence or 0.0)
             needs_icon_verify = bool(
                 ocr_conf_val < 0.85 or (vowel_repaired and ocr_conf_val < 0.90)
             )
+            icon_verified = bool(icon_rescued)
             if (ribbon and has_text_evidence and isinstance(canonical, str) and canonical
                     and self.icon_matcher is not None and live_icon_vec is not None
-                    and not icon_rescued and needs_icon_verify):
+                    and not icon_rescued
+                    and (needs_icon_verify or guest_compact_layout or actor_labels)):
                 icon_ok, icon_sim = self.icon_matcher.verify_candidate(live_icon_vec, canonical)
                 if icon_sim is not None:
                     icon_confidence = icon_sim
-                if not icon_ok:
+                if needs_icon_verify and not icon_ok:
                     self._diag_icon_vetoes += 1
                     _LOG.info(
                         "banner_icon_veto frame=%s roi=%s id=%s ocr_conf=%.3f icon_sim=%.3f",
                         frame.frame_id, roi.name, canonical, ocr_conf_val, float(icon_sim or 0.0),
                     )
                     continue
+                if icon_ok and icon_sim is not None:
+                    icon_verified = True
+            # If only the bright-pixel heuristic tripped guest_compact_layout on
+            # snow/bright terrain while the real circular local icon matched the
+            # catalog item (and zero upper-half / subline / Line-2 / actor cues
+            # exist), do not falsely reject the local banner as a compact guest.
+            if (guest_compact_layout and icon_verified and not upper_half_guest_layout
+                    and not subline_guest_layout and not has_line2_actor and not actor_labels):
+                effective_guest_layout = False
             ownership, ownership_evidence = self._result_owner(
                 frame, rect, roi.name, actor_labels, ribbon=ribbon, action=action_text,
                 gather_row=is_gather_row,
@@ -5720,6 +5776,8 @@ class LiveCatchPanelAdapter:
                 ocr_confidence=float(ocr_confidence or 0.0),
                 gameplay_hud_verified=gameplay_hud_verified,
                 vowel_repaired=vowel_repaired,
+                icon_verified=icon_verified,
+                has_line2_actor=has_line2_actor,
             )
             # Sticky foreign-banner continuity: once a visible ribbon row has
             # been proven to belong to a guest/foreign player (explicit Line-2
@@ -5777,7 +5835,8 @@ class LiveCatchPanelAdapter:
                         and self.icon_matcher.visual_same_icon(prev_s1[1], live_icon_vec)):
                     visual_shift_continuation = True
                     self._diag_visual_slot_shifts += 1
-            if local and ribbon and has_text_evidence and not action_text and (ocr_confidence or 0) >= (0.85 if vowel_repaired else 0.72):
+            min_commit_conf = 0.72 if (not vowel_repaired or icon_verified) else 0.85
+            if local and ribbon and has_text_evidence and not action_text and (ocr_confidence or 0) >= min_commit_conf:
                 saturated_stack = bool(
                     len(self._prev_local_ribbons) >= 2
                     or sum(1 for st in self._slot_ink_telemetry.values() if st.get("present")) >= 2

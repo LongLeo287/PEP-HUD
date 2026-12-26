@@ -1752,14 +1752,18 @@ class BannerStackQueueTracker:
         max_slots: int = MAX_SLOTS,
         saturated_coalesce_seconds: float = 0.35,
         min_clear_seconds: float = 0.40,
+        ping_pong_grace_seconds: float = 0.85,
     ) -> None:
         self.clear_frames_required = max(1, int(clear_frames_required))
         self.max_slots = max(1, int(max_slots))
         self.saturated_coalesce_seconds = max(0.0, float(saturated_coalesce_seconds))
         self.min_clear_seconds = max(0.0, float(min_clear_seconds))
+        self.ping_pong_grace_seconds = max(0.0, float(ping_pong_grace_seconds))
         self._prev_stack: tuple[str, ...] = ()
+        self._prev_slots: tuple[str, ...] = ()
         self._prev_epochs: tuple[int | None, ...] = ()
         self._prev_slot_epochs: dict[str, tuple[str, int]] = {}
+        self._recent_seen: dict[str, tuple[str, int | None, float]] = {}
         self._last_saturated_pulse_at: float | None = None
         self._empty_frames = 0
         self._empty_since: float | None = None
@@ -1808,6 +1812,7 @@ class BannerStackQueueTracker:
         slot_epochs: tuple[int | None, ...] | list[int | None] | None = None,
         slot_names: tuple[str | None, ...] | list[str | None] | None = None,
         now: float | None = None,
+        saturated_shift_slots: Sequence[str] | set[str] | frozenset[str] | None = None,
     ) -> list[tuple[int, str]]:
         """Compare visible local stack against previous state and return ``[(index, occurrence_id), ...]``.
 
@@ -1839,6 +1844,7 @@ class BannerStackQueueTracker:
                 if len(filtered) >= self.max_slots:
                     break
         curr = tuple(item for item, _, _ in filtered)
+        curr_slots = tuple(sname for _, _, sname in filtered)
         curr_epochs = tuple(ep for _, ep, _ in filtered)
         if not curr:
             self._empty_frames += 1
@@ -1851,26 +1857,62 @@ class BannerStackQueueTracker:
             )
             if self._empty_frames >= self.clear_frames_required and elapsed_ok:
                 self._prev_stack = ()
+                self._prev_slots = ()
                 self._prev_epochs = ()
                 self._prev_slot_epochs.clear()
+                self._recent_seen.clear()
                 self._last_saturated_pulse_at = None
             return []
         self._empty_frames = 0
         self._empty_since = None
         new_indices = self.diff_arrivals(self._prev_stack, curr)
+        # Prevent 2-slot alternation ping-pong false double-counts (fixes live
+        # 02:10:54-55 frames 1994-1996: [A row_1] -> [B row_2 while row_1
+        # settle-waited] -> [A row_1] -> [same B shifted up to row_1] in 307ms).
+        if (
+            new_indices == (0,)
+            and len(curr) == 1
+            and len(self._prev_stack) == 1
+            and curr[0] != self._prev_stack[0]
+            and now is not None
+            and slot_names is not None
+            and self.ping_pong_grace_seconds > 0.0
+        ):
+            cur_item = curr[0]
+            cur_slot = curr_slots[0]
+            prev_slot = self._prev_slots[0] if self._prev_slots else None
+            seen = self._recent_seen.get(cur_item)
+            if seen is not None:
+                seen_slot, _seen_ep, seen_at = seen
+                age = float(now) - float(seen_at)
+                if 0.0 <= age <= self.ping_pong_grace_seconds:
+                    # Cross-slot re-emergence (row_1 item returning after row_2
+                    # briefly masked it) OR upward FIFO shift (row_2 -> row_1).
+                    if (seen_slot == cur_slot and prev_slot is not None and prev_slot != cur_slot) or (
+                        seen_slot != cur_slot
+                    ):
+                        new_indices = ()
+
         # Never emit a same-item epoch pulse when the visible stack SHRINKS
-        # (e.g. [A, A] -> [A] when Slot 2 fades out -> fixes live 23:57:38 Thạch Anh +1).
+        # (e.g. [A, A] -> [A] when Slot 2 fades out -> fixes live 23:57:38
+        # Thạch Anh +1) UNLESS the remaining slot explicitly carries a
+        # saturated-stack shift epoch recovered after transient unknown frames
+        # (fixes live 02:07:12 frame 1281 3rd Mảnh Gỗ Vỡ).
         stack_shrank = len(curr) < len(self._prev_stack)
-        if not new_indices and slot_epochs is not None and not stack_shrank:
+        sat_slots = set(saturated_shift_slots) if saturated_shift_slots else set()
+        if not new_indices and slot_epochs is not None and (not stack_shrank or bool(sat_slots)):
             pulsed_slots: list[int] = []
             for i, (item, ce, skey) in enumerate(filtered):
                 if ce is None:
+                    continue
+                if stack_shrank and skey not in sat_slots:
                     continue
                 prev_entry = self._prev_slot_epochs.get(skey)
                 if prev_entry is not None and prev_entry[0] == item and ce > prev_entry[1]:
                     pulsed_slots.append(i)
                 elif (
-                    slot_names is None
+                    not stack_shrank
+                    and slot_names is None
                     and len(curr) == len(self._prev_stack)
                     and i < len(self._prev_epochs)
                     and self._prev_stack[i] == item
@@ -1901,16 +1943,26 @@ class BannerStackQueueTracker:
         elif new_indices and now is not None:
             self._last_saturated_pulse_at = float(now)
         self._prev_stack = curr
+        self._prev_slots = curr_slots
         self._prev_epochs = curr_epochs
         for item, ce, skey in filtered:
             if ce is not None:
                 self._prev_slot_epochs[skey] = (item, ce)
+            if now is not None:
+                self._recent_seen[item] = (skey, ce, float(now))
+        if now is not None and self._recent_seen:
+            prune_after = max(2.0, self.ping_pong_grace_seconds * 2.0)
+            self._recent_seen = {
+                k: v for k, v in self._recent_seen.items() if (float(now) - v[2]) <= prune_after
+            }
         return [(idx, self.next_occurrence_id(curr[idx])) for idx in new_indices]
 
     def reset(self) -> None:
         self._prev_stack = ()
+        self._prev_slots = ()
         self._prev_epochs = ()
         self._prev_slot_epochs.clear()
+        self._recent_seen.clear()
         self._last_saturated_pulse_at = None
         self._empty_frames = 0
         self._empty_since = None
@@ -1963,8 +2015,9 @@ class GatherBurstTracker:
     burst so they always display the full Petit Planet creature card.
     """
 
-    def __init__(self, *, window_seconds: float = 2.5) -> None:
+    def __init__(self, *, window_seconds: float = 2.5, max_banners: int = 3) -> None:
         self.window_seconds = max(0.5, float(window_seconds))
+        self.max_banners = max(1, int(max_banners))
         self._entries: list[tuple[float, str, str, int]] = []
         self._last_summary: GatherBurstSummary | None = None
 
@@ -1972,14 +2025,19 @@ class GatherBurstTracker:
         if not event.verified_local or event.event_type not in GATHER_EVENT_TYPES:
             self.clear()
             return None
-        # Keep continuous rapid pickups (each consecutive gap <= window_seconds,
-        # e.g. 5x Tre picked up at 1.0-1.5s intervals) accumulating smoothly to
-        # Tre x5, while cleanly starting a fresh burst after >= window_seconds
-        # of silence between pickups.
-        if self._entries and (now - self._entries[-1][0]) > self.window_seconds:
-            self._entries.clear()
+        # Strictly evict any banner older than window_seconds from ``now`` (never
+        # chain ancient vanished banners indefinitely across slow 2s intervals)
+        # AND cap aggregation strictly to the 1-3 most recent banners.
+        if self._entries:
+            self._entries = [
+                entry
+                for entry in self._entries
+                if 0.0 <= (now - entry[0]) <= self.window_seconds
+            ]
         qty = event.quantity if event.quantity is not None and event.quantity > 0 else 1
         self._entries.append((now, event.canonical_id, event.name, qty))
+        if len(self._entries) > self.max_banners:
+            self._entries = self._entries[-self.max_banners:]
         totals: dict[str, int] = {}
         names: dict[str, str] = {}
         order: list[str] = []
@@ -2180,14 +2238,13 @@ class ActivityRenderQueue:
 
     def _collect_gather_batch(self, pending: Sequence[Any], start_idx: int) -> int:
         end_idx = start_idx + 1
-        prev_at = pending[start_idx].event.occurred_at
+        first_at = pending[start_idx].event.occurred_at
         while end_idx < len(pending):
             cand = pending[end_idx].event
             if not cand.verified_local or cand.event_type not in GATHER_EVENT_TYPES:
                 break
-            if not self._within_burst_window(prev_at, cand.occurred_at):
+            if not self._within_burst_window(first_at, cand.occurred_at):
                 break
-            prev_at = cand.occurred_at
             end_idx += 1
         return end_idx
 

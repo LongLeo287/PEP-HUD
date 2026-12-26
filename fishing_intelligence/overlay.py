@@ -9791,6 +9791,23 @@ class DesktopOverlay:
         self._card_available = bool(card.width and card.height)
         return card
 
+    def _clear_burst_if_outbox_idle(self) -> None:
+        """Reset rolling gather burst once game banners vanish and outbox is drained."""
+        session = getattr(self, "_process_session", None)
+        history = getattr(self, "_history", None)
+        if session is not None and history is not None:
+            try:
+                if history.pending_render_count(session.session_id) > 0:
+                    return
+            except Exception:
+                pass
+        burst = getattr(self, "_gather_burst", None)
+        if burst is not None:
+            burst.clear()
+        queue = getattr(self, "_render_queue", None)
+        if queue is not None and hasattr(queue, "_last_burst_occurred_at"):
+            queue._last_burst_occurred_at = None
+
     def _ensure_render_queue(self) -> ActivityRenderQueue:
         queue = getattr(self, "_render_queue", None)
         burst = getattr(self, "_gather_burst", None)
@@ -10134,9 +10151,13 @@ class DesktopOverlay:
                     self._history.clear_banner(self._process_session)
             gather_queue = getattr(self, "_gather_queue", None)
             if gather_queue is not None:
+                had_stack = bool(getattr(gather_queue, "_prev_stack", ()))
                 gather_queue.observe_stack((), now=self._clock())
-                if not gather_queue._prev_stack and hasattr(self, "_last_slot_commit"):
-                    self._last_slot_commit.clear()
+                if not gather_queue._prev_stack:
+                    if hasattr(self, "_last_slot_commit"):
+                        self._last_slot_commit.clear()
+                    if had_stack:
+                        self._clear_burst_if_outbox_idle()
             fauna_queue = getattr(self, "_fauna_queue", None)
             if fauna_queue is not None:
                 fauna_queue.observe_stack((), now=self._clock())
@@ -10165,6 +10186,7 @@ class DesktopOverlay:
             # without swallowing stacked identical pickups or catches.
             stationary_map: dict[str, str] = {}
             slot_epochs_map: dict[str, int] = {}
+            saturated_shift_slots: set[str] = set()
             group_mono: float | None = None
             for p in group:
                 if p.captured_monotonic is not None:
@@ -10178,6 +10200,16 @@ class DesktopOverlay:
                         for k_ep, v_ep in ep.items():
                             if isinstance(k_ep, str) and isinstance(v_ep, int) and not isinstance(v_ep, bool):
                                 slot_epochs_map[k_ep] = v_ep
+                    sat_ep = p.signal_evidence.get("saturated_shift_epochs")
+                    if isinstance(sat_ep, Mapping):
+                        for k_sat, v_sat in sat_ep.items():
+                            if (
+                                isinstance(k_sat, str)
+                                and isinstance(v_sat, int)
+                                and not isinstance(v_sat, bool)
+                                and slot_epochs_map.get(k_sat) == v_sat
+                            ):
+                                saturated_shift_slots.add(k_sat)
 
             # Pre-recognize local gather & fauna rows inside this capture group
             recognized_gather: dict[int, ActivityEvent] = {}
@@ -10294,10 +10326,14 @@ class DesktopOverlay:
                         slot_epochs=ordered_epochs,
                         slot_names=ordered_slots,
                         now=queue_now,
+                        saturated_shift_slots=saturated_shift_slots or None,
                     )
                     new_gather_by_idx = _bind_arrivals(stack_entries, arrivals)
                 elif no_local_banner:
+                    had_stack = bool(getattr(gather_queue, "_prev_stack", ()))
                     gather_queue.observe_stack((), now=queue_now)
+                    if had_stack and not getattr(gather_queue, "_prev_stack", ()):
+                        self._clear_burst_if_outbox_idle()
 
             new_fauna_by_idx: dict[int, str] = {}
             fauna_queue_had_prior = bool(fauna_queue is not None and fauna_queue._seq > 0)
@@ -10320,6 +10356,7 @@ class DesktopOverlay:
                         slot_epochs=ordered_f_epochs,
                         slot_names=ordered_f_slots,
                         now=queue_now,
+                        saturated_shift_slots=saturated_shift_slots or None,
                     )
                     new_fauna_by_idx = _bind_arrivals(fauna_stack_entries, f_arrivals)
                 elif no_local_banner:
