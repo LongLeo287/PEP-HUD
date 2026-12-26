@@ -35,7 +35,9 @@ from .ui_theme import ThemeTokens, resolve_theme
 
 
 CONFIRM_TIMEOUT_SECONDS: float = 3.0
-DEFAULT_ORDERS_ANCHOR_Y_RATIO: float = 0.28
+HOVER_LEAVE_DEBOUNCE_SECONDS: float = 0.20
+DEFAULT_ORDERS_ANCHOR_Y_RATIO: float = 0.16
+DEFAULT_TOP_RIGHT_MENU_RATIO: float = 0.13
 _SUPERSAMPLE: int = 2
 
 ORDERS_CATEGORY_ICON_KEYS: dict[str, str] = {
@@ -251,14 +253,19 @@ def plan_orders_overlay_rect(
     scene_rect: tuple[int, int, int, int] | None = None,
     work_rect: tuple[int, int, int, int] | None = None,
     top_left_menu_bottom: int | None = None,
+    top_right_menu_bottom: int | None = None,
     activity_area_top: int | None = None,
+    activity_area_right: int | None = None,
 ) -> tuple[int, int, int, int]:
     """Compute physical screen coordinates ``(x, y, w, h)`` for the Orders Overlay.
 
-    - Default anchor (``rel_x is None`` or ``rel_y is None``): left margin
-      directly below the top-left game menu/tracker (``y ≈ 0.28 * client_h``),
-      strictly clamped above the Activity Overlay area so it never overlaps
-      either surface.
+    - Default anchor (``rel_x is None`` or ``rel_y is None``): right edge
+      aligned with the Activity Overlay's right margin, directly below the
+      top-right game menu (``y ≈ 0.16 * client_h``, strictly below ``0.13 * h``)
+      and strictly above the Activity Overlay band (``y ≈ 0.47 * h``) even when
+      expanded to 3 categories + Alt+Hover action buttons. Keeping the top-right
+      corner fixed prevents the card from jumping out from under the cursor on
+      minimal <-> expanded transitions.
     - Custom Alt+Drag position: maps normalized ``rel_x, rel_y in [0, 1]`` into
       the visible game viewport and clamps strictly inside multi-monitor
       (including negative coordinate) bounds.
@@ -293,31 +300,35 @@ def plan_orders_overlay_rect(
         y = max(min_y, min(max_y, y))
         return (int(x), int(y), int(cw), int(ch))
 
-    margin_x = max(pad, min(round(16.0 * sc), vis_w // 12))
     gap = max(6, round(10.0 * sc))
-    x = max(min_x, min(max_x, vis_x + margin_x))
-
-    if top_left_menu_bottom is not None:
-        top_bound = max(min_y, oy + int(top_left_menu_bottom) + gap)
+    if activity_area_right is not None:
+        desired_right = ox + int(activity_area_right)
+        x = max(min_x, min(max_x, desired_right - cw))
     else:
-        default_top_menu_h = min(round(108.0 * sc), max(1, vis_h // 4))
-        top_bound = max(min_y, vis_y + default_top_menu_h + gap)
+        right_margin = max(pad, min(round(8.0 * sc), max(pad, vis_w // 20)))
+        x = max(min_x, min(max_x, vis_right - right_margin - cw))
+
+    min_menu_bottom = vis_y + round(vis_h * DEFAULT_TOP_RIGHT_MENU_RATIO)
+    explicit_menu_bottom = top_right_menu_bottom if top_right_menu_bottom is not None else top_left_menu_bottom
+    if explicit_menu_bottom is not None:
+        top_bound = max(min_y, min_menu_bottom, oy + int(explicit_menu_bottom) + gap)
+    else:
+        top_bound = max(min_y, min_menu_bottom)
 
     if activity_area_top is not None:
         activity_top_screen = oy + int(activity_area_top)
     else:
-        # Match OverlayLayout.fit_window Activity Overlay band (y ≈ 0.47 * h)
-        # while staying safely above bottom-left fish result HUD.
+        # Match OverlayLayout.fit_window Activity Overlay band (y ≈ 0.47 * h).
         activity_top_screen = vis_y + round(vis_h * 0.47)
 
     # Ensure bottom edge stays strictly above the Activity Overlay band when
-    # vertical space permits, without ever pushing above the top-left game menu.
+    # vertical space permits, without ever pushing above the top-right game menu.
     activity_max_y = activity_top_screen - gap - ch
     if activity_max_y >= top_bound:
         upper_y_limit = min(max_y, activity_max_y)
     else:
         # Very short viewport or expanded hover card: stay as high as possible
-        # below the top-left menu while remaining on-screen.
+        # below the top-right menu while remaining on-screen.
         upper_y_limit = min(max_y, max(top_bound, activity_max_y))
 
     desired_y = vis_y + round(vis_h * DEFAULT_ORDERS_ANCHOR_Y_RATIO)
@@ -373,12 +384,19 @@ def _point_in_rect(px: int, py: int, rect: tuple[int, int, int, int]) -> bool:
 class OrdersOverlayController:
     """Pure interaction state machine for Alt+Hover reveal, 3s inline confirm, and Alt+Drag."""
 
-    def __init__(self, *, confirm_timeout_s: float = CONFIRM_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        *,
+        confirm_timeout_s: float = CONFIRM_TIMEOUT_SECONDS,
+        hover_leave_debounce_s: float = HOVER_LEAVE_DEBOUNCE_SECONDS,
+    ) -> None:
         self.confirm_timeout_s = max(0.5, float(confirm_timeout_s))
+        self.hover_leave_debounce_s = max(0.0, float(hover_leave_debounce_s))
         self.alt_hover: bool = False
         self.hovered_button: str | None = None
         self.confirm_action: str | None = None
         self.confirm_until: float = 0.0
+        self.leave_pending_until: float | None = None
         self.dragging: bool = False
         self._drag_offset: tuple[int, int] = (0, 0)
         self.drag_preview_pos: tuple[int, int] | None = None
@@ -423,6 +441,7 @@ class OrdersOverlayController:
         """Handle WM_MOUSEMOVE; returns True if render state changed."""
         changed = self.expire_confirm(now)
         if not alt_down:
+            self.leave_pending_until = None
             if self.alt_hover or self.hovered_button is not None:
                 self.alt_hover = False
                 self.hovered_button = None
@@ -430,6 +449,8 @@ class OrdersOverlayController:
                 return True
             return changed
 
+        # Any active Alt+Hover motion cancels a pending leave debounce immediately.
+        self.leave_pending_until = None
         if not self.alt_hover:
             self.alt_hover = True
             changed = True
@@ -444,9 +465,45 @@ class OrdersOverlayController:
             changed = True
         return changed
 
+    def cancel_hover_leave(self) -> None:
+        """Cancel any armed 200ms hover-collapse debounce timer."""
+        self.leave_pending_until = None
+
+    def schedule_hover_leave(self, now: float, *, alt_down: bool) -> bool:
+        """Arm a 200ms collapse debounce on WM_MOUSELEAVE while Alt stays held.
+
+        If Alt is already released, collapses immediately and returns True.
+        """
+        if self.dragging:
+            self.leave_pending_until = None
+            return False
+        if not alt_down or self.hover_leave_debounce_s <= 0.0:
+            return self.on_hover_leave(now)
+        if not self.alt_hover:
+            self.leave_pending_until = None
+            return False
+        if self.leave_pending_until is None:
+            self.leave_pending_until = float(now) + self.hover_leave_debounce_s
+        return False
+
+    def poll_hover_leave(self, now: float, *, pointer_inside: bool, alt_down: bool) -> bool:
+        """Finalize or cancel a pending hover-leave debounce against the expanded rect."""
+        if self.dragging:
+            self.leave_pending_until = None
+            return False
+        if not alt_down:
+            return self.on_hover_leave(now)
+        if pointer_inside:
+            self.leave_pending_until = None
+            return False
+        if self.leave_pending_until is not None and float(now) >= self.leave_pending_until:
+            return self.on_hover_leave(now)
+        return False
+
     def on_hover_leave(self, now: float) -> bool:
         """Handle WM_MOUSELEAVE (or Alt release); collapses hover row cleanly."""
         changed = self.expire_confirm(now)
+        self.leave_pending_until = None
         if self.dragging:
             return changed
         if self.alt_hover or self.hovered_button is not None or self.confirm_action is not None:

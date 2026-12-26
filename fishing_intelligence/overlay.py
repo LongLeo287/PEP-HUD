@@ -4195,7 +4195,9 @@ class DesktopOverlay:
         self._orders_header_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._orders_button_rects: dict[str, tuple[int, int, int, int]] = {}
         self._orders_last_tick_sec: int | None = None
+        self._orders_committed_state: tuple[Any, ...] | None = None
         self._orders_confirm_after_id = None
+        self._orders_leave_after_id = None
         self._pending_orders_events: list[tuple[str, int, int, int, int]] = []
         self._last_orders_file_stamp: tuple[int, int] | None = None
         self._pending_fg_hide = False
@@ -5153,6 +5155,7 @@ class DesktopOverlay:
                 self._status_applied_region = None
                 self._status_current_alpha = 0.0
                 self._hide_status_watermark()
+                self._hide_orders_overlay()
             return False
         root = getattr(self, "root", None)
         if root is not None and hasattr(root, "after"):
@@ -6095,14 +6098,51 @@ class DesktopOverlay:
             return False
         return 0 <= int(cx) < int(rect[2]) and 0 <= int(cy) < int(rect[3])
 
+    def _orders_pointer_in_expanded_rect(self, pos: tuple[int, int] | None = None) -> bool:
+        """Check whether the screen cursor is currently inside the active (expanded) Orders rect."""
+        rect = getattr(self, "_orders_native_rect", None)
+        if rect is None or int(rect[2]) <= 0 or int(rect[3]) <= 0:
+            return False
+        pt = pos if pos is not None else (_win32_cursor_pos() if sys.platform == "win32" else None)
+        if pt is None:
+            return False
+        px, py = int(pt[0]), int(pt[1])
+        rx, ry, rw, rh = int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3])
+        return rx <= px < (rx + rw) and ry <= py < (ry + rh)
+
     def _enqueue_orders_event(self, kind: str, cx: int, cy: int, sx: int, sy: int) -> None:
         events = getattr(self, "_pending_orders_events", None)
         if isinstance(events, list):
-            # Coalesce consecutive move events so the queue never grows unbounded.
-            if kind == "move" and events and events[-1][0] == "move":
+            # Coalesce consecutive move events and drop stale leave before move
+            # so a single pump cycle never oscillates leave -> move.
+            if kind == "move" and events and events[-1][0] in ("move", "leave"):
                 events[-1] = (kind, int(cx), int(cy), int(sx), int(sy))
+            elif kind == "leave" and events and events[-1][0] == "leave":
+                return
             else:
                 events.append((kind, int(cx), int(cy), int(sx), int(sy)))
+
+    def _schedule_orders_leave_debounce(self) -> None:
+        self._cancel_after("_orders_leave_after_id")
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after") and not getattr(self, "_stopped", False):
+            try:
+                self._orders_leave_after_id = root.after(205, self._on_orders_leave_debounce)
+            except Exception:
+                self._orders_leave_after_id = None
+
+    def _on_orders_leave_debounce(self) -> None:
+        self._orders_leave_after_id = None
+        if getattr(self, "_stopped", False):
+            return
+        ctrl = getattr(self, "_orders_controller", None)
+        if ctrl is None or not ctrl.alt_hover or ctrl.dragging:
+            return
+        is_alt = _win32_alt_is_down() if sys.platform == "win32" else True
+        inside = self._orders_pointer_in_expanded_rect()
+        if ctrl.poll_hover_leave(self._now_monotonic(), pointer_inside=inside, alt_down=is_alt):
+            self._cancel_after("_orders_confirm_after_id")
+            self._sync_orders_overlay()
 
     def _schedule_orders_confirm_timeout(self) -> None:
         self._cancel_after("_orders_confirm_after_id")
@@ -6152,23 +6192,17 @@ class DesktopOverlay:
                 "scale": float(getattr(self, "_card_scale", 1.0)),
                 "scene_rect": None,
                 "work_rect": None,
-                "top_left_menu_bottom": None,
+                "top_right_menu_bottom": None,
                 "activity_area_top": None,
+                "activity_area_right": None,
             }
         scene_tuple = (
             (layout.scene_rect.x, layout.scene_rect.y, layout.scene_rect.width, layout.scene_rect.height)
             if layout.scene_rect is not None
             else None
         )
-        top_menu = layout.reserved.get("top_left_menu")
-        top_left_bottom = int(top_menu.bottom) if top_menu is not None else None
         activity_top = int(layout.panel.y) if (layout.panel is not None and layout.panel.height > 0) else None
-        bot_left = layout.reserved.get("bottom_left_fish_result")
-        if bot_left is not None:
-            if activity_top is None:
-                activity_top = int(bot_left.y)
-            else:
-                activity_top = min(activity_top, int(bot_left.y))
+        activity_right = int(layout.panel.right) if (layout.panel is not None and layout.panel.width > 0) else None
         return {
             "origin": (int(layout.origin[0]), int(layout.origin[1])),
             "screen_width": int(layout.screen_width),
@@ -6176,8 +6210,9 @@ class DesktopOverlay:
             "scale": float(layout.scale),
             "scene_rect": scene_tuple,
             "work_rect": None,
-            "top_left_menu_bottom": top_left_bottom,
+            "top_right_menu_bottom": None,
             "activity_area_top": activity_top,
+            "activity_area_right": activity_right,
         }
 
     def _execute_orders_action(self, action_id: str) -> bool:
@@ -6240,6 +6275,7 @@ class DesktopOverlay:
                 self._commit_orders_drag_pos()
                 self._sync_orders_overlay(now=now_mono)
                 return "drag_end"
+            self._cancel_after("_orders_leave_after_id")
             if ctrl.on_alt_hover_move(
                 cx,
                 cy,
@@ -6252,10 +6288,23 @@ class DesktopOverlay:
             return None
 
         if kind == "leave":
-            if ctrl.on_hover_leave(now_mono):
+            if ctrl.dragging:
+                return None
+            # Spurious WM_MOUSELEAVE can fire when UpdateLayeredWindow resizes
+            # the card from minimal -> expanded. If Alt is still held and the
+            # cursor is inside the expanded rect, absorb it without flicker.
+            if is_alt and self._orders_pointer_in_expanded_rect():
+                ctrl.cancel_hover_leave()
+                self._cancel_after("_orders_leave_after_id")
+                return None
+            if ctrl.schedule_hover_leave(now_mono, alt_down=is_alt):
+                self._cancel_after("_orders_leave_after_id")
                 self._cancel_after("_orders_confirm_after_id")
                 self._sync_orders_overlay(now=now_mono)
                 return "leave"
+            if ctrl.leave_pending_until is not None:
+                self._schedule_orders_leave_debounce()
+                return "leave_pending"
             return None
 
         if kind == "down":
@@ -6359,20 +6408,30 @@ class DesktopOverlay:
                         if moved is not None and moved != prev:
                             self._sync_orders_overlay()
             elif ctrl.alt_hover:
-                if not _win32_alt_is_down():
+                is_alt = _win32_alt_is_down()
+                if not is_alt:
                     if ctrl.on_hover_leave(self._now_monotonic()):
+                        self._cancel_after("_orders_leave_after_id")
+                        self._cancel_after("_orders_confirm_after_id")
+                        self._sync_orders_overlay()
+                elif ctrl.leave_pending_until is not None:
+                    inside = self._orders_pointer_in_expanded_rect()
+                    if ctrl.poll_hover_leave(self._now_monotonic(), pointer_inside=inside, alt_down=True):
+                        self._cancel_after("_orders_leave_after_id")
                         self._cancel_after("_orders_confirm_after_id")
                         self._sync_orders_overlay()
 
     def _hide_orders_overlay(self) -> None:
-        """Withdraw only the dedicated Orders Overlay window."""
+        """Withdraw only the dedicated Orders Overlay window (never cancels active order)."""
         self._cancel_after("_orders_confirm_after_id")
+        self._cancel_after("_orders_leave_after_id")
         ctrl = getattr(self, "_orders_controller", None)
         if ctrl is not None:
             ctrl.dragging = False
             ctrl.drag_preview_pos = None
             ctrl.alt_hover = False
             ctrl.hovered_button = None
+            ctrl.cancel_hover_leave()
             ctrl.clear_confirm()
         orders_root = getattr(self, "_orders_root", None)
         if orders_root is not None:
@@ -6381,6 +6440,7 @@ class DesktopOverlay:
             except Exception:
                 pass
         self._orders_visible = False
+        self._orders_committed_state = None
 
     def _sync_orders_overlay(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
         """Render and atomically position/show/hide the dedicated Orders Overlay."""
@@ -6392,10 +6452,23 @@ class DesktopOverlay:
         status_cfg = getattr(self, "status_settings", None)
         show_orders = bool(getattr(status_cfg, "show_orders_overlay", True)) if status_cfg is not None else True
         gameplay_ok = bool(getattr(self, "_gameplay_active", True))
+        status_visible = bool(getattr(self, "_status_visible", False))
+        status_gate_ok = status_visible if hasattr(self, "status_root") else True
+        cur_fade = getattr(self, "_status_fade_anim", None)
+        fading_out = isinstance(cur_fade, dict) and bool(cur_fade.get("hide_on_complete"))
+        non_gameplay_state = getattr(self, "_last_state", None) == "non_gameplay_surface"
         focus_lost = getattr(self, "_focus_cutoff", None) is not None or bool(getattr(self, "_discard", False))
         validator = getattr(self, "target_validator", None)
         target_lost = validator is not None and getattr(self, "_validated_target", None) is None
-        if not show_orders or not gameplay_ok or focus_lost or target_lost:
+        if (
+            not show_orders
+            or not gameplay_ok
+            or not status_gate_ok
+            or fading_out
+            or non_gameplay_state
+            or focus_lost
+            or target_lost
+        ):
             if getattr(self, "_orders_visible", False):
                 self._hide_orders_overlay()
             return
@@ -6497,14 +6570,20 @@ class DesktopOverlay:
             rel_y=rel_y,
             scene_rect=ctx["scene_rect"],
             work_rect=ctx["work_rect"],
-            top_left_menu_bottom=ctx["top_left_menu_bottom"],
+            top_right_menu_bottom=ctx.get("top_right_menu_bottom"),
             activity_area_top=ctx["activity_area_top"],
+            activity_area_right=ctx.get("activity_area_right"),
         )
         self._orders_native_rect = (int(ox), int(oy), int(ow), int(oh))
 
         img = getattr(self, "_orders_layered_image", None)
         status_opacity = float(getattr(status_cfg, "opacity", 0.80))
         master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+        commit_sig = (cache_key, int(ox), int(oy), int(ow), int(oh), round(master_alpha, 4))
+        if getattr(self, "_orders_visible", False) and commit_sig == getattr(self, "_orders_committed_state", None):
+            if view_state.mode == "active" and ctrl.alt_hover:
+                self._orders_last_tick_sec = int(view_state.elapsed_seconds)
+            return
 
         if sys.platform == "win32" and img is not None:
             user32 = _private_win32_dll("user32")
@@ -6531,10 +6610,12 @@ class DesktopOverlay:
                     surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
                 _reveal_windows_overlay(orders_root, hwnd, user32, clickable=True)
                 self._orders_visible = True
+                self._orders_committed_state = commit_sig
             else:
                 hwnd = getattr(self, "_orders_native_hwnd", None)
                 if surface is not None and isinstance(hwnd, int) and hwnd > 0:
                     surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
+                    self._orders_committed_state = commit_sig
         else:
             orders_root.geometry(f"{ow}x{oh}+{int(ox)}+{int(oy)}")
             if hasattr(self, "_orders_canvas"):
@@ -6542,6 +6623,7 @@ class DesktopOverlay:
             if not getattr(self, "_orders_visible", False):
                 orders_root.deiconify()
                 self._orders_visible = True
+            self._orders_committed_state = commit_sig
 
         if view_state.mode == "active" and ctrl.alt_hover:
             self._orders_last_tick_sec = int(view_state.elapsed_seconds)
@@ -9261,6 +9343,8 @@ class DesktopOverlay:
                     self._card_available = False
                 if getattr(self, "_farm_timer_visible", False):
                     self._hide_farm_timer_dock()
+                if getattr(self, "_orders_visible", False):
+                    self._hide_orders_overlay()
                 cur_fade = getattr(self, "_status_fade_anim", None)
                 if not (isinstance(cur_fade, dict) and cur_fade.get("hide_on_complete")):
                     cur_alpha = float(getattr(self, "_status_current_alpha", 0.0))

@@ -214,12 +214,18 @@ def _make_stub_overlay(
     overlay._orders_header_rect = (0, 0, 260, 32)
     overlay._orders_button_rects = {}
     overlay._orders_last_tick_sec = None
+    overlay._orders_committed_state = None
     overlay._orders_confirm_after_id = None
+    overlay._orders_leave_after_id = None
     overlay._pending_orders_events = []
     overlay._last_orders_file_stamp = None
     overlay._gameplay_active = True
     overlay._focus_cutoff = None
     overlay._discard = False
+    overlay._last_state = None
+    overlay._status_fade_anim = None
+    overlay.status_root = _FakeToplevel()
+    overlay._watermark_visible = False
     overlay.target_validator = None
     overlay._validated_target = None
     overlay._card_scale = 1.0
@@ -292,27 +298,164 @@ class TestOrdersOverlaySettings(unittest.TestCase):
 
 
 class TestOrdersOverlayLayoutAndRendering(unittest.TestCase):
-    def test_default_placement_below_top_left_menu_and_above_activity_overlay(self) -> None:
-        for w, h in ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)):
+    def test_default_placement_right_side_below_menu_and_above_activity_overlay(self) -> None:
+        for w, h in ((1280, 720), (1920, 1080), (2560, 1440), (2560, 1600), (3840, 2160)):
             scale = ov.compute_game_scale(w, h)
-            top_menu_bottom = min(round(108 * scale), h // 4)
+            top_menu_min = round(h * 0.13)
             activity_top = round(h * 0.47)
-            card_w = round(250 * scale)
-            card_h = round(120 * scale)
-            x, y, rw, rh = plan_orders_overlay_rect(
+            activity_right = w - max(4, round(4.0 * scale))
+            min_w, min_h = round(230 * scale), round(78 * scale)
+            exp_w, exp_h = round(290 * scale), round(175 * scale)
+
+            x1, y1, rw1, rh1 = plan_orders_overlay_rect(
                 client_origin=(0, 0),
                 client_width=w,
                 client_height=h,
-                card_width=card_w,
-                card_height=card_h,
+                card_width=min_w,
+                card_height=min_h,
                 scale=scale,
-                top_left_menu_bottom=top_menu_bottom,
                 activity_area_top=activity_top,
+                activity_area_right=activity_right,
             )
-            self.assertEqual((rw, rh), (card_w, card_h))
-            self.assertGreaterEqual(x, 4)
-            self.assertGreater(y, top_menu_bottom, f"Overlaps top-left menu at {w}x{h}")
-            self.assertLess(y + rh, activity_top, f"Overlaps Activity Overlay at {w}x{h}")
+            self.assertEqual((rw1, rh1), (min_w, min_h))
+            # Anchored on RIGHT side, aligned with Activity Overlay right margin
+            self.assertGreater(x1, w // 2, f"Expected right-side placement at {w}x{h}")
+            self.assertEqual(x1 + rw1, activity_right, f"Right edge not aligned at {w}x{h}")
+            self.assertGreaterEqual(y1, top_menu_min, f"Overlaps top-right menu at {w}x{h}")
+            self.assertLess(y1 + rh1, activity_top, f"Overlaps Activity Overlay at {w}x{h}")
+
+            # Expanded 3-category + Alt+Hover card keeps TOP-RIGHT corner fixed and stays strictly clear
+            x2, y2, rw2, rh2 = plan_orders_overlay_rect(
+                client_origin=(0, 0),
+                client_width=w,
+                client_height=h,
+                card_width=exp_w,
+                card_height=exp_h,
+                scale=scale,
+                activity_area_top=activity_top,
+                activity_area_right=activity_right,
+            )
+            self.assertEqual((rw2, rh2), (exp_w, exp_h))
+            self.assertEqual(x2 + rw2, x1 + rw1, f"Top-right X shifted on expand at {w}x{h}")
+            self.assertEqual(y2, y1, f"Top-right Y shifted on expand at {w}x{h}")
+            self.assertGreaterEqual(y2, top_menu_min, f"Expanded card overlaps top-right menu at {w}x{h}")
+            self.assertLess(y2 + rh2, activity_top, f"Expanded card overlaps Activity Overlay at {w}x{h}")
+
+    def test_alt_hover_zero_flicker_debounce_and_single_render_on_repeated_moves(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "platform", "linux"):
+            overlay, mgr, _store, _root, mono = _make_stub_overlay(Path(tmp))
+            mgr.create_order(
+                customer_name="Alice",
+                targets={"fish": 10, "shore_creature": 5, "bug": 5},
+                start_immediately=True,
+            )
+            overlay._sync_orders_overlay(now=mono[0])
+            self.assertTrue(overlay._orders_visible)
+            self.assertIsNotNone(overlay._orders_native_rect)
+            min_rect = overlay._orders_native_rect
+
+            # Count real render_orders_overlay_image calls across hover lifecycle
+            render_calls = 0
+            orig_render = ov.render_orders_overlay_image
+
+            def _counting_render(*args, **kwargs):
+                nonlocal render_calls
+                render_calls += 1
+                return orig_render(*args, **kwargs)
+
+            with mock.patch.object(ov, "render_orders_overlay_image", side_effect=_counting_render):
+                # 1) Enter Alt+Hover on header -> exactly 1 render
+                res = overlay._handle_orders_event("move", 40, 12, min_rect[0] + 40, min_rect[1] + 12, alt_down=True, now=mono[0])
+                self.assertEqual(res, "hover")
+                self.assertTrue(overlay._orders_controller.alt_hover)
+                self.assertEqual(render_calls, 1)
+                exp_rect = overlay._orders_native_rect
+                self.assertGreater(exp_rect[3], min_rect[3])
+                # Top-right corner stays fixed across minimal -> expanded
+                self.assertEqual(exp_rect[0] + exp_rect[2], min_rect[0] + min_rect[2])
+                self.assertEqual(exp_rect[1], min_rect[1])
+
+                # 2) Move down from minimal header into expanded button row -> stays hovered, 1 hover-button render
+                pause_rect = overlay._orders_button_rects["pause"]
+                bx = (pause_rect[0] + pause_rect[2]) // 2
+                by = (pause_rect[1] + pause_rect[3]) // 2
+                self.assertTrue(overlay._orders_hit_test(bx, by))
+                res_btn = overlay._handle_orders_event("move", bx, by, exp_rect[0] + bx, exp_rect[1] + by, alt_down=True, now=mono[0])
+                self.assertEqual(res_btn, "hover")
+                self.assertEqual(overlay._orders_controller.hovered_button, "pause")
+                self.assertEqual(render_calls, 2)
+
+                # 3) Rapid repeated WM_MOUSEMOVE on the SAME button -> ZERO extra renders!
+                for dx in range(1, 15):
+                    r_rep = overlay._handle_orders_event(
+                        "move", bx + (dx % 2), by, exp_rect[0] + bx, exp_rect[1] + by, alt_down=True, now=mono[0],
+                    )
+                    self.assertIsNone(r_rep)
+                self.assertEqual(render_calls, 2)
+
+                # 4) Spurious WM_MOUSELEAVE while cursor is still inside expanded rect -> absorbed, zero collapse
+                with mock.patch.object(overlay, "_orders_pointer_in_expanded_rect", return_value=True):
+                    r_spur = overlay._handle_orders_event("leave", 0, 0, 0, 0, alt_down=True, now=mono[0])
+                    self.assertIsNone(r_spur)
+                    self.assertTrue(overlay._orders_controller.alt_hover)
+                    self.assertEqual(render_calls, 2)
+
+                # 5) Genuine leave starts 200ms debounce; re-entering at +100ms cancels collapse!
+                with mock.patch.object(overlay, "_orders_pointer_in_expanded_rect", return_value=False):
+                    r_pend = overlay._handle_orders_event("leave", 0, 0, 0, 0, alt_down=True, now=mono[0])
+                    self.assertEqual(r_pend, "leave_pending")
+                    self.assertTrue(overlay._orders_controller.alt_hover)
+                    self.assertEqual(render_calls, 2)
+
+                mono[0] += 0.10
+                self.assertFalse(overlay._orders_controller.poll_hover_leave(mono[0], pointer_inside=True, alt_down=True))
+                self.assertTrue(overlay._orders_controller.alt_hover)
+                self.assertIsNone(overlay._orders_controller.leave_pending_until)
+
+                # 6) Leave again and stay outside for >200ms -> collapses cleanly once
+                with mock.patch.object(overlay, "_orders_pointer_in_expanded_rect", return_value=False):
+                    overlay._handle_orders_event("leave", 0, 0, 0, 0, alt_down=True, now=mono[0])
+                    mono[0] += 0.25
+                    self.assertTrue(overlay._orders_controller.poll_hover_leave(mono[0], pointer_inside=False, alt_down=True))
+                self.assertFalse(overlay._orders_controller.alt_hover)
+
+    def test_orders_overlay_auto_hides_during_dialog_cutscene_menu_and_preserves_order(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "platform", "linux"):
+            overlay, mgr, _store, _root, mono = _make_stub_overlay(Path(tmp))
+            order = mgr.create_order(customer_name="Bob", targets={"fish": 50}, start_immediately=True)
+            overlay._sync_orders_overlay(now=mono[0])
+            self.assertTrue(overlay._orders_visible)
+
+            # Hover open so we verify dialog suppression also cancels hover & debounce cleanly
+            overlay._handle_orders_event("move", 20, 10, 1700, 200, alt_down=True, now=mono[0])
+            self.assertTrue(overlay._orders_controller.alt_hover)
+
+            # Simulate NPC dialog / cutscene / menu hiding Status Bar
+            overlay._gameplay_active = False
+            overlay._status_visible = False
+            overlay._last_state = "non_gameplay_surface"
+            overlay._sync_orders_overlay(now=mono[0])
+            self.assertFalse(overlay._orders_visible)
+            self.assertFalse(overlay._orders_controller.alt_hover)
+            self.assertIsNone(overlay._orders_controller.leave_pending_until)
+            # Active order MUST remain untouched (never cancelled or reset)
+            self.assertIsNotNone(mgr.active_order)
+            self.assertEqual(mgr.active_order.order_id, order.order_id)
+            self.assertEqual(mgr.active_order.status, OrderStatus.ACTIVE)
+
+            # Even if _gameplay_active is True, Status Bar fade-out hide_on_complete keeps Orders hidden
+            overlay._gameplay_active = True
+            overlay._status_visible = True
+            overlay._last_state = None
+            overlay._status_fade_anim = {"hide_on_complete": True}
+            overlay._sync_orders_overlay(now=mono[0])
+            self.assertFalse(overlay._orders_visible)
+
+            # Gameplay resumes -> Orders Overlay reappears cleanly on the right side
+            overlay._status_fade_anim = None
+            overlay._sync_orders_overlay(now=mono[0])
+            self.assertTrue(overlay._orders_visible)
+            self.assertGreater(overlay._orders_native_rect[0], 1920 // 2)
 
     def test_negative_coordinate_multimonitor_and_alt_drag_roundtrip(self) -> None:
         # Secondary monitor placed left of primary at x=-1920, y=-120
