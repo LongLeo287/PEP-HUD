@@ -1487,6 +1487,10 @@
     "count_unit": {
       "value": "{count}",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Hold Alt + click an icon to open",
+      "origin": "app_ui"
     }
   },
   "report_issue": {

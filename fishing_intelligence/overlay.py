@@ -2556,6 +2556,8 @@ _WM_LBUTTONDOWN = 0x0201
 _WM_LBUTTONUP = 0x0202
 _WM_DPICHANGED = 0x02E0
 _MA_NOACTIVATE = 3
+_VK_MENU = 0x12
+_KEY_DOWN_MASK = 0x8000
 _HTTRANSPARENT = -1
 _HTCLIENT = 1
 _GWLP_WNDPROC = -4
@@ -2564,7 +2566,155 @@ _WNDPROC_TYPE = ctypes.WINFUNCTYPE(
 )
 _NOACTIVATE_SUBCLASSES: dict[int, tuple[object, int]] = {}
 _DISPLAY_CHANGE_CALLBACKS: dict[int, Callable[[], None]] = {}
-_CLICKABLE_HITTEST_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[int, int], None]]] = {}
+_CLICKABLE_HITTEST_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[int, int], None], bool]] = {}
+
+
+def _win32_alt_is_down(user32=None) -> bool:
+    """Return whether either Alt key is currently held down (read-only query)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        # Prefer GetAsyncKeyState so an unfocused WS_EX_NOACTIVATE overlay sees
+        # Alt held while Petit Planet owns foreground focus.
+        get_async = getattr(u32, "GetAsyncKeyState", None)
+        if get_async is not None:
+            if getattr(get_async, "argtypes", None) != (ctypes.c_int,):
+                get_async.argtypes = (ctypes.c_int,)
+                get_async.restype = wintypes.SHORT
+            return bool(int(get_async(_VK_MENU)) & _KEY_DOWN_MASK)
+        get_key_state = getattr(u32, "GetKeyState", None)
+        if get_key_state is None:
+            return False
+        if getattr(get_key_state, "argtypes", None) != (ctypes.c_int,):
+            get_key_state.argtypes = (ctypes.c_int,)
+            get_key_state.restype = wintypes.SHORT
+        return bool(int(get_key_state(_VK_MENU)) & _KEY_DOWN_MASK)
+    except Exception:
+        return False
+
+
+def _tk_alt_is_down(event) -> bool:
+    """Recognize Tk's Mod1/Alt state for the non-native fallback surface."""
+    try:
+        state = int(getattr(event, "state", 0))
+    except (TypeError, ValueError):
+        return False
+    # Tk uses Mod1 (0x0008) on X11 and extended Alt (0x20000) on Win32 builds.
+    return bool(state & (0x0008 | 0x20000))
+
+
+def _set_farm_timer_clickthrough(hwnd: int | None, *, clickthrough: bool, user32=None) -> bool:
+    """Toggle ``WS_EX_TRANSPARENT`` on the dock HWND while preserving ``WS_EX_NOACTIVATE``."""
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return False
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        get_long = getattr(u32, "GetWindowLongW", None)
+        set_long = getattr(u32, "SetWindowLongW", None)
+        if get_long is None or set_long is None:
+            return False
+        if getattr(get_long, "argtypes", None) != (wintypes.HWND, ctypes.c_int):
+            get_long.argtypes = (wintypes.HWND, ctypes.c_int)
+            get_long.restype = wintypes.LONG
+        if getattr(set_long, "argtypes", None) != (wintypes.HWND, ctypes.c_int, wintypes.LONG):
+            set_long.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LONG)
+            set_long.restype = wintypes.LONG
+        current = int(get_long(wintypes.HWND(hwnd), _GWL_EXSTYLE))
+        base = _EX_LAYERED | _EX_TOOLWINDOW | _EX_NOACTIVATE
+        if clickthrough:
+            target = current | base | _EX_TRANSPARENT
+        else:
+            target = (current & ~_EX_TRANSPARENT) | base
+        if target != current:
+            set_long(wintypes.HWND(hwnd), _GWL_EXSTYLE, target)
+        verified = int(get_long(wintypes.HWND(hwnd), _GWL_EXSTYLE))
+        if (verified & base) != base:
+            return False
+        return bool(verified & _EX_TRANSPARENT) == bool(clickthrough)
+    except Exception:
+        return False
+
+
+def _render_dock_hint_image(
+    text: str,
+    tokens,
+    *,
+    scale: float = 1.0,
+    asset_root: str | Path | None = None,
+    locale: str | None = None,
+):
+    """Render a compact 2x-supersampled Petit Planet styled Alt+Click hint pill."""
+    if not pil_available() or not text:
+        return None
+    try:
+        from PIL import Image, ImageDraw
+        from .hud_render import _load_pil_font, _rounded_vertical_gradient, parse_hex_color
+    except Exception:
+        return None
+    sc = max(0.70, min(1.60, float(scale)))
+    s = 2
+    font_px = max(10, round(11.5 * sc))
+    font = _load_pil_font(font_px * s, asset_root=asset_root, locale=locale)
+    if font is None:
+        return None
+    probe = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    probe_draw = ImageDraw.Draw(probe)
+    bbox = probe_draw.textbbox((0, 0), text, font=font)
+    text_w_s = max(1, int(bbox[2] - bbox[0]))
+    text_h_s = max(1, int(bbox[3] - bbox[1]))
+    pad_x = max(10, round(12.0 * sc))
+    pad_y = max(6, round(7.5 * sc))
+    badge_d = max(6, round(7.0 * sc))
+    gap = max(6, round(7.0 * sc))
+    max_w = max(220, round(360.0 * sc))
+    logical_w = min(max_w, pad_x * 2 + badge_d + gap + math.ceil(text_w_s / s) + 2)
+    logical_h = max(28, pad_y * 2 + max(badge_d, math.ceil(text_h_s / s)) + 2)
+    W, H = logical_w * s, logical_h * s
+    is_dark = parse_hex_color(tokens.surface)[0] < 128
+    border_hex = tokens.accent if not is_purple_hex(tokens.accent) else ("#e0b45c" if is_dark else "#b98528")
+    rim_hex = tokens.border if not is_purple_hex(tokens.border) else ("#725f4e" if is_dark else "#d5c3a8")
+    fg_hex = tokens.foreground if not is_purple_hex(tokens.foreground) else ("#f6efe2" if is_dark else "#3b2c20")
+    body_alpha = 236 if is_dark else 244
+    radius = H // 2
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    shell = _rounded_vertical_gradient(
+        W,
+        H,
+        radius,
+        parse_hex_color(tokens.surface_top, body_alpha),
+        parse_hex_color(tokens.surface, body_alpha),
+    )
+    canvas.alpha_composite(shell, (0, 0))
+    draw = ImageDraw.Draw(canvas)
+    border_w = max(1, round(1.0 * sc * s))
+    sheen_col = (255, 238, 196, 40) if is_dark else (255, 255, 255, 165)
+    inset = border_w
+    if W > 2 * inset + 4 and H > 2 * inset + 4:
+        draw.rounded_rectangle(
+            (inset, inset, W - 1 - inset, H - 1 - inset),
+            radius=max(1, radius - inset),
+            outline=sheen_col,
+            width=max(1, round(0.6 * sc * s)),
+        )
+    draw.rounded_rectangle(
+        (0, 0, W - 1, H - 1),
+        radius=radius,
+        outline=parse_hex_color(rim_hex, 190 if is_dark else 210),
+        width=border_w,
+    )
+    # Cozy warm-gold diamond pip (no emoji/glyph dependency)
+    bx = pad_x * s + (badge_d * s) // 2
+    by = H // 2
+    r = max(4, (badge_d * s) // 2)
+    draw.polygon(
+        [(bx, by - r), (bx + r, by), (bx, by + r), (bx - r, by)],
+        fill=parse_hex_color(border_hex, 255),
+    )
+    tx = pad_x * s + badge_d * s + gap * s - bbox[0]
+    ty = (H - text_h_s) // 2 - bbox[1]
+    draw.text((tx, ty), text, font=font, fill=parse_hex_color(fg_hex, 255))
+    return canvas.resize((logical_w, logical_h), Image.Resampling.LANCZOS)
 
 
 def _unpack_lparam_xy(lparam: int) -> tuple[int, int]:
@@ -2582,21 +2732,23 @@ def _install_noactivate_wndproc(
     on_display_change: Callable[[], None] | None = None,
     hit_test_client: Callable[[int, int], bool] | None = None,
     on_client_click: Callable[[int, int], None] | None = None,
+    require_alt: bool = False,
 ) -> bool:
     """Subclass an overlay HWND for no-activate, zero-erase-flicker, display sync, and optional Alt+Click.
 
     - ``WM_MOUSEACTIVATE`` -> ``MA_NOACTIVATE`` (never steals focus from game)
     - ``WM_ERASEBKGND`` -> ``1`` (prevents Tk/Windows background erase flashes on layered HWNDs)
     - ``WM_DISPLAYCHANGE`` / ``WM_DPICHANGED`` -> invokes optional ``on_display_change`` callback
-    - Optional ``hit_test_client`` + ``on_client_click``: allows Alt+Click on the 3 side
-      stopwatch buttons without ``WS_EX_TRANSPARENT`` and without stealing focus from the game.
+    - Optional ``hit_test_client`` + ``on_client_click`` (+ ``require_alt``): allows hit-tested
+      clicks (gated by Alt when ``require_alt=True`` for the Speed/Goal side dock) while keeping
+      ``MA_NOACTIVATE`` and never stealing focus from the game.
     """
     if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
         return False
     if on_display_change is not None:
         _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
     if hit_test_client is not None and on_client_click is not None:
-        _CLICKABLE_HITTEST_HANDLERS[hwnd] = (hit_test_client, on_client_click)
+        _CLICKABLE_HITTEST_HANDLERS[hwnd] = (hit_test_client, on_client_click, bool(require_alt))
     if hwnd in _NOACTIVATE_SUBCLASSES:
         return True
     try:
@@ -2626,7 +2778,9 @@ def _install_noactivate_wndproc(
             if msg == _WM_NCHITTEST:
                 handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
                 if handlers is not None and screen_to_client is not None:
-                    hit_fn, _click_fn = handlers
+                    hit_fn, _click_fn, req_alt = handlers
+                    if req_alt and not _win32_alt_is_down(u32):
+                        return _HTTRANSPARENT
                     sx, sy = _unpack_lparam_xy(lparam)
                     pt = _Point(sx, sy)
                     if screen_to_client(wintypes.HWND(h), ctypes.byref(pt)):
@@ -2636,17 +2790,28 @@ def _install_noactivate_wndproc(
                             return _HTTRANSPARENT
                     return _HTTRANSPARENT
             if msg == _WM_LBUTTONDOWN:
-                if int(h) in _CLICKABLE_HITTEST_HANDLERS:
+                handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
+                if handlers is not None:
+                    hit_fn, _click_fn, req_alt = handlers
+                    if (not req_alt) or _win32_alt_is_down(u32):
+                        cx, cy = _unpack_lparam_xy(lparam)
+                        try:
+                            if hit_fn(cx, cy):
+                                return 0
+                        except Exception:
+                            pass
                     return 0
             if msg == _WM_LBUTTONUP:
                 handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
                 if handlers is not None:
-                    _hit_fn, click_fn = handlers
-                    cx, cy = _unpack_lparam_xy(lparam)
-                    try:
-                        click_fn(cx, cy)
-                    except Exception:
-                        pass
+                    hit_fn, click_fn, req_alt = handlers
+                    if (not req_alt) or _win32_alt_is_down(u32):
+                        cx, cy = _unpack_lparam_xy(lparam)
+                        try:
+                            if hit_fn(cx, cy):
+                                click_fn(cx, cy)
+                        except Exception:
+                            pass
                     return 0
             if msg in (_WM_DISPLAYCHANGE, _WM_DPICHANGED):
                 cb = _DISPLAY_CHANGE_CALLBACKS.get(int(h))
@@ -3667,6 +3832,8 @@ class DesktopOverlay:
     _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 30.0
     _UID_RESCAN_AFTER_NON_GAMEPLAY_S = 15.0
     _POST_MENU_BANNER_GRACE_SECONDS = 3.0
+    _FARM_DOCK_MENU_COLLAPSE_MS = 7000
+    _FARM_DOCK_HINT_SECONDS = 7.0
     # Once a local activity is accepted, keep its card until a newer activity
     # replaces it.  The status bar is the persistent numeric surface; this
     # card is the persistent latest-activity surface.
@@ -3759,6 +3926,19 @@ class DesktopOverlay:
         self._farm_timer_last_tick_sec: int | None = None
         self._speed_menu_open: bool = False
         self._goal_menu_open: bool = False
+        self._farm_timer_menu_after_id = None
+        self._farm_timer_alt_clickthrough_state: bool | None = None
+        self._farm_timer_hint_after_id = None
+        self._farm_timer_hint_requested = False
+        self._farm_timer_hint_seen_session = False
+        self._farm_timer_hint_checked_init = False
+        self._farm_timer_hint_visible = False
+        self._farm_timer_hint_until = 0.0
+        self._farm_timer_hint_layered_surface = Win32LayeredSurface()
+        self._farm_timer_hint_layered_image = None
+        self._farm_timer_hint_layered_key: object = None
+        self._farm_timer_hint_native_hwnd: int | None = None
+        self._farm_timer_hint_native_rect: tuple[int, int, int, int] | None = None
         self._watermark_layered_surface = Win32LayeredSurface()
         self._watermark_layered_image = None
         self._watermark_layered_key: object = None
@@ -3972,9 +4152,9 @@ class DesktopOverlay:
             borderwidth=0,
         )
         self._status_canvas.pack(fill="both", expand=True)
-        # Dedicated clickable (NO WS_EX_TRANSPARENT, YES WS_EX_NOACTIVATE + MA_NOACTIVATE)
-        # side stopwatch dock so holding Alt + clicking Fish/Shore/Insects toggles timers
-        # instantly without stealing focus from Petit Planet.
+        # Dedicated Alt+Click side dock (WS_EX_TRANSPARENT on while Alt is up so
+        # clicks pass straight to the game; cleared only while Alt is held;
+        # WS_EX_NOACTIVATE + MA_NOACTIVATE always preserved).
         self._farm_timer_root = tk.Toplevel(self.root)
         self._farm_timer_root.withdraw()
         self._farm_timer_root.protocol("WM_DELETE_WINDOW", self.stop)
@@ -3994,8 +4174,30 @@ class DesktopOverlay:
         self._farm_timer_canvas.pack(fill="both", expand=True)
         self._farm_timer_canvas.bind(
             "<ButtonRelease-1>",
-            lambda ev: self._handle_farm_timer_client_click(int(getattr(ev, "x", -1)), int(getattr(ev, "y", -1))),
+            lambda ev: (
+                self._handle_farm_timer_client_click(int(getattr(ev, "x", -1)), int(getattr(ev, "y", -1)))
+                if _tk_alt_is_down(ev)
+                else None
+            ),
         )
+        # Click-through first-use Alt+Click hint pill near the Speed/Goal dock.
+        self._farm_timer_hint_root = tk.Toplevel(self.root)
+        self._farm_timer_hint_root.withdraw()
+        self._farm_timer_hint_root.protocol("WM_DELETE_WINDOW", self.stop)
+        self._farm_timer_hint_root.title("Petit Planet Hint")
+        self._farm_timer_hint_root.overrideredirect(True)
+        self._farm_timer_hint_root.resizable(False, False)
+        if sys.platform != "win32":
+            self._farm_timer_hint_root.attributes("-topmost", True)
+        self._farm_timer_hint_canvas = tk.Canvas(
+            self._farm_timer_hint_root,
+            width=1,
+            height=1,
+            background=self._theme_tokens.surface,
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        self._farm_timer_hint_canvas.pack(fill="both", expand=True)
         # Click-through slim "[Logo A1] LongLeo" watermark pill anchored delicately
         # above the top-right shoulder of the Status Bar (never steals focus or clicks).
         self._watermark_root = tk.Toplevel(self.root)
@@ -4901,7 +5103,11 @@ class DesktopOverlay:
                 self._watermark_visible = True
 
     def _hide_farm_timer_dock(self) -> None:
-        """Withdraw only the clickable 3-button side stopwatch dock."""
+        """Withdraw only the Alt+Click side dock and its hint."""
+        self._cancel_farm_timer_menu_auto_collapse()
+        self._speed_menu_open = False
+        self._goal_menu_open = False
+        self._farm_timer_alt_clickthrough_state = None
         ft_root = getattr(self, "_farm_timer_root", None)
         if ft_root is not None:
             try:
@@ -4910,6 +5116,199 @@ class DesktopOverlay:
                 pass
         self._farm_timer_visible = False
         self._farm_timer_native_rect = None
+        self._hide_farm_timer_hint()
+
+    def _cancel_farm_timer_menu_auto_collapse(self) -> None:
+        after_id = getattr(self, "_farm_timer_menu_after_id", None)
+        self._farm_timer_menu_after_id = None
+        root = getattr(self, "root", None)
+        if after_id is not None and root is not None and hasattr(root, "after_cancel"):
+            try:
+                root.after_cancel(after_id)
+            except Exception:
+                pass
+
+    def _collapse_farm_timer_menu(self) -> None:
+        self._farm_timer_menu_after_id = None
+        if getattr(self, "_stopped", False):
+            return
+        changed = bool(getattr(self, "_speed_menu_open", False) or getattr(self, "_goal_menu_open", False))
+        self._speed_menu_open = False
+        self._goal_menu_open = False
+        if changed:
+            self._sync_farm_timer_dock()
+
+    def _schedule_farm_timer_menu_auto_collapse(self) -> None:
+        self._cancel_farm_timer_menu_auto_collapse()
+        root = getattr(self, "root", None)
+        if root is None or not hasattr(root, "after"):
+            return
+        try:
+            self._farm_timer_menu_after_id = root.after(
+                self._FARM_DOCK_MENU_COLLAPSE_MS,
+                self._collapse_farm_timer_menu,
+            )
+        except Exception:
+            self._farm_timer_menu_after_id = None
+
+    def _persist_farm_dock_hint_seen(self) -> None:
+        """Persist the local one-time seen flag so the dock hint never repeats."""
+        self._farm_timer_hint_seen_session = True
+        status_cfg = getattr(self, "status_settings", None)
+        if status_cfg is not None and not bool(getattr(status_cfg, "farm_dock_hint_seen", False)):
+            self.status_settings = replace(status_cfg, farm_dock_hint_seen=True)
+        cfg = getattr(self, "settings", None)
+        if cfg is not None and not bool(getattr(cfg, "farm_dock_hint_seen", False)):
+            self.settings = replace(cfg, farm_dock_hint_seen=True)
+        stamp_map = getattr(self, "_last_settings_stamp", None)
+        for store, target_cfg in (
+            (getattr(self, "_status_settings_store", None), getattr(self, "status_settings", None)),
+            (getattr(self, "_settings_store", None), getattr(self, "settings", None)),
+        ):
+            if store is None or target_cfg is None:
+                continue
+            try:
+                store.save(target_cfg)
+                if isinstance(stamp_map, dict):
+                    st = store.path.stat()
+                    stamp_map[store.path] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                _LOG.debug("farm dock hint seen flag save skipped", exc_info=True)
+
+    def _hide_farm_timer_hint(self) -> None:
+        after_id = getattr(self, "_farm_timer_hint_after_id", None)
+        self._farm_timer_hint_after_id = None
+        root = getattr(self, "root", None)
+        if after_id is not None and root is not None and hasattr(root, "after_cancel"):
+            try:
+                root.after_cancel(after_id)
+            except Exception:
+                pass
+        if getattr(self, "_farm_timer_hint_seen_session", False):
+            self._farm_timer_hint_requested = False
+            self._farm_timer_hint_until = 0.0
+        hint_root = getattr(self, "_farm_timer_hint_root", None)
+        if hint_root is not None:
+            try:
+                self._withdraw(hint_root, getattr(self, "_farm_timer_hint_native_hwnd", None))
+            except Exception:
+                pass
+        self._farm_timer_hint_visible = False
+        self._farm_timer_hint_native_rect = None
+
+    def _expire_farm_timer_hint(self) -> None:
+        self._farm_timer_hint_after_id = None
+        self._farm_timer_hint_requested = False
+        self._farm_timer_hint_until = 0.0
+        self._hide_farm_timer_hint()
+
+    def _farm_timer_hint_text(self, locale: str | None = None) -> str:
+        lang = locale if locale is not None else self._active_app_language()
+        return i18n_t("farm_rate.dock_alt_click_hint", lang)
+
+    def _sync_farm_timer_hint(
+        self,
+        dx: int,
+        dy: int,
+        dw: int,
+        dh: int,
+        *,
+        scale: float,
+        side: str,
+        status_cfg,
+        origin_x: int,
+        origin_y: int,
+        screen_w: int,
+        now: float | None = None,
+    ) -> None:
+        """Show the compact Petit Planet Alt+Click hint near the dock once."""
+        if not getattr(self, "_farm_timer_hint_requested", False):
+            return
+        cur_now = self._now_monotonic() if now is None else float(now)
+        until = float(getattr(self, "_farm_timer_hint_until", 0.0) or 0.0)
+        if until <= 0.0:
+            until = cur_now + float(self._FARM_DOCK_HINT_SECONDS)
+            self._farm_timer_hint_until = until
+        elif cur_now >= until:
+            self._expire_farm_timer_hint()
+            return
+        hint_root = getattr(self, "_farm_timer_hint_root", None)
+        canvas = getattr(self, "_farm_timer_hint_canvas", None)
+        if hint_root is None or canvas is None:
+            return
+        sc = max(0.70, min(1.60, float(scale)))
+        ui_locale = self._active_app_language()
+        hint_text = self._farm_timer_hint_text(ui_locale)
+        tokens = resolve_theme(getattr(status_cfg, "theme", "system"))
+        asset_root = getattr(self, "_asset_root", None)
+        cache_key = (hint_text, tokens, round(sc, 3), ui_locale, str(asset_root or ""))
+        if cache_key != getattr(self, "_farm_timer_hint_layered_key", None):
+            img = _render_dock_hint_image(
+                hint_text, tokens, scale=sc, asset_root=asset_root, locale=ui_locale,
+            )
+            self._farm_timer_hint_layered_image = img
+            self._farm_timer_hint_layered_key = cache_key
+        img = getattr(self, "_farm_timer_hint_layered_image", None)
+        if img is not None:
+            width, height = int(img.width), int(img.height)
+        else:
+            width = max(190, min(round(360 * sc), round((len(hint_text) * 7.2 + 34) * sc)))
+            height = max(30, round(36 * sc))
+        gap = max(6, round(8 * sc))
+        hint_x = (dx + dw - width) if side == "right" else dx
+        hint_y = max(origin_y + 4, dy - height - gap)
+        if screen_w > 0:
+            hint_x = max(origin_x + 4, min(origin_x + screen_w - width - 4, hint_x))
+        self._farm_timer_hint_native_rect = (int(hint_x), int(hint_y), int(width), int(height))
+        if not getattr(self, "_farm_timer_hint_seen_session", False):
+            self._persist_farm_dock_hint_seen()
+        status_opacity = float(getattr(status_cfg, "opacity", 0.80))
+        master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+        if sys.platform == "win32" and img is not None:
+            user32 = _private_win32_dll("user32")
+            surface = getattr(self, "_farm_timer_hint_layered_surface", None)
+            if not getattr(self, "_farm_timer_hint_visible", False):
+                hwnd, _ = _show_windows_overlay(
+                    hint_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=False,
+                )
+                _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
+                _apply_display_affinity(hwnd, self._effective_hud_exclude(status_cfg), user32)
+                self._farm_timer_hint_native_hwnd = hwnd
+                if surface is not None:
+                    surface.commit(hwnd, img, int(hint_x), int(hint_y), alpha=master_alpha, content_key=cache_key)
+                _reveal_windows_overlay(hint_root, hwnd, user32, clickable=False)
+                self._farm_timer_hint_visible = True
+            else:
+                hwnd = getattr(self, "_farm_timer_hint_native_hwnd", None)
+                if surface is not None and isinstance(hwnd, int) and hwnd > 0:
+                    surface.commit(hwnd, img, int(hint_x), int(hint_y), alpha=master_alpha, content_key=cache_key)
+        else:
+            canvas.configure(width=width, height=height, background=tokens.surface)
+            canvas.delete("all")
+            canvas.create_rectangle(
+                1, 1, width - 1, height - 1,
+                fill=tokens.surface, outline=tokens.accent, width=max(1, round(sc)),
+            )
+            canvas.create_text(
+                width // 2, height // 2, text=hint_text, fill=tokens.foreground,
+                width=max(1, width - round(20 * sc)), justify="center",
+                font=(getattr(self, "_ui_font_family", None) or "Segoe UI", -max(9, round(11 * sc)), "bold"),
+            )
+            try:
+                hint_root.geometry(f"{width}x{height}+{int(hint_x)}+{int(hint_y)}")
+            except Exception:
+                return
+            if not getattr(self, "_farm_timer_hint_visible", False):
+                hint_root.deiconify()
+                self._farm_timer_hint_visible = True
+        if getattr(self, "_farm_timer_hint_after_id", None) is None:
+            remaining_ms = max(1, round(max(0.0, until - cur_now) * 1000))
+            root = getattr(self, "root", None)
+            if root is not None and hasattr(root, "after"):
+                try:
+                    self._farm_timer_hint_after_id = root.after(remaining_ms, self._expire_farm_timer_hint)
+                except Exception:
+                    self._farm_timer_hint_after_id = None
 
     def _status_bar_hit_test(self, cx: int, cy: int) -> bool:
         """Accept click-to-wake ONLY while Auto-Hide Idle collapsed the Status Bar to Row 1."""
@@ -5047,31 +5446,43 @@ class DesktopOverlay:
         if action is None:
             return None
         self._note_status_activity()
+        if getattr(self, "_farm_timer_hint_visible", False):
+            self._expire_farm_timer_hint()
         if action == "speed_trigger":
             self._speed_menu_open = not bool(getattr(self, "_speed_menu_open", False))
             if self._speed_menu_open:
                 self._goal_menu_open = False
+                self._schedule_farm_timer_menu_auto_collapse()
+            else:
+                self._cancel_farm_timer_menu_auto_collapse()
             self._sync_farm_timer_dock()
             return action
         if action == "speed_running_stop":
             self._finalize_farm_timer()
             self._speed_menu_open = False
+            self._cancel_farm_timer_menu_auto_collapse()
             self._sync_farm_timer_dock()
             return action
         if action.startswith("speed_cat:"):
             cat = action.split(":", 1)[1]
             self._speed_menu_open = False
+            self._cancel_farm_timer_menu_auto_collapse()
             self._on_farm_timer_click(cat)
             return cat
         if action == "goal_trigger":
             self._goal_menu_open = not bool(getattr(self, "_goal_menu_open", False))
             if self._goal_menu_open:
                 self._speed_menu_open = False
+                self._schedule_farm_timer_menu_auto_collapse()
+            else:
+                self._cancel_farm_timer_menu_auto_collapse()
             self._sync_farm_timer_dock()
             return action
         if action.startswith("goal_cat:"):
             cat = action.split(":", 1)[1]
             self._toggle_farm_goal_category(cat)
+            if bool(getattr(self, "_goal_menu_open", False)):
+                self._schedule_farm_timer_menu_auto_collapse()
             return action
         if action in FARM_TIMER_CATEGORIES:
             self._on_farm_timer_click(action)
@@ -5144,8 +5555,13 @@ class DesktopOverlay:
         if (not show_speed and not show_goal) or idle_collapsed or not status_visible or status_rect is None:
             self._speed_menu_open = False
             self._goal_menu_open = False
+            self._cancel_farm_timer_menu_auto_collapse()
             if getattr(self, "_farm_timer_visible", False):
                 self._hide_farm_timer_dock()
+            elif not show_speed and not show_goal:
+                self._farm_timer_hint_requested = False
+                self._farm_timer_hint_until = 0.0
+                self._hide_farm_timer_hint()
             return
 
         if layout is None:
@@ -5235,8 +5651,9 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             surface = getattr(self, "_farm_timer_layered_surface", None)
             if not getattr(self, "_farm_timer_visible", False):
+                want_ct = not _win32_alt_is_down(user32)
                 hwnd, _ = _show_windows_overlay(
-                    ft_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=True,
+                    ft_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=not want_ct,
                 )
                 _install_noactivate_wndproc(
                     hwnd,
@@ -5244,6 +5661,7 @@ class DesktopOverlay:
                     on_display_change=self._on_display_change,
                     hit_test_client=self._farm_timer_hit_test,
                     on_client_click=self._schedule_farm_timer_client_click,
+                    require_alt=True,
                 )
                 _apply_display_affinity(
                     hwnd,
@@ -5254,12 +5672,14 @@ class DesktopOverlay:
                 self._farm_timer_per_pixel_active = True
                 if surface is not None:
                     surface.commit(hwnd, img, int(dx), int(dy), alpha=master_alpha, content_key=cache_key)
-                _reveal_windows_overlay(ft_root, hwnd, user32, clickable=True)
+                _reveal_windows_overlay(ft_root, hwnd, user32, clickable=not want_ct)
+                self._farm_timer_alt_clickthrough_state = want_ct
                 self._farm_timer_visible = True
             else:
                 hwnd = getattr(self, "_farm_timer_native_hwnd", None)
                 if surface is not None and isinstance(hwnd, int) and hwnd > 0:
                     surface.commit(hwnd, img, int(dx), int(dy), alpha=master_alpha, content_key=cache_key)
+                    self._sync_farm_timer_alt_state(user32)
         else:
             ft_root.geometry(f"{dw}x{dh}+{int(dx)}+{int(dy)}")
             if hasattr(self, "_farm_timer_canvas"):
@@ -5267,6 +5687,13 @@ class DesktopOverlay:
             if not getattr(self, "_farm_timer_visible", False):
                 ft_root.deiconify()
                 self._farm_timer_visible = True
+        if getattr(self, "_farm_timer_hint_requested", False):
+            self._sync_farm_timer_hint(
+                int(dx), int(dy), int(dw), int(dh),
+                scale=scale, side=side, status_cfg=status_cfg,
+                origin_x=origin_x, origin_y=origin_y, screen_w=screen_w,
+                now=now_mono,
+            )
         if active_cat is not None and controller is not None:
             self._farm_timer_last_tick_sec = int(controller.elapsed(now_mono))
 
@@ -7110,6 +7537,8 @@ class DesktopOverlay:
                 _apply_display_affinity(self._status_native_hwnd, excl)
             if getattr(self, "_farm_timer_native_hwnd", None):
                 _apply_display_affinity(self._farm_timer_native_hwnd, excl)
+            if getattr(self, "_farm_timer_hint_native_hwnd", None):
+                _apply_display_affinity(self._farm_timer_hint_native_hwnd, excl)
             if getattr(self, "_watermark_native_hwnd", None):
                 _apply_display_affinity(self._watermark_native_hwnd, excl)
         self._sync_uid_mask()
@@ -7157,6 +7586,31 @@ class DesktopOverlay:
             self._status_idle_auto_hide_active_val = new_idle
             self._status_idle_last_activity_at = float(self._clock())
             self._status_idle_collapsed = False
+        first_dock_check = not bool(getattr(self, "_farm_timer_hint_checked_init", False))
+        self._farm_timer_hint_checked_init = True
+        prev_any_dock = (
+            False
+            if first_dock_check
+            else bool(
+                getattr(prev_status, "show_farm_rate_on_status", False)
+                or getattr(prev_status, "show_farm_goal_button", False)
+            )
+        )
+        new_any_dock = bool(
+            getattr(settings, "show_farm_rate_on_status", False)
+            or getattr(settings, "show_farm_goal_button", False)
+        )
+        hint_seen = bool(
+            getattr(settings, "farm_dock_hint_seen", False)
+            or getattr(self, "_farm_timer_hint_seen_session", False)
+        )
+        if new_any_dock and not prev_any_dock and not hint_seen:
+            self._farm_timer_hint_requested = True
+            self._farm_timer_hint_until = 0.0
+        elif not new_any_dock:
+            self._farm_timer_hint_requested = False
+            self._farm_timer_hint_until = 0.0
+            self._hide_farm_timer_hint()
         self.status_settings = settings
         if hasattr(self, "settings") and self.settings is not None:
             if (getattr(self.settings, "language", None) != settings.language
@@ -9508,12 +9962,34 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
             user32.ShowWindow.restype = wintypes.BOOL
-            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_watermark_native_hwnd", "_uid_mask_native_hwnd"):
+            for attr in ("_native_hwnd", "_status_native_hwnd", "_farm_timer_native_hwnd", "_farm_timer_hint_native_hwnd", "_watermark_native_hwnd", "_uid_mask_native_hwnd"):
                 hwnd = getattr(self, attr, None)
                 if isinstance(hwnd, int) and hwnd > 0:
                     user32.ShowWindow(wintypes.HWND(hwnd), 0)
         except Exception:
             pass
+
+    def _sync_farm_timer_alt_state(self, user32=None) -> bool | None:
+        """Keep the side dock click-through while Alt is up and interactive only while Alt is held."""
+        if (
+            sys.platform != "win32"
+            or not getattr(self, "_farm_timer_visible", False)
+            or not isinstance(getattr(self, "_farm_timer_native_hwnd", None), int)
+            or self._farm_timer_native_hwnd <= 0
+        ):
+            return None
+        want_ct = not _win32_alt_is_down(user32)
+        prev_ct = getattr(self, "_farm_timer_alt_clickthrough_state", None)
+        if prev_ct != want_ct:
+            _set_farm_timer_clickthrough(self._farm_timer_native_hwnd, clickthrough=want_ct, user32=user32)
+            self._farm_timer_alt_clickthrough_state = want_ct
+            if (
+                want_ct
+                and (getattr(self, "_speed_menu_open", False) or getattr(self, "_goal_menu_open", False))
+                and getattr(self, "_farm_timer_menu_after_id", None) is None
+            ):
+                self._schedule_farm_timer_menu_auto_collapse()
+        return want_ct
 
     def _pump_win32_callbacks(self) -> None:
         """Drain deferred Win32 hook/WndProc events from clean Tk mainloop context."""
@@ -9538,6 +10014,7 @@ class DesktopOverlay:
             clicks.clear()
             for cx, cy in batch:
                 self._handle_farm_timer_client_click(cx, cy)
+        self._sync_farm_timer_alt_state()
         root = getattr(self, "root", None)
         if not getattr(self, "_stopped", False) and root is not None and hasattr(root, "after"):
             try:
@@ -9901,6 +10378,8 @@ class DesktopOverlay:
         self._finalize_farm_timer()
         self._stopped = True
         self._cancel_status_clock_timer()
+        self._cancel_farm_timer_menu_auto_collapse()
+        self._cancel_after("_farm_timer_hint_after_id")
         self._cancel_after("_win32_pump_after_id")
         with ExitStack() as cleanup:
             if getattr(self, "_foreground_hook", None) is not None:
@@ -9912,6 +10391,8 @@ class DesktopOverlay:
                 cleanup.callback(self._status_layered_surface.close)
             if getattr(self, "_farm_timer_layered_surface", None) is not None:
                 cleanup.callback(self._farm_timer_layered_surface.close)
+            if getattr(self, "_farm_timer_hint_layered_surface", None) is not None:
+                cleanup.callback(self._farm_timer_hint_layered_surface.close)
             if getattr(self, "_watermark_layered_surface", None) is not None:
                 cleanup.callback(self._watermark_layered_surface.close)
             if getattr(self, "_uid_mask_layered_surface", None) is not None:
@@ -9921,6 +10402,8 @@ class DesktopOverlay:
                 cleanup.callback(self.status_root.destroy)
             if hasattr(self, "_farm_timer_root"):
                 cleanup.callback(self._farm_timer_root.destroy)
+            if hasattr(self, "_farm_timer_hint_root"):
+                cleanup.callback(self._farm_timer_hint_root.destroy)
             if hasattr(self, "_watermark_root"):
                 cleanup.callback(self._watermark_root.destroy)
             if hasattr(self, "_uid_mask_root"):
@@ -9928,6 +10411,7 @@ class DesktopOverlay:
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_native_hwnd", None))
+            cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_farm_timer_hint_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_watermark_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_uid_mask_native_hwnd", None))
             capture = getattr(self.observer, "_capture", None)

@@ -1508,6 +1508,10 @@
     "count_unit": {
       "value": "{count}",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Mantén Alt + clic en un icono",
+      "origin": "app_ui"
     }
   },
   "report_issue": {

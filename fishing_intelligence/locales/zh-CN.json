@@ -1508,6 +1508,10 @@
     "count_unit": {
       "value": "{count}只",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "按住 Alt + 点击图标打开",
+      "origin": "app_ui"
     }
   },
   "report_issue": {

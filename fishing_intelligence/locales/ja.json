@@ -1508,6 +1508,10 @@
     "count_unit": {
       "value": "{count}匹",
       "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Alt を押しながらアイコンをクリック",
+      "origin": "app_ui"
     }
   },
   "report_issue": {
