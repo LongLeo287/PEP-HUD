@@ -291,6 +291,41 @@ def filter_settings_sections(
     )
 
 
+def build_row_search_corpus(
+    rows: Sequence[tuple[str, Sequence[str], Sequence[str]]],
+    translate: Callable[[str], str],
+) -> dict[str, str]:
+    """Build a folded searchable text blob per row ``(row_id, locale_keys, fallback_keywords)``."""
+    corpus: dict[str, str] = {}
+    for row_id, keys, fallback_keywords in rows:
+        parts: list[str] = [row_id]
+        for key in keys:
+            val = translate(key)
+            if isinstance(val, str) and val and val != key:
+                parts.append(val)
+        parts.extend(fallback_keywords)
+        corpus[row_id] = fold_search_text(" ".join(parts))
+    return corpus
+
+
+def match_settings_rows(
+    query: str,
+    row_corpus: Mapping[str, str],
+) -> tuple[str, ...]:
+    """Return ordered row IDs matching all tokens of ``query`` (empty tuple for blank query)."""
+    folded_q = fold_search_text(query)
+    if not folded_q:
+        return ()
+    tokens = [tok for tok in folded_q.split(" ") if tok]
+    if not tokens:
+        return ()
+    return tuple(
+        row_id
+        for row_id, haystack in row_corpus.items()
+        if all(tok in haystack for tok in tokens)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Privacy-Safe Settings Backup, Restore & Reset
 # ---------------------------------------------------------------------------
@@ -643,12 +678,14 @@ __all__ = [
     "SettingsRestoreResult",
     "SettingsSearchResult",
     "SettingsSectionSpec",
+    "build_row_search_corpus",
     "build_section_search_corpus",
     "collect_settings_diagnostics",
     "export_settings_backup",
     "filter_settings_sections",
     "fold_search_text",
     "format_diagnostics_text",
+    "match_settings_rows",
     "reset_settings_to_defaults",
     "restore_settings_backup",
 ]

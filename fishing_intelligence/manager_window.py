@@ -127,11 +127,13 @@ from .settings_ia import (
     SettingsResetResult,
     SettingsRestoreResult,
     SettingsSearchResult,
+    build_row_search_corpus,
     build_section_search_corpus,
     collect_settings_diagnostics,
     export_settings_backup,
     filter_settings_sections,
     format_diagnostics_text,
+    match_settings_rows,
     reset_settings_to_defaults,
     restore_settings_backup,
 )
@@ -1996,6 +1998,8 @@ def _build_ui_primitives(tk_mod):
                 changed = True
             if "state" in kw:
                 self._state = "disabled" if str(kw.pop("state")) == "disabled" else "normal"
+                if self._state == "disabled":
+                    self._focused = False
                 changed = True
             if "variant" in kw:
                 self._variant = str(kw.pop("variant"))
@@ -2021,6 +2025,7 @@ def _build_ui_primitives(tk_mod):
             if changed:
                 super().configure(
                     width=self._compute_width(),
+                    takefocus=1 if self._state == "normal" else 0,
                     cursor="hand2" if self._state == "normal" else "",
                 )
                 self._redraw()
@@ -2416,16 +2421,22 @@ def _build_ui_primitives(tk_mod):
             self._palette = palette
             self._parent_bg = parent_bg
             self._hovered = False
+            self._focused = False
             self._bg_photo = None
             self._box_w, self._box_h = 104, 40
             self._last_size: tuple[int, int] = (0, 0)
             bg = parent_bg or palette.card_bg
             super().__init__(
-                master, width=self._box_w, height=self._box_h, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+                master, width=self._box_w, height=self._box_h, bg=bg, bd=0,
+                highlightthickness=0, takefocus=1, cursor="hand2",
             )
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
             self.bind("<ButtonRelease-1>", self._toggle)
+            self.bind("<FocusIn>", lambda _e: self._set_focus(True))
+            self.bind("<FocusOut>", lambda _e: self._set_focus(False))
+            self.bind("<space>", self._on_key_toggle)
+            self.bind("<Return>", self._on_key_toggle)
             self.bind("<Configure>", self._on_configure)
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
@@ -2459,6 +2470,14 @@ def _build_ui_primitives(tk_mod):
         def _set_hover(self, val: bool) -> None:
             self._hovered = val
             self._redraw()
+
+        def _set_focus(self, val: bool) -> None:
+            self._focused = val
+            self._redraw()
+
+        def _on_key_toggle(self, _e=None) -> str:
+            self._toggle()
+            return "break"
 
         def _toggle(self, _e=None) -> None:
             self._var.set(not bool(self._var.get()))
@@ -2514,6 +2533,8 @@ def _build_ui_primitives(tk_mod):
                 self.create_line(cx - 2.4, cy + 0.2, cx - 0.5, cy + 2.2, cx + 2.7, cy - 2.0, fill=p.accent_gold_fg, width=1.6)
             else:
                 self.create_oval(cx - 5, cy - 5, cx + 5, cy + 5, outline=p.input_border, width=1.3)
+            if self._focused:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 10, fill="", outline=p.accent_gold, width=1.8)
 
     class CozyEntry(tk_mod.Frame):
         """Rounded border input field with optional placeholder and zero grey glare."""
@@ -2610,6 +2631,11 @@ def _build_ui_primitives(tk_mod):
                     self._redraw(allow_pil=True)
             except Exception:
                 pass
+
+        def sync_from_var(self) -> None:
+            """Synchronize the inner Entry widget with its backing StringVar (including placeholder)."""
+            if self._placeholder and not self._readonly:
+                self._sync_entry_from_var()
 
         def _sync_entry_from_var(self) -> None:
             val = self._var.get()
@@ -2709,6 +2735,7 @@ def _build_ui_primitives(tk_mod):
             self._on_select = on_select
             self._callbacks: list[Callable[..., Any]] = []
             self._hovered = False
+            self._focused = False
             self._open = False
             self._popup = None
             self._bg_photo = None
@@ -2716,11 +2743,18 @@ def _build_ui_primitives(tk_mod):
             self._pil_redraw_job: str | None = None
             bg = parent_bg or palette.card_bg
             super().__init__(
-                master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+                master, width=width, height=height, bg=bg, bd=0,
+                highlightthickness=0, takefocus=1, cursor="hand2",
             )
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
             self.bind("<ButtonRelease-1>", self._toggle_popup)
+            self.bind("<FocusIn>", lambda _e: self._set_focus(True))
+            self.bind("<FocusOut>", lambda _e: self._set_focus(False))
+            self.bind("<space>", self._on_key_open)
+            self.bind("<Return>", self._on_key_open)
+            self.bind("<Down>", lambda _e: self._step_value(1))
+            self.bind("<Up>", lambda _e: self._step_value(-1))
             self.bind("<Configure>", self._on_configure)
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
@@ -2808,6 +2842,26 @@ def _build_ui_primitives(tk_mod):
             self._hovered = val
             self._redraw()
 
+        def _set_focus(self, val: bool) -> None:
+            self._focused = val
+            self._redraw()
+
+        def _on_key_open(self, _e=None) -> str:
+            self._toggle_popup()
+            return "break"
+
+        def _step_value(self, delta: int) -> str:
+            if not self._values:
+                return "break"
+            cur = str(self._var.get() or "")
+            try:
+                idx = self._values.index(cur)
+                nxt = self._values[(idx + delta) % len(self._values)]
+            except ValueError:
+                nxt = self._values[0]
+            self._choose(nxt)
+            return "break"
+
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._cancel_pil_redraw()
             self._palette = palette
@@ -2824,7 +2878,7 @@ def _build_ui_primitives(tk_mod):
             p = self._palette
             parent_bg = self._parent_bg or p.card_bg
             fill = p.pill_hover if self._hovered else p.input_bg
-            outline = p.input_focus if (self._open or self._hovered) else p.input_border
+            outline = p.input_focus if (self._open or self._hovered or self._focused) else p.input_border
             self.delete("all")
             self._bg_photo = (
                 _render_rounded_photo(
@@ -2845,6 +2899,8 @@ def _build_ui_primitives(tk_mod):
             # Crisp chevron
             cx = w - 14
             self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=p.muted, width=1.6)
+            if self._focused:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 9, fill="", outline=p.accent_gold, width=1.6)
 
         def _close_popup(self) -> None:
             pop = self._popup
@@ -2940,7 +2996,18 @@ def _build_ui_primitives(tk_mod):
             pop.deiconify()
             pop.lift()
             pop.focus_force()
-            pop.bind("<Escape>", lambda _e: self._close_popup())
+            def _close_and_refocus(_e=None) -> str:
+                self._close_popup()
+                try:
+                    self.focus_set()
+                except Exception:
+                    pass
+                return "break"
+
+            pop.bind("<Escape>", _close_and_refocus)
+            pop.bind("<Down>", lambda _e: self._step_value(1))
+            pop.bind("<Up>", lambda _e: self._step_value(-1))
+            pop.bind("<Return>", _close_and_refocus)
             pop.bind("<FocusOut>", lambda _e: self.after(20, self._check_focus_close))
             scroll_canvas.itemconfigure(win_id, width=w)
 
@@ -2980,17 +3047,27 @@ def _build_ui_primitives(tk_mod):
             self._width = width
             self._height = height
             self._hovered = False
+            self._focused = False
             self._dragging = False
             self._last_size: tuple[int, int] = (0, 0)
             bg = parent_bg or palette.card_bg
             super().__init__(
-                master, width=width, height=height, bg=bg, bd=0, highlightthickness=0, cursor="hand2",
+                master, width=width, height=height, bg=bg, bd=0,
+                highlightthickness=0, takefocus=1, cursor="hand2",
             )
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
             self.bind("<ButtonPress-1>", self._on_press)
             self.bind("<B1-Motion>", self._on_drag)
             self.bind("<ButtonRelease-1>", self._on_release)
+            self.bind("<FocusIn>", lambda _e: self._set_focus(True))
+            self.bind("<FocusOut>", lambda _e: self._set_focus(False))
+            self.bind("<Left>", lambda _e: self._step_by(-5.0))
+            self.bind("<Down>", lambda _e: self._step_by(-5.0))
+            self.bind("<Right>", lambda _e: self._step_by(5.0))
+            self.bind("<Up>", lambda _e: self._step_by(5.0))
+            self.bind("<Home>", lambda _e: self._set_exact(self._from))
+            self.bind("<End>", lambda _e: self._set_exact(self._to))
             self.bind("<Configure>", self._on_configure)
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
@@ -3019,6 +3096,20 @@ def _build_ui_primitives(tk_mod):
         def _set_hover(self, val: bool) -> None:
             self._hovered = val
             self._redraw()
+
+        def _set_focus(self, val: bool) -> None:
+            self._focused = val
+            self._redraw()
+
+        def _set_exact(self, value: float) -> str:
+            clamped = round(max(self._from, min(self._to, float(value))))
+            self._var.set(float(clamped))
+            if self._command is not None:
+                self._command()
+            return "break"
+
+        def _step_by(self, delta: float) -> str:
+            return self._set_exact(float(self._var.get()) + float(delta))
 
         def _set_from_x(self, x: float) -> None:
             actual_w = int(self.winfo_width())
@@ -3068,12 +3159,14 @@ def _build_ui_primitives(tk_mod):
             # Active gold fill
             if tx > pad + 1:
                 self.create_line(pad, cy, tx, cy, fill=p.accent_gold, width=6, capstyle="round")
-            # Hover halo
-            if self._hovered or self._dragging:
+            # Hover / focus halo
+            if self._hovered or self._dragging or self._focused:
                 self.create_oval(tx - 11, cy - 11, tx + 11, cy + 11, fill=p.badge_bg, outline="")
             # Thumb
             self.create_oval(tx - 7.5, cy - 7.5, tx + 7.5, cy + 7.5, fill=p.accent_gold, outline=p.accent_gold_fg, width=1.6)
             self.create_oval(tx - 3, cy - 3, tx + 3, cy + 3, fill=p.accent_gold_fg, outline="")
+            if self._focused:
+                _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 8, fill="", outline=p.accent_gold, width=1.5)
 
     class LiveStatusPill(tk_mod.Canvas):
         """Top-right single HoYoPlay rounded pill badge with anti-aliased live status dot."""
@@ -4122,6 +4215,9 @@ class PepHudManagerWindow:
         self._settings_nav_group_headers: dict[str, Any] = {}
         self._settings_search_corpus: dict[str, str] = {}
         self._settings_visible_sections: list[str] = []
+        self._settings_search_rows: dict[str, list[tuple[str, Any, tuple[str, ...], tuple[str, ...]]]] = {}
+        self._settings_row_corpus: dict[str, dict[str, str]] = {}
+        self._highlighted_settings_rows: tuple[str, ...] = ()
         self._settings_panels: dict[str, Any] = {}
         self._gather_pills: dict[str, Any] = {}
         self._about_wrap_labels: list[Any] = []
@@ -5188,6 +5284,7 @@ class PepHudManagerWindow:
         self.settings_search_entry.pack(anchor="e")
         self.settings_search_entry.entry.bind("<KeyRelease>", self._on_settings_search_changed, add="+")
         self.settings_search_entry.entry.bind("<Escape>", self._on_settings_search_clear, add="+")
+        self.settings_search_entry.entry.bind("<Return>", self._on_settings_search_submit, add="+")
         self._themed_controls.append(self.settings_search_entry)
         self._settings_search_status_lbl = tk.Label(
             search_col,
@@ -5198,11 +5295,13 @@ class PepHudManagerWindow:
             font=(p.font_family, 7),
         )
         self._settings_search_status_lbl.pack(anchor="e", pady=(2, 0))
-        try:
-            self.window.bind("<Control-f>", self._on_settings_ctrl_f, add="+")
-            self.window.bind("<Control-F>", self._on_settings_ctrl_f, add="+")
-        except Exception:
-            pass
+        if not getattr(self, "_settings_ctrl_f_bound", False):
+            try:
+                self.window.bind("<Control-f>", self._on_settings_ctrl_f, add="+")
+                self.window.bind("<Control-F>", self._on_settings_ctrl_f, add="+")
+                self._settings_ctrl_f_bound = True
+            except Exception:
+                pass
 
         split = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
         split.pack(fill="both", expand=True)
@@ -5268,6 +5367,8 @@ class PepHudManagerWindow:
             row.bind("<space>", lambda _e, k=sec_key: (self.select_settings_section(k), "break")[1])
             row.bind("<Up>", lambda _e, k=sec_key: self._step_settings_nav(k, -1))
             row.bind("<Down>", lambda _e, k=sec_key: self._step_settings_nav(k, 1))
+            row.bind("<Home>", lambda _e: self._jump_settings_nav(0))
+            row.bind("<End>", lambda _e: self._jump_settings_nav(-1))
             for w in (row, bar, lbl, dot):
                 w.bind("<ButtonRelease-1>", lambda _e, k=sec_key: self.select_settings_section(k))
                 w.bind("<Enter>", lambda _e, k=sec_key: self._on_settings_nav_hover(k, True))
@@ -5425,6 +5526,13 @@ class PepHudManagerWindow:
         )
         self.language_combo.pack(side="right")
         self._themed_controls.append(self.language_combo)
+        self._register_settings_row(
+            "general",
+            "app_language",
+            lang_row,
+            ("settings.app_language", "settings.app_language_hint", "settings.language"),
+            ("language", "app language", "locale"),
+        )
 
         # In-Game Language Row (auto-detect default or manual override)
         game_lang_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
@@ -5463,6 +5571,13 @@ class PepHudManagerWindow:
         )
         self.game_language_combo.pack(side="right")
         self._themed_controls.append(self.game_language_combo)
+        self._register_settings_row(
+            "general",
+            "game_language",
+            game_lang_row,
+            ("settings.game_language", "settings.game_language_hint", "settings.game_language_auto"),
+            ("game language", "hud language", "ocr", "auto-detect"),
+        )
 
         self._game_lang_hint_lbl = tk.Label(
             card.body,
@@ -5523,6 +5638,13 @@ class PepHudManagerWindow:
             )
             rb.pack(side="left", padx=(14, 0))
             self._themed_controls.append(rb)
+        self._register_settings_row(
+            "general",
+            "theme",
+            theme_row,
+            ("settings.theme", "settings.theme_hint", "settings.theme_dark", "settings.theme_light", "settings.theme_system"),
+            ("theme", "dark", "light", "system"),
+        )
 
         tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
 
@@ -5571,6 +5693,13 @@ class PepHudManagerWindow:
             pady=3,
         )
         self._opacity_badge.pack(side="left")
+        self._register_settings_row(
+            "general",
+            "opacity",
+            op_row,
+            ("settings.opacity", "settings.opacity_hint"),
+            ("opacity", "transparency", "alpha"),
+        )
 
         tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
 
@@ -5606,6 +5735,13 @@ class PepHudManagerWindow:
         )
         self.exclude_capture_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.exclude_capture_toggle)
+        self._register_settings_row(
+            "general",
+            "exclude_from_capture",
+            excl_row,
+            ("settings.exclude_from_capture", "settings.exclude_from_capture_hint"),
+            ("obs", "screenshot", "capture", "wgc", "privacy"),
+        )
 
         # Streamer Mode: hide all PEP HUD windows from capture/OBS + opaque UID mask
         tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
@@ -5640,6 +5776,13 @@ class PepHudManagerWindow:
         )
         self.streamer_mode_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.streamer_mode_toggle)
+        self._register_settings_row(
+            "general",
+            "streamer_mode",
+            streamer_row,
+            ("settings.streamer_mode", "settings.streamer_mode_hint"),
+            ("streamer", "obs", "privacy", "uid", "mask"),
+        )
 
         # Status Bar Auto-Hide Idle (collapse to Row 1 only after inactivity)
         tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
@@ -5700,6 +5843,13 @@ class PepHudManagerWindow:
         )
         self.status_auto_hide_combo.pack(side="right", anchor="center")
         self._themed_controls.append(self.status_auto_hide_combo)
+        self._register_settings_row(
+            "general",
+            "status_auto_hide",
+            idle_row,
+            ("settings.status_auto_hide", "settings.status_auto_hide_hint"),
+            ("idle", "auto-hide", "collapse", "status bar"),
+        )
 
     def _sync_lang_note_visibility(self) -> None:
         if not hasattr(self, "_lang_note_lbl"):
@@ -5751,6 +5901,13 @@ class PepHudManagerWindow:
         )
         self.row3_toggle.pack(side="right", pady=4)
         self._themed_controls.append(self.row3_toggle)
+        self._register_settings_row(
+            "row3",
+            "show_row3",
+            hdr,
+            ("settings.show_row3", "settings.row3_hint"),
+            ("row 3", "gather"),
+        )
 
         tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
 
@@ -5774,6 +5931,13 @@ class PepHudManagerWindow:
             self._themed_controls.append(pill)
         grid.bind("<Configure>", self._on_row3_grid_configure)
         self._reflow_row3_grid()
+        self._register_settings_row(
+            "row3",
+            "gather_categories",
+            grid,
+            tuple(f"gather.{cat}" for cat in STATUS_GATHER_CATEGORY_KEYS),
+            ("gather", "wood", "sap", "ore", "fruit", "flower", "shell", "coral", "mushroom", "weed", "crop"),
+        )
 
         tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
 
@@ -5824,6 +5988,13 @@ class PepHudManagerWindow:
         )
         self.row3_auto_hide_combo.pack(side="right", anchor="center")
         self._themed_controls.append(self.row3_auto_hide_combo)
+        self._register_settings_row(
+            "row3",
+            "row3_auto_hide",
+            auto_hide_row,
+            ("settings.row3_auto_hide", "settings.row3_auto_hide_hint"),
+            ("auto-hide", "idle", "row 3"),
+        )
 
     def _build_settings_farm_goal_panel(self) -> None:
         tk = self._tk
@@ -5868,6 +6039,13 @@ class PepHudManagerWindow:
         )
         self.farm_rate_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.farm_rate_toggle)
+        self._register_settings_row(
+            "farm_goal",
+            "show_farm_rate",
+            rate_row,
+            ("settings.show_farm_rate", "settings.show_farm_rate_hint"),
+            ("speed", "timer", "rate", "dock"),
+        )
 
         tk.Frame(timer_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
 
@@ -5903,6 +6081,13 @@ class PepHudManagerWindow:
         )
         self.farm_goal_btn_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.farm_goal_btn_toggle)
+        self._register_settings_row(
+            "farm_goal",
+            "show_farm_goal_button",
+            goal_btn_row,
+            ("settings.show_farm_goal_button", "settings.show_farm_goal_button_hint"),
+            ("goal", "button", "dock"),
+        )
 
         tk.Frame(timer_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
 
@@ -5943,6 +6128,13 @@ class PepHudManagerWindow:
         )
         self.farm_timer_side_combo.pack(side="right")
         self._themed_controls.append(self.farm_timer_side_combo)
+        self._register_settings_row(
+            "farm_goal",
+            "farm_timer_side",
+            side_row,
+            ("settings.farm_timer_side", "settings.farm_timer_side_left", "settings.farm_timer_side_right"),
+            ("side", "left", "right", "dock", "timer"),
+        )
 
         # Card 2: Multi-Select Session Goals (3 independent rows: Fish / Shore / Insects)
         goal_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
@@ -6038,6 +6230,13 @@ class PepHudManagerWindow:
             toggle.pack(side="left", anchor="center")
             self._farm_goal_toggles[cat_key] = toggle
             self._themed_controls.append(toggle)
+            self._register_settings_row(
+                "farm_goal",
+                f"goal_{cat_key}",
+                row,
+                (label_key, "settings.session_goal_enabled", "settings.session_goal_hint", "settings.session_goal_target"),
+                ("goal", "target", cat_key, "fish" if cat_key == "fish" else ("shellfish" if cat_key == "shore_creatures" else "insect")),
+            )
 
         footer = tk.Frame(goal_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         footer.pack(fill="x", pady=(10, 0))
@@ -6166,6 +6365,13 @@ class PepHudManagerWindow:
         )
         open_btn.pack(side="left")
         self._themed_controls.append(open_btn)
+        self._register_settings_row(
+            "system",
+            "data_folder",
+            storage_card.body,
+            ("settings.section_storage", "settings.data_folder", "settings.data_folder_hint", "settings.choose_folder", "settings.open_folder"),
+            ("folder", "portable", "data", "storage"),
+        )
 
         # Card 2: App Behavior (Close-to-tray gold radios + Start with Windows pill toggle)
         beh_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
@@ -6180,8 +6386,10 @@ class PepHudManagerWindow:
             font=(p.font_family, 11, "bold"),
         ).pack(anchor="w", pady=(0, 10))
 
+        close_beh_row = tk.Frame(beh_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        close_beh_row.pack(fill="x")
         tk.Label(
-            beh_card.body,
+            close_beh_row,
             text=self._t("settings.close_behavior"),
             bg=p.card_bg,
             fg=p.fg_secondary,
@@ -6189,7 +6397,7 @@ class PepHudManagerWindow:
         ).pack(anchor="w", pady=(0, 6))
 
         rb_tray = self._ui["CozyRadioOption"](
-            beh_card.body,
+            close_beh_row,
             text=self._t("settings.close_to_tray"),
             value="tray",
             variable=self._close_behavior_var,
@@ -6202,7 +6410,7 @@ class PepHudManagerWindow:
         self._themed_controls.append(rb_tray)
 
         rb_exit = self._ui["CozyRadioOption"](
-            beh_card.body,
+            close_beh_row,
             text=self._t("settings.close_exit"),
             value="exit",
             variable=self._close_behavior_var,
@@ -6212,6 +6420,13 @@ class PepHudManagerWindow:
         )
         rb_exit.pack(anchor="w")
         self._themed_controls.append(rb_exit)
+        self._register_settings_row(
+            "system",
+            "close_behavior",
+            close_beh_row,
+            ("settings.close_behavior", "settings.close_to_tray", "settings.close_exit", "settings.section_behavior"),
+            ("close", "tray", "exit"),
+        )
 
         tk.Frame(beh_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
 
@@ -6250,6 +6465,13 @@ class PepHudManagerWindow:
         )
         self.start_windows_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.start_windows_toggle)
+        self._register_settings_row(
+            "system",
+            "start_with_windows",
+            win_row,
+            ("settings.start_with_windows", "settings.start_with_windows_hint"),
+            ("windows", "startup", "boot", "tray"),
+        )
 
         tk.Frame(beh_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=12)
 
@@ -6284,6 +6506,13 @@ class PepHudManagerWindow:
         )
         self.auto_start_game_toggle.pack(side="right", anchor="center")
         self._themed_controls.append(self.auto_start_game_toggle)
+        self._register_settings_row(
+            "system",
+            "auto_start_with_game",
+            auto_game_row,
+            ("settings.auto_start_with_game", "settings.auto_start_with_game_hint"),
+            ("auto-start", "game", "overlay"),
+        )
 
         # Card 3: Privacy-Safe Settings Backup, Restore & Reset to Defaults
         backup_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
@@ -6368,6 +6597,19 @@ class PepHudManagerWindow:
         )
         self._settings_backup_status_lbl.pack(anchor="w", pady=(8, 0))
         self._about_wrap_labels.append(self._settings_backup_status_lbl)
+        self._register_settings_row(
+            "system",
+            "backup_reset",
+            backup_card.body,
+            (
+                "settings.section_backup_reset",
+                "settings.backup_reset_hint",
+                "settings.backup_export_btn",
+                "settings.backup_restore_btn",
+                "settings.reset_defaults_btn",
+            ),
+            ("backup", "export", "restore", "import", "reset", "default"),
+        )
 
     def _build_settings_updates_panel(self) -> None:
         tk = self._tk
@@ -6536,6 +6778,20 @@ class PepHudManagerWindow:
         )
         self.auto_check_updates_toggle.pack(side="right")
         self._themed_controls.append(self.auto_check_updates_toggle)
+        self._register_settings_row(
+            "updates",
+            "updates_actions",
+            btn_row,
+            ("settings.section_updates", "settings.check_updates", "settings.current_version", "settings.apply_update"),
+            ("update", "release", "version", "edition", "download", "github"),
+        )
+        self._register_settings_row(
+            "updates",
+            "auto_check_updates",
+            auto_chk_row,
+            ("settings.auto_check_updates",),
+            ("auto", "check", "update"),
+        )
 
         auto_inst_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         auto_inst_row.pack(fill="x")
@@ -6569,6 +6825,13 @@ class PepHudManagerWindow:
         )
         self.auto_install_updates_toggle.pack(side="right", pady=4)
         self._themed_controls.append(self.auto_install_updates_toggle)
+        self._register_settings_row(
+            "updates",
+            "auto_install_updates",
+            auto_inst_row,
+            ("settings.auto_install_updates", "settings.auto_install_updates_hint"),
+            ("auto", "install", "update", "download"),
+        )
 
     def _build_settings_error_log_panel(self) -> None:
         tk = self._tk
@@ -6674,6 +6937,22 @@ class PepHudManagerWindow:
             anchor="w",
         )
         self._diagnostics_status_lbl.pack(anchor="w", pady=(6, 0))
+        self._register_settings_row(
+            "error_log",
+            "diagnostics",
+            diag_card.body,
+            (
+                "settings.section_diagnostics",
+                "settings.diagnostics_hint",
+                "settings.diagnostics_refresh",
+                "settings.diagnostics_copy",
+                "settings.diag_app_label",
+                "settings.diag_lang_label",
+                "settings.diag_db_label",
+                "settings.diag_runtime_label",
+            ),
+            ("diagnostic", "diagnostics", "health", "database", "runtime", "oauth", "ocr"),
+        )
 
         # Card 2: Privacy-Redacted Error Log Viewer
         card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
@@ -6824,6 +7103,23 @@ class PepHudManagerWindow:
         self._error_log_text.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self._error_log_text.pack(side="left", fill="both", expand=True)
+        # Prevent keyboard Tab focus trap inside read-only tk.Text viewer
+        self._error_log_text.bind("<Tab>", self._on_readonly_text_tab)
+        self._error_log_text.bind("<Shift-Tab>", self._on_readonly_text_shift_tab)
+        self._register_settings_row(
+            "error_log",
+            "error_log",
+            card.body,
+            (
+                "settings.section_error_log",
+                "settings.error_log_privacy_hint",
+                "settings.error_log_refresh",
+                "settings.error_log_copy",
+                "settings.error_log_clear",
+                "report_issue.button",
+            ),
+            ("log", "error", "bug", "issue", "report"),
+        )
 
         self.refresh_error_log()
 
@@ -6892,6 +7188,20 @@ class PepHudManagerWindow:
             btn.pack(side="left", padx=(0, 8))
             self._about_link_buttons[key] = btn
             self._themed_controls.append(btn)
+        self._register_settings_row(
+            "about",
+            "about_links",
+            brand_card.body,
+            (
+                "settings.about_links_title",
+                "settings.about_link_github",
+                "settings.about_link_releases",
+                "settings.about_link_issues",
+                "settings.about_link_donate",
+                "settings.about_license_badge",
+            ),
+            ("about", "license", "agpl", "github", "donate", "version", "credits"),
+        )
 
         # Card 2: Free · Read-Only · Privacy / Local Data · Copyright & DMCA
         legal_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
@@ -7663,6 +7973,7 @@ class PepHudManagerWindow:
             self.refresh_diagnostics()
             self.refresh_error_log()
         self._refresh_settings_nav_styles()
+        self._apply_settings_search_highlights(scroll_to_first=True)
 
     def _on_settings_nav_hover(self, key: str, entering: bool) -> None:
         if key == self._active_settings_section or key not in self._settings_nav_rows:
@@ -7699,10 +8010,134 @@ class PepHudManagerWindow:
                 pass
         return "break"
 
+    def _register_settings_row(
+        self,
+        section: str,
+        row_id: str,
+        widget: Any,
+        keys: tuple[str, ...],
+        fallback: tuple[str, ...] = (),
+    ) -> None:
+        bucket = self._settings_search_rows.setdefault(section, [])
+        bucket.append((row_id, widget, keys, fallback))
+        sec_corpus = self._settings_row_corpus.setdefault(section, {})
+        sec_corpus.update(build_row_search_corpus(((row_id, keys, fallback),), self._t))
+
+    def _scroll_settings_widget_into_view(self, widget: Any) -> None:
+        canvas = getattr(self, "_settings_right_canvas", None)
+        host = getattr(self, "_settings_right_host", None)
+        if canvas is None or host is None or widget is None:
+            return
+        try:
+            self.window.update_idletasks()
+            total_h = max(1, int(host.winfo_reqheight()))
+            view_h = max(1, int(canvas.winfo_height()))
+            if total_h <= view_h:
+                canvas.yview_moveto(0.0)
+                return
+            rel_y = max(0, int(widget.winfo_rooty()) - int(host.winfo_rooty()) - 12)
+            max_scroll = max(1, total_h - view_h)
+            frac = max(0.0, min(1.0, rel_y / float(max_scroll)))
+            canvas.yview_moveto(frac)
+        except Exception:
+            pass
+
+    def _apply_settings_search_highlights(self, *, scroll_to_first: bool = False) -> tuple[str, ...]:
+        """Highlight matched in-panel setting rows for the active search query."""
+        all_rows = getattr(self, "_settings_search_rows", {})
+        for entries in all_rows.values():
+            for _row_id, widget, _keys, _fb in entries:
+                try:
+                    if widget.winfo_exists():
+                        widget.configure(highlightthickness=0)
+                except Exception:
+                    pass
+        search_var = getattr(self, "_settings_search_var", None)
+        query = str(search_var.get() if search_var is not None else "").strip()
+        if not query:
+            self._highlighted_settings_rows = ()
+            return ()
+        active = getattr(self, "_active_settings_section", "general")
+        sec_corpus = getattr(self, "_settings_row_corpus", {}).get(active, {})
+        matched = match_settings_rows(query, sec_corpus)
+        matched_set = set(matched)
+        p = self._palette
+        first_widget = None
+        for row_id, widget, _keys, _fb in all_rows.get(active, ()):
+            if row_id in matched_set:
+                try:
+                    if widget.winfo_exists():
+                        widget.configure(
+                            highlightthickness=2,
+                            highlightbackground=p.accent_gold,
+                            highlightcolor=p.accent_gold,
+                        )
+                        if first_widget is None:
+                            first_widget = widget
+                except Exception:
+                    pass
+        self._highlighted_settings_rows = matched
+        if scroll_to_first and first_widget is not None:
+            self._scroll_settings_widget_into_view(first_widget)
+        return matched
+
+    @staticmethod
+    def _on_readonly_text_tab(event) -> str:
+        try:
+            nxt = event.widget.tk_focusNext()
+            if nxt is not None:
+                nxt.focus_set()
+        except Exception:
+            pass
+        return "break"
+
+    @staticmethod
+    def _on_readonly_text_shift_tab(event) -> str:
+        try:
+            prev = event.widget.tk_focusPrev()
+            if prev is not None:
+                prev.focus_set()
+        except Exception:
+            pass
+        return "break"
+
+    def _jump_settings_nav(self, index: int) -> str:
+        visible = list(getattr(self, "_settings_visible_sections", ()) or self._settings_nav_rows.keys())
+        if not visible:
+            return "break"
+        target = visible[index]
+        self.select_settings_section(target)
+        row_tuple = self._settings_nav_rows.get(target)
+        if row_tuple is not None:
+            try:
+                row_tuple[0].focus_set()
+            except Exception:
+                pass
+        return "break"
+
+    def _on_settings_search_submit(self, _event=None) -> str:
+        self._on_settings_search_changed()
+        visible = list(getattr(self, "_settings_visible_sections", ()) or ())
+        if visible:
+            target = self._active_settings_section if self._active_settings_section in visible else visible[0]
+            self.select_settings_section(target)
+            row_tuple = self._settings_nav_rows.get(target)
+            if row_tuple is not None:
+                try:
+                    row_tuple[0].focus_set()
+                except Exception:
+                    pass
+        return "break"
+
     def _on_settings_search_clear(self, _event=None) -> str:
         search_var = getattr(self, "_settings_search_var", None)
         if search_var is not None:
             search_var.set("")
+        if hasattr(self, "settings_search_entry"):
+            try:
+                self.settings_search_entry.sync_from_var()
+            except Exception:
+                pass
         self._on_settings_search_changed()
         return "break"
 
@@ -7760,6 +8195,7 @@ class PepHudManagerWindow:
             self._settings_search_status_var.set(self._t("settings.settings_search_empty"))
             if empty_lbl is not None:
                 empty_lbl.pack(fill="x", pady=(8, 4))
+        self._apply_settings_search_highlights(scroll_to_first=bool(result.query and visible_order))
         return result
 
     def _settings_section_title(self, section: str) -> str:
@@ -7944,6 +8380,7 @@ class PepHudManagerWindow:
             except Exception:
                 pass
         self._refresh_settings_nav_styles()
+        self._apply_settings_search_highlights(scroll_to_first=False)
         self._draw_account_pill()
         if hasattr(self, "_kpi_strip_host"):
             self._build_kpi_pills(self._selected_session)

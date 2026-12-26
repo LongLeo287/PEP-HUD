@@ -704,7 +704,7 @@
   },
   "settings": {
     "settings_title": {
-      "value": "Settings",
+      "value": "설정",
       "origin": "app_ui"
     },
     "settings_subtitle": {
@@ -904,7 +904,7 @@
       "origin": "app_ui"
     },
     "nav_updates": {
-      "value": "Updates",
+      "value": "업데이트",
       "origin": "app_ui"
     },
     "recommended_badge": {
@@ -1255,45 +1255,162 @@
       "value": "10 minutes",
       "origin": "app_ui"
     },
-    "group_overlay": "Overlay & HUD",
-    "group_system": "System & Data",
-    "group_diagnostics": "Diagnostics & Support",
-    "subtitle_general": "Configure app language, in-game HUD language sync, theme, opacity, and privacy.",
-    "subtitle_row3": "Choose gather categories shown on Status Bar Row 3 and idle auto-hide timing.",
-    "subtitle_farm_goal": "Configure speed timer dock placement and independent fauna session goals.",
-    "subtitle_system": "Manage portable data folder, startup behavior, settings backup/restore, and defaults.",
-    "subtitle_updates": "Check GitHub Releases, manage edition details, and configure automatic updates.",
-    "subtitle_error_log": "Inspect read-only runtime health diagnostics, redacted error logs, and issue reporting.",
-    "subtitle_about": "Official links, open-source license, and community support for PEP HUD.",
-    "settings_search_empty": "No settings matched your search.",
-    "settings_search_count": "{count} section(s) matched",
-    "toggle_on": "ON",
-    "toggle_off": "OFF",
-    "app_language_hint": "Changes the display language of Manager Window and fallback overlay labels.",
-    "theme_hint": "Switch between Cozy Dark, Cozy Light, or follow your Windows theme automatically.",
-    "opacity_hint": "Adjust transparency of the Status Bar and Activity Overlay (20%–100%).",
-    "data_folder_hint": "All profiles, session history, settings, and logs stay portable inside this folder.",
-    "start_with_windows_hint": "Launch PEP HUD silently into the System Tray when you sign in to Windows.",
-    "section_backup_reset": "Backup, Restore & Reset",
-    "backup_reset_hint": "Export or restore settings as privacy-safe JSON (excludes UIDs, names, tokens, and databases). Resetting settings preserves all profiles and session history.",
-    "backup_export_btn": "Export Backup",
-    "backup_restore_btn": "Restore Backup",
-    "reset_defaults_btn": "Reset Defaults",
-    "backup_exported": "Settings backup exported cleanly.",
-    "backup_restored": "Settings restored from backup (previous files backed up as .bak).",
-    "backup_error": "Settings backup/restore failed: {error}",
-    "reset_confirm_title": "Reset Settings to Defaults?",
-    "reset_confirm_body": "Overlay and Status Bar settings will be restored to default values. Your profiles, UID, and session history will NOT be deleted.",
-    "reset_done": "Settings reset to defaults (previous files saved as .bak).",
-    "section_diagnostics": "Runtime Diagnostics (Read-Only)",
-    "diagnostics_hint": "Read-only environment, database, and runtime status with zero UIDs, names, or secrets.",
-    "diagnostics_refresh": "Refresh",
-    "diagnostics_copy": "Copy Diagnostics",
-    "diagnostics_copied": "Redacted diagnostics copied to clipboard.",
-    "diag_app_label": "App & Edition",
-    "diag_lang_label": "Languages",
-    "diag_db_label": "Databases",
-    "diag_runtime_label": "Runtime & Reporter"
+    "group_overlay": {
+      "value": "Overlay & HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "System & Data",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Diagnostics & Support",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Configure app language, in-game HUD language sync, theme, opacity, and privacy.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "Choose gather categories shown on Status Bar Row 3 and idle auto-hide timing.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Configure speed timer dock placement and independent fauna session goals.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Manage portable data folder, startup behavior, settings backup/restore, and defaults.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Check GitHub Releases, manage edition details, and configure automatic updates.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Inspect read-only runtime health diagnostics, redacted error logs, and issue reporting.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Official links, open-source license, and community support for PEP HUD.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "No settings matched your search.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "{count} section(s) matched",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "ON",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "OFF",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Changes the display language of Manager Window and fallback overlay labels.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Switch between Cozy Dark, Cozy Light, or follow your Windows theme automatically.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Adjust transparency of the Status Bar and Activity Overlay (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "All profiles, session history, settings, and logs stay portable inside this folder.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Launch PEP HUD silently into the System Tray when you sign in to Windows.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Backup, Restore & Reset",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "Export or restore settings as privacy-safe JSON (excludes UIDs, names, tokens, and databases). Resetting settings preserves all profiles and session history.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Export Backup",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Restore Backup",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Reset Defaults",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Settings backup exported cleanly.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Settings restored from backup (previous files backed up as .bak).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Settings backup/restore failed: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Reset Settings to Defaults?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "Overlay and Status Bar settings will be restored to default values. Your profiles, UID, and session history will NOT be deleted.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Settings reset to defaults (previous files saved as .bak).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Runtime Diagnostics (Read-Only)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Read-only environment, database, and runtime status with zero UIDs, names, or secrets.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Copy Diagnostics",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Redacted diagnostics copied to clipboard.",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "App & Edition",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "언어",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Databases",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Runtime & Reporter",
+      "origin": "app_ui"
+    }
   },
   "tray": {
     "status_attached": {

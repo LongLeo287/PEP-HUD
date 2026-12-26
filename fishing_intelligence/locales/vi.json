@@ -1205,45 +1205,162 @@
       "value": "10 phút",
       "origin": "app_ui"
     },
-    "group_overlay": "Overlay & HUD",
-    "group_system": "Hệ thống & Dữ liệu",
-    "group_diagnostics": "Chẩn đoán & Hỗ trợ",
-    "subtitle_general": "Tùy chỉnh ngôn ngữ ứng dụng, đồng bộ ngôn ngữ game, giao diện, độ mờ và quyền riêng tư.",
-    "subtitle_row3": "Chọn danh mục thu thập hiển thị ở Hàng 3 Thanh Trạng Thái và thời gian tự ẩn.",
-    "subtitle_farm_goal": "Cấu hình vị trí nút đo tốc độ và mục tiêu phiên độc lập cho từng nhóm sinh vật.",
-    "subtitle_system": "Quản lý thư mục dữ liệu Portable, khởi động cùng Windows, sao lưu/khôi phục và đặt lại cài đặt.",
-    "subtitle_updates": "Kiểm tra bản phát hành GitHub, xem thông tin phiên bản và tùy chỉnh tự động cập nhật.",
-    "subtitle_error_log": "Xem chẩn đoán sức khỏe hệ thống chỉ đọc, nhật ký lỗi đã che thông tin và báo lỗi.",
-    "subtitle_about": "Liên kết chính thức, giấy phép mã nguồn mở và hỗ trợ cộng đồng cho PEP HUD.",
-    "settings_search_empty": "Không tìm thấy cài đặt phù hợp.",
-    "settings_search_count": "Khớp {count} mục cài đặt",
-    "toggle_on": "BẬT",
-    "toggle_off": "TẮT",
-    "app_language_hint": "Đổi ngôn ngữ hiển thị của cửa sổ quản lý và nhãn dự phòng trên Overlay.",
-    "theme_hint": "Chuyển giữa Giao diện Tối, Sáng hoặc tự động theo giao diện Windows.",
-    "opacity_hint": "Điều chỉnh độ trong suốt của Thanh Trạng Thái và Overlay hoạt động (20%–100%).",
-    "data_folder_hint": "Toàn bộ hồ sơ, lịch sử phiên, cài đặt và nhật ký đều lưu gọn trong thư mục này.",
-    "start_with_windows_hint": "Tự mở PEP HUD gọn vào khay hệ thống khi đăng nhập Windows.",
-    "section_backup_reset": "Sao lưu, Khôi phục & Đặt lại",
-    "backup_reset_hint": "Xuất hoặc khôi phục cài đặt dạng JSON an toàn (không chứa UID, tên, token hay cơ sở dữ liệu). Đặt lại cài đặt luôn giữ nguyên hồ sơ và lịch sử phiên.",
-    "backup_export_btn": "Xuất sao lưu",
-    "backup_restore_btn": "Khôi phục",
-    "reset_defaults_btn": "Đặt lại mặc định",
-    "backup_exported": "Đã xuất bản sao lưu cài đặt an toàn.",
-    "backup_restored": "Đã khôi phục cài đặt từ bản sao lưu (bản cũ lưu thành .bak).",
-    "backup_error": "Sao lưu/khôi phục cài đặt thất bại: {error}",
-    "reset_confirm_title": "Đặt lại cài đặt mặc định?",
-    "reset_confirm_body": "Cài đặt Overlay và Thanh Trạng Thái sẽ trở về mặc định. Hồ sơ, UID và lịch sử phiên của bạn sẽ KHÔNG bị xóa.",
-    "reset_done": "Đã đặt lại cài đặt mặc định (bản cũ lưu thành .bak).",
-    "section_diagnostics": "Chẩn đoán hệ thống (Chỉ đọc)",
-    "diagnostics_hint": "Trạng thái môi trường, cơ sở dữ liệu và tiến trình chỉ đọc, không chứa UID, tên hay bí mật.",
-    "diagnostics_refresh": "Làm mới",
-    "diagnostics_copy": "Sao chép chẩn đoán",
-    "diagnostics_copied": "Đã sao chép thông tin chẩn đoán (đã ẩn PII) vào bộ nhớ tạm.",
-    "diag_app_label": "Ứng dụng & Bản",
-    "diag_lang_label": "Ngôn ngữ",
-    "diag_db_label": "Cơ sở dữ liệu",
-    "diag_runtime_label": "Tiến trình & Báo lỗi"
+    "group_overlay": {
+      "value": "Overlay & HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "Hệ thống & Dữ liệu",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Chẩn đoán & Hỗ trợ",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Tùy chỉnh ngôn ngữ ứng dụng, đồng bộ ngôn ngữ game, giao diện, độ mờ và quyền riêng tư.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "Chọn danh mục thu thập hiển thị ở Hàng 3 Thanh Trạng Thái và thời gian tự ẩn.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Cấu hình vị trí nút đo tốc độ và mục tiêu phiên độc lập cho từng nhóm sinh vật.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Quản lý thư mục dữ liệu Portable, khởi động cùng Windows, sao lưu/khôi phục và đặt lại cài đặt.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Kiểm tra bản phát hành GitHub, xem thông tin phiên bản và tùy chỉnh tự động cập nhật.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Xem chẩn đoán sức khỏe hệ thống chỉ đọc, nhật ký lỗi đã che thông tin và báo lỗi.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Liên kết chính thức, giấy phép mã nguồn mở và hỗ trợ cộng đồng cho PEP HUD.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "Không tìm thấy cài đặt phù hợp.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "Khớp {count} mục cài đặt",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "BẬT",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "TẮT",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Đổi ngôn ngữ hiển thị của cửa sổ quản lý và nhãn dự phòng trên Overlay.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Chuyển giữa Giao diện Tối, Sáng hoặc tự động theo giao diện Windows.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Điều chỉnh độ trong suốt của Thanh Trạng Thái và Overlay hoạt động (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "Toàn bộ hồ sơ, lịch sử phiên, cài đặt và nhật ký đều lưu gọn trong thư mục này.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Tự mở PEP HUD gọn vào khay hệ thống khi đăng nhập Windows.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Sao lưu, Khôi phục & Đặt lại",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "Xuất hoặc khôi phục cài đặt dạng JSON an toàn (không chứa UID, tên, token hay cơ sở dữ liệu). Đặt lại cài đặt luôn giữ nguyên hồ sơ và lịch sử phiên.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Xuất sao lưu",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Khôi phục",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Đặt lại mặc định",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Đã xuất bản sao lưu cài đặt an toàn.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Đã khôi phục cài đặt từ bản sao lưu (bản cũ lưu thành .bak).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Sao lưu/khôi phục cài đặt thất bại: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Đặt lại cài đặt mặc định?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "Cài đặt Overlay và Thanh Trạng Thái sẽ trở về mặc định. Hồ sơ, UID và lịch sử phiên của bạn sẽ KHÔNG bị xóa.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Đã đặt lại cài đặt mặc định (bản cũ lưu thành .bak).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Chẩn đoán hệ thống (Chỉ đọc)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Trạng thái môi trường, cơ sở dữ liệu và tiến trình chỉ đọc, không chứa UID, tên hay bí mật.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Sao chép chẩn đoán",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Đã sao chép thông tin chẩn đoán (đã ẩn PII) vào bộ nhớ tạm.",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "Ứng dụng & Bản",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "Ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Cơ sở dữ liệu",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Tiến trình & Báo lỗi",
+      "origin": "app_ui"
+    }
   },
   "tray": {
     "status_attached": {
