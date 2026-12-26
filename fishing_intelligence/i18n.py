@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import sys
 from typing import Any, Mapping, Sequence
+import unicodedata
 
 
 APP_VERSION = "1.0.3"
@@ -793,6 +794,8 @@ HUD_LANGUAGE_LANDMARKS: dict[str, tuple[tuple[str, int], ...]] = {
     "vi": (
         ("mùa tuyết rơi", 3),
         ("mua tuyet roi", 3),
+        ("mùa tuyết", 3),
+        ("mua tuyet", 3),
         ("trung tâm sự kiện", 3),
         ("trung tam su kien", 3),
         ("sự kiện", 2),
@@ -810,6 +813,14 @@ HUD_LANGUAGE_LANDMARKS: dict[str, tuple[tuple[str, int], ...]] = {
         ("nhật ký", 2),
         ("nhat ky", 2),
         ("bến sao", 2),
+        ("biển sao", 2),
+        ("bien sao", 2),
+        ("vịnh sao", 2),
+        ("vinh sao", 2),
+        ("về nhà", 2),
+        ("ve nha", 2),
+        ("gọi thuyền", 2),
+        ("goi thuyen", 2),
     ),
     "zh-CN": (
         ("活动中心", 3),
@@ -922,6 +933,13 @@ HUD_LANGUAGE_LANDMARKS: dict[str, tuple[tuple[str, int], ...]] = {
 }
 
 
+def _fold_hud_latin_text(text: str) -> str:
+    """Fold Latin combining diacritics so partial-accent OCR (e.g. 'Dâu Chân', 'Su Kiên') matches safely."""
+    decomposed = unicodedata.normalize("NFD", text)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return stripped.replace("đ", "d").replace("Đ", "d").replace("ı", "i").casefold()
+
+
 def detect_hud_game_language(
     ocr_lines: Sequence[str],
     *,
@@ -942,6 +960,8 @@ def detect_hud_game_language(
     if not cleaned:
         return None, ()
     joined = " ".join(cleaned)
+    folded_lines = [_fold_hud_latin_text(ln) for ln in cleaned]
+    folded_joined = " ".join(folded_lines)
     if allowed_languages is not None:
         allowed_set = {
             norm for raw in allowed_languages
@@ -960,16 +980,29 @@ def detect_hud_game_language(
         is_cjk_or_thai = lang in {"zh-CN", "zh-TW", "ja", "ko", "th"}
         lang_score = 0
         hits: list[str] = []
+        seen_folded: set[str] = set()
         for term, weight in terms:
             if is_cjk_or_thai:
                 found = term in joined
+                dedupe_key = term
             else:
-                # Word-bounded check across both individual lines and joined HUD strip
-                # (handles wrapped two-line HUD labels like "Season of" + "Snowfall"
-                # and "Event" + "Center" cleanly without substring false hits).
+                # Word-bounded check across both exact and diacritic-folded HUD lines
+                # (handles wrapped two-line HUD labels and partial Vietnamese accents
+                # from PP-OCRv5 Latin without double-scoring accented + ASCII pairs).
+                folded_term = _fold_hud_latin_text(term)
+                dedupe_key = folded_term
+                if dedupe_key in seen_folded:
+                    continue
                 pattern = r"(?<!\w)" + re.escape(term) + r"(?!\w)"
                 found = any(re.search(pattern, ln) for ln in cleaned) or bool(re.search(pattern, joined))
+                if not found and folded_term != term:
+                    f_pattern = r"(?<!\w)" + re.escape(folded_term) + r"(?!\w)"
+                    found = any(re.search(f_pattern, ln) for ln in folded_lines) or bool(re.search(f_pattern, folded_joined))
+                elif not found and term.isascii():
+                    f_pattern = r"(?<!\w)" + re.escape(term) + r"(?!\w)"
+                    found = any(re.search(f_pattern, ln) for ln in folded_lines) or bool(re.search(f_pattern, folded_joined))
             if found:
+                seen_folded.add(dedupe_key)
                 lang_score += int(weight)
                 hits.append(term)
         if lang_score > 0:
