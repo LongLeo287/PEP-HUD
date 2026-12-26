@@ -644,14 +644,39 @@ class TestManagerWindowIntegration(unittest.TestCase):
                     shortcut_creator=lambda **_kw: ShortcutResult(ok=False, error="skipped"),
                 )
                 wizard.dialog.update()
+                self.assertEqual(wizard.dialog.title(), "PEP HUD")
+                self.assertEqual(wizard._title_lbl.cget("text"), t("onboarding.title", "vi"))
                 self.assertEqual(wizard.dialog.wm_transient(), "")
                 self.assertEqual(wizard.dialog.winfo_ismapped(), 1)
                 self.assertGreater(wizard.dialog.winfo_width(), 100)
                 self.assertGreater(wizard.dialog.winfo_height(), 100)
 
+                if os.name == "nt":
+                    import ctypes
+                    from fishing_intelligence.manager_window import (
+                        _GWL_STYLE,
+                        _WS_MAXIMIZEBOX,
+                        _WS_MINIMIZEBOX,
+                        _resolve_win32_frame_hwnd,
+                    )
+
+                    hwnd = _resolve_win32_frame_hwnd(wizard.dialog)
+                    self.assertGreater(hwnd, 0)
+                    style = int(ctypes.WinDLL("user32", use_last_error=True).GetWindowLongW(hwnd, _GWL_STYLE))
+                    self.assertEqual(style & (_WS_MAXIMIZEBOX | _WS_MINIMIZEBOX), 0)
+                    self.assertTrue(wizard._win32_hicons)
+
+                # Switching language keeps OS window title strictly "PEP HUD" while localizing body heading
+                en_disp = wizard._lang_code_to_display["en"]
+                wizard._lang_var.set(en_disp)
+                wizard._on_language_selected()
+                self.assertEqual(wizard.dialog.title(), "PEP HUD")
+                self.assertEqual(wizard._title_lbl.cget("text"), t("onboarding.title", "en"))
+
                 root.after(40, wizard._on_close)
                 state = wizard.wait()
                 self.assertTrue(state.completed)
+                self.assertEqual(wizard._win32_hicons, [])
                 self.assertFalse(wizard.dialog.winfo_exists())
                 self.assertFalse(should_show_onboarding(d))
 

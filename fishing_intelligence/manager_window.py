@@ -250,6 +250,7 @@ _WM_NCCALCSIZE = 0x0083
 _WS_CAPTION = 0x00C00000
 _WS_THICKFRAME = 0x00040000
 _WS_MINIMIZEBOX = 0x00020000
+_WS_MAXIMIZEBOX = 0x00010000
 _WS_SYSMENU = 0x00080000
 _SWP_NOSIZE = 0x0001
 _SWP_NOMOVE = 0x0002
@@ -265,6 +266,7 @@ _DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
 _DWMWA_WINDOW_CORNER_PREFERENCE = 33
 _DWMWA_BORDER_COLOR = 34
 _DWMWA_CAPTION_COLOR = 35
+_DWMWA_TEXT_COLOR = 36
 _DWMWCP_ROUND = 2
 _SPI_GETWORKAREA = 0x0030
 
@@ -1298,12 +1300,14 @@ def _apply_win32_dark_titlebar(
     border_hex: str | None = None,
     *,
     caption_hex: str | None = None,
+    text_hex: str | None = None,
 ) -> None:
-    """Sync Win11 DWM chrome (dark mode, rounded corners, border & caption color).
+    """Sync Win11 DWM chrome (dark mode, rounded corners, border, caption & text color).
 
     Setting ``DWMWA_CAPTION_COLOR`` (35) to ``header_bg`` eliminates the ~6px
     Windows 11 accent-color strip that DWM otherwise paints across the top
-    non-client frame of ``WS_THICKFRAME & ~WS_CAPTION`` frameless windows.
+    non-client frame of ``WS_THICKFRAME & ~WS_CAPTION`` frameless windows, and
+    also styles native dialog titlebars without harsh Windows accent colors.
     """
     if sys.platform != "win32":
         return
@@ -1350,6 +1354,50 @@ def _apply_win32_dark_titlebar(
                 wintypes.DWORD(_DWMWA_CAPTION_COLOR),
                 ctypes.byref(caption_ref),
                 ctypes.sizeof(caption_ref),
+            )
+        text_ref = _hex_to_colorref(text_hex)
+        if text_ref is not None:
+            fn(
+                wintypes.HWND(hwnd),
+                wintypes.DWORD(_DWMWA_TEXT_COLOR),
+                ctypes.byref(text_ref),
+                ctypes.sizeof(text_ref),
+            )
+    except Exception:
+        pass
+
+
+def _apply_win32_dialog_chrome(window, *, hide_minmax: bool = True) -> None:
+    """Strip maximize/minimize boxes from fixed native dialogs while keeping close X."""
+    if sys.platform != "win32" or not hide_minmax:
+        return
+    try:
+        window.update_idletasks()
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = _resolve_win32_frame_hwnd(window, user32=user32)
+        if not hwnd:
+            return
+        user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_long)
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowPos.argtypes = (
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT,
+        )
+        user32.SetWindowPos.restype = wintypes.BOOL
+        style = int(user32.GetWindowLongW(wintypes.HWND(hwnd), _GWL_STYLE))
+        new_style = (style & ~(_WS_MAXIMIZEBOX | _WS_MINIMIZEBOX)) | _WS_SYSMENU
+        if new_style != style:
+            user32.SetWindowLongW(wintypes.HWND(hwnd), _GWL_STYLE, new_style)
+            user32.SetWindowPos(
+                wintypes.HWND(hwnd),
+                None,
+                0,
+                0,
+                0,
+                0,
+                _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER | _SWP_NOACTIVATE | _SWP_FRAMECHANGED,
             )
     except Exception:
         pass
@@ -1700,13 +1748,13 @@ def _render_rounded_photo(
     bg_fill: str,
     outline_width: int = 1,
 ):
-    """Render an anti-aliased 2x-supersampled rounded rectangle onto ``bg_fill``."""
+    """Render an anti-aliased supersampled rounded rectangle onto ``bg_fill``."""
     if not pil_available() or width <= 2 or height <= 2:
         return None
     try:
         from PIL import Image, ImageDraw, ImageTk
 
-        s = 2
+        s = 4 if (width <= 560 and height <= 420) else 2
         w2, h2 = width * s, height * s
         r2 = min(radius * s, w2 // 2, h2 // 2)
         base = Image.new("RGBA", (w2, h2), bg_fill)
@@ -2241,7 +2289,7 @@ def _build_ui_primitives(tk_mod):
             self._hovered = False
             self._focused = False
             self._photo = None
-            self._box_w, self._box_h = 58, 24
+            self._box_w, self._box_h = 62, 26
             bg = parent_bg or palette.card_bg
             super().__init__(
                 master, width=self._box_w, height=self._box_h, bg=bg, bd=0,
@@ -2313,12 +2361,12 @@ def _build_ui_primitives(tk_mod):
             if pil_available():
                 from PIL import Image, ImageDraw, ImageTk
 
-                s = 2
+                s = 4
                 w2, h2 = self._box_w * s, self._box_h * s
                 img = Image.new("RGBA", (w2, h2), parent_bg)
                 draw = ImageDraw.Draw(img)
                 draw.rounded_rectangle((0, 0, w2 - 1, h2 - 1), radius=h2 // 2, fill=track_col)
-                pad = 3 * s
+                pad = 4 * s
                 d = h2 - 2 * pad
                 tx = (w2 - pad - d) if on else pad
                 draw.ellipse((tx, pad, tx + d, pad + d), fill=thumb_col)
@@ -2327,11 +2375,11 @@ def _build_ui_primitives(tk_mod):
                 self.create_image(0, 0, anchor="nw", image=self._photo)
             else:
                 _draw_canvas_rounded_box(self, 1, 1, self._box_w - 1, self._box_h - 1, self._box_h / 2, fill=track_col)
-                tx1 = (self._box_w - 21) if on else 3
-                self.create_oval(tx1, 3, tx1 + 18, 21, fill=thumb_col, outline="")
+                tx1 = (self._box_w - 22) if on else 4
+                self.create_oval(tx1, 4, tx1 + 18, 22, fill=thumb_col, outline="")
             label_txt = self._on_text if on else self._off_text
             label_fg = p.accent_gold_fg if on else p.fg_secondary
-            label_x = 18 if on else (self._box_w - 19)
+            label_x = 21 if on else (self._box_w - 21)
             self.create_text(
                 label_x, self._box_h / 2.0, text=label_txt, fill=label_fg,
                 font=(p.font_family, 7, "bold"), anchor="center",
@@ -2950,25 +2998,53 @@ def _build_ui_primitives(tk_mod):
             fill = p.pill_hover if self._hovered else p.input_bg
             outline = p.input_focus if (self._open or self._hovered or self._focused) else p.input_border
             self.delete("all")
-            self._bg_photo = (
-                _render_rounded_photo(
-                    self, w, h, 9, fill=fill, outline=outline, bg_fill=parent_bg, outline_width=1,
-                )
-                if allow_pil
-                else None
-            )
+            drew_pil_chevron = False
+            self._bg_photo = None
+            if allow_pil and pil_available() and w > 2 and h > 2:
+                try:
+                    from PIL import Image, ImageDraw, ImageTk
+
+                    s = 4
+                    w4, h4 = w * s, h * s
+                    r4 = min(9 * s, w4 // 2, h4 // 2)
+                    base = Image.new("RGBA", (w4, h4), parent_bg)
+                    draw = ImageDraw.Draw(base)
+                    draw.rounded_rectangle(
+                        (0, 0, w4 - 1, h4 - 1),
+                        radius=r4,
+                        fill=fill,
+                        outline=outline,
+                        width=s,
+                    )
+                    cx4 = (w - 15) * s
+                    cy4 = h4 / 2.0
+                    _draw_round_stroke_polyline(
+                        draw,
+                        [
+                            (cx4 - 4.0 * s, cy4 - 1.9 * s),
+                            (cx4, cy4 + 2.2 * s),
+                            (cx4 + 4.0 * s, cy4 - 1.9 * s),
+                        ],
+                        1.65 * s,
+                        _hex_to_rgba(p.muted, 255),
+                    )
+                    out = base.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+                    self._bg_photo = ImageTk.PhotoImage(out, master=self)
+                    drew_pil_chevron = True
+                except Exception:
+                    self._bg_photo = None
             if self._bg_photo is not None:
                 self.create_image(0, 0, anchor="nw", image=self._bg_photo)
             else:
                 _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 9, fill=fill, outline=outline)
 
             val = str(self._var.get() or "")
-            shown = _elide_text_px(self, val, p.font_family, 9, max(24, w - 32))
+            shown = _elide_text_px(self, val, p.font_family, 9, max(24, w - 34))
             cy = h / 2.0
-            self.create_text(11, cy, text=shown, anchor="w", fill=p.fg, font=(p.font_family, 9))
-            # Crisp chevron
-            cx = w - 14
-            self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=p.muted, width=1.6)
+            self.create_text(12, cy, text=shown, anchor="w", fill=p.fg, font=(p.font_family, 9))
+            if not drew_pil_chevron:
+                cx = w - 15
+                self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=p.muted, width=1.6)
             if self._focused:
                 _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 9, fill="", outline=p.accent_gold, width=1.6)
 
@@ -10876,6 +10952,8 @@ class PepHudManagerWindow:
                     ui_primitives=self._ui,
                     shortcut_creator=self._shortcut_creator,
                     logo_photo=logo_photo,
+                    ico_path=self._branding_ico,
+                    logo_path=self._branding_logo,
                 )
                 state = wizard.wait()
             self._onboarding_state = state

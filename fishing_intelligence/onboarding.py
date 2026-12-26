@@ -306,10 +306,12 @@ class OnboardingWizardDialog:
         ui_primitives: Mapping[str, Any],
         shortcut_creator: Callable[..., ShortcutResult] | None = None,
         logo_photo: Any = None,
+        ico_path: Path | None = None,
+        logo_path: Path | None = None,
         on_shortcut_error: Callable[[str, str], None] | None = None,
     ) -> None:
         import tkinter as tk
-        from tkinter import messagebox
+        from tkinter import font as tkfont, messagebox
 
         self._tk = tk
         self._messagebox = messagebox
@@ -319,14 +321,31 @@ class OnboardingWizardDialog:
         self._ui = ui_primitives
         self._shortcut_creator = shortcut_creator or create_launch_shortcut
         self._logo_photo = logo_photo
+        self._ico_path = Path(ico_path).resolve() if ico_path is not None else None
+        self._logo_path = Path(logo_path).resolve() if logo_path is not None else None
+        if self._ico_path is None or self._logo_path is None:
+            try:
+                from .assets import resolve_asset_root, resolve_branding_icon, resolve_branding_logo
+
+                asset_root = resolve_asset_root()
+                if self._ico_path is None:
+                    self._ico_path = resolve_branding_icon(asset_root)
+                if self._logo_path is None:
+                    self._logo_path = resolve_branding_logo(asset_root)
+            except Exception:
+                pass
+        self._win32_hicons: list[int] = []
+        self._window_icon_photo: Any = None
         self._on_shortcut_error = on_shortcut_error
         self._language = normalize_language(initial_language, default=DEFAULT_LANGUAGE)
         self._edition_filter = edition_filter
         self.result: OnboardingState | None = None
         self._finalized = False
+        self._status_packed = False
 
         self.dialog = tk.Toplevel(parent)
-        self.dialog.title(t("onboarding.window_title", self._language))
+        self.dialog.withdraw()
+        self.dialog.title("PEP HUD")
         self.dialog.configure(bg=palette.window_bg)
         self.dialog.resizable(False, False)
         self.dialog.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -336,6 +355,12 @@ class OnboardingWizardDialog:
                     self.dialog.transient(parent)
             except (tk.TclError, AttributeError):
                 pass
+
+        try:
+            avail_families = set(tkfont.families(self.dialog))
+        except Exception:
+            avail_families = set()
+        self._semibold_family = "Segoe UI Semibold" if "Segoe UI Semibold" in avail_families else None
 
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
@@ -355,9 +380,11 @@ class OnboardingWizardDialog:
 
         self._build()
         self._center(parent)
+        self._apply_window_chrome()
         try:
             self.dialog.deiconify()
             self.dialog.update_idletasks()
+            self._apply_window_chrome()
             self.dialog.lift()
         except Exception:
             pass
@@ -376,21 +403,58 @@ class OnboardingWizardDialog:
         except Exception:
             pass
 
+    def _semibold_font(self, size: int) -> tuple[Any, ...]:
+        if self._semibold_family:
+            return (self._semibold_family, size)
+        return (self._palette.font_family, size, "bold")
+
+    def _apply_window_chrome(self) -> None:
+        """Apply Logo A1 icons, dark espresso DWM titlebar/border, and fixed dialog chrome."""
+        try:
+            from .manager_window import (
+                _apply_win32_dark_titlebar,
+                _apply_win32_dialog_chrome,
+                _apply_win32_window_icons,
+                _destroy_win32_hicons,
+            )
+
+            _apply_win32_dialog_chrome(self.dialog, hide_minmax=True)
+            _apply_win32_dark_titlebar(
+                self.dialog,
+                bool(self._palette.is_dark),
+                self._palette.window_border,
+                caption_hex=self._palette.header_bg,
+                text_hex=self._palette.fg,
+            )
+            old_handles = list(self._win32_hicons)
+            h_big, h_small, photo = _apply_win32_window_icons(
+                self.dialog,
+                self._ico_path,
+                self._logo_path,
+            )
+            self._win32_hicons = [h for h in (h_big, h_small) if h]
+            if photo is not None:
+                self._window_icon_photo = photo
+            if old_handles:
+                _destroy_win32_hicons(old_handles)
+        except Exception:
+            pass
+
     def _t(self, key: str, **kwargs: object) -> str:
         return t(key, self._language, **kwargs)
 
     def _build(self) -> None:
         tk = self._tk
         p = self._palette
-        outer = tk.Frame(self.dialog, bg=p.window_bg, padx=22, pady=20)
+        outer = tk.Frame(self.dialog, bg=p.window_bg, padx=24, pady=20)
         outer.pack(fill="both", expand=True)
 
         header = tk.Frame(outer, bg=p.window_bg)
-        header.pack(fill="x", pady=(0, 14))
+        header.pack(fill="x", pady=(0, 16))
         if self._logo_photo is not None:
             logo_lbl = tk.Label(header, image=self._logo_photo, bg=p.window_bg, bd=0)
             logo_lbl.image = self._logo_photo
-            logo_lbl.pack(side="left", padx=(0, 12))
+            logo_lbl.pack(side="left", padx=(0, 14), anchor="center")
         title_col = tk.Frame(header, bg=p.window_bg)
         title_col.pack(side="left", fill="x", expand=True)
         self._title_lbl = tk.Label(
@@ -398,7 +462,7 @@ class OnboardingWizardDialog:
             text=self._t("onboarding.title"),
             bg=p.window_bg,
             fg=p.fg,
-            font=(p.font_family, 15, "bold"),
+            font=self._semibold_font(14),
             anchor="w",
         )
         self._title_lbl.pack(anchor="w")
@@ -406,16 +470,16 @@ class OnboardingWizardDialog:
             title_col,
             text=self._t("onboarding.subtitle"),
             bg=p.window_bg,
-            fg=p.muted,
+            fg=p.fg_secondary,
             font=(p.font_family, 9),
             wraplength=390,
             justify="left",
             anchor="w",
         )
-        self._subtitle_lbl.pack(anchor="w", pady=(2, 0))
+        self._subtitle_lbl.pack(anchor="w", pady=(3, 0))
 
-        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=18, pady=16)
-        card.pack(fill="x", pady=(0, 14))
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, radius=14, padx=20, pady=18)
+        card.pack(fill="x", pady=(0, 16))
 
         # Step 1: App Language
         self._lang_lbl = tk.Label(
@@ -423,7 +487,7 @@ class OnboardingWizardDialog:
             text=self._t("onboarding.language_label"),
             bg=p.card_bg,
             fg=p.fg,
-            font=(p.font_family, 10, "bold"),
+            font=self._semibold_font(10),
             anchor="w",
         )
         self._lang_lbl.pack(anchor="w")
@@ -437,7 +501,7 @@ class OnboardingWizardDialog:
             justify="left",
             anchor="w",
         )
-        self._lang_hint_lbl.pack(anchor="w", pady=(2, 8))
+        self._lang_hint_lbl.pack(anchor="w", pady=(3, 10))
 
         self.language_combo = self._ui["CozyDropdown"](
             card.body,
@@ -445,25 +509,25 @@ class OnboardingWizardDialog:
             values=tuple(self._lang_display_to_info.keys()),
             palette=p,
             parent_bg=p.card_bg,
-            width=390,
-            height=34,
+            width=404,
+            height=36,
             on_select=self._on_language_selected,
         )
-        self.language_combo.pack(fill="x", pady=(0, 14))
+        self.language_combo.pack(fill="x", pady=(0, 16))
 
-        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(0, 12))
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(0, 14))
 
         # Step 2: Optional non-admin shortcut
         sc_row = tk.Frame(card.body, bg=p.card_bg)
         sc_row.pack(fill="x")
         sc_left = tk.Frame(sc_row, bg=p.card_bg)
-        sc_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        sc_left.pack(side="left", fill="x", expand=True, padx=(0, 16))
         self._sc_lbl = tk.Label(
             sc_left,
             text=self._t("onboarding.shortcut_label"),
             bg=p.card_bg,
             fg=p.fg,
-            font=(p.font_family, 10, "bold"),
+            font=self._semibold_font(10),
             anchor="w",
         )
         self._sc_lbl.pack(anchor="w")
@@ -473,11 +537,11 @@ class OnboardingWizardDialog:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=310,
+            wraplength=316,
             justify="left",
             anchor="w",
         )
-        self._sc_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self._sc_hint_lbl.pack(anchor="w", pady=(3, 0))
 
         self.shortcut_toggle = self._ui["CozyToggleSwitch"](
             sc_row,
@@ -500,32 +564,32 @@ class OnboardingWizardDialog:
             justify="left",
             anchor="w",
         )
-        self._status_lbl.pack(anchor="w", pady=(0, 8))
 
-        btn_row = tk.Frame(outer, bg=p.window_bg)
-        btn_row.pack(fill="x")
+        self._btn_row = tk.Frame(outer, bg=p.window_bg)
+        self._btn_row.pack(fill="x")
         self._note_lbl = tk.Label(
-            btn_row,
+            self._btn_row,
             text=self._t("onboarding.portable_note"),
             bg=p.window_bg,
             fg=p.muted,
             font=(p.font_family, 8),
             anchor="w",
         )
-        self._note_lbl.pack(side="left")
+        self._note_lbl.pack(side="left", anchor="center")
 
         self.finish_btn = self._ui["CozyCapsuleButton"](
-            btn_row,
+            self._btn_row,
             text=self._t("onboarding.finish_btn"),
             command=self._on_finish,
             palette=p,
             variant="primary",
             parent_bg=p.window_bg,
-            height=36,
-            min_width=136,
-            padx=18,
+            height=38,
+            min_width=142,
+            padx=22,
+            font_size=9,
         )
-        self.finish_btn.pack(side="right")
+        self.finish_btn.pack(side="right", anchor="center")
 
     def _center(self, parent) -> None:
         try:
@@ -548,7 +612,7 @@ class OnboardingWizardDialog:
         self._retranslate()
 
     def _retranslate(self) -> None:
-        self.dialog.title(self._t("onboarding.window_title"))
+        self.dialog.title("PEP HUD")
         self._title_lbl.configure(text=self._t("onboarding.title"))
         self._subtitle_lbl.configure(text=self._t("onboarding.subtitle"))
         self._lang_lbl.configure(text=self._t("onboarding.language_label"))
@@ -591,6 +655,12 @@ class OnboardingWizardDialog:
                     error=redact_log_text(sc_res.error or "unknown error"),
                 )
                 self._status_var.set(localized_body)
+                if not self._status_packed:
+                    try:
+                        self._status_lbl.pack(anchor="w", pady=(0, 10), before=self._btn_row)
+                        self._status_packed = True
+                    except Exception:
+                        pass
                 if callable(self._on_shortcut_error):
                     self._on_shortcut_error(localized_title, localized_body)
                 else:
@@ -627,6 +697,13 @@ class OnboardingWizardDialog:
         self._destroy()
 
     def _destroy(self) -> None:
+        try:
+            from .manager_window import _destroy_win32_hicons
+
+            _destroy_win32_hicons(self._win32_hicons)
+            self._win32_hicons = []
+        except Exception:
+            pass
         try:
             self.dialog.grab_release()
         except Exception:
