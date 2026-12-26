@@ -34,6 +34,17 @@ _EXPLICIT_UID_RE = re.compile(
 _STANDALONE_9DIGIT_UID_RE = re.compile(r"(?<![0-9A-Za-z._:/\\-])\d{9}(?![0-9A-Za-z._-])")
 # 3. Windows user profile folder names (supports spaces/dots in usernames, e.g. "Jane Doe.Work")
 _WIN_USER_PATH_RE = re.compile(r"(?i)([A-Z]:[\\/]+Users[\\/]+)([^\\/\r\n\"'<>|]+)")
+# 4. POSIX home paths and Windows UNC network share paths
+_POSIX_HOME_PATH_RE = re.compile(r"(/(?:Users|home)/)([^/\r\n\"'<>|\s]+)")
+_UNC_PATH_RE = re.compile(r"\\\\[A-Za-z0-9._-]+\\[^\s\"'<>|\r\n]+")
+# 5. Auth tokens & raw image/frame dumps (base64 data URIs or serialized pixel buffers)
+_LOG_TOKEN_RE = re.compile(
+    r"(?i)\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}\b|\bgithub_pat_[A-Za-z0-9_]{10,}\b|Bearer\s+[A-Za-z0-9._\-]{12,}"
+)
+_RAW_FRAME_DATA_URI_RE = re.compile(r"(?i)data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{16,}")
+_RAW_FRAME_FIELD_RE = re.compile(
+    r"(?i)\b(raw_frame|frame_payload|bgra_bytes|frame_bytes|screenshot_b64)\s*[:=]\s*[^\s\r\n]{8,}"
+)
 
 _ERROR_LINE_RE = re.compile(
     r"(?i)(\b(?:ERROR|CRITICAL|FATAL|WARNING|EXCEPTION|TRACEBACK)\b|Traceback \(most recent call last\):)"
@@ -42,10 +53,15 @@ _CONTINUATION_RE = re.compile(r'^(\s+|File "|[A-Za-z_][A-Za-z0-9_.]*Error:|[A-Za
 
 
 def redact_log_text(text: str) -> str:
-    """Redact game UIDs and Windows profile usernames from any log snippet."""
+    """Redact game UIDs, profile usernames, UNC/home paths, tokens, and raw frames."""
     if not text:
         return ""
-    out = _WIN_USER_PATH_RE.sub(lambda m: f"{m.group(1)}<USER>", text)
+    out = _RAW_FRAME_DATA_URI_RE.sub("[REDACTED_RAW_FRAME]", text)
+    out = _RAW_FRAME_FIELD_RE.sub(lambda m: f"{m.group(1)}=[REDACTED_RAW_FRAME]", out)
+    out = _LOG_TOKEN_RE.sub("[REDACTED_TOKEN]", out)
+    out = _WIN_USER_PATH_RE.sub(lambda m: f"{m.group(1)}<USER>", out)
+    out = _POSIX_HOME_PATH_RE.sub(lambda m: f"{m.group(1)}<USER>", out)
+    out = _UNC_PATH_RE.sub("<UNC_PATH>", out)
     out = _EXPLICIT_UID_RE.sub("UID:[REDACTED]", out)
     out = _STANDALONE_9DIGIT_UID_RE.sub("UID:[REDACTED]", out)
     return out

@@ -8421,6 +8421,46 @@ class DesktopOverlay:
         self._last_reconciled_ledger_version = version
         return True
 
+    def _enqueue_uncertain_banner(self, panel: CatchPanelFrame, *, reason: str) -> None:
+        """Record a non-foreign uncertain/unmatched banner candidate without incrementing counters."""
+        history = getattr(self, "_history", None)
+        session = getattr(self, "_process_session", None)
+        if history is None or session is None or not hasattr(history, "record_uncertain"):
+            return
+        own_val = str(getattr(panel.ownership, "value", panel.ownership) or "unknown").strip().casefold()
+        if own_val == "foreign_player":
+            return
+        candidates: list[str] = []
+        raw_text = panel.ocr_text if isinstance(panel.ocr_text, str) else None
+        if raw_text and raw_text.strip():
+            for rec_attr in ("catch_panel_recognizer", "activity_banner_recognizer"):
+                rec = getattr(self, rec_attr, None)
+                cand_fn = getattr(rec, "candidate_catalog_matches", None)
+                if callable(cand_fn):
+                    try:
+                        for cid, _cname in cand_fn(raw_text):
+                            if cid not in candidates:
+                                candidates.append(cid)
+                    except Exception:
+                        pass
+        try:
+            history.record_uncertain(
+                session,
+                frame_id=panel.frame_id,
+                occurred_at=panel.captured_at,
+                reason=reason,
+                ocr_text=raw_text,
+                ocr_confidence=panel.ocr_confidence,
+                ownership=own_val,
+                anchor_name=panel.anchor_name,
+                roi=panel.roi,
+                candidate_ids=candidates[:8],
+                status_session_id=getattr(self, "_status_session_id", None),
+                uid=getattr(self, "_active_uid", None),
+            )
+        except Exception:
+            _LOG.debug("uncertain event enqueue skipped", exc_info=True)
+
     def _ack_activity_render_slots(self, slots: list[ActivityRenderSlot]) -> int:
         history = getattr(self, "_history", None)
         session = getattr(self, "_process_session", None)
@@ -8905,6 +8945,11 @@ class DesktopOverlay:
                     # must NEVER overwrite the Activity Overlay with a fallback
                     # "Chưa xác định người bắt" card and must NEVER enter the
                     # ledger, counters, coins, or persistence layer.
+                    if state == "unknown" and (
+                        (isinstance(panel.ocr_text, str) and panel.ocr_text.strip())
+                        or panel.result_presence in {"candidate", "uncertain"}
+                    ):
+                        self._enqueue_uncertain_banner(panel, reason="unknown_ownership")
                     self._catch_retention.start_hold()
                     continue
 
@@ -9007,6 +9052,15 @@ class DesktopOverlay:
                     event = recognized_fauna.get(idx) or self._recognize_activity(panel)
                     if event is None:
                         state = "low_confidence"
+                        if panel.result_presence == "uncertain":
+                            unc_reason = "uncertain_presence"
+                        elif not (isinstance(panel.ocr_text, str) and panel.ocr_text.strip()):
+                            unc_reason = "unreadable_banner"
+                        elif panel.ocr_confidence is None or panel.ocr_confidence < 0.80:
+                            unc_reason = "low_confidence"
+                        else:
+                            unc_reason = "catalog_mismatch"
+                        self._enqueue_uncertain_banner(panel, reason=unc_reason)
                         self._catch_retention.start_hold()
                         continue
                 state = "result"

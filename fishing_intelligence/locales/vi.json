@@ -1345,6 +1345,22 @@
       "value": "Đã sao chép thông tin chẩn đoán (đã ẩn PII) vào bộ nhớ tạm.",
       "origin": "app_ui"
     },
+    "diagnostics_export": {
+      "value": "Xuất ZIP chẩn đoán",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Xuất gói chẩn đoán cục bộ",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Lưu tệp ZIP chẩn đoán đã ẩn UID, tên người chơi, đường dẫn máy, token và không chứa ảnh khung hình vào máy cục bộ? Không có dữ liệu nào được gửi lên mạng.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Đã xuất gói chẩn đoán cục bộ (đã ẩn PII): {name}",
+      "origin": "app_ui"
+    },
     "diag_app_label": {
       "value": "Ứng dụng & Bản",
       "origin": "app_ui"

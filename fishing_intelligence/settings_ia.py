@@ -16,19 +16,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import ctypes
+from ctypes import wintypes
 import json
 import os
 from pathlib import Path
 import platform
 import sqlite3
 import sys
+import tempfile
 from typing import Any, Callable, Mapping, Sequence
 import unicodedata
+import zipfile
 
 from .database import BUNDLED_CATALOG
 from .error_log import collect_error_log_entries, redact_log_text
 from .i18n import APP_VERSION
-from .issue_reporter import GITHUB_OAUTH_CLIENT_ID_ENV
+from .issue_reporter import (
+    GITHUB_OAUTH_CLIENT_ID_ENV,
+    collect_sensitive_terms,
+    redact_issue_text,
+)
+from .overlay_history import OverlayHistory
 from .overlay_settings import OverlaySettings, OverlaySettingsStore, StatusBarSettingsStore, StatusSettings
 
 SETTINGS_BACKUP_SCHEMA_VERSION = 1
@@ -186,6 +195,7 @@ SETTINGS_SECTIONS: tuple[SettingsSectionSpec, ...] = (
         search_keys=(
             "settings.section_diagnostics",
             "settings.diagnostics_hint",
+            "settings.diagnostics_export",
             "settings.section_error_log",
             "settings.error_log_privacy_hint",
             "settings.error_log_copy",
@@ -337,9 +347,20 @@ def _strip_sensitive_settings(data: Mapping[str, Any]) -> dict[str, Any]:
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(dict(payload), ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    serialized = (json.dumps(dict(payload), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(serialized)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def _snapshot_existing_file(path: Path, stamp: str) -> Path | None:
@@ -587,6 +608,68 @@ class SettingsDiagnosticsSnapshot:
     catalog_db_status: str
     error_log_lines: int
     generated_at_utc: str
+    pending_render_outbox_count: int = 0
+    pending_uncertain_count: int = 0
+
+
+def _own_process_rss_bytes() -> int | None:
+    """Read current PEP HUD process Working Set RSS (never reads game memory)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        class _PMC(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.GetProcessMemoryInfo.argtypes = (wintypes.HANDLE, ctypes.POINTER(_PMC), wintypes.DWORD)
+        psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+        pmc = _PMC(cb=ctypes.sizeof(_PMC))
+        if psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+            return int(pmc.WorkingSetSize)
+    except Exception:
+        return None
+    return None
+
+
+def _probe_history_queue_counts_ro(db_path: Path) -> tuple[int, int]:
+    """Read-only probe for pending outbox and pending uncertain queue counts."""
+    if not db_path.is_file():
+        return 0, 0
+    uri = f"{db_path.resolve().as_uri()}?mode=ro"
+    con: sqlite3.Connection | None = None
+    try:
+        con = sqlite3.connect(uri, uri=True, timeout=2.0)
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        outbox_pending = 0
+        uncertain_pending = 0
+        if "overlay_render_outbox" in tables:
+            row = con.execute("SELECT COUNT(*) FROM overlay_render_outbox WHERE rendered_at IS NULL").fetchone()
+            outbox_pending = int(row[0]) if row else 0
+        if "uncertain_events" in tables:
+            row = con.execute("SELECT COUNT(*) FROM uncertain_events WHERE status='pending'").fetchone()
+            uncertain_pending = int(row[0]) if row else 0
+        return outbox_pending, uncertain_pending
+    except sqlite3.Error:
+        return 0, 0
+    finally:
+        if con is not None:
+            try:
+                con.close()
+            except sqlite3.Error:
+                pass
 
 
 def collect_settings_diagnostics(
@@ -606,9 +689,11 @@ def collect_settings_diagnostics(
     """Collect a strictly read-only, zero-PII diagnostic snapshot for Settings UI."""
     base = Path(data_dir).resolve()
     prof_health = _probe_sqlite_health_ro(base / "profiles.sqlite3", ("profiles",))
+    hist_path = base / "overlay-history.sqlite3"
     hist_health = _probe_sqlite_health_ro(
-        base / "overlay-history.sqlite3", ("process_sessions", "accepted_events"),
+        hist_path, ("process_sessions", "accepted_events"),
     )
+    outbox_pending, uncertain_pending = _probe_history_queue_counts_ro(hist_path)
     cat_file = Path(catalog_path) if catalog_path is not None else Path(BUNDLED_CATALOG)
     cat_health = _probe_sqlite_health_ro(cat_file)
 
@@ -642,6 +727,8 @@ def collect_settings_diagnostics(
         catalog_db_status=str(cat_health["status"]),
         error_log_lines=int(err_count),
         generated_at_utc=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        pending_render_outbox_count=outbox_pending,
+        pending_uncertain_count=uncertain_pending,
     )
 
 
@@ -660,13 +747,217 @@ def format_diagnostics_text(snap: SettingsDiagnosticsSnapshot) -> str:
             f"profiles={snap.profiles_db_status} ({snap.profiles_count}), "
             f"history={snap.history_db_status} ({snap.history_sessions_count} sessions / {snap.history_events_count} events)"
         ),
+        (
+            f"Queues: pending_render_outbox={snap.pending_render_outbox_count}, "
+            f"pending_uncertain={snap.pending_uncertain_count}"
+        ),
         f"Issue Reporter OAuth client configured: {snap.oauth_client_configured} | Recent error log lines: {snap.error_log_lines}",
         f"Generated UTC: {snap.generated_at_utc}",
     ]
     return redact_log_text("\n".join(lines))
 
 
+@dataclass(frozen=True, slots=True)
+class LocalDiagnosticExportResult:
+    """Outcome of a strictly local-first, opt-in, redacted diagnostic ZIP export."""
+
+    zip_path: Path
+    snapshot: SettingsDiagnosticsSnapshot
+    redacted_log_lines: int
+    uncertain_samples_included: int
+    redaction_counts: Mapping[str, int]
+    network_sent: bool = False
+
+
+def export_local_diagnostic_bundle(
+    *,
+    data_dir: Path,
+    target_path: Path,
+    opt_in: bool = False,
+    app_root: Path | None = None,
+    app_version: str = APP_VERSION,
+    edition: str = "latin",
+    app_language: str = "vi",
+    game_language: str = "auto",
+    detected_game_language: str | None = None,
+    detected_game_language_source: str | None = None,
+    theme: str = "system",
+    game_running: bool = False,
+    overlay_running: bool = False,
+    catalog_path: Path | None = None,
+    extra_sensitive_terms: Sequence[str] = (),
+    max_log_lines: int = 200,
+    max_uncertain_samples: int = 25,
+) -> LocalDiagnosticExportResult:
+    """Export a strictly local-first, opt-in, redacted diagnostic ZIP archive.
+
+    Guarantees:
+    - Fails closed with ``PermissionError`` unless ``opt_in=True``.
+    - Strictly local-first: zero network calls, zero auto-upload, zero browser launch.
+    - Read-only inspection of ``profiles.sqlite3`` and ``overlay-history.sqlite3`` (never mutates DBs).
+    - Redacts UIDs, player names, star codes, local/UNC/home paths, tokens, and raw frame payloads.
+    - Never bundles raw frames, screenshots, or SQLite database files.
+    """
+    if opt_in is not True:
+        raise PermissionError("Explicit user opt-in is required before exporting local diagnostic bundle.")
+
+    base = Path(data_dir).resolve()
+    snap = collect_settings_diagnostics(
+        data_dir=base,
+        app_version=app_version,
+        edition=edition,
+        app_language=app_language,
+        game_language=game_language,
+        detected_game_language=detected_game_language,
+        detected_game_language_source=detected_game_language_source,
+        theme=theme,
+        game_running=game_running,
+        overlay_running=overlay_running,
+        catalog_path=catalog_path,
+    )
+    sensitive = tuple(dict.fromkeys((*collect_sensitive_terms(base), *extra_sensitive_terms)))
+
+    raw_logs = ""
+    log_count = 0
+    if base.is_dir():
+        raw_logs, log_count = collect_error_log_entries(base, max_lines=max_log_lines)
+    redacted_logs, log_counts = redact_issue_text(
+        raw_logs, sensitive_terms=sensitive, app_root=app_root, data_dir=base,
+    )
+
+    uncertain_by_reason: dict[str, int] = {}
+    uncertain_samples: list[dict[str, Any]] = []
+    sample_redaction_totals = dict(log_counts)
+    hist_db = base / "overlay-history.sqlite3"
+    if hist_db.is_file():
+        try:
+            with OverlayHistory(hist_db, read_only=True) as ro_hist:
+                pending_entries = ro_hist.pending_uncertain_events(limit=max(0, int(max_uncertain_samples)))
+                for entry in pending_entries:
+                    uncertain_by_reason[entry.reason] = uncertain_by_reason.get(entry.reason, 0) + 1
+                    safe_ocr, c_ocr = redact_issue_text(
+                        entry.ocr_text or "",
+                        sensitive_terms=sensitive,
+                        app_root=app_root,
+                        data_dir=base,
+                    )
+                    for k, v in c_ocr.items():
+                        sample_redaction_totals[k] = sample_redaction_totals.get(k, 0) + v
+                    uncertain_samples.append({
+                        "queue_id": entry.queue_id,
+                        "reason": entry.reason,
+                        "ownership": entry.ownership,
+                        "anchor_name": entry.anchor_name,
+                        "ocr_text_redacted": safe_ocr or None,
+                        "ocr_confidence": entry.ocr_confidence,
+                        "candidate_ids": list(entry.candidate_ids),
+                        "occurred_at": entry.occurred_at,
+                    })
+        except (OSError, sqlite3.Error, ValueError):
+            pass
+
+    rss_bytes = _own_process_rss_bytes()
+    rss_mib = round(rss_bytes / (1024.0 * 1024.0), 2) if rss_bytes is not None else None
+    summary_payload: dict[str, Any] = {
+        "format": "pep-hud-local-diagnostics",
+        "local_only": True,
+        "network_sent": False,
+        "app_version": snap.app_version,
+        "edition": snap.edition,
+        "os": snap.os_label,
+        "python": snap.python_version,
+        "frozen": snap.frozen,
+        "app_language": snap.app_language,
+        "game_language": snap.game_language,
+        "detected_game_language": snap.detected_game_language,
+        "detected_game_language_source": snap.detected_game_language_source,
+        "theme": snap.theme,
+        "game_running": snap.game_running,
+        "overlay_running": snap.overlay_running,
+        "oauth_client_configured": snap.oauth_client_configured,
+        "databases": {
+            "catalog": snap.catalog_db_status,
+            "profiles": {"status": snap.profiles_db_status, "count": snap.profiles_count},
+            "history": {
+                "status": snap.history_db_status,
+                "sessions": snap.history_sessions_count,
+                "accepted_events": snap.history_events_count,
+            },
+        },
+        "queues": {
+            "pending_render_outbox": snap.pending_render_outbox_count,
+            "pending_uncertain": snap.pending_uncertain_count,
+        },
+        "own_process_rss_mib": rss_mib,
+        "error_log_lines": snap.error_log_lines,
+        "generated_at_utc": snap.generated_at_utc,
+        "privacy_guarantees": {
+            "redacted_fields": ["uids", "player_names", "star_codes", "local_paths", "tokens", "raw_frames"],
+            "excluded_artifacts": ["raw_frames", "screenshots", "sqlite_databases", "oauth_tokens"],
+        },
+    }
+    uncertain_payload = {
+        "pending_total": snap.pending_uncertain_count,
+        "by_reason_in_sample": uncertain_by_reason,
+        "samples": uncertain_samples,
+    }
+
+    def _redact_json_tree(node: Any) -> Any:
+        if isinstance(node, str):
+            clean, c_map = redact_issue_text(
+                node, sensitive_terms=sensitive, app_root=app_root, data_dir=base,
+            )
+            for k, v in c_map.items():
+                sample_redaction_totals[k] = sample_redaction_totals.get(k, 0) + v
+            return clean
+        if isinstance(node, dict):
+            return {str(k): _redact_json_tree(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [_redact_json_tree(item) for item in node]
+        return node
+
+    summary_json = json.dumps(_redact_json_tree(summary_payload), ensure_ascii=False, indent=2)
+    uncertain_json = json.dumps(_redact_json_tree(uncertain_payload), ensure_ascii=False, indent=2)
+
+    out = Path(target_path).resolve()
+    if out.is_dir() or out.suffix.casefold() != ".zip":
+        out.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        out = out / f"pep-hud-diagnostics-v{snap.app_version}-{stamp}.zip"
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=out.parent)
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        with zipfile.ZipFile(tmp_path, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("diagnostic-summary.json", (summary_json + "\n").encode("utf-8"))
+            zf.writestr(
+                "redacted-error-logs.txt",
+                ((redacted_logs or "No warning/error entries recorded.") + "\n").encode("utf-8"),
+            )
+            zf.writestr("uncertain-queue-summary.json", (uncertain_json + "\n").encode("utf-8"))
+        os.replace(tmp_path, out)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+    return LocalDiagnosticExportResult(
+        zip_path=out,
+        snapshot=snap,
+        redacted_log_lines=log_count,
+        uncertain_samples_included=len(uncertain_samples),
+        redaction_counts=sample_redaction_totals,
+        network_sent=False,
+    )
+
+
 __all__ = [
+    "LocalDiagnosticExportResult",
     "SETTINGS_BACKUP_SCHEMA_VERSION",
     "SETTINGS_GROUPS",
     "SETTINGS_SECTIONS",
@@ -681,6 +972,7 @@ __all__ = [
     "build_row_search_corpus",
     "build_section_search_corpus",
     "collect_settings_diagnostics",
+    "export_local_diagnostic_bundle",
     "export_settings_backup",
     "filter_settings_sections",
     "fold_search_text",

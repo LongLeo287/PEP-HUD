@@ -119,6 +119,7 @@ from .issue_reporter import (
     build_redacted_diagnostic_preview,
 )
 from .settings_ia import (
+    LocalDiagnosticExportResult,
     SETTINGS_GROUPS,
     SETTINGS_SECTIONS,
     SETTINGS_SECTION_BY_KEY,
@@ -130,6 +131,7 @@ from .settings_ia import (
     build_row_search_corpus,
     build_section_search_corpus,
     collect_settings_diagnostics,
+    export_local_diagnostic_bundle,
     export_settings_backup,
     filter_settings_sections,
     format_diagnostics_text,
@@ -6870,6 +6872,21 @@ class PepHudManagerWindow:
         self.diagnostics_copy_btn.pack(side="right")
         self._themed_controls.append(self.diagnostics_copy_btn)
 
+        self.diagnostics_export_btn = self._ui["CozyCapsuleButton"](
+            diag_hdr,
+            text=self._t("settings.diagnostics_export"),
+            command=self.export_local_diagnostics_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=28,
+            min_width=104,
+            padx=10,
+            font_size=8,
+        )
+        self.diagnostics_export_btn.pack(side="right", padx=(0, 6))
+        self._themed_controls.append(self.diagnostics_export_btn)
+
         self.diagnostics_refresh_btn = self._ui["CozyCapsuleButton"](
             diag_hdr,
             text=self._t("settings.diagnostics_refresh"),
@@ -6945,6 +6962,7 @@ class PepHudManagerWindow:
                 "settings.section_diagnostics",
                 "settings.diagnostics_hint",
                 "settings.diagnostics_refresh",
+                "settings.diagnostics_export",
                 "settings.diagnostics_copy",
                 "settings.diag_app_label",
                 "settings.diag_lang_label",
@@ -9365,6 +9383,7 @@ class PepHudManagerWindow:
         )
         self._diag_runtime_var.set(
             f"game={'ON' if snap.game_running else 'OFF'} · overlay={'ON' if snap.overlay_running else 'OFF'} · "
+            f"outbox={snap.pending_render_outbox_count} · uncertain={snap.pending_uncertain_count} · "
             f"oauth={'OK' if snap.oauth_client_configured else 'fallback-only'} · errors={snap.error_log_lines}"
         )
         return snap
@@ -9383,6 +9402,57 @@ class PepHudManagerWindow:
         self._diagnostics_status_var.set(msg)
         self._status_bar_var.set(msg)
         return payload
+
+    def export_local_diagnostics_to(
+        self,
+        target_path: str | Path,
+        *,
+        opt_in: bool = False,
+    ) -> LocalDiagnosticExportResult:
+        """Export a local-first, opt-in, redacted diagnostic ZIP (never sends over network)."""
+        res = export_local_diagnostic_bundle(
+            data_dir=self.data_dir,
+            target_path=Path(target_path),
+            opt_in=opt_in,
+            app_root=self.app_root,
+            app_version=APP_VERSION,
+            edition=self.edition,
+            app_language=self.language,
+            game_language=self.game_language,
+            detected_game_language=getattr(self, "_detected_game_language", None),
+            detected_game_language_source=getattr(self, "_detected_game_language_source", None),
+            theme=self.theme,
+            game_running=bool(self._game_running_fn()),
+            overlay_running=bool(self._overlay_running_fn()),
+        )
+        msg = self._t("settings.diagnostics_exported").format(name=res.zip_path.name)
+        self._diagnostics_status_var.set(msg)
+        self._status_bar_var.set(msg)
+        return res
+
+    def export_local_diagnostics_dialog(self) -> LocalDiagnosticExportResult | None:
+        """Prompt for explicit opt-in consent and save a local redacted diagnostic ZIP."""
+        ok = self._messagebox.askyesno(
+            self._t("settings.diagnostics_export_confirm_title"),
+            self._t("settings.diagnostics_export_confirm_body"),
+            parent=self.window,
+        )
+        if not ok:
+            return None
+        from tkinter import filedialog
+        default_dir = self.data_dir / "reports"
+        default_dir.mkdir(parents=True, exist_ok=True)
+        chosen = filedialog.asksaveasfilename(
+            parent=self.window,
+            title=self._t("settings.diagnostics_export"),
+            initialdir=str(default_dir),
+            initialfile=f"pep-hud-diagnostics-v{APP_VERSION}.zip",
+            defaultextension=".zip",
+            filetypes=[("ZIP Archive", "*.zip"), ("All files", "*.*")],
+        )
+        if not chosen:
+            return None
+        return self.export_local_diagnostics_to(chosen, opt_in=True)
 
     @staticmethod
     def _can_apply_update(result: UpdateCheckResult | None) -> bool:

@@ -36,6 +36,7 @@ from .ui_theme import SUPPORTED_THEMES, normalize_locale, normalize_theme, resol
 
 DEFAULT_SETTINGS_PATH = Path(OVERLAY_SETTINGS_NAME)
 DEFAULT_STATUS_BAR_SETTINGS_PATH = Path(STATUS_BAR_SETTINGS_NAME)
+SETTINGS_SCHEMA_VERSION = 1
 MIN_WIDTH, MAX_WIDTH = 160, 1600
 MIN_HEIGHT, MAX_HEIGHT = 120, 1200
 MIN_OPACITY, MAX_OPACITY = 0.20, 1.0
@@ -426,6 +427,11 @@ class OverlaySettings:
     def from_mapping(cls, value: object) -> "OverlaySettings":
         if not isinstance(value, dict):
             return cls()
+        migrated, _src_ver = migrate_settings_mapping(value)
+        return cls._from_migrated_mapping(migrated)
+
+    @classmethod
+    def _from_migrated_mapping(cls, value: dict[str, object]) -> "OverlaySettings":
         default = cls()
         raw_lang = value.get("app_language", value.get("language", value.get("locale", default.language)))
         normalized_lang = normalize_language(raw_lang, default=default.language)
@@ -501,7 +507,7 @@ class OverlaySettings:
     ) -> dict[str, object]:
         settings = self.clamped(screen_width=screen_width, screen_height=screen_height)
         return {
-            "version": 1,
+            "version": SETTINGS_SCHEMA_VERSION,
             "x": settings.x,
             "y": settings.y,
             "width": settings.width,
@@ -554,8 +560,74 @@ def clamp_overlay_settings(settings: OverlaySettings, *, screen_width: int | Non
     return settings.clamped(screen_width=screen_width, screen_height=screen_height)
 
 
+def migrate_settings_mapping(raw: object) -> tuple[dict[str, object], int]:
+    """Deterministically migrate a raw settings JSON dict to ``SETTINGS_SCHEMA_VERSION``.
+
+    - Missing or ``0`` version is migrated from legacy v0 -> v1 (normalizing
+      ``locale`` -> ``language``/``app_language``, ``coral_branch`` -> ``coral``,
+      and legacy single-metric ``session_goal_*``/``farm_goal`` -> ``farm_goals``).
+    - Unsupported future versions (> ``SETTINGS_SCHEMA_VERSION``) fail closed
+      with ``ValueError`` so callers can recover from ``.bak`` or defaults
+      without silently overwriting a newer schema.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError("settings payload must be a JSON object")
+    raw_ver = raw.get("version", 0)
+    if isinstance(raw_ver, bool) or not isinstance(raw_ver, int):
+        raise ValueError(f"invalid settings schema version: {raw_ver!r}")
+    if raw_ver < 0 or raw_ver > SETTINGS_SCHEMA_VERSION:
+        raise ValueError(f"unsupported settings schema version: {raw_ver!r}")
+
+    data: dict[str, object] = dict(raw)
+    if raw_ver == 0:
+        # v0 -> v1 migration: promote legacy keys while preserving user coordinates.
+        if "language" not in data and "app_language" not in data and "locale" in data:
+            data["language"] = data["locale"]
+            data["app_language"] = data["locale"]
+        if "farm_goals" not in data:
+            data["farm_goals"] = normalize_farm_goals(
+                data.get("farm_goal"),
+                legacy_enabled=data.get("session_goal_enabled") is True,
+                legacy_metric=str(data.get("session_goal_metric") or ""),
+                legacy_target=data.get("session_goal_target"),
+            )
+        if isinstance(data.get("status_gather_categories"), dict):
+            data["status_gather_categories"] = normalize_status_gather_categories(
+                data.get("status_gather_categories")
+            )
+        data["version"] = SETTINGS_SCHEMA_VERSION
+    return data, raw_ver
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsLoadResult:
+    """Detailed outcome of loading/migrating/recovering a settings JSON file."""
+
+    settings: OverlaySettings
+    source_version: int | None
+    migrated: bool = False
+    recovered_from_backup: bool = False
+
+
+def _atomic_write_bytes(target: Path, payload: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
 class OverlaySettingsStore:
-    """JSON persistence isolated from ``petit_planet.sqlite3``."""
+    """Atomic, version-migrated JSON persistence isolated from ``petit_planet.sqlite3``."""
 
     settings_type = OverlaySettings
 
@@ -565,25 +637,62 @@ class OverlaySettingsStore:
         else:
             self.path = Path(path)
 
-    def load(self) -> OverlaySettings:
+    @property
+    def backup_path(self) -> Path:
+        return self.path.with_name(f"{self.path.name}.bak")
+
+    def _read_and_parse(self, source: Path) -> tuple[OverlaySettings, int]:
+        with source.open("r", encoding="utf-8") as handle:
+            raw = json.load(handle)
+        migrated_map, source_version = migrate_settings_mapping(raw)
+        settings = self.settings_type._from_migrated_mapping(migrated_map)
+        # A persisted custom position may be larger than the generic no-screen
+        # fallback bound. Keep non-negative coordinates so DPI/frame-size
+        # conversion does not silently move them.
+        settings = replace(
+            settings,
+            x=max(0, _int_value(migrated_map.get("x"), settings.x)),
+            y=max(0, _int_value(migrated_map.get("y"), settings.y)),
+        )
+        return settings, source_version
+
+    def load_with_status(self, *, auto_migrate: bool = False) -> SettingsLoadResult:
+        """Load settings with schema migration and automatic ``.bak`` crash recovery."""
         try:
-            with self.path.open("r", encoding="utf-8") as handle:
-                raw = json.load(handle)
-                settings = self.settings_type.from_mapping(raw)
-                if isinstance(raw, dict):
-                    # A persisted custom position may be larger than the
-                    # generic no-screen fallback bound.  The live overlay
-                    # clamps it against the actual captured client frame;
-                    # keeping the raw non-negative coordinate here prevents
-                    # DPI/frame-size conversion from silently moving it.
-                    settings = replace(
-                        settings,
-                        x=max(0, _int_value(raw.get("x"), settings.x)),
-                        y=max(0, _int_value(raw.get("y"), settings.y)),
-                    )
-                return settings
+            settings, src_ver = self._read_and_parse(self.path)
+            migrated = src_ver < SETTINGS_SCHEMA_VERSION
+            if migrated and auto_migrate:
+                self.save(settings)
+            return SettingsLoadResult(
+                settings=settings,
+                source_version=src_ver,
+                migrated=migrated,
+                recovered_from_backup=False,
+            )
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
-            return self.settings_type()
+            pass
+
+        if self.backup_path.is_file():
+            try:
+                settings, src_ver = self._read_and_parse(self.backup_path)
+                return SettingsLoadResult(
+                    settings=settings,
+                    source_version=src_ver,
+                    migrated=(src_ver < SETTINGS_SCHEMA_VERSION),
+                    recovered_from_backup=True,
+                )
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                pass
+
+        return SettingsLoadResult(
+            settings=self.settings_type(),
+            source_version=None,
+            migrated=False,
+            recovered_from_backup=False,
+        )
+
+    def load(self) -> OverlaySettings:
+        return self.load_with_status(auto_migrate=False).settings
 
     def save(
         self,
@@ -594,25 +703,25 @@ class OverlaySettingsStore:
     ) -> OverlaySettings:
         normalized = settings.clamped(screen_width=screen_width, screen_height=screen_height)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-                json.dump(
-                    normalized.to_mapping(screen_width=screen_width, screen_height=screen_height),
-                    handle,
-                    ensure_ascii=False,
-                    indent=2,
-                )
-                handle.write("\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
-        except Exception:
+        # Snapshot the previous valid file atomically to <file>.bak before replacing,
+        # so an abrupt crash or external corruption of the primary file stays recoverable.
+        if self.path.is_file():
             try:
-                os.unlink(temporary)
-            except OSError:
+                prev_bytes = self.path.read_bytes()
+                prev_raw = json.loads(prev_bytes.decode("utf-8"))
+                migrate_settings_mapping(prev_raw)
+                _atomic_write_bytes(self.backup_path, prev_bytes)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
                 pass
-            raise
+        serialized = (
+            json.dumps(
+                normalized.to_mapping(screen_width=screen_width, screen_height=screen_height),
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n"
+        ).encode("utf-8")
+        _atomic_write_bytes(self.path, serialized)
         return normalized
 
     def reset(self) -> OverlaySettings:
@@ -960,11 +1069,14 @@ __all__ = [
     "DEFAULT_OPACITY", "DEFAULT_PANEL_HEIGHT", "DEFAULT_PANEL_MARGIN", "DEFAULT_PANEL_WIDTH", "DEFAULT_SETTINGS_PATH",
     "DEFAULT_STATUS_BAR_HEIGHT", "DEFAULT_STATUS_BAR_SETTINGS_PATH", "DEFAULT_STATUS_BAR_WIDTH",
     "MAX_HEIGHT", "MAX_OPACITY", "MAX_WIDTH", "MIN_HEIGHT", "MIN_OPACITY", "MIN_WIDTH",
+    "SETTINGS_SCHEMA_VERSION",
     "STATUS_GATHER_CATEGORY_KEYS", "STATUS_GATHER_CATEGORY_LABELS_VI",
-    "OverlaySettings", "OverlaySettingsStore", "OverlaySettingsWindow", "clamp_overlay_settings",
+    "OverlaySettings", "OverlaySettingsStore", "OverlaySettingsWindow", "SettingsLoadResult",
+    "clamp_overlay_settings",
     "DEFAULT_ROW3_AUTO_HIDE_SECONDS",
     "ROW3_AUTO_HIDE_OPTIONS",
     "default_overlay_settings", "default_status_bar_settings", "default_status_gather_categories",
+    "migrate_settings_mapping",
     "normalize_row3_auto_hide_seconds",
     "normalize_status_gather_categories", "run_settings", "safe_overlay_rect", "safe_status_bar_rect",
     "StatusBarSettingsStore",

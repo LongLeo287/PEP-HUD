@@ -17,6 +17,7 @@ from .app_paths import default_profiles_path
 
 
 _UNSET = object()
+PROFILE_SCHEMA_VERSION = 3
 
 
 def validate_uid(value: str) -> str:
@@ -57,47 +58,137 @@ class LauncherProfile:
 
 
 class ProfileStore:
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, *, read_only: bool = False):
         self.path = Path(path) if path is not None else default_profiles_path()
+        self.read_only = bool(read_only)
 
-    @contextmanager
-    def _connect(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.path, timeout=5.0)) as db, db:
-            db.execute("PRAGMA foreign_keys=ON")
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3):
+    def _snapshot_pre_migrate_backup(self, from_version: int) -> Path | None:
+        if self.read_only or str(self.path) == ":memory:" or not self.path.is_file():
+            return None
+        try:
+            if self.path.stat().st_size == 0:
+                return None
+            bak = self.path.with_name(f"{self.path.name}.pre-migrate-v{from_version}.bak")
+            if not bak.exists():
+                bak.write_bytes(self.path.read_bytes())
+            return bak
+        except OSError:
+            return None
+
+    def _migrate_in_transaction(self, db: sqlite3.Connection) -> None:
+        """Atomically create or migrate the profiles schema under ``BEGIN IMMEDIATE``."""
+        version = int(db.execute("PRAGMA user_version").fetchone()[0])
+        if version not in (0, 1, 2, PROFILE_SCHEMA_VERSION):
+            raise ValueError("Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.")
+        if version == PROFILE_SCHEMA_VERSION:
+            return
+        existing_tables = {
+            row[0]
+            for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")
+        }
+        if existing_tables:
+            self._snapshot_pre_migrate_backup(version)
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            # Re-check user_version after acquiring the RESERVED/EXCLUSIVE write lock.
+            locked_version = int(db.execute("PRAGMA user_version").fetchone()[0])
+            if locked_version == PROFILE_SCHEMA_VERSION:
+                db.execute("COMMIT")
+                return
+            if locked_version not in (0, 1, 2):
                 raise ValueError("Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.")
-            if version == 0:
-                db.executescript(f"""
-                    BEGIN IMMEDIATE;
-                    CREATE TABLE IF NOT EXISTS profiles (
+            db.execute(
+                f"""CREATE TABLE IF NOT EXISTS profiles (
                         id TEXT PRIMARY KEY,
                         label TEXT NOT NULL,
                         uid TEXT NOT NULL UNIQUE,
                         server_region TEXT NOT NULL DEFAULT '{DEFAULT_SERVER_REGION}',
                         star_code TEXT,
                         name_source TEXT NOT NULL DEFAULT 'detected'
-                    );
-                    CREATE TABLE IF NOT EXISTS launcher_state (
-                        singleton INTEGER PRIMARY KEY CHECK (singleton=1),
-                        profile_id TEXT REFERENCES profiles(id)
-                    );
-                    PRAGMA user_version=3;
-                    COMMIT;
-                """)
-            elif version in (1, 2):
-                cols = {row[1] for row in db.execute("PRAGMA table_info(profiles)")}
-                if "server_region" not in cols:
-                    db.execute(
-                        f"ALTER TABLE profiles ADD COLUMN server_region TEXT NOT NULL DEFAULT '{DEFAULT_SERVER_REGION}'"
-                    )
-                if "star_code" not in cols:
-                    db.execute("ALTER TABLE profiles ADD COLUMN star_code TEXT")
-                if "name_source" not in cols:
-                    db.execute("ALTER TABLE profiles ADD COLUMN name_source TEXT NOT NULL DEFAULT 'detected'")
-                db.execute("PRAGMA user_version=3")
-            yield db
+                    )"""
+            )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS launcher_state (
+                       singleton INTEGER PRIMARY KEY CHECK (singleton=1),
+                       profile_id TEXT REFERENCES profiles(id)
+                   )"""
+            )
+            cols = {row[1] for row in db.execute("PRAGMA table_info(profiles)")}
+            if "server_region" not in cols:
+                db.execute(
+                    f"ALTER TABLE profiles ADD COLUMN server_region TEXT NOT NULL DEFAULT '{DEFAULT_SERVER_REGION}'"
+                )
+            if "star_code" not in cols:
+                db.execute("ALTER TABLE profiles ADD COLUMN star_code TEXT")
+            if "name_source" not in cols:
+                db.execute("ALTER TABLE profiles ADD COLUMN name_source TEXT NOT NULL DEFAULT 'detected'")
+            db.execute(f"PRAGMA user_version={PROFILE_SCHEMA_VERSION}")
+            db.execute("COMMIT")
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+
+    @contextmanager
+    def _connect(self, *, write: bool = False):
+        if self.read_only:
+            if write:
+                raise PermissionError("ProfileStore đang mở ở chế độ chỉ đọc.")
+            uri = f"{self.path.resolve().as_uri()}?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as db:
+                db.execute("PRAGMA busy_timeout=5000")
+                version = int(db.execute("PRAGMA user_version").fetchone()[0])
+                if version not in (0, 1, 2, PROFILE_SCHEMA_VERSION):
+                    raise ValueError("Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.")
+                yield db
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Use isolation_level=None so every schema migration and write transaction
+        # explicitly acquires BEGIN IMMEDIATE and rolls back atomically on failure.
+        with closing(sqlite3.connect(self.path, timeout=5.0, isolation_level=None)) as db:
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA synchronous=FULL")
+            self._migrate_in_transaction(db)
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    yield db
+                    if db.in_transaction:
+                        db.execute("COMMIT")
+                except Exception:
+                    if db.in_transaction:
+                        db.execute("ROLLBACK")
+                    raise
+            else:
+                yield db
+
+    def schema_version(self) -> int:
+        if self.read_only and not self.path.is_file():
+            return 0
+        with self._connect(write=False) as db:
+            return int(db.execute("PRAGMA user_version").fetchone()[0])
+
+    def integrity_ok(self) -> bool:
+        if not self.path.is_file():
+            return False
+        uri = f"{self.path.resolve().as_uri()}?mode=ro"
+        try:
+            with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as db:
+                row = db.execute("PRAGMA integrity_check").fetchone()
+                return bool(row and str(row[0]).casefold() == "ok")
+        except sqlite3.Error:
+            return False
+
+    @staticmethod
+    def _select_profiles_sql(db: sqlite3.Connection) -> str:
+        cols = {row[1] for row in db.execute("PRAGMA table_info(profiles)")}
+        if not cols:
+            return ""
+        region_expr = "server_region" if "server_region" in cols else f"'{DEFAULT_SERVER_REGION}'"
+        star_expr = "star_code" if "star_code" in cols else "NULL"
+        src_expr = "name_source" if "name_source" in cols else "'detected'"
+        return f"SELECT id, label, uid, {region_expr}, {star_expr}, {src_expr} FROM profiles"
 
     @staticmethod
     def _row_to_profile(row) -> LauncherProfile:
@@ -112,13 +203,23 @@ class ProfileStore:
         )
 
     def list(self) -> list[LauncherProfile]:
-        with self._connect() as db:
+        if self.read_only and not self.path.is_file():
+            return []
+        with self._connect(write=False) as db:
+            base = self._select_profiles_sql(db)
+            if not base:
+                return []
             return [self._row_to_profile(row) for row in db.execute(
-                "SELECT id, label, uid, server_region, star_code, name_source FROM profiles ORDER BY label COLLATE NOCASE, uid"
+                f"{base} ORDER BY label COLLATE NOCASE, uid"
             )]
 
     def active_id(self) -> str | None:
-        with self._connect() as db:
+        if self.read_only and not self.path.is_file():
+            return None
+        with self._connect(write=False) as db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            if "launcher_state" not in tables:
+                return None
             row = db.execute("SELECT profile_id FROM launcher_state WHERE singleton=1").fetchone()
             return row[0] if row else None
 
@@ -130,7 +231,7 @@ class ProfileStore:
         )
 
     def select(self, profile_id: str | None) -> None:
-        with self._connect() as db:
+        with self._connect(write=True) as db:
             self._select(db, profile_id)
 
     def save(
@@ -146,7 +247,7 @@ class ProfileStore:
         if not 1 <= len(label) <= 60 or any(category(c).startswith("C") for c in label):
             raise ValueError("Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.")
         try:
-            with self._connect() as db:
+            with self._connect(write=True) as db:
                 if profile_id is None:
                     region = normalize_server_region(server_region, default=DEFAULT_SERVER_REGION)
                     clean_code = None if star_code is _UNSET else validate_star_code(star_code)  # type: ignore[arg-type]
@@ -188,7 +289,7 @@ class ProfileStore:
     ) -> LauncherProfile:
         """Update per-UID ``server_region``, ``star_code``, and/or ``display_name`` cleanly."""
         uid = validate_uid(uid)
-        with self._connect() as db:
+        with self._connect(write=True) as db:
             row = db.execute(
                 "SELECT id, label, uid, server_region, star_code, name_source FROM profiles WHERE uid=?", (uid,),
             ).fetchone()
@@ -228,16 +329,23 @@ class ProfileStore:
 
     def find_by_uid(self, uid: str) -> LauncherProfile | None:
         uid = validate_uid(uid)
-        with self._connect() as db:
-            row = db.execute(
-                "SELECT id, label, uid, server_region, star_code, name_source FROM profiles WHERE uid=?", (uid,),
-            ).fetchone()
+        if self.read_only and not self.path.is_file():
+            return None
+        with self._connect(write=False) as db:
+            base = self._select_profiles_sql(db)
+            if not base:
+                return None
+            row = db.execute(f"{base} WHERE uid=?", (uid,)).fetchone()
             return self._row_to_profile(row) if row else None
 
     def is_truncated_prefix(self, uid: str) -> bool:
         """Return True if ``uid`` is a shorter prefix of an already-confirmed stored UID."""
         clean = validate_uid(uid)
-        with self._connect() as db:
+        if self.read_only and not self.path.is_file():
+            return False
+        with self._connect(write=False) as db:
+            if not self._select_profiles_sql(db):
+                return False
             rows = db.execute("SELECT uid FROM profiles WHERE length(uid) > ?", (len(clean),)).fetchall()
             return any(str(row[0]).startswith(clean) for row in rows)
 
@@ -258,7 +366,7 @@ class ProfileStore:
                 dst, display_name=display_name, server_region=server_region, star_code=star_code,
             )
         try:
-            with self._connect() as db:
+            with self._connect(write=True) as db:
                 row = db.execute(
                     "SELECT id, label, uid, server_region, star_code, name_source FROM profiles WHERE uid=?", (src,),
                 ).fetchone()
@@ -293,7 +401,7 @@ class ProfileStore:
     def delete(self, uid: str) -> bool:
         """Delete a stored launcher profile by UID, clearing launcher_state if active."""
         uid = validate_uid(uid)
-        with self._connect() as db:
+        with self._connect(write=True) as db:
             row = db.execute("SELECT id FROM profiles WHERE uid=?", (uid,)).fetchone()
             if row is None:
                 return False
@@ -324,7 +432,7 @@ class ProfileStore:
         # Fail-closed against untrusted center-screen nameplate OCR (e.g. stray NPC/UI words like "Lam").
         if name_source == "center_nameplate_ocr":
             clean_name = None
-        with self._connect() as db:
+        with self._connect(write=True) as db:
             row = db.execute(
                 "SELECT id, label, uid, server_region, star_code, name_source FROM profiles WHERE uid=?", (uid,),
             ).fetchone()
@@ -381,6 +489,7 @@ class ProfileStore:
 __all__ = [
     "DEFAULT_SERVER_REGION",
     "LauncherProfile",
+    "PROFILE_SCHEMA_VERSION",
     "ProfileStore",
     "SUPPORTED_SERVER_REGIONS",
     "redact_star_code",

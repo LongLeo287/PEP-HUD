@@ -70,6 +70,10 @@ _TOKEN_SECRET_RE = re.compile(
 )
 _LOCAL_ABS_PATH_RE = re.compile(r"(?i)\b[A-Z]:[\\/][^\s\"'<>|)\]]+")
 _GENERIC_UID_DIGITS_RE = re.compile(r"(?<![0-9A-Za-z._:/\\-])\d{7,12}(?![0-9A-Za-z._-])")
+_RAW_FRAME_URI_RE = re.compile(r"(?i)data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{16,}")
+_RAW_FRAME_KV_RE = re.compile(
+    r"(?i)\b(raw_frame|frame_payload|bgra_bytes|frame_bytes|screenshot_b64)\s*[:=]\s*[^\s\r\n]{8,}"
+)
 
 
 class IssueReporterError(RuntimeError):
@@ -143,7 +147,7 @@ def collect_sensitive_terms(data_dir: Path | None) -> tuple[str, ...]:
     prof_db = base / "profiles.sqlite3"
     if prof_db.is_file():
         try:
-            store = ProfileStore(prof_db)
+            store = ProfileStore(prof_db, read_only=True)
             for prof in store.list():
                 for val in (prof.uid, prof.label, prof.star_code):
                     if isinstance(val, str) and len(val.strip()) >= 2:
@@ -172,16 +176,21 @@ def redact_issue_text(
     app_root: Path | None = None,
     data_dir: Path | None = None,
 ) -> tuple[str, dict[str, int]]:
-    """Aggressively redact UIDs, names, paths, and tokens from user/diagnostic text."""
-    counts = {"tokens": 0, "paths": 0, "uids": 0, "sensitive_terms": 0}
+    """Aggressively redact UIDs, names, paths, tokens, and raw frames from text."""
+    counts = {"tokens": 0, "paths": 0, "uids": 0, "sensitive_terms": 0, "raw_frames": 0}
     if not text:
         return "", counts
 
-    out = redact_log_text(text)
+    # 0. Count and strip raw frames / base64 images and secret tokens BEFORE generic log redaction
+    out, n_rf1 = _RAW_FRAME_URI_RE.subn("[REDACTED_RAW_FRAME]", text)
+    out, n_rf2 = _RAW_FRAME_KV_RE.subn(lambda m: f"{m.group(1)}=[REDACTED_RAW_FRAME]", out)
+    counts["raw_frames"] += n_rf1 + n_rf2
 
     # 1. Strip any secret/token patterns
     out, n_tok = _TOKEN_SECRET_RE.subn("[REDACTED_TOKEN]", out)
     counts["tokens"] += n_tok
+
+    out = redact_log_text(out)
 
     # 2. Replace explicit app_root / data_dir paths before generic drive paths
     for label, path_obj in (("<DATA_DIR>", data_dir), ("<APP_DIR>", app_root)):

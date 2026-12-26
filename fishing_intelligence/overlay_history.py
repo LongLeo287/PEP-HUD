@@ -26,9 +26,11 @@ from .activity import (
 from .app_paths import default_history_path as _app_default_history_path
 from .catalog_audit import rarity_label, visual_hex
 from .catch_panel import CatchPanelEvent
+from .error_log import redact_log_text
 
 
 _UNSET = object()
+UNCERTAIN_EVENT_STATUSES: frozenset[str] = frozenset({"pending", "promoted", "dismissed", "expired"})
 
 
 def utcnow() -> datetime:
@@ -142,6 +144,34 @@ class PendingRenderEntry:
     event: ActivityEvent
 
 
+@dataclass(frozen=True, slots=True)
+class UncertainEventEntry:
+    """One non-accepted banner candidate queued for optional review/diagnostics.
+
+    Entries in ``uncertain_events`` NEVER increment Status Bar counters, coins,
+    or stamina and NEVER enter ``overlay_render_outbox`` unless explicitly
+    promoted with verified local evidence through ``OverlayHistory.record``.
+    """
+
+    queue_id: int
+    session_id: str
+    status_session_id: str | None
+    uid: str | None
+    frame_id: str
+    occurred_at: str
+    reason: str
+    ocr_text: str | None
+    ocr_confidence: float | None
+    ownership: str
+    anchor_name: str | None
+    roi: tuple[int, int, int, int]
+    candidate_ids: tuple[str, ...]
+    status: str
+    resolved_event_id: str | None
+    created_at: str
+    resolved_at: str | None
+
+
 def _deserialize_activity_event(payload_json: str) -> ActivityEvent:
     data = json.loads(payload_json)
     data.pop("stamina_spent", None)
@@ -193,6 +223,7 @@ class OverlayHistory:
             self._has_farm_timer_runs = "farm_timer_runs" in tables
             self._has_render_outbox = "overlay_render_outbox" in tables
             self._has_render_cursors = "overlay_render_cursors" in tables
+            self._has_uncertain_events = "uncertain_events" in tables
             self._mutation_seq = 0
             return
         if self.path != ":memory:":
@@ -202,7 +233,7 @@ class OverlayHistory:
         tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         if tables - {"process_sessions", "accepted_events", "banner_continuity", "session_metrics",
                      "status_sessions", "status_metrics", "uid_profiles", "farm_timer_runs",
-                     "overlay_render_outbox", "overlay_render_cursors"}:
+                     "overlay_render_outbox", "overlay_render_cursors", "uncertain_events"}:
             self.connection.close()
             raise ValueError("history path contains a different SQLite database")
         self.connection.execute("PRAGMA foreign_keys=ON")
@@ -288,6 +319,29 @@ class OverlayHistory:
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (consumer_id, session_id, status_session_id)
             );
+            CREATE TABLE IF NOT EXISTS uncertain_events (
+                queue_id INTEGER PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES process_sessions(session_id),
+                status_session_id TEXT REFERENCES status_sessions(status_session_id),
+                uid TEXT,
+                frame_id TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                ocr_text TEXT,
+                ocr_confidence REAL,
+                ownership TEXT NOT NULL,
+                anchor_name TEXT,
+                roi_json TEXT NOT NULL,
+                candidate_ids_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'promoted', 'dismissed', 'expired')),
+                resolved_event_id TEXT REFERENCES accepted_events(event_id),
+                created_at TEXT NOT NULL,
+                resolved_at TEXT,
+                UNIQUE(session_id, frame_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_uncertain_events_pending
+                ON uncertain_events(session_id, status, queue_id);
         """)
         # Old receipts remain readable without guessing which day/session/UID owned them.
         with self.connection:
@@ -328,6 +382,7 @@ class OverlayHistory:
         self._has_farm_timer_runs = True
         self._has_render_outbox = True
         self._has_render_cursors = True
+        self._has_uncertain_events = True
         self._mutation_seq = 0
 
     def __enter__(self):
@@ -1784,6 +1839,256 @@ class OverlayHistory:
                 (session_id,),
             )
         return [dict(row) for row in rows]
+
+    def record_uncertain(
+        self,
+        session: ProcessSession,
+        *,
+        frame_id: str,
+        occurred_at: datetime | str,
+        reason: str,
+        ocr_text: str | None = None,
+        ocr_confidence: float | None = None,
+        ownership: str = "unknown",
+        anchor_name: str | None = None,
+        roi: Sequence[int] = (0, 0, 0, 0),
+        candidate_ids: Sequence[str] = (),
+        status_session_id: str | None = None,
+        uid: str | None = None,
+        coalesce_seconds: float = 3.0,
+    ) -> int | None:
+        """Queue a non-foreign uncertain/unmatched banner without polluting ``accepted_events``.
+
+        Strict safety invariants:
+        - ``foreign_player`` banners are never queued (strict guest isolation).
+        - Already-accepted ``(session_id, frame_id)`` rows are never queued.
+        - Duplicate consecutive pending noise (same reason + normalized redacted
+          OCR text + anchor within ``coalesce_seconds``) is coalesced to prevent
+          unbounded growth.
+        - Stores only redacted metadata (never raw frames or screenshots).
+        """
+        if not getattr(self, "_has_uncertain_events", False) or not frame_id:
+            return None
+        own_str = str(getattr(ownership, "value", ownership) or "unknown").strip().casefold()
+        if own_str == "foreign_player":
+            return None
+        clean_reason = str(reason or "uncertain").strip()[:64] or "uncertain"
+        norm_uid = _normalize_uid(uid) if uid is not None else None
+        if isinstance(occurred_at, datetime):
+            occ_dt = occurred_at if occurred_at.tzinfo is not None else occurred_at.replace(tzinfo=timezone.utc)
+            occ_text = utc_text(occ_dt)
+        else:
+            try:
+                parsed_dt = datetime.fromisoformat(str(occurred_at))
+                occ_dt = parsed_dt if parsed_dt.tzinfo is not None else parsed_dt.replace(tzinfo=timezone.utc)
+                occ_text = utc_text(occ_dt)
+            except ValueError:
+                occ_dt = utcnow()
+                occ_text = utc_text(occ_dt)
+
+        # Ensure session is open and frame was not already accepted.
+        open_sess = self.connection.execute(
+            "SELECT 1 FROM process_sessions WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+            (session.session_id,),
+        ).fetchone()
+        if open_sess is None:
+            return None
+        if self.connection.execute(
+            "SELECT 1 FROM accepted_events WHERE session_id=? AND frame_id=?",
+            (session.session_id, frame_id),
+        ).fetchone():
+            return None
+
+        redacted_ocr = redact_log_text(ocr_text.strip())[:160] if isinstance(ocr_text, str) and ocr_text.strip() else None
+        clean_anchor = str(anchor_name).strip()[:64] if isinstance(anchor_name, str) and anchor_name.strip() else None
+        roi_vals = tuple(int(v) for v in roi)[:4]
+        if len(roi_vals) != 4:
+            roi_vals = (0, 0, 0, 0)
+        clean_candidates = tuple(dict.fromkeys(str(c).strip() for c in candidate_ids if isinstance(c, str) and c.strip()))[:8]
+        conf_val = float(ocr_confidence) if isinstance(ocr_confidence, (int, float)) and not isinstance(ocr_confidence, bool) else None
+
+        # Coalesce identical consecutive pending noise within coalesce_seconds.
+        if coalesce_seconds > 0.0:
+            prev = self.connection.execute(
+                """SELECT queue_id, occurred_at FROM uncertain_events
+                   WHERE session_id=? AND status='pending' AND reason=?
+                     AND COALESCE(ocr_text, '')=? AND COALESCE(anchor_name, '')=?
+                   ORDER BY queue_id DESC LIMIT 1""",
+                (session.session_id, clean_reason, redacted_ocr or "", clean_anchor or ""),
+            ).fetchone()
+            if prev is not None:
+                try:
+                    prev_dt = datetime.fromisoformat(str(prev["occurred_at"]))
+                    if prev_dt.tzinfo is None:
+                        prev_dt = prev_dt.replace(tzinfo=timezone.utc)
+                    if abs((occ_dt.astimezone(timezone.utc) - prev_dt.astimezone(timezone.utc)).total_seconds()) <= coalesce_seconds:
+                        return None
+                except ValueError:
+                    pass
+
+        now_txt = utc_text(utcnow())
+        with self.connection:
+            cur = self.connection.execute(
+                """INSERT OR IGNORE INTO uncertain_events(
+                       session_id, status_session_id, uid, frame_id, occurred_at,
+                       reason, ocr_text, ocr_confidence, ownership, anchor_name,
+                       roi_json, candidate_ids_json, status, resolved_event_id,
+                       created_at, resolved_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, NULL)""",
+                (
+                    session.session_id,
+                    status_session_id,
+                    norm_uid,
+                    frame_id,
+                    occ_text,
+                    clean_reason,
+                    redacted_ocr,
+                    conf_val,
+                    own_str,
+                    clean_anchor,
+                    json.dumps(list(roi_vals)),
+                    json.dumps(list(clean_candidates), ensure_ascii=False),
+                    now_txt,
+                ),
+            )
+            if cur.rowcount == 1:
+                return int(cur.lastrowid or 0)
+        return None
+
+    @staticmethod
+    def _row_to_uncertain_entry(row: sqlite3.Row) -> UncertainEventEntry:
+        try:
+            roi_raw = json.loads(row["roi_json"])
+            roi = tuple(int(v) for v in roi_raw)[:4]
+            if len(roi) != 4:
+                roi = (0, 0, 0, 0)
+        except Exception:
+            roi = (0, 0, 0, 0)
+        try:
+            cands = tuple(str(c) for c in json.loads(row["candidate_ids_json"]) if isinstance(c, str))
+        except Exception:
+            cands = ()
+        return UncertainEventEntry(
+            queue_id=int(row["queue_id"]),
+            session_id=str(row["session_id"]),
+            status_session_id=str(row["status_session_id"]) if row["status_session_id"] is not None else None,
+            uid=str(row["uid"]) if row["uid"] is not None else None,
+            frame_id=str(row["frame_id"]),
+            occurred_at=str(row["occurred_at"]),
+            reason=str(row["reason"]),
+            ocr_text=str(row["ocr_text"]) if row["ocr_text"] is not None else None,
+            ocr_confidence=float(row["ocr_confidence"]) if row["ocr_confidence"] is not None else None,
+            ownership=str(row["ownership"]),
+            anchor_name=str(row["anchor_name"]) if row["anchor_name"] is not None else None,
+            roi=roi,
+            candidate_ids=cands,
+            status=str(row["status"]),
+            resolved_event_id=str(row["resolved_event_id"]) if row["resolved_event_id"] is not None else None,
+            created_at=str(row["created_at"]),
+            resolved_at=str(row["resolved_at"]) if row["resolved_at"] is not None else None,
+        )
+
+    def pending_uncertain_count(
+        self,
+        session_id: str | None = None,
+        *,
+        status_session_id: str | None = None,
+    ) -> int:
+        if not getattr(self, "_has_uncertain_events", False):
+            return 0
+        clauses = ["status='pending'"]
+        params: list[object] = []
+        if session_id is not None:
+            clauses.append("session_id=?")
+            params.append(session_id)
+        if status_session_id is not None:
+            clauses.append("status_session_id=?")
+            params.append(status_session_id)
+        row = self.connection.execute(
+            f"SELECT count(*) FROM uncertain_events WHERE {' AND '.join(clauses)}",
+            params,
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def pending_uncertain_events(
+        self,
+        session_id: str | None = None,
+        *,
+        status_session_id: str | None = None,
+        limit: int | None = None,
+    ) -> list[UncertainEventEntry]:
+        if not getattr(self, "_has_uncertain_events", False):
+            return []
+        clauses = ["status='pending'"]
+        params: list[object] = []
+        if session_id is not None:
+            clauses.append("session_id=?")
+            params.append(session_id)
+        if status_session_id is not None:
+            clauses.append("status_session_id=?")
+            params.append(status_session_id)
+        limit_sql = ""
+        if limit is not None:
+            limit_sql = " LIMIT ?"
+            params.append(max(0, int(limit)))
+        rows = self.connection.execute(
+            f"SELECT * FROM uncertain_events WHERE {' AND '.join(clauses)} ORDER BY queue_id ASC{limit_sql}",
+            params,
+        )
+        return [self._row_to_uncertain_entry(row) for row in rows]
+
+    def dismiss_uncertain_event(self, queue_id: int, *, status: str = "dismissed") -> bool:
+        """Mark a pending uncertain item as ``dismissed`` or ``expired``."""
+        if not getattr(self, "_has_uncertain_events", False):
+            return False
+        if status not in {"dismissed", "expired"}:
+            raise ValueError("status must be 'dismissed' or 'expired'")
+        with self.connection:
+            cur = self.connection.execute(
+                "UPDATE uncertain_events SET status=?, resolved_at=? WHERE queue_id=? AND status='pending'",
+                (status, utc_text(utcnow()), int(queue_id)),
+            )
+            return cur.rowcount == 1
+
+    def promote_uncertain_event(
+        self,
+        queue_id: int,
+        session: ProcessSession,
+        event: ActivityEvent,
+        *,
+        status_session_id: str | None = None,
+        uid: str | None = None,
+    ) -> bool:
+        """Promote a pending uncertain entry into the canonical ``accepted_events`` Event Ledger.
+
+        Requires a verified local ``ActivityEvent``; commits strictly via
+        ``self.record(...)`` so ``accepted_events`` + ``overlay_render_outbox``
+        stay the single canonical source of truth for Status Bar & Activity Overlay.
+        """
+        if not getattr(self, "_has_uncertain_events", False) or not event.verified_local:
+            return False
+        row = self.connection.execute(
+            "SELECT queue_id, session_id, status_session_id, uid, status FROM uncertain_events WHERE queue_id=?",
+            (int(queue_id),),
+        ).fetchone()
+        if row is None or row["status"] != "pending" or str(row["session_id"]) != session.session_id:
+            return False
+        eff_status = status_session_id if status_session_id is not None else row["status_session_id"]
+        eff_uid = uid if uid is not None else row["uid"]
+        if not self.record(session, event, status_session_id=eff_status, uid=eff_uid):
+            return False
+        ev_row = self.connection.execute(
+            "SELECT event_id FROM accepted_events WHERE session_id=? AND frame_id=?",
+            (session.session_id, event.frame_id),
+        ).fetchone()
+        resolved_id = str(ev_row["event_id"]) if ev_row is not None else None
+        with self.connection:
+            self.connection.execute(
+                "UPDATE uncertain_events SET status='promoted', resolved_event_id=?, resolved_at=? "
+                "WHERE queue_id=? AND status='pending'",
+                (resolved_id, utc_text(utcnow()), int(queue_id)),
+            )
+        return True
 
     def _aggregate_rows(self, rows) -> dict:
         items = {}

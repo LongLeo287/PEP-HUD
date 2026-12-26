@@ -1374,6 +1374,22 @@
       "value": "Redacted diagnostics copied to clipboard.",
       "origin": "app_ui"
     },
+    "diagnostics_export": {
+      "value": "Export Diagnostics ZIP",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Export Local Diagnostics Bundle",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Save a redacted local diagnostics ZIP (strips UIDs, player names, local paths, tokens, and never includes raw frames or databases)? Nothing is sent over the network.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Exported redacted local diagnostics bundle: {name}",
+      "origin": "app_ui"
+    },
     "diag_app_label": {
       "value": "App & Edition",
       "origin": "app_ui"
