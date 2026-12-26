@@ -578,16 +578,22 @@ def _has_guest_subline_strokes(crop_image, line1_norm_box: tuple[float, float, f
     return trans_rows >= min_rows and active_cols >= min_cols
 
 
-def _roi_variants(frame, rect, *, actor=False, single=False, banner=False):
+def _iter_roi_variants(frame, rect, *, actor=False, single=False, banner=False):
+    """Yield preprocessing variants lazily so early-exit reads avoid unused PIL work."""
     from PIL import Image, ImageOps
     crop = _ocr_crop(frame, rect)
     width, height = crop.size
     gray = crop.convert("L")
     low, high = gray.getextrema()
     if high - low < 8:
-        return {}
+        return
+    yield "crop", crop
     if single:
-        return {"crop": crop}
+        return
+    if banner:
+        clean = _clean_banner_canvas(crop)
+        if clean is not None:
+            yield "clean", clean
     # The lower-left current-fish label is small at the owner's 2560x1600
     # client size. A bounded 3x Lanczos pass gives the detector enough glyph
     # pixels without allowing arbitrary ROI dimensions to allocate unbounded
@@ -598,17 +604,19 @@ def _roi_variants(frame, rect, *, actor=False, single=False, banner=False):
         # actor can never be voted away by more expensive OCR variants.
         scale = min(scale, max(1.25, 88 / height))
     scaled = crop.resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.Resampling.LANCZOS)
+    yield "upscale", scaled
     if actor:
-        return {"crop": crop, "upscale": scaled}
+        return
     contrast = ImageOps.autocontrast(scaled.convert("L"), cutoff=1)
+    yield "contrast", contrast
     # A threshold centered on the stretched gray levels also keeps white
     # lettering on a dark panel available as a separate OCR pass.
     threshold = contrast.point(lambda shade: 255 if shade >= 160 else 0)
-    if banner:
-        clean = _clean_banner_canvas(crop)
-        if clean is not None:
-            return {"crop": crop, "clean": clean, "upscale": scaled, "contrast": contrast, "threshold": threshold}
-    return {"crop": crop, "upscale": scaled, "contrast": contrast, "threshold": threshold}
+    yield "threshold", threshold
+
+
+def _roi_variants(frame, rect, *, actor=False, single=False, banner=False):
+    return dict(_iter_roi_variants(frame, rect, actor=actor, single=single, banner=banner))
 
 
 def _select_text(readings):
@@ -644,15 +652,15 @@ class _RoiOcrProvider:
     def read(self, frame: CaptureFrame, vision: VisionResult) -> OcrResult:
         return self._read(frame, vision)
 
-    def read_banner(self, frame, vision, resolve, *, primary_only=False):
+    def read_banner(self, frame, vision, resolve, *, primary_only=False, max_variants: int | None = None):
         """Retry plausible banner labels using only their own OCR evidence."""
-        return self._read(frame, vision, resolve, primary_only=primary_only)
+        return self._read(frame, vision, resolve, primary_only=primary_only, max_variants=max_variants)
 
     def read_diagnostic(self, frame, vision):
         """Bound auxiliary HUD/ownerless reads to one detector pass."""
         return self._read(frame, vision, primary_only=True)
 
-    def _read(self, frame, vision, resolve=None, *, primary_only=False):
+    def _read(self, frame, vision, resolve=None, *, primary_only=False, max_variants: int | None = None):
         texts, scores, candidates, groups = {}, {}, {}, {}
         details = [self.diagnostic]
         for name, rect in vision.regions.items():
@@ -683,17 +691,12 @@ class _RoiOcrProvider:
                         texts[name], scores[name] = entry[1:3]
                     details.append(f"{name} ROI={rect} identical-pixels")
                     continue
-            variants = _roi_variants(frame, rect, actor=name == "ownership_anchor" and isinstance(self, OnnxOcrProvider),
-                                     single=primary_only, banner=check is not None and isinstance(self, OnnxOcrProvider))
-            if not variants:
-                if name == "catch_name":
-                    self._last_read_banner_upper_half = False
-                    self._last_read_banner_left_x_ratio = None
-                    self._last_read_banner_has_line2 = False
-                    self._last_read_banner_box_geometry_checked = False
-                    self._last_read_banner_subline_ink = False
-                details.append(f"{name} ROI={rect} blank")
-                continue
+            variant_stream = _iter_roi_variants(
+                frame, rect,
+                actor=name == "ownership_anchor" and isinstance(self, OnnxOcrProvider),
+                single=primary_only,
+                banner=check is not None and isinstance(self, OnnxOcrProvider),
+            )
             readings = {}
             line2_texts: dict[str, set[str]] = {}
             upper_half_seen = False
@@ -701,8 +704,18 @@ class _RoiOcrProvider:
             has_line2_seen = False
             box_geometry_checked = False
             subline_ink_seen = False
-            raw_crop_image = variants.get("crop")
-            for variant, image in variants.items():
+            raw_crop_image = None
+            has_any_variant = False
+            crop_resolved_for_subline = False
+            for variant, image in variant_stream:
+                has_any_variant = True
+                if variant == "crop" and raw_crop_image is None:
+                    raw_crop_image = image
+                # When 'crop' already matched the catalog item and we only need
+                # 'upscale' to verify a suspected dim Line-2 guest name, skip
+                # 'clean' because _clean_banner_canvas strips dim Line-2 pixels.
+                if variant == "clean" and crop_resolved_for_subline:
+                    continue
                 if hasattr(self, "_last_banner_subline_suspect"):
                     self._last_banner_subline_suspect = False
                 if hasattr(self, "_last_banner_upper_half"):
@@ -718,7 +731,11 @@ class _RoiOcrProvider:
                 if hasattr(self, "_last_banner_line1_norm_box"):
                     self._last_banner_line1_norm_box = None
                 if check is not None and hasattr(self, "_read_banner_lines"):
-                    readings[variant] = self._read_banner_lines(image, check)
+                    self._current_banner_variant = variant
+                    try:
+                        readings[variant] = self._read_banner_lines(image, check)
+                    finally:
+                        self._current_banner_variant = None
                 else:
                     readings[variant] = self._read_lines(image)
                 if getattr(self, "_last_banner_upper_half", False):
@@ -749,6 +766,9 @@ class _RoiOcrProvider:
                     # Line 1 sits in the upper half (guest 2-line layout) and
                     # a dimmer Line 2 player name may only appear on upscale.
                     latest = [(t, s) for t, s in readings[variant] if (s or 0) >= .5]
+                    if (variant == "crop" and len(latest) == 1 and subline_suspect
+                            and any(s >= .85 and check(t) for t, s in latest)):
+                        crop_resolved_for_subline = True
                     if (not (variant in ("crop", "clean") and len(latest) == 1 and subline_suspect)
                             and any(s >= (.85 if len(latest) == 1 else .92) and check(t) for t, s in latest)):
                         break
@@ -774,6 +794,17 @@ class _RoiOcrProvider:
                             break
                     if not any(readings.values()) and (check is not None or rect[3] >= 160 or image.convert("L").getextrema()[1] < 140):
                         break
+                if max_variants is not None and len(readings) >= max_variants:
+                    break
+            if not has_any_variant:
+                if name == "catch_name":
+                    self._last_read_banner_upper_half = False
+                    self._last_read_banner_left_x_ratio = None
+                    self._last_read_banner_has_line2 = False
+                    self._last_read_banner_box_geometry_checked = False
+                    self._last_read_banner_subline_ink = False
+                details.append(f"{name} ROI={rect} blank")
+                continue
             text, confidence, agreeing = _select_text(readings)
             # For banner crops, preserve dimmer Line-2 guest sub-lines strictly
             # below Line 1 down to 0.30 confidence so a fading/low-contrast
@@ -1127,9 +1158,13 @@ class OnnxOcrProvider(_RoiOcrProvider):
         horizontal Line-1 joining/disambiguation and NEVER become guest actor
         ownership vetoes.
         """
-        fast_hits = self._try_fast_rec_banner(image, resolve)
-        if fast_hits is not None:
-            return fast_hits
+        # Only run rec-only fast-path on the native 'crop' variant; fallback
+        # variants ('clean', 'upscale', 'contrast', 'threshold') are already
+        # compensating for a native-crop miss and must not burn extra rec runs.
+        if getattr(self, "_current_banner_variant", "crop") == "crop":
+            fast_hits = self._try_fast_rec_banner(image, resolve)
+            if fast_hits is not None:
+                return fast_hits
         detect_image = image
         # Safe far-right dead-margin trim on real ONNX instances (preserves full
         # vertical height for Line-2 guest names and left x0/x1 coordinates).

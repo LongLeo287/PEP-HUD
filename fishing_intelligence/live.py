@@ -4759,6 +4759,7 @@ class LiveCatchPanelAdapter:
         *,
         stop_after_local: bool = False,
         gameplay_hud_verified: bool | None = None,
+        backlog_pressure: bool = False,
     ) -> tuple[CatchPanelFrame, ...]:
         """Observe every visible result row in one frame.
 
@@ -4801,6 +4802,7 @@ class LiveCatchPanelAdapter:
                     frame,
                     panel_rois=(roi,),
                     gameplay_hud_verified=gameplay_hud_verified,
+                    backlog_pressure=backlog_pressure,
                 )
                 if panel.result_presence == "uncertain":
                     uncertain.append(panel)
@@ -5287,6 +5289,7 @@ class LiveCatchPanelAdapter:
         *,
         panel_rois: Iterable[RegionOfInterest] | None = None,
         gameplay_hud_verified: bool | None = None,
+        backlog_pressure: bool = False,
     ) -> CatchPanelFrame:
         candidates = []
         shaped_rois = []
@@ -5507,10 +5510,21 @@ class LiveCatchPanelAdapter:
                 if (ribbon and identity_resolver and callable(getattr(type(self.ocr), "read_banner", None))):
                     # Only the banner's own pixels and catalog match may
                     # determine the crop and OCR budget. Actor lookup is later.
-                    result = self.ocr.read_banner(
-                        frame, vision, lambda label: identity_resolver(name_from_line(label) or label),
-                        primary_only=sliding_edge and self.overlay_sampling and not self.activity_action_roi,
-                    )
+                    live_banner_mode = self.overlay_sampling and not self.activity_action_roi
+                    primary_budget = (sliding_edge or backlog_pressure) and live_banner_mode
+                    if (isinstance(self.ocr, OnnxOcrProvider)
+                            and type(self.ocr).read_banner is OnnxOcrProvider.read_banner
+                            and live_banner_mode):
+                        result = self.ocr.read_banner(
+                            frame, vision, lambda label: identity_resolver(name_from_line(label) or label),
+                            primary_only=primary_budget,
+                            max_variants=1 if backlog_pressure else 3,
+                        )
+                    else:
+                        result = self.ocr.read_banner(
+                            frame, vision, lambda label: identity_resolver(name_from_line(label) or label),
+                            primary_only=primary_budget,
+                        )
                 elif (roi.name == "catch_result_top_right" and self.overlay_sampling
                       and isinstance(self.ocr, OnnxOcrProvider) and not self.activity_action_roi):
                     result = self.ocr.read_diagnostic(frame, vision)

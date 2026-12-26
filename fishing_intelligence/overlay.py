@@ -7672,6 +7672,7 @@ class DesktopOverlay:
         # WGC drains a bounded batch in capture order. Presence changes and
         # stamina pairs are stateful, so even the OCR pass must stay ordered.
         panels = []
+        backlog_pressure = False
         if in_post_menu_grace:
             if getattr(self, "_gather_queue", None) is not None:
                 self._gather_queue.reset()
@@ -7684,12 +7685,28 @@ class DesktopOverlay:
             from .live import LiveCatchPanelAdapter as _LiveAdapter
             supports_hud_flag = isinstance(self.catch_panel_adapter, _LiveAdapter)
             verified_hud = True if (gameplay_gate is not None and gate_open) else None
+            pending_reward_backlog = bool(getattr(capture, "has_pending_reward", False))
             for candidate in replay:
                 if getattr(self, "_discard", False) or self._scene_expired(frame):
                     return observation, (), None
+                cand_mono = getattr(candidate, "captured_monotonic", None)
+                cand_lag = (
+                    max(0.0, float(self._clock()) - float(cand_mono))
+                    if cand_mono is not None
+                    else 0.0
+                )
+                cand_backlog = bool(
+                    cand_lag >= 0.35 or (pending_reward_backlog and cand_lag >= 0.20)
+                )
+                if cand_backlog:
+                    backlog_pressure = True
                 if callable(observe_many):
                     batch = tuple(
-                        observe_many(candidate, gameplay_hud_verified=verified_hud)
+                        observe_many(
+                            candidate,
+                            gameplay_hud_verified=verified_hud,
+                            backlog_pressure=cand_backlog,
+                        )
                         if supports_hud_flag
                         else observe_many(candidate)
                     )
@@ -7714,7 +7731,8 @@ class DesktopOverlay:
             self._reset_vision_evidence()
             return observation, (), None
         if isinstance(hud_metrics_adapter, GameplayHudMetricsAdapter):
-            self._hud_metrics = hud_metrics_adapter.observe_batch(replay, reward=result_mode)
+            hud_frames = replay[-1:] if (result_mode and backlog_pressure) else replay
+            self._hud_metrics = hud_metrics_adapter.observe_batch(hud_frames, reward=result_mode)
         farm_adapter = getattr(hud_metrics_adapter, "farm", None)
         farm_visible = gate_open and bool(
             farm_adapter is not None
