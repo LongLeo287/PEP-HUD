@@ -6316,6 +6316,22 @@ class DesktopOverlay:
                 )
                 self._place_card(layout, act_render)
 
+    _GATHER_COUNT_KEYS = frozenset({
+        "flower_harvest", "fruit_harvest", "crop_harvest",
+        "gather_flower", "gather_fruit", "gather_crop",
+        "gather_wood", "gather_sap", "gather_ore",
+        "gather_shell", "gather_coral", "gather_coral_branch",
+        "gather_mushroom", "gather_weed",
+    })
+
+    _GATHER_CATEGORY_ALIASES = {
+        "flower_harvest": "flower",
+        "fruit_harvest": "fruit",
+        "crop_harvest": "crop",
+        "coral_branch": "coral",
+        "gather_coral_branch": "coral",
+    }
+
     def _effective_show_gather_row(
         self,
         status_cfg: OverlaySettings | None,
@@ -6339,14 +6355,24 @@ class DesktopOverlay:
         enabled_map = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
         snap: tuple[tuple[str, int], ...] | None = None
         if gather_counts is not None:
-            pairs: list[tuple[str, int]] = []
+            totals_by_cat: dict[str, int] = {}
             for raw_k, raw_v in sorted(gather_counts.items()):
-                norm_k = str(raw_k).removeprefix("gather_")
+                raw_key = str(raw_k)
+                stripped = raw_key.removeprefix("gather_")
+                norm_k = self._GATHER_CATEGORY_ALIASES.get(
+                    raw_key,
+                    self._GATHER_CATEGORY_ALIASES.get(stripped, stripped),
+                )
                 if isinstance(enabled_map, Mapping) and enabled_map.get(norm_k, True) is False:
                     continue
                 if isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool):
-                    pairs.append((norm_k, int(raw_v)))
-            snap = tuple(pairs)
+                    val = int(raw_v)
+                elif isinstance(raw_v, str) and raw_v.strip().isdigit():
+                    val = int(raw_v.strip())
+                else:
+                    continue
+                totals_by_cat[norm_k] = totals_by_cat.get(norm_k, 0) + val
+            snap = tuple(sorted(totals_by_cat.items()))
         if auto_hide_s <= 0:
             self._row3_auto_hidden = False
             self._row3_auto_hide_active_val = 0
@@ -6431,6 +6457,27 @@ class DesktopOverlay:
             merged.update(dict(getattr(sections, "gather_counts", {}) or {}))
         return merged
 
+    @classmethod
+    def _view_gather_counts(cls, view: OverlayViewModel | None) -> Mapping[str, Any] | None:
+        if view is None:
+            return None
+        sections = getattr(view, "status_sections", None)
+        if sections is not None:
+            section_counts = getattr(sections, "gather_counts", None)
+            if isinstance(section_counts, Mapping):
+                return section_counts
+        direct_counts = getattr(view, "gather_counts", None)
+        if isinstance(direct_counts, Mapping):
+            return direct_counts
+        activity_counts = getattr(view, "activity_counts", None)
+        if isinstance(activity_counts, Mapping):
+            return {
+                key: value
+                for key, value in activity_counts.items()
+                if key in cls._GATHER_COUNT_KEYS
+            }
+        return None
+
     def _render_status_model(self, layout: OverlayLayout, view: OverlayViewModel) -> OverlayRender:
         status_cfg = getattr(self, "status_settings", None)
         clock_fn = getattr(self, "_clock", None)
@@ -6442,7 +6489,7 @@ class DesktopOverlay:
         )
         show_gather = self._effective_show_gather_row(
             status_cfg,
-            gather_counts=getattr(view, "gather_counts", None),
+            gather_counts=self._view_gather_counts(view),
             now_mono=now_mono,
         )
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
@@ -9264,7 +9311,7 @@ class DesktopOverlay:
         prev_r3_hidden = bool(getattr(self, "_row3_auto_hidden", False))
         self._effective_show_gather_row(
             getattr(self, "status_settings", None),
-            gather_counts=getattr(last[1], "gather_counts", None),
+            gather_counts=self._view_gather_counts(last[1]),
             now_mono=now_mono,
         )
         r3_hidden_flipped = bool(getattr(self, "_row3_auto_hidden", False)) != prev_r3_hidden
