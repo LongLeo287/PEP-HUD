@@ -822,16 +822,22 @@ class OrderFormDialog:
 
     def show(self) -> None:
         try:
-            self.window.update_idletasks()
-            dw = max(560, self.window.winfo_reqwidth() + 14)
-            dh = max(470, self.window.winfo_reqheight() + 14)
-            px = self._parent.winfo_rootx() + max(0, (self._parent.winfo_width() - dw) // 2)
-            py = self._parent.winfo_rooty() + max(0, (self._parent.winfo_height() - dh) // 2)
-            self.window.geometry(f"{dw}x{dh}+{px}+{py}")
+            from .manager_window import _center_geometry_over_parent, _redraw_win32_window_tree
+
+            dw, dh, px, py = _center_geometry_over_parent(
+                self.window,
+                self._parent,
+                560,
+                470,
+                pad_w=14,
+                pad_h=14,
+            )
+            self.window.geometry(f"{dw}x{dh}{px:+d}{py:+d}")
             self._apply_window_chrome()
             self.window.deiconify()
             self.window.update_idletasks()
             self._apply_window_chrome()
+            _redraw_win32_window_tree(self.window)
             self.window.lift()
             self.window.focus_force()
             self.window.grab_set()

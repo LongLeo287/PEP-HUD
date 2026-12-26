@@ -593,16 +593,22 @@ class OnboardingWizardDialog:
 
     def _center(self, parent) -> None:
         try:
-            self.dialog.update_idletasks()
-            w = max(480, int(self.dialog.winfo_reqwidth()))
-            h = max(320, int(self.dialog.winfo_reqheight()))
-            sw = int(self.dialog.winfo_screenwidth())
-            sh = int(self.dialog.winfo_screenheight())
-            x = max(0, (sw - w) // 2)
-            y = max(0, (sh - h) // 2)
-            self.dialog.geometry(f"{w}x{h}+{x}+{y}")
+            from .manager_window import _center_geometry_over_parent
+
+            w, h, x, y = _center_geometry_over_parent(self.dialog, parent, 480, 320)
+            self.dialog.geometry(f"{w}x{h}{x:+d}{y:+d}")
         except Exception:
-            pass
+            try:
+                self.dialog.update_idletasks()
+                w = max(480, int(self.dialog.winfo_reqwidth()))
+                h = max(320, int(self.dialog.winfo_reqheight()))
+                sw = int(self.dialog.winfo_screenwidth())
+                sh = int(self.dialog.winfo_screenheight())
+                x = max(0, (sw - w) // 2)
+                y = max(0, (sh - h) // 2)
+                self.dialog.geometry(f"{w}x{h}{x:+d}{y:+d}")
+            except Exception:
+                pass
 
     def _on_language_selected(self) -> None:
         info = self._lang_display_to_info.get(self._lang_var.get())

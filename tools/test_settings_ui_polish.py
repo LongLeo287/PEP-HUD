@@ -203,6 +203,104 @@ class TestManagerWindowSettingsScrollAndRestore(unittest.TestCase):
                 app.exit_application(stop_running_overlay=False)
                 self.assertEqual(app._restore_repaint_jobs, [])
 
+    def test_donate_dialog_centered_no_flash_chrome_qr_refs_and_missing_fallback(self) -> None:
+        self._require_tk()
+        from unittest.mock import patch
+        import fishing_intelligence.manager_window as mw
+        from fishing_intelligence.manager_window import (
+            PepHudManagerWindow,
+            _center_geometry_over_parent,
+            _monitor_work_area_for_window,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            app = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                app.window.lower()
+                app.root.update()
+                dlg = app.open_donate_dialog()
+                dlg.lower()
+                dlg.update()
+
+                # 1) Title convention & centered geometry inside monitor work area (never (0, 0))
+                self.assertEqual(dlg.title(), "PEP HUD")
+                wa_l, wa_t, wa_r, wa_b = _monitor_work_area_for_window(app.window)
+                geom = dlg.geometry()
+                self.assertNotIn("+0+0", geom)
+                gx, gy = dlg.winfo_x(), dlg.winfo_y()
+                gw, gh = dlg.winfo_width(), dlg.winfo_height()
+                self.assertGreaterEqual(gx, wa_l)
+                self.assertGreaterEqual(gy, wa_t)
+                self.assertLessEqual(gx + gw, wa_r + 24)
+                self.assertLessEqual(gy + gh, wa_b + 60)
+
+                # 2) Both QR PhotoImage refs stay alive on app & dialog with expected dimensions
+                self.assertEqual(len(app._donate_qr_photos), 2)
+                self.assertEqual(len(getattr(dlg, "_donate_qr_photos", [])), 2)
+                for ph in dlg._donate_qr_photos:
+                    self.assertGreaterEqual(ph.width(), 200)
+                    self.assertGreaterEqual(ph.height(), 200)
+
+                # 3) Win32 chrome stripped min/max boxes & bound Logo A1 HICONs
+                if os.name == "nt":
+                    import ctypes
+                    from fishing_intelligence.manager_window import (
+                        _GWL_STYLE,
+                        _WS_MAXIMIZEBOX,
+                        _WS_MINIMIZEBOX,
+                        _resolve_win32_frame_hwnd,
+                    )
+
+                    hwnd = _resolve_win32_frame_hwnd(dlg)
+                    self.assertGreater(hwnd, 0)
+                    style = int(ctypes.WinDLL("user32", use_last_error=True).GetWindowLongW(hwnd, _GWL_STYLE))
+                    self.assertEqual(style & _WS_MAXIMIZEBOX, 0)
+                    self.assertEqual(style & _WS_MINIMIZEBOX, 0)
+                    self.assertTrue(getattr(dlg, "_win32_hicons", None))
+
+                # 4) Negative-coordinate secondary monitor clamping works cleanly
+                with patch.object(mw, "_monitor_work_area_for_window", return_value=(-1920, 0, 0, 1040)):
+                    dw, dh, nx, ny = _center_geometry_over_parent(dlg, None, 540, 410)
+                    self.assertGreaterEqual(nx, -1912)
+                    self.assertLessEqual(nx + dw, -8)
+                    self.assertGreaterEqual(ny, 8)
+                    self.assertLessEqual(ny + dh, 1032)
+
+                app._close_donate_dialog()
+                self.assertEqual(len(app._donate_qr_photos), 0)
+
+                # 5) Missing QR assets degrade gracefully with explicit readable text (never empty boxes)
+                with patch.object(mw, "resolve_donate_qr", return_value=None):
+                    dlg_missing = app.open_donate_dialog()
+                    dlg_missing.lower()
+                    dlg_missing.update()
+                    self.assertEqual(len(app._donate_qr_photos), 0)
+                    texts: list[str] = []
+
+                    def _collect_labels(w):
+                        for ch in w.winfo_children():
+                            if ch.winfo_class() == "Label":
+                                texts.append(str(ch.cget("text")))
+                            _collect_labels(ch)
+
+                    _collect_labels(dlg_missing)
+                    self.assertTrue(
+                        any("GitHub #support" in txt for txt in texts),
+                        f"Expected honest fallback message when QR missing, got: {texts}",
+                    )
+                    app._close_donate_dialog()
+            finally:
+                app.exit_application(stop_running_overlay=False)
+
 
 if __name__ == "__main__":
     unittest.main()

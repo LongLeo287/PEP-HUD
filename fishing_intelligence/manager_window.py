@@ -1883,6 +1883,78 @@ def _primary_monitor_work_area(window) -> tuple[int, int, int, int]:
     return (0, 0, sw, max(540, sh - 44))
 
 
+def _monitor_work_area_for_window(window) -> tuple[int, int, int, int]:
+    """Return ``(left, top, right, bottom)`` work area for the monitor hosting ``window``.
+
+    Multi-monitor and negative-coordinate safe via Win32 ``MonitorFromWindow`` /
+    ``GetMonitorInfoW``; falls back cleanly to ``_primary_monitor_work_area``.
+    """
+    if sys.platform == "win32" and window is not None:
+        try:
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            hwnd = _resolve_win32_frame_hwnd(window, user32)
+            if hwnd > 0:
+                class _MONITORINFO(ctypes.Structure):
+                    _fields_ = [
+                        ("cbSize", wintypes.DWORD),
+                        ("rcMonitor", wintypes.RECT),
+                        ("rcWork", wintypes.RECT),
+                        ("dwFlags", wintypes.DWORD),
+                    ]
+
+                user32.MonitorFromWindow.argtypes = (wintypes.HWND, wintypes.DWORD)
+                user32.MonitorFromWindow.restype = wintypes.HANDLE
+                user32.GetMonitorInfoW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_MONITORINFO))
+                user32.GetMonitorInfoW.restype = wintypes.BOOL
+                hmon = user32.MonitorFromWindow(wintypes.HWND(hwnd), 2)  # MONITOR_DEFAULTTONEAREST
+                if hmon:
+                    info = _MONITORINFO()
+                    info.cbSize = ctypes.sizeof(_MONITORINFO)
+                    if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+                        rc = info.rcWork
+                        wa_w = int(rc.right - rc.left)
+                        wa_h = int(rc.bottom - rc.top)
+                        if wa_w >= 480 and wa_h >= 360:
+                            return (int(rc.left), int(rc.top), int(rc.right), int(rc.bottom))
+        except Exception:
+            pass
+    return _primary_monitor_work_area(window)
+
+
+def _center_geometry_over_parent(
+    dialog,
+    parent,
+    min_width: int,
+    min_height: int,
+    *,
+    pad_w: int = 0,
+    pad_h: int = 0,
+) -> tuple[int, int, int, int]:
+    """Compute ``(w, h, x, y)`` centered over ``parent`` and clamped to its monitor work area."""
+    dialog.update_idletasks()
+    wa_l, wa_t, wa_r, wa_b = _monitor_work_area_for_window(parent if parent is not None else dialog)
+    max_w = max(280, (wa_r - wa_l) - 24)
+    max_h = max(220, (wa_b - wa_t) - 24)
+    dw = min(max_w, max(int(min_width), int(dialog.winfo_reqwidth()) + int(pad_w)))
+    dh = min(max_h, max(int(min_height), int(dialog.winfo_reqheight()) + int(pad_h)))
+    cx = wa_l + (wa_r - wa_l - dw) // 2
+    cy = wa_t + (wa_b - wa_t - dh) // 2
+    if parent is not None:
+        try:
+            if parent.winfo_exists() and parent.state() != "withdrawn":
+                pw = int(parent.winfo_width())
+                ph = int(parent.winfo_height())
+                if pw > 1 and ph > 1:
+                    cx = int(parent.winfo_rootx()) + (pw - dw) // 2
+                    cy = int(parent.winfo_rooty()) + (ph - dh) // 2
+        except Exception:
+            pass
+    margin = 8
+    x = max(wa_l + margin, min(cx, wa_r - dw - margin))
+    y = max(wa_t + margin, min(cy, wa_b - dh - margin))
+    return (dw, dh, x, y)
+
+
 def _create_icon_photo(
     master,
     icon_key: str,
@@ -2041,6 +2113,10 @@ def _build_ui_primitives(tk_mod):
                     self._bg_canvas, 1, 1, w - 1, h - 1, self._radius,
                     fill=fill, outline=p.card_border, width=1.0,
                 )
+            try:
+                tk_mod.Misc.lower(self._bg_canvas)
+            except Exception:
+                pass
 
     class CozyCapsuleButton(tk_mod.Canvas):
         """Rounded HoYoPlay capsule button with zero white-box hover glare."""
@@ -9258,6 +9334,88 @@ class PepHudManagerWindow:
             self._status_bar_var.set(str(exc))
             return False
 
+    def _apply_dialog_chrome_and_icons(self, dlg, *, hide_minmax: bool = True) -> None:
+        """Apply Logo A1 icons, dark espresso DWM caption/border, and dialog chrome."""
+        p = self._palette
+        _apply_win32_dialog_chrome(dlg, hide_minmax=hide_minmax)
+        _apply_win32_dark_titlebar(
+            dlg,
+            p.is_dark,
+            p.window_border,
+            caption_hex=p.header_bg,
+            text_hex=p.fg,
+        )
+        ico = self._branding_ico or resolve_branding_icon(self._asset_root)
+        logo = self._branding_logo or resolve_branding_logo(self._asset_root)
+        old_handles = list(getattr(dlg, "_win32_hicons", ()) or ())
+        h_big, h_small, icon_photo = _apply_win32_window_icons(dlg, ico, logo)
+        new_handles = [h for h in (h_big, h_small) if h]
+        dlg._win32_hicons = new_handles
+        if icon_photo is not None:
+            dlg._window_icon_photo = icon_photo
+        if old_handles:
+            _destroy_win32_hicons(old_handles)
+        if not getattr(dlg, "_win32_hicon_cleanup_bound", False):
+            dlg._win32_hicon_cleanup_bound = True
+
+            def _cleanup_hicons(event=None, _d=dlg):
+                if event is not None and getattr(event, "widget", None) is not _d:
+                    return
+                handles = list(getattr(_d, "_win32_hicons", ()) or ())
+                _d._win32_hicons = []
+                if handles:
+                    _destroy_win32_hicons(handles)
+
+            try:
+                dlg.bind("<Destroy>", _cleanup_hicons, add="+")
+            except Exception:
+                pass
+
+    def _present_modal_dialog(
+        self,
+        dlg,
+        *,
+        min_width: int,
+        min_height: int,
+        pad_w: int = 0,
+        pad_h: int = 0,
+        hide_minmax: bool = True,
+        modal: bool = False,
+    ) -> tuple[int, int, int, int]:
+        """Position, style, and map a withdrawn Toplevel cleanly with zero white flash or jump."""
+        dw, dh, wx, wy = _center_geometry_over_parent(
+            dlg,
+            self.window,
+            min_width,
+            min_height,
+            pad_w=pad_w,
+            pad_h=pad_h,
+        )
+        try:
+            dlg.geometry(f"{dw}x{dh}{wx:+d}{wy:+d}")
+        except Exception:
+            dlg.geometry(f"{dw}x{dh}")
+        self._apply_dialog_chrome_and_icons(dlg, hide_minmax=hide_minmax)
+        try:
+            dlg.update_idletasks()
+            dlg.deiconify()
+            dlg.update_idletasks()
+            self._apply_dialog_chrome_and_icons(dlg, hide_minmax=hide_minmax)
+            _redraw_win32_window_tree(dlg)
+            dlg.lift()
+            if modal:
+                try:
+                    dlg.grab_set()
+                except Exception:
+                    pass
+            try:
+                dlg.focus_force()
+            except Exception:
+                pass
+        except Exception:
+            pass
+        return (dw, dh, wx, wy)
+
     def _close_donate_dialog(self) -> None:
         dlg = getattr(self, "_donate_dialog", None)
         self._donate_dialog = None
@@ -9276,17 +9434,18 @@ class PepHudManagerWindow:
         self._close_donate_dialog()
 
         dlg = tk.Toplevel(self.window)
+        dlg.withdraw()
         self._donate_dialog = dlg
-        dlg.title(self._t("settings.donate_title"))
+        dlg._donate_qr_photos = []
+        dlg.title("PEP HUD")
         dlg.configure(bg=p.window_bg)
-        dlg.transient(self.window)
+        try:
+            if self.window.state() != "withdrawn":
+                dlg.transient(self.window)
+        except Exception:
+            pass
         dlg.resizable(False, False)
         dlg.protocol("WM_DELETE_WINDOW", self._close_donate_dialog)
-        if sys.platform == "win32" and self._branding_ico is not None and self._branding_ico.is_file():
-            try:
-                dlg.iconbitmap(str(self._branding_ico))
-            except Exception:
-                pass
 
         outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
         outer.pack(fill="both", expand=True, padx=18, pady=16)
@@ -9317,6 +9476,11 @@ class PepHudManagerWindow:
 
         self._donate_qr_photos.clear()
         qr_target_w, qr_target_h = 216, 243
+        missing_qr_hint = (
+            "Không tìm thấy ảnh QR.\nVui lòng mở GitHub #support bên dưới."
+            if str(getattr(self, "_language", "vi")).startswith("vi")
+            else "QR image not available.\nPlease open GitHub #support below."
+        )
         for col_i, (provider, title_key) in enumerate((
             ("mbbank", "settings.donate_qr_mbbank"),
             ("momo", "settings.donate_qr_momo"),
@@ -9331,14 +9495,15 @@ class PepHudManagerWindow:
                 font=(p.font_family, 10, "bold"),
             ).pack(pady=(0, 8))
 
-            qr_path = resolve_donate_qr(provider, self._asset_root)
+            qr_path = resolve_donate_qr(provider, self._asset_root) or resolve_donate_qr(provider, None)
             photo = None
             if qr_path is not None and qr_path.is_file() and pil_available():
                 try:
                     from PIL import Image, ImageTk
 
+                    resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
                     with Image.open(qr_path) as raw_qr:
-                        fitted = raw_qr.convert("RGB").resize((qr_target_w, qr_target_h), Image.Resampling.LANCZOS)
+                        fitted = raw_qr.convert("RGB").resize((qr_target_w, qr_target_h), resample)
                         photo = ImageTk.PhotoImage(fitted, master=dlg)
                 except Exception:
                     photo = None
@@ -9346,15 +9511,20 @@ class PepHudManagerWindow:
             frame_white.pack()
             if photo is not None:
                 self._donate_qr_photos.append(photo)
-                tk.Label(frame_white, image=photo, bg="#FFFFFF", bd=0).pack(padx=4, pady=4)
+                dlg._donate_qr_photos.append(photo)
+                qr_lbl = tk.Label(frame_white, image=photo, bg="#FFFFFF", bd=0)
+                qr_lbl._photo = photo
+                qr_lbl.pack(padx=4, pady=4)
             else:
                 tk.Label(
                     frame_white,
-                    text=self._t(title_key),
+                    text=f"{self._t(title_key)}\n\n{missing_qr_hint}",
                     bg="#FFFFFF",
                     fg="#2F2319",
                     width=24,
                     height=12,
+                    wraplength=196,
+                    justify="center",
                     font=(p.font_family, 9),
                 ).pack(padx=8, pady=8)
 
@@ -9388,17 +9558,13 @@ class PepHudManagerWindow:
         close_btn.pack(side="right")
 
         dlg.bind("<Escape>", lambda _e: self._close_donate_dialog())
-        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
-        dlg.update_idletasks()
-        dw, dh = max(540, dlg.winfo_reqwidth()), max(410, dlg.winfo_reqheight())
-        try:
-            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
-            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
-            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
-        except Exception:
-            dlg.geometry(f"{dw}x{dh}")
-        dlg.deiconify()
-        dlg.lift()
+        self._present_modal_dialog(
+            dlg,
+            min_width=540,
+            min_height=410,
+            hide_minmax=True,
+            modal=False,
+        )
         return dlg
 
     # ------------------------------------------------------------------
@@ -9913,17 +10079,13 @@ class PepHudManagerWindow:
         _sync_auth_ui()
         _refresh_preview()
         dlg.bind("<Escape>", lambda _e: self._close_report_issue_dialog())
-        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
-        dlg.update_idletasks()
-        dw, dh = max(650, dlg.winfo_reqwidth()), max(600, dlg.winfo_reqheight())
-        try:
-            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
-            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
-            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
-        except Exception:
-            dlg.geometry(f"{dw}x{dh}")
-        dlg.deiconify()
-        dlg.lift()
+        self._present_modal_dialog(
+            dlg,
+            min_width=650,
+            min_height=600,
+            hide_minmax=False,
+            modal=False,
+        )
         return dlg
 
     def _sync_update_status_visibility(self) -> None:
@@ -12251,22 +12413,15 @@ class PepHudManagerWindow:
         install_btn.pack(side="right")
 
         dlg.bind("<Escape>", lambda _e: self.defer_staged_update())
-        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
-        dlg.update_idletasks()
-        dw = max(510, dlg.winfo_reqwidth() + 12)
-        dh = max(250, dlg.winfo_reqheight() + 8)
-        try:
-            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
-            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
-            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
-        except Exception:
-            dlg.geometry(f"{dw}x{dh}")
-        dlg.deiconify()
-        dlg.lift()
-        try:
-            dlg.grab_set()
-        except Exception:
-            pass
+        self._present_modal_dialog(
+            dlg,
+            min_width=510,
+            min_height=250,
+            pad_w=12,
+            pad_h=8,
+            hide_minmax=True,
+            modal=True,
+        )
         return dlg
 
     def defer_staged_update(self) -> None:
@@ -13023,22 +13178,15 @@ class PepHudManagerWindow:
         )
         tray_btn.pack(side="right")
         dlg.bind("<Escape>", lambda _e: self._close_close_confirm_dialog())
-        _apply_win32_dark_titlebar(dlg, p.is_dark, p.window_border, caption_hex=p.header_bg)
-        dlg.update_idletasks()
-        dw = max(500, dlg.winfo_reqwidth() + 12)
-        dh = max(220, dlg.winfo_reqheight() + 8)
-        try:
-            wx = self.window.winfo_rootx() + max(0, (self.window.winfo_width() - dw) // 2)
-            wy = self.window.winfo_rooty() + max(0, (self.window.winfo_height() - dh) // 2)
-            dlg.geometry(f"{dw}x{dh}+{wx}+{wy}")
-        except Exception:
-            dlg.geometry(f"{dw}x{dh}")
-        dlg.deiconify()
-        dlg.lift()
-        try:
-            dlg.grab_set()
-        except Exception:
-            pass
+        self._present_modal_dialog(
+            dlg,
+            min_width=500,
+            min_height=220,
+            pad_w=12,
+            pad_h=8,
+            hide_minmax=True,
+            modal=True,
+        )
 
     def show_window(self) -> None:
         self._hidden_to_tray = False
