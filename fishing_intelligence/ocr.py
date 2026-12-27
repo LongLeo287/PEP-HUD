@@ -732,10 +732,12 @@ class _RoiOcrProvider:
                     self._last_banner_line1_norm_box = None
                 if check is not None and hasattr(self, "_read_banner_lines"):
                     self._current_banner_variant = variant
+                    self._current_banner_single_pass = bool(max_variants == 1)
                     try:
                         readings[variant] = self._read_banner_lines(image, check)
                     finally:
                         self._current_banner_variant = None
+                        self._current_banner_single_pass = False
                 else:
                     readings[variant] = self._read_lines(image)
                 if getattr(self, "_last_banner_upper_half", False):
@@ -1136,9 +1138,21 @@ class OnnxOcrProvider(_RoiOcrProvider):
             return None
         label = " ".join(str(txts[0]).split())
         score = float(scores[0])
-        if not label or not (0.92 <= score <= 1.0):
+        if not label:
             return None
-        if not resolve(label):
+        single_pass = bool(getattr(self, "_current_banner_single_pass", False))
+        resolved = bool(resolve(label))
+        # Fast-rec already verified single centered 1-line geometry and zero
+        # Line-2 guest subline strokes; accept >= 0.85 exact catalog matches
+        # immediately (avoiding a redundant 85ms DBNet det+rec pass). Under
+        # backlog_pressure (single_pass=True), also return clean single-line
+        # non-catalog reads (>= 0.85, len>=4) so downstream icon rescue can run
+        # without paying for a second DBNet pass on the same crop.
+        if resolved and (0.85 <= score <= 1.0):
+            pass
+        elif single_pass and (0.85 <= score <= 1.0) and len(label) >= 4:
+            pass
+        else:
             return None
         self._last_banner_box_geometry_checked = True
         self._last_banner_has_line2 = False
@@ -1296,7 +1310,7 @@ class OnnxOcrProvider(_RoiOcrProvider):
                                 {s[6] for s in spans_ge50},
                             )
                             break
-                        if not any(resolve(w) for w in words):
+                        if not any(resolve(w) for w in words) and not getattr(self, "_current_banner_single_pass", False):
                             raw_spans = [(s[0], s[1], s[2], s[3], s[6]) for s in spans_ge50]
                             merged = self._read_split_line(image, raw_spans, joined, resolve)
                             if merged:

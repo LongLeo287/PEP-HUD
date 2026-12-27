@@ -4361,6 +4361,7 @@ class DesktopOverlay:
         self._accepted_slot_epochs: dict[str, tuple[int | None, str, float]] = {}
         self._recent_accepted_ring: deque[tuple[str, int | None, float, str | None, str, int | None]] = deque(maxlen=32)
         self._last_sample_backlog_pressure: bool = False
+        self._last_backlog_hud_obs_at: float = -999.0
         self._menu_closed_pending_grace = False
         self._post_menu_banner_grace_until = 0.0
         self._post_menu_grace_logged = False
@@ -9176,12 +9177,43 @@ class DesktopOverlay:
             supports_hud_flag = isinstance(self.catch_panel_adapter, _LiveAdapter)
             verified_hud = True if (gameplay_gate is not None and gate_open) else None
             pending_reward_backlog = bool(getattr(capture, "has_pending_reward", False))
-            for candidate in replay:
+            now_batch_start = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+            oldest_mono = getattr(replay[0], "captured_monotonic", None) if replay else None
+            batch_lag = max(0.0, now_batch_start - float(oldest_mono)) if oldest_mono is not None else 0.0
+            batch_backlog = bool(
+                batch_lag >= 0.35
+                or (pending_reward_backlog and batch_lag >= 0.20)
+                or len(replay) >= 4
+            )
+            adapter_rois = getattr(self.catch_panel_adapter, "rois", ()) if supports_hud_flag else ()
+            active_replay, decimated_n = self._decimate_replay_batch(
+                replay,
+                adapter_rois,
+                backlog_pressure=batch_backlog,
+                max_kept=6,
+            )
+            if decimated_n > 0 and hasattr(self.catch_panel_adapter, "_diag_batch_frames_decimated"):
+                self.catch_panel_adapter._diag_batch_frames_decimated += decimated_n
+            tick_deadline = now_batch_start + 0.45
+            for r_idx, candidate in enumerate(active_replay):
                 if getattr(self, "_discard", False) or self._scene_expired(frame):
                     return observation, (), None
+                now_cand = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+                # Hard per-tick latency ceiling under backlog: if OCR has already
+                # spent >= 0.45s on this batch and older intermediate frames
+                # remain, skip directly to the newest frame so backlog never spirals.
+                if (
+                    batch_backlog
+                    and r_idx > 0
+                    and r_idx < len(active_replay) - 1
+                    and now_cand >= tick_deadline
+                ):
+                    if hasattr(self.catch_panel_adapter, "_diag_batch_frames_decimated"):
+                        self.catch_panel_adapter._diag_batch_frames_decimated += 1
+                    continue
                 cand_mono = getattr(candidate, "captured_monotonic", None)
                 cand_lag = (
-                    max(0.0, float(self._clock()) - float(cand_mono))
+                    max(0.0, now_cand - float(cand_mono))
                     if cand_mono is not None
                     else 0.0
                 )
@@ -9232,8 +9264,16 @@ class DesktopOverlay:
             self._reset_vision_evidence()
             return observation, (), None
         if isinstance(hud_metrics_adapter, GameplayHudMetricsAdapter):
-            hud_frames = replay[-1:] if (result_mode and backlog_pressure) else replay
-            self._hud_metrics = hud_metrics_adapter.observe_batch(hud_frames, reward=result_mode)
+            # Intermediate replayed frames NEVER run stamina/HUD OCR; run strictly
+            # on the newest frame (replay[-1:]) and throttle under active backlog!
+            now_hud = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+            last_hud = float(getattr(self, "_last_backlog_hud_obs_at", -999.0))
+            run_hud = (not (result_mode and backlog_pressure)) or ((now_hud - last_hud) >= 0.50)
+            if run_hud:
+                if backlog_pressure:
+                    self._last_backlog_hud_obs_at = now_hud
+                hud_frames = replay[-1:] if (backlog_pressure or len(replay) > 1) else replay
+                self._hud_metrics = hud_metrics_adapter.observe_batch(hud_frames, reward=result_mode)
         farm_adapter = getattr(hud_metrics_adapter, "farm", None)
         farm_visible = gate_open and bool(
             farm_adapter is not None
@@ -9303,6 +9343,103 @@ class DesktopOverlay:
         elif self.current_fish_adapter:
             hud = self.current_fish_adapter.observe(frame)
         return observation, panels, hud
+
+    @staticmethod
+    def _decimate_replay_batch(
+        replay: Sequence[CaptureFrame],
+        rois: Sequence[RegionOfInterest] = (),
+        *,
+        backlog_pressure: bool = False,
+        max_kept: int = 6,
+    ) -> tuple[list[CaptureFrame], int]:
+        """Collapse visually unchanged intermediate frames in a multi-frame replay batch (<1ms).
+
+        Always preserves ``replay[0]``, every frame where any banner slot visibly
+        changes (arrival, departure, vertical shift, or horizontal settlement),
+        and ``replay[-1]``. Under ``backlog_pressure``, caps the kept count to
+        ``max_kept`` (preserving ``kept[0]`` and the newest changed frames) so a
+        sustained burst can never spiral into multi-second latency.
+        """
+        frames = list(replay)
+        n = len(frames)
+        if n <= 2:
+            return frames, 0
+        banner_rois = tuple(
+            r for r in rois
+            if getattr(r, "name", "").startswith(("activity_banner_row_", "catch_result_lower_left"))
+        )
+        if not banner_rois:
+            if backlog_pressure and n > max_kept:
+                kept = [frames[0], *frames[-(max_kept - 1):]]
+                return kept, n - len(kept)
+            return frames, 0
+        try:
+            import numpy as np
+            from .live import _bgr, _ribbon_row_rect
+        except Exception:
+            return frames, 0
+
+        def _sig(fr: CaptureFrame):
+            if fr.payload is None or fr.pixel_format != "BGRA32":
+                return None
+            out = []
+            for r in banner_rois:
+                rect = r.for_frame(fr)
+                nrect = _ribbon_row_rect(fr, rect, "name")
+                if nrect[2] < 8 or nrect[3] < 8:
+                    out.append((False, 0, 0, 0.0, None))
+                    continue
+                bgr = _bgr(fr, nrect)[::4, ::4, :]
+                b = bgr[:, :, 0]
+                g = bgr[:, :, 1]
+                rd = bgr[:, :, 2]
+                cmax = np.maximum(np.maximum(b, g), rd)
+                cmin = np.minimum(np.minimum(b, g), rd)
+                mask = (cmax >= 185) & ((cmax - cmin) <= 55)
+                cnt = int(np.count_nonzero(mask))
+                if cnt < 4:
+                    out.append((False, 0, 0, 0.0, None))
+                else:
+                    ys = np.flatnonzero(mask.any(axis=1))
+                    xs = np.flatnonzero(mask.any(axis=0))
+                    out.append((True, cnt, int(xs[-1]), float(ys.mean()), mask))
+            return tuple(out)
+
+        def _changed(prev_sig, cur_sig) -> bool:
+            if prev_sig is None or cur_sig is None or len(prev_sig) != len(cur_sig):
+                return True
+            for p_slot, c_slot in zip(prev_sig, cur_sig):
+                p_pres, p_cnt, p_xm, p_yc, p_mask = p_slot
+                c_pres, c_cnt, c_xm, c_yc, c_mask = c_slot
+                if p_pres != c_pres:
+                    return True
+                if not p_pres:
+                    continue
+                if abs(c_cnt - p_cnt) > max(4, int(0.12 * max(p_cnt, 1))):
+                    return True
+                if abs(c_xm - p_xm) >= 3 or abs(c_yc - p_yc) >= 1.2:
+                    return True
+                if p_mask is not None and c_mask is not None and p_mask.shape == c_mask.shape:
+                    union = int(np.count_nonzero(p_mask | c_mask))
+                    if union > 0:
+                        inter = int(np.count_nonzero(p_mask & c_mask))
+                        if (inter / union) < 0.82:
+                            return True
+            return False
+
+        kept: list[CaptureFrame] = [frames[0]]
+        last_sig = _sig(frames[0])
+        for fr in frames[1:-1]:
+            cur_sig = _sig(fr)
+            if _changed(last_sig, cur_sig):
+                kept.append(fr)
+                last_sig = cur_sig
+        if frames[-1] is not kept[-1]:
+            kept.append(frames[-1])
+        if backlog_pressure and len(kept) > max(2, int(max_kept)):
+            lim = max(2, int(max_kept))
+            kept = [kept[0], *kept[-(lim - 1):]]
+        return kept, max(0, n - len(kept))
 
     def _reset_capture(self):
         # A foreground transition invalidates capture caches, not accepted events.
@@ -11859,7 +11996,7 @@ def run_overlay(
           OverlayHistory(history_file) as history, ExitStack() as startup):
         capture = WindowsWindowCaptureProvider(
             title_contains=title, window_handle=hwnd, frame_namespace=uuid4().hex,
-            foreground_only=True, frame_ring_size=48, diagnostic_ring_size=2,
+            foreground_only=True, frame_ring_size=24, diagnostic_ring_size=2,
         )
         startup.callback(capture.close)
         gameta_refresh = None

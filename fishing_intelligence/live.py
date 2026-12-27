@@ -4750,10 +4750,12 @@ class LiveCatchPanelAdapter:
         self._diag_deferred_enqueued = 0
         self._diag_deferred_promotions = 0
         self._diag_backlog_pressure_hits = 0
+        self._diag_batch_frames_decimated = 0
         self._diag_visual_slot_shifts = 0
         self._diag_owner_reject_reasons: dict[str, int] = {}
         self._diag_silent_ribbon_drop_reasons: dict[str, int] = {}
         self._diag_silent_drop_last_log: float = 0.0
+        self._slot_slide_defer_counts: dict[str, int] = {}
         self._last_frame_dims: tuple[int, int, tuple[int, int, int, int] | None] | None = None
         self._icon_pool_registered = False
         self._staged_deferred_crops: list[DeferredBannerCrop] = []
@@ -4772,6 +4774,7 @@ class LiveCatchPanelAdapter:
             "deferred_enqueued": self._diag_deferred_enqueued,
             "deferred_promotions": self._diag_deferred_promotions,
             "backlog_pressure_hits": self._diag_backlog_pressure_hits,
+            "batch_frames_decimated": self._diag_batch_frames_decimated,
             "visual_slot_shifts": self._diag_visual_slot_shifts,
             "owner_reject_reasons": dict(self._diag_owner_reject_reasons),
             "silent_ribbon_drop_reasons": dict(self._diag_silent_ribbon_drop_reasons),
@@ -5002,6 +5005,7 @@ class LiveCatchPanelAdapter:
         vowel_repaired: bool = False,
         icon_verified: bool = False,
         has_line2_actor: bool = False,
+        backlog_pressure: bool = False,
     ) -> tuple[PanelOwnership, str | None]:
         """An explicit veto wins over every positive signal, including a local row label."""
         owner, evidence = self.ownership, self.ownership_evidence
@@ -5088,6 +5092,17 @@ class LiveCatchPanelAdapter:
             )
         elif (ribbon and (not secondary or gather_row or single_line_local_eligible) and not action
               and self._primary_actor and owner == PanelOwnership.UNKNOWN and resolver is None):
+            # Under backlog_pressure, a verified single-line local ribbon (zero
+            # Line-2 actor, zero subline/upper-half/compact guest layout, verified
+            # gameplay HUD) is already strictly local — skip center-screen
+            # ownership_anchor ONNX OCR so bright flowers/scenery behind the
+            # avatar never burn +1-2 wasted DBNet+Rec calls/frame.
+            if backlog_pressure and single_line_local_eligible:
+                kind = "gather" if gather_row else "fauna"
+                return (
+                    PanelOwnership.LOCAL_PLAYER,
+                    f"single-line local {kind} ribbon on gameplay HUD in ROI {rect}",
+                )
             primary_owner, primary_evidence = self._cached_primary_actor(frame, rect)
             if primary_owner == PanelOwnership.UNKNOWN and single_line_local_eligible:
                 # Solo islands / occluded avatars omit the overhead nameplate, and
@@ -5749,17 +5764,13 @@ class LiveCatchPanelAdapter:
                 # letters precede the x=96 icon margin. Keep the OCR crop
                 # inside this same reward row without clipping Line 1 or Line 2.
                 gx, gy, _, gh = _ribbon_row_rect(frame, rect, "glyphs")
-                leading = (rect[0], gy, (gx - rect[0]) // 2, gh)
-                if leading[2] and _has_text(frame, leading):
-                    regions["catch_name"] = rect
-                    # A prefix outside the viewport cannot be recovered by
-                    # increasing contrast. Read the entire visible row now,
-                    # then give the next uncropped frame its normal budget.
-                    sliding_edge = _has_text(frame, (rect[0], gy, max(1, leading[2] // 2), gh))
-                    # Strict extreme-left viewport border check (x < 12.5% of glyph
-                    # margin, strictly left of settled circular icon discs at x>=14%).
-                    import numpy as np
-                    edge_w = max(4, round((gx - rect[0]) * 0.125))
+                # Strict extreme-left viewport border check (x < 12.5% of glyph
+                # margin, strictly left of settled circular icon discs at x>=14%):
+                # detect left-clipped mid-slide glyph strokes directly without
+                # depending on the wider leading-zone _has_text() gate.
+                import numpy as np
+                edge_w = max(4, round((gx - rect[0]) * 0.125))
+                if edge_w >= 4 and gh >= 8:
                     edge_bgr = _bgr(frame, (rect[0], gy, edge_w, gh))
                     eb, eg, er = edge_bgr.transpose(2, 0, 1)
                     e_light = (eb >= 175) & (eg >= 175) & (er >= 175)
@@ -5767,6 +5778,13 @@ class LiveCatchPanelAdapter:
                     if int(e_light.sum()) >= 12 and int(e_dark.sum()) >= 12:
                         e_trans = (e_light[:, 1:] & e_dark[:, :-1]) | (e_light[:, :-1] & e_dark[:, 1:])
                         true_left_edge_slide = int(np.count_nonzero(e_trans.sum(axis=1) >= 2)) >= 4
+                leading = (rect[0], gy, (gx - rect[0]) // 2, gh)
+                if true_left_edge_slide or (leading[2] and _has_text(frame, leading)):
+                    regions["catch_name"] = rect
+                    # A prefix outside the viewport cannot be recovered by
+                    # increasing contrast. Read the entire visible row now,
+                    # then give the next uncropped frame its normal budget.
+                    sliding_edge = true_left_edge_slide or _has_text(frame, (rect[0], gy, max(1, leading[2] // 2), gh))
                 elif gx > rect[0] + 4:
                     # Guest 2-line banners (e.g. "Cua Đá Dẹt / Choco") have a
                     # compact left icon (~x=0..46), a clean gap (~x=48..66), and
@@ -5833,6 +5851,19 @@ class LiveCatchPanelAdapter:
                     if prev_sig is not None and prev_sig[1] is not None:
                         if not self.icon_matcher.visual_same_icon(prev_sig[1], live_icon_vec):
                             slot_pulse_armed = True
+                # Cheap pre-OCR left-edge slide-in gate (<0.1ms): when bright
+                # white glyph strokes are still clipped against the extreme left
+                # viewport border (true_left_edge_slide), defer for up to 2
+                # consecutive frames (~100-200ms) BEFORE paying ~83ms for ONNX
+                # OCR on partial fragments like 'Tây Cam' / 'Hoàng'.
+                if self.overlay_sampling and true_left_edge_slide:
+                    defer_n = self._slot_slide_defer_counts.get(roi.name, 0)
+                    if defer_n < 2:
+                        self._slot_slide_defer_counts[roi.name] = defer_n + 1
+                        self._diag_settle_waits += 1
+                        continue
+                else:
+                    self._slot_slide_defer_counts.pop(roi.name, None)
                 # Slot Settlement / Sharpness Gate: hold off OCR and event
                 # publication on mid-slide, mid-scroll, or mid-fade frames so
                 # blurred/partial glyphs never pollute Activity Overlay or Status Bar.
@@ -6241,6 +6272,7 @@ class LiveCatchPanelAdapter:
                 vowel_repaired=vowel_repaired,
                 icon_verified=icon_verified,
                 has_line2_actor=has_line2_actor,
+                backlog_pressure=backlog_pressure,
             )
             # Sticky foreign-banner continuity: once a visible ribbon row has
             # been proven to belong to a guest/foreign player (explicit Line-2
@@ -6400,6 +6432,8 @@ class LiveCatchPanelAdapter:
 
         if not candidates:
             for roi in active_rois:
+                if roi.name not in self._frame_stationary_slots:
+                    self._slot_slide_defer_counts.pop(roi.name, None)
                 cache_entry = self._slot_ocr_cache.get(roi.name)
                 cached_this_frame = bool(
                     cache_entry is not None
