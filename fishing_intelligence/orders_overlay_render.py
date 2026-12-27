@@ -950,12 +950,6 @@ def _draw_orders_milestone_bar(
         stage_hex = order_progress_stage_color(cnt_val, tgt_val, is_dark, completed=done_flag)
         fill_col = parse_hex_color(stage_hex, 255)
         sdraw.rectangle((0, 0, max(0, fx2 - 1), bar_h - 1), fill=fill_col)
-        if with_sheen and fx2 > max(bar_r + 2, 6):
-            sheen_h = max(1, bar_h // 3)
-            sdraw.rectangle(
-                (0, 1, max(0, fx2 - 1), min(bar_h - 2, 1 + sheen_h)),
-                fill=(255, 255, 255, 52 if is_dark else 38),
-            )
 
     # Crisp 2-3px high-contrast milestone divider gaps cutting across track & fill
     major_ticks, _minor_ticks = order_progress_milestones(tgt_val, include_minor=False)
