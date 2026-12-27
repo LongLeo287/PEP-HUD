@@ -861,7 +861,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Hides HUD from OBS and masks UIDs.",
+      "value": "Sembunyikan PEP HUD dari OBS/rekaman dan samarkan UID.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1663,6 +1663,30 @@
     "folder_not_writable": {
       "value": "Directory is not writable: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Efek animasi",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Aktifkan transisi HUD halus (250ms); matikan untuk tampil/sembunyi instan.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Asisten baca-saja ringan untuk Petit Planet · Sumber terbuka",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · Edisi {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Beranda Proyek",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Catatan Rilis",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1704,6 +1728,10 @@
     },
     "check_updates": {
       "value": "Check for Updates",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD telah diperkecil ke baki sistem",
       "origin": "app_ui"
     }
   },
@@ -2472,6 +2500,16 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Konfirmasi",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Batal",
       "origin": "app_ui"
     }
   }

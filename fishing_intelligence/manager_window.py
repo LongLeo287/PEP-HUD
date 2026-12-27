@@ -3091,6 +3091,7 @@ def _build_ui_primitives(tk_mod):
             self._parent_bg = parent_bg
             self._hovered = False
             self._focused = False
+            self._disabled = False
             self._bg_photo = None
             self._photo_cache: dict[tuple[int, int, str, str, str], Any] = {}
             self._box_w, self._box_h = 104, 40
@@ -3507,6 +3508,8 @@ def _build_ui_primitives(tk_mod):
             self._disabled = False
             self._open = False
             self._popup = None
+            self._closed_at_mono: float = 0.0
+            self._suppress_next_release: bool = False
             self._bg_photo = None
             self._last_size: tuple[int, int] = (0, 0)
             self._pil_redraw_job: str | None = None
@@ -3517,6 +3520,7 @@ def _build_ui_primitives(tk_mod):
             )
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonPress-1>", self._on_trigger_press)
             self.bind("<ButtonRelease-1>", self._toggle_popup)
             self.bind("<FocusIn>", lambda _e: self._set_focus(True))
             self.bind("<FocusOut>", lambda _e: self._set_focus(False))
@@ -3736,8 +3740,11 @@ def _build_ui_primitives(tk_mod):
 
         def _close_popup(self, *, redraw: bool = True) -> None:
             pop = self._popup
+            was_open = pop is not None or self._open
             self._popup = None
             self._open = False
+            if was_open:
+                self._closed_at_mono = time.monotonic()
             if pop is not None:
                 try:
                     pop.destroy()
@@ -3745,6 +3752,17 @@ def _build_ui_primitives(tk_mod):
                     pass
             if redraw:
                 self._safe_redraw()
+
+        def _on_trigger_press(self, _e=None) -> None:
+            if getattr(self, "_disabled", False):
+                self._suppress_next_release = False
+                return
+            if self._popup is not None or (time.monotonic() - float(getattr(self, "_closed_at_mono", 0.0))) < 0.22:
+                self._suppress_next_release = True
+                if self._popup is not None:
+                    self._close_popup()
+            else:
+                self._suppress_next_release = False
 
         def _choose(self, value: str) -> None:
             changed = str(self._var.get()) != str(value)
@@ -3800,6 +3818,10 @@ def _build_ui_primitives(tk_mod):
         def _toggle_popup(self, _e=None) -> None:
             if getattr(self, "_disabled", False):
                 return
+            if _e is not None and getattr(self, "_suppress_next_release", False):
+                self._suppress_next_release = False
+                return
+            self._suppress_next_release = False
             if self._popup is not None:
                 self._close_popup()
                 return
@@ -5169,6 +5191,9 @@ class PepHudManagerWindow:
 
         # Observable state vars
         self._status_bar_var = tk.StringVar(value="")
+        self._status_bar_clear_job: str | None = None
+        self._status_bar_var.trace_add("write", self._on_status_bar_text_written)
+        self._tk_exc_dedup: dict[tuple[str, str, str], float] = {}
         self._game_pill_var = tk.StringVar(value="")
         self._overlay_pill_var = tk.StringVar(value="")
         self._active_uid_var = tk.StringVar(value="")
@@ -5199,10 +5224,10 @@ class PepHudManagerWindow:
         self._theme_var = tk.StringVar(value=self.theme)
         self._opacity_var = tk.DoubleVar(value=round(self.overlay_settings.opacity * 100))
         self._opacity_label_var = tk.StringVar(value=f"{round(self.overlay_settings.opacity * 100)}%")
-        self._exclude_capture_var = tk.BooleanVar(
-            value=bool(getattr(self.overlay_settings, "exclude_from_capture", True)),
-        )
         self._streamer_mode_var = tk.BooleanVar(
+            value=bool(getattr(self.overlay_settings, "streamer_mode", False)),
+        )
+        self._exclude_capture_var = tk.BooleanVar(
             value=bool(getattr(self.overlay_settings, "streamer_mode", False)),
         )
         self._hist_selected_uid: str | None = None
@@ -5227,6 +5252,7 @@ class PepHudManagerWindow:
         self._hud_transition_ms: int = normalize_hud_transition_ms(
             getattr(self.status_settings, "hud_transition_ms", DEFAULT_HUD_TRANSITION_MS),
         )
+        self._hud_motion_enabled_var = tk.BooleanVar(value=bool(self._hud_transition_ms > 0))
         self._row1_compact_var = tk.BooleanVar(
             value=bool(getattr(self.status_settings, "row1_compact", False)),
         )
@@ -5419,7 +5445,7 @@ class PepHudManagerWindow:
             self.tray.start()
 
         if start_minimized and self.close_to_tray:
-            self.hide_to_tray()
+            self.hide_to_tray(notify=False)
 
         self._schedule_poll()
         self._schedule_ui_queue_pump()
@@ -5449,6 +5475,233 @@ class PepHudManagerWindow:
             self._window_icon_photo = photo
         if old_handles:
             _destroy_win32_hicons(old_handles)
+        self._apply_manager_display_affinity()
+
+    def _apply_manager_display_affinity(self, target_widget=None) -> bool:
+        """Apply Win32 ``SetWindowDisplayAffinity`` strictly from ``streamer_mode``.
+
+        When Streamer Mode is OFF (default), explicitly sets ``WDA_NONE (0x0)``
+        so OBS, livestreams, and screenshots capture PEP HUD normally.
+        When Streamer Mode is ON, applies ``WDA_EXCLUDEFROMCAPTURE (0x11)``.
+        """
+        if sys.platform != "win32":
+            return False
+        w = target_widget if target_widget is not None else getattr(self, "window", None)
+        if w is None:
+            return False
+        try:
+            if not w.winfo_exists():
+                return False
+            w.update_idletasks()
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            hwnd = 0
+            try:
+                frame_str = w.wm_frame()
+                if frame_str:
+                    hwnd = int(frame_str, 0)
+            except Exception:
+                hwnd = 0
+            if not hwnd:
+                child = int(w.winfo_id())
+                user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+                user32.GetAncestor.restype = wintypes.HWND
+                hwnd = int(user32.GetAncestor(wintypes.HWND(child), 2) or child)
+            if hwnd <= 0:
+                return False
+            exclude = self._is_streamer_mode()
+            affinity = 0x00000011 if exclude else 0x00000000
+            fn = getattr(user32, "SetWindowDisplayAffinity", None)
+            if fn is None:
+                return False
+            fn.argtypes = (wintypes.HWND, wintypes.DWORD)
+            fn.restype = wintypes.BOOL
+            return bool(fn(wintypes.HWND(hwnd), wintypes.DWORD(affinity)))
+        except Exception:
+            return False
+
+    def _on_status_bar_text_written(self, *_args) -> None:
+        """Auto-clear transient footer feedback messages after 3.5s so stale text never sticks."""
+        job = getattr(self, "_status_bar_clear_job", None)
+        if job is not None:
+            self._status_bar_clear_job = None
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+        if getattr(self, "_closed", False):
+            return
+        try:
+            text = str(self._status_bar_var.get() or "").strip()
+        except Exception:
+            return
+        if not text:
+            return
+        try:
+            self._status_bar_clear_job = self.root.after(3500, self._clear_transient_status_bar)
+        except Exception:
+            self._status_bar_clear_job = None
+
+    def _clear_transient_status_bar(self) -> None:
+        self._status_bar_clear_job = None
+        if getattr(self, "_closed", False):
+            return
+        try:
+            self._status_bar_var.set("")
+        except Exception:
+            pass
+
+    def _show_cozy_confirm(
+        self,
+        title: str,
+        body: str,
+        *,
+        confirm_text: str | None = None,
+        cancel_text: str | None = None,
+        danger: bool = False,
+        wait: bool = True,
+    ) -> bool | Any:
+        """Themed Dark/Light PEP HUD modal confirmation dialog (replaces native white messagebox)."""
+        tk = self._tk
+        p = self._palette
+        dlg = tk.Toplevel(self.window)
+        dlg.withdraw()
+        dlg.title(t("app.name", self.language))
+        dlg.configure(bg=p.window_bg)
+        dlg.resizable(False, False)
+        dlg.transient(self.window)
+        self._apply_dialog_chrome_and_icons(dlg, hide_minmax=True)
+        self._apply_manager_display_affinity(dlg)
+
+        result = {"ok": False}
+
+        def _finish(val: bool) -> None:
+            result["ok"] = bool(val)
+            try:
+                dlg.grab_release()
+            except Exception:
+                pass
+            try:
+                if dlg.winfo_exists():
+                    dlg.destroy()
+            except Exception:
+                pass
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=18, pady=16)
+
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=18, pady=16)
+        card.pack(fill="both", expand=True)
+
+        hdr = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x", pady=(0, 10))
+        logo_photo = None
+        if self._branding_logo is not None and pil_available():
+            try:
+                from PIL import Image, ImageTk
+
+                with Image.open(self._branding_logo) as raw_img:
+                    im = raw_img.convert("RGBA").resize((28, 28), Image.Resampling.LANCZOS)
+                    logo_photo = ImageTk.PhotoImage(im, master=dlg)
+            except Exception:
+                logo_photo = None
+        if logo_photo is not None:
+            ico_lbl = tk.Label(hdr, image=logo_photo, bg=p.card_bg, bd=0, highlightthickness=0)
+            ico_lbl._photo = logo_photo
+            ico_lbl.pack(side="left", padx=(0, 10))
+        tk.Label(
+            hdr,
+            text=str(title or t("app.name", self.language)),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+            anchor="w",
+            justify="left",
+            wraplength=340,
+        ).pack(side="left", fill="x", expand=True)
+
+        tk.Label(
+            card.body,
+            text=str(body or ""),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+            anchor="w",
+            justify="left",
+            wraplength=390,
+        ).pack(fill="x", pady=(0, 16))
+
+        btn_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        btn_row.pack(fill="x")
+
+        ok_label = confirm_text or self._t("dialog.confirm")
+        cancel_label = cancel_text or self._t("dialog.cancel")
+
+        confirm_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=ok_label,
+            command=lambda: _finish(True),
+            palette=p,
+            variant="danger" if danger else "primary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=104,
+            padx=16,
+            font_size=9,
+            bold=True,
+        )
+        confirm_btn.pack(side="right", padx=(8, 0))
+
+        cancel_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=cancel_label,
+            command=lambda: _finish(False),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=92,
+            padx=14,
+            font_size=9,
+        )
+        cancel_btn.pack(side="right")
+
+        dlg.protocol("WM_DELETE_WINDOW", lambda: _finish(False))
+        dlg.bind("<Escape>", lambda _e: _finish(False))
+        dlg.bind("<Return>", lambda _e: _finish(True))
+
+        dlg._confirm_btn = confirm_btn
+        dlg._cancel_btn = cancel_btn
+        dlg._result_box = result
+        dlg._finish = _finish
+        self._active_confirm_dialog = dlg
+
+        dlg.update_idletasks()
+        dw = max(420, int(dlg.winfo_reqwidth()))
+        dh = max(172, int(dlg.winfo_reqheight()))
+        try:
+            wx = int(self.window.winfo_rootx())
+            wy = int(self.window.winfo_rooty())
+            ww = int(self.window.winfo_width())
+            wh = int(self.window.winfo_height())
+            px = wx + max(0, (ww - dw) // 2)
+            py = wy + max(0, (wh - dh) // 2)
+        except Exception:
+            px, py = 200, 200
+        dlg.geometry(f"{dw}x{dh}+{px}+{py}")
+        if not wait:
+            return dlg
+        dlg.deiconify()
+        try:
+            dlg.grab_set()
+            dlg.focus_force()
+        except Exception:
+            pass
+        try:
+            self.window.wait_window(dlg)
+        except Exception:
+            pass
+        self._active_confirm_dialog = None
+        return bool(result["ok"])
 
     def _fit_initial_window_geometry(self) -> None:
         """Ensure initial window height fits every card comfortably inside the monitor work area."""
@@ -5913,6 +6166,57 @@ class PepHudManagerWindow:
             except Exception:
                 pass
 
+    def _attach_hover_tooltip(self, widget, text: str) -> None:
+        """Attach a crisp themed hover tooltip to compact icon buttons (e.g. Refresh ↻)."""
+        tip_box: dict[str, Any] = {"win": None}
+
+        def _hide(_e=None) -> None:
+            w = tip_box.get("win")
+            tip_box["win"] = None
+            if w is not None:
+                try:
+                    if w.winfo_exists():
+                        w.destroy()
+                except Exception:
+                    pass
+
+        def _show(_e=None) -> None:
+            _hide()
+            if getattr(self, "_closed", False) or not text:
+                return
+            try:
+                if not widget.winfo_exists():
+                    return
+                p = self._palette
+                tip = self._tk.Toplevel(self.window)
+                tip.withdraw()
+                tip.overrideredirect(True)
+                tip.attributes("-topmost", True)
+                tip.configure(bg=p.card_border)
+                lbl = self._tk.Label(
+                    tip,
+                    text=text,
+                    bg=p.popup_bg,
+                    fg=p.fg,
+                    font=(p.font_family, 8),
+                    padx=8,
+                    pady=4,
+                )
+                lbl.pack(padx=1, pady=1)
+                tip.update_idletasks()
+                rx = int(widget.winfo_rootx()) + max(0, (int(widget.winfo_width()) - int(tip.winfo_reqwidth())) // 2)
+                ry = int(widget.winfo_rooty()) + int(widget.winfo_height()) + 6
+                tip.geometry(f"+{rx}+{ry}")
+                tip.deiconify()
+                tip_box["win"] = tip
+            except Exception:
+                _hide()
+
+        widget.bind("<Enter>", _show, add="+")
+        widget.bind("<Leave>", _hide, add="+")
+        widget.bind("<ButtonPress-1>", _hide, add="+")
+        widget.bind("<Destroy>", _hide, add="+")
+
     def _set_main_nav_hover(self, index: int, entering: bool) -> None:
         if entering:
             self._show_main_nav_tooltip(index)
@@ -5985,15 +6289,20 @@ class PepHudManagerWindow:
 
         refresh_btn = self._ui["CozyCapsuleButton"](
             live_right,
-            text=self._t("profiles.refresh"),
+            text="↻",
             command=self.refresh_profiles,
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
             height=32,
-            min_width=88,
+            min_width=34,
+            padx=8,
+            font_size=12,
+            bold=True,
         )
         refresh_btn.pack(side="left", padx=(0, 8))
+        self._attach_hover_tooltip(refresh_btn, self._t("profiles.refresh"))
+        self.profiles_refresh_btn = refresh_btn
         self._themed_controls.append(refresh_btn)
 
         rescan_btn = self._ui["CozyCapsuleButton"](
@@ -6289,26 +6598,50 @@ class PepHudManagerWindow:
 
         hist_refresh = self._ui["CozyCapsuleButton"](
             filters,
-            text=self._t("history.refresh"),
+            text="↻",
             command=self.refresh_history,
             palette=p,
             variant="secondary",
             parent_bg=p.window_bg,
             height=32,
-            min_width=88,
+            min_width=34,
+            padx=8,
+            font_size=12,
+            bold=True,
         )
         hist_refresh.pack(side="right")
+        self._attach_hover_tooltip(hist_refresh, self._t("history.refresh"))
+        self.history_refresh_btn = hist_refresh
         self._themed_controls.append(hist_refresh)
 
+        # Resizable vertical splitter between Sessions table (top) and Session Detail (bottom) (Item #16)
+        hist_paned = tk.PanedWindow(
+            root,
+            orient="vertical",
+            bg=p.window_bg,
+            bd=0,
+            sashwidth=8,
+            sashpad=2,
+            sashrelief="flat",
+            showhandle=False,
+            opaqueresize=True,
+            sashcursor="sb_v_double_arrow",
+        )
+        hist_paned.pack(side="top", fill="both", expand=True)
+        self._history_splitter = hist_paned
+
+        top_pane = tk.Frame(hist_paned, bg=p.window_bg, bd=0, highlightthickness=0)
+        bot_pane = tk.Frame(hist_paned, bg=p.window_bg, bd=0, highlightthickness=0)
+
         # Card 1: Sessions Table (responsive minwidths so narrow & stretched widths never overflow)
-        sess_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=12, pady=9)
-        sess_card.pack(side="top", fill="x", pady=(0, 10))
+        sess_card = self._ui["RoundedCard"](top_pane, palette=p, parent_bg=p.window_bg, padx=12, pady=9)
+        sess_card.pack(fill="both", expand=True, pady=(0, 2))
         self._themed_cards.append(sess_card)
 
         sess_wrap = tk.Frame(sess_card.body, bg=p.tree_bg, bd=0, highlightthickness=0)
         sess_wrap.pack(fill="both", expand=True)
         cols = ("time", "duration", "stamina", "coins", "fauna", "gather")
-        self.history_tree = ttk.Treeview(sess_wrap, columns=cols, show="headings", height=3, style="PEP.Treeview")
+        self.history_tree = ttk.Treeview(sess_wrap, columns=cols, show="headings", height=4, style="PEP.Treeview")
         col_specs = (
             ("time", 214, 155, "w", True),
             ("duration", 132, 114, "center", False),
@@ -6328,9 +6661,12 @@ class PepHudManagerWindow:
         self._scrollbar_targets[h_scroll] = self.history_tree
 
         # Card 2: Redesigned Selected Session Detail (KPI Strip + Filter/Sort Bar + Localized Table)
-        detail_card = self._ui["RoundedCard"](root, palette=p, parent_bg=p.window_bg, padx=12, pady=10)
-        detail_card.pack(side="top", fill="both", expand=True)
+        detail_card = self._ui["RoundedCard"](bot_pane, palette=p, parent_bg=p.window_bg, padx=12, pady=10)
+        detail_card.pack(fill="both", expand=True, pady=(2, 0))
         self._themed_cards.append(detail_card)
+
+        hist_paned.add(top_pane, minsize=128, height=168, stretch="first")
+        hist_paned.add(bot_pane, minsize=220, stretch="always")
 
         det_hdr = tk.Frame(detail_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         det_hdr.pack(fill="x", pady=(0, 6))
@@ -6467,7 +6803,7 @@ class PepHudManagerWindow:
     def _confirm_orders_action(self, title: str, body: str) -> bool:
         if self._orders_confirm_fn is not None:
             return bool(self._orders_confirm_fn(title, body))
-        return bool(self._messagebox.askyesno(title, body, parent=self.window))
+        return bool(self._show_cozy_confirm(title, body, danger=True))
 
     def _build_orders_tab(self) -> None:
         tk = self._tk
@@ -8860,18 +9196,25 @@ class PepHudManagerWindow:
             pady=10,
         )
 
-        # Right panel host with its own scroll surface. This keeps long Settings
-        # sections usable at 100/125/150% DPI without changing panel logic.
+        # Right panel host with a pinned top strip (for sticky inner tabs such as
+        # Giao diện & HUD's 3-tab bar) above its independent scroll surface.
         ttk = self._ttk
         right_view = tk.Frame(split, bg=p.window_bg, bd=0, highlightthickness=0)
         right_view.pack(side="left", fill="both", expand=True)
         self._settings_right_view = right_view
+
+        self._settings_pinned_bar_host = tk.Frame(right_view, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_pinned_bar_host.pack(side="top", fill="x")
+
+        right_scroll_row = tk.Frame(right_view, bg=p.window_bg, bd=0, highlightthickness=0)
+        right_scroll_row.pack(side="top", fill="both", expand=True)
+
         self._settings_right_canvas = tk.Canvas(
-            right_view, bg=p.window_bg, bd=0, highlightthickness=0,
+            right_scroll_row, bg=p.window_bg, bd=0, highlightthickness=0,
         )
         self._settings_right_canvas.pack(side="left", fill="both", expand=True)
         settings_scroll = ttk.Scrollbar(
-            right_view,
+            right_scroll_row,
             orient="vertical",
             command=self._settings_right_canvas.yview,
             style="PEP.Vertical.TScrollbar",
@@ -9563,9 +9906,11 @@ class PepHudManagerWindow:
         self._hud_mode_pill_groups: dict[str, tuple[Any, Any]] = {}
         self._hud_transition_btns: dict[int, Any] = {}
 
-        # Top 3-tab horizontal pill bar (matching Orders' zero-flicker segmented tabs)
-        tab_bar = tk.Frame(panel, bg=p.window_bg, bd=0, highlightthickness=0)
-        tab_bar.pack(fill="x", pady=(0, 10))
+        # Top 3-tab horizontal pill bar PINNED above the scrollable area so scrolling
+        # never pushes the inner tabs out of view (Item #6).
+        pinned_parent = getattr(self, "_settings_pinned_bar_host", panel)
+        tab_bar = tk.Frame(pinned_parent, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._hud_pinned_tab_bar = tab_bar
         cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("general", "status_bar", "noti_orders") else "general"
         self._active_hud_subtab = cur_tab
         self._hud_subtab_btns: dict[str, Any] = {}
@@ -9825,52 +10170,7 @@ class PepHudManagerWindow:
             inner_tab="general",
         )
 
-        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
-
-        # Exclude Overlay from Screenshots / OBS / WGC
-        excl_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        excl_row.pack(fill="x", pady=2)
-        self.exclude_capture_toggle = self._ui["CozyToggleSwitch"](
-            excl_row,
-            variable=self._exclude_capture_var,
-            command=self._on_exclude_capture_changed,
-            palette=p,
-            parent_bg=p.card_bg,
-            on_text=self._t("settings.toggle_on"),
-            off_text=self._t("settings.toggle_off"),
-        )
-        self.exclude_capture_toggle.pack(side="right", anchor="center")
-        self._themed_controls.append(self.exclude_capture_toggle)
-        excl_text_col = tk.Frame(excl_row, bg=p.card_bg, bd=0, highlightthickness=0)
-        excl_text_col.pack(side="left", fill="x", expand=True, padx=(0, 12))
-        tk.Label(
-            excl_text_col,
-            text=self._t("settings.exclude_from_capture"),
-            bg=p.card_bg,
-            fg=p.fg,
-            font=(p.font_family, 10),
-        ).pack(anchor="w")
-        self._exclude_capture_hint_lbl = tk.Label(
-            excl_text_col,
-            text=self._t("settings.exclude_from_capture_hint"),
-            bg=p.card_bg,
-            fg=p.muted,
-            font=(p.font_family, 8),
-            wraplength=420,
-            justify="left",
-            anchor="w",
-        )
-        self._exclude_capture_hint_lbl.pack(anchor="w", pady=(2, 0))
-        self._register_settings_row(
-            "hud_overlay",
-            "exclude_from_capture",
-            excl_row,
-            ("settings.exclude_from_capture", "settings.exclude_from_capture_hint"),
-            ("obs", "screenshot", "capture", "wgc", "privacy"),
-            inner_tab="general",
-        )
-
-        # Streamer Mode
+        # Unified Streamer Mode (merges OBS/screenshot capture exclusion + UID masking into 1 toggle)
         tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
         streamer_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         streamer_row.pack(fill="x", pady=2)
@@ -9989,49 +10289,47 @@ class PepHudManagerWindow:
             inner_tab="general",
         )
 
-        # HUD Transition Speed Segmented Pill [ Tắt (0ms) | Nhanh (150ms) | Mượt (250ms) | Chậm (400ms) ]
+        # Simplified single toggle: Hiệu ứng chuyển động (ON = 250ms smooth, OFF = 0ms instant)
         tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
         trans_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         trans_row.pack(fill="x", pady=2)
-        tk.Label(
+        self.hud_motion_toggle = self._ui["CozyToggleSwitch"](
             trans_row,
-            text=self._t("settings.hud_transition_speed"),
+            variable=self._hud_motion_enabled_var,
+            command=self._on_hud_motion_toggled,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.hud_motion_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.hud_motion_toggle)
+        trans_text_col = tk.Frame(trans_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        trans_text_col.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            trans_text_col,
+            text=self._t("settings.hud_motion_toggle"),
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 10),
-        ).pack(anchor="w", pady=(0, 6))
-        trans_pills = tk.Frame(trans_row, bg=p.card_bg, bd=0, highlightthickness=0)
-        trans_pills.pack(anchor="w")
-        trans_spec = (
-            (0, "settings.transition_off"),
-            (150, "settings.transition_fast"),
-            (250, "settings.transition_smooth"),
-            (400, "settings.transition_slow"),
+        ).pack(anchor="w")
+        self._hud_motion_hint_lbl = tk.Label(
+            trans_text_col,
+            text=self._t("settings.hud_motion_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+            anchor="w",
         )
-        for ms_val, key in trans_spec:
-            is_sel = self._hud_transition_ms == ms_val
-            tbtn = self._ui["CozyCapsuleButton"](
-                trans_pills,
-                text=self._t(key),
-                command=lambda v=ms_val: self._on_hud_transition_changed(v),
-                palette=p,
-                variant="primary" if is_sel else "secondary",
-                parent_bg=p.card_bg,
-                height=28,
-                min_width=92,
-                padx=10,
-                font_size=8,
-                bold=is_sel,
-            )
-            tbtn.pack(side="left", padx=(0, 6))
-            self._hud_transition_btns[ms_val] = tbtn
-            self._themed_controls.append(tbtn)
+        self._hud_motion_hint_lbl.pack(anchor="w", pady=(2, 0))
         self._register_settings_row(
             "hud_overlay",
             "hud_transition_speed",
             trans_row,
-            ("settings.hud_transition_speed", "settings.transition_off", "settings.transition_fast", "settings.transition_smooth", "settings.transition_slow"),
-            ("transition", "animation", "speed", "ms", "smooth", "fade"),
+            ("settings.hud_motion_toggle", "settings.hud_motion_hint", "settings.hud_transition_speed"),
+            ("transition", "animation", "motion", "speed", "ms", "smooth", "fade"),
             inner_tab="general",
         )
 
@@ -10064,7 +10362,7 @@ class PepHudManagerWindow:
         ).pack(side="right", anchor="center")
 
         r1_mode_row = tk.Frame(row1_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        r1_mode_row.pack(fill="x", pady=(8, 8))
+        r1_mode_row.pack(fill="x", pady=(8, 2))
         tk.Label(
             r1_mode_row,
             text=self._t("settings.display_style"),
@@ -10081,30 +10379,7 @@ class PepHudManagerWindow:
             parent_bg=p.card_bg,
         )
         r1_pills_holder.pack(side="right", anchor="center")
-
-        r1_chips = tk.Frame(row1_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        r1_chips.pack(fill="x", pady=(2, 0))
         self._row1_metric_pills: dict[str, Any] = {}
-        for idx, (mkey, mvar, i18n_key) in enumerate((
-            ("clock", self._row1_show_clock_var, "status_bar.clock"),
-            ("playtime", self._row1_show_playtime_var, "status_bar.playtime"),
-            ("stamina", self._row1_show_stamina_var, "status_bar.stamina_current"),
-            ("coins", self._row1_show_coins_var, "status_bar.coins"),
-        )):
-            r1_chips.columnconfigure(idx, weight=1, uniform="r1chip")
-            mpill = self._ui["CozyGatherPill"](
-                r1_chips,
-                category=f"row1_{mkey}",
-                text=self._t(i18n_key),
-                variable=mvar,
-                icon_photo=None,
-                command=lambda k=mkey: self._on_row1_metric_toggled(k),
-                palette=p,
-                parent_bg=p.card_bg,
-            )
-            mpill.grid(row=0, column=idx, sticky="ew", padx=(0 if idx == 0 else 4, 0), pady=2)
-            self._row1_metric_pills[mkey] = mpill
-            self._themed_controls.append(mpill)
         self._register_settings_row(
             "hud_overlay",
             "row1_card",
@@ -11273,76 +11548,266 @@ class PepHudManagerWindow:
 
         self.refresh_cleanup_preview()
 
+    def _render_updates_hero_banner(self, *, width: int | None = None) -> None:
+        """Render the warm cozy Petit Planet horizontal Hero Banner canvas (Dark & Light)."""
+        canvas = getattr(self, "_updates_hero_canvas", None)
+        if canvas is None:
+            return
+        try:
+            if not canvas.winfo_exists():
+                return
+        except Exception:
+            return
+        p = self._palette
+        w = int(width or canvas.winfo_width() or 620)
+        if w < 180:
+            w = 620
+        h = 126
+        canvas.configure(bg=p.card_bg, height=h)
+        canvas.delete("all")
+        ed_key = "cjk" if self.edition == "cjk" else "latin"
+        ed_name = self._t(f"app.edition_{ed_key}")
+        tagline = self._t("settings.updates_hero_tagline")
+        meta_line = self._t("settings.updates_hero_meta", edition=ed_name)
+        can_apply = self._can_apply_update(self._last_update_result)
+        badge_new_txt = self._t("settings.update_badge_new") if can_apply else ""
+
+        if pil_available():
+            try:
+                from PIL import Image, ImageDraw, ImageTk
+
+                s = 2
+                W, H = w * s, h * s
+                r = 14 * s
+                base = Image.new("RGBA", (W, H), _hex_to_rgba(p.card_bg, 255))
+                # Layered warm espresso-to-starlight / honey-gold gradient
+                grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                gd = ImageDraw.Draw(grad)
+                if p.is_dark:
+                    c_left = (34, 27, 22)
+                    c_mid = (49, 38, 28)
+                    c_right = (66, 48, 28)
+                    glow_col = (232, 185, 86)
+                    border_col = (108, 86, 58, 220)
+                    sheen_col = (255, 232, 184, 34)
+                    star_col = (248, 214, 134)
+                else:
+                    c_left = (255, 250, 240)
+                    c_mid = (252, 241, 220)
+                    c_right = (246, 226, 188)
+                    glow_col = (218, 162, 58)
+                    border_col = (218, 194, 152, 235)
+                    sheen_col = (255, 255, 255, 160)
+                    star_col = (196, 138, 36)
+
+                for x in range(W):
+                    t_x = x / max(1, W - 1)
+                    if t_x < 0.55:
+                        u = t_x / 0.55
+                        rr = round(c_left[0] + (c_mid[0] - c_left[0]) * u)
+                        gg = round(c_left[1] + (c_mid[1] - c_left[1]) * u)
+                        bb = round(c_left[2] + (c_mid[2] - c_left[2]) * u)
+                    else:
+                        u = (t_x - 0.55) / 0.45
+                        rr = round(c_mid[0] + (c_right[0] - c_mid[0]) * u)
+                        gg = round(c_mid[1] + (c_right[1] - c_mid[1]) * u)
+                        bb = round(c_mid[2] + (c_right[2] - c_mid[2]) * u)
+                    gd.line([(x, 0), (x, H - 1)], fill=(rr, gg, bb, 255))
+
+                # Soft celestial radial honey-gold glow on right shoulder
+                glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                gdraw = ImageDraw.Draw(glow)
+                gx, gy = int(W * 0.84), int(H * 0.34)
+                for rad_mul, alpha_v in ((1.0, 14), (0.72, 22), (0.46, 30), (0.24, 36)):
+                    rx_g = int(170 * s * rad_mul)
+                    ry_g = int(95 * s * rad_mul)
+                    gdraw.ellipse((gx - rx_g, gy - ry_g, gx + rx_g, gy + ry_g), fill=(*glow_col, alpha_v))
+                grad.alpha_composite(glow)
+
+                # Subtle twinkling 4-point starlight sparkles (pure vector geometry)
+                sdraw = ImageDraw.Draw(grad)
+                star_specs = (
+                    (0.74, 0.22, 6.5, 150),
+                    (0.82, 0.66, 5.0, 120),
+                    (0.90, 0.28, 8.0, 175),
+                    (0.67, 0.72, 4.0, 95),
+                    (0.94, 0.70, 4.5, 110),
+                    (0.79, 0.16, 3.2, 100),
+                )
+                for fx, fy, sr, sa in star_specs:
+                    sx_p, sy_p = int(W * fx), int(H * fy)
+                    sr2 = sr * s
+                    ir = max(1.4, sr2 * 0.24)
+                    pts = [
+                        (sx_p, sy_p - sr2),
+                        (sx_p + ir, sy_p - ir),
+                        (sx_p + sr2, sy_p),
+                        (sx_p + ir, sy_p + ir),
+                        (sx_p, sy_p + sr2),
+                        (sx_p - ir, sy_p + ir),
+                        (sx_p - sr2, sy_p),
+                        (sx_p - ir, sy_p - ir),
+                    ]
+                    sdraw.polygon(pts, fill=(*star_col, sa))
+
+                # Soft low-opacity floating bundled PEP HUD sprites on right side
+                sprite_specs = (
+                    ("fish", 0.88, 0.52, 34, 42 if p.is_dark else 52),
+                    ("gather_flower", 0.78, 0.42, 26, 34 if p.is_dark else 44),
+                    ("shellfish", 0.94, 0.46, 22, 28 if p.is_dark else 36),
+                )
+                for skey, fx, fy, sz, op_a in sprite_specs:
+                    try:
+                        icon_path = resolve_status_category_icon(skey, self._asset_root)
+                        if icon_path is None:
+                            continue
+                        with Image.open(icon_path) as sp_raw:
+                            sp = sp_raw.convert("RGBA").resize((sz * s, sz * s), Image.Resampling.LANCZOS)
+                        a_ch = sp.getchannel("A").point(lambda v, f=op_a / 255.0: int(v * f))
+                        sp.putalpha(a_ch)
+                        grad.alpha_composite(sp, (int(W * fx) - sp.width // 2, int(H * fy) - sp.height // 2))
+                    except Exception:
+                        pass
+
+                # Rounded card mask & crisp top sheen + border
+                mask = Image.new("L", (W, H), 0)
+                ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), radius=r, fill=255)
+                base.paste(grad, (0, 0), mask)
+                bdraw = ImageDraw.Draw(base)
+                bdraw.rounded_rectangle((s, s, W - 1 - s, H - 1 - s), radius=max(2, r - s), outline=sheen_col, width=s)
+                bdraw.rounded_rectangle((0, 0, W - 1, H - 1), radius=r, outline=border_col, width=s)
+
+                # Crisp 56x56 Logo A1 rounded square badge on left
+                badge_sz = 58 * s
+                bx, by = 18 * s, (H - badge_sz) // 2
+                badge_bg = (48, 39, 32, 240) if p.is_dark else (255, 252, 246, 245)
+                badge_rim = (212, 168, 78, 195) if p.is_dark else (210, 172, 104, 215)
+                bdraw.rounded_rectangle(
+                    (bx, by, bx + badge_sz, by + badge_sz),
+                    radius=14 * s,
+                    fill=badge_bg,
+                    outline=badge_rim,
+                    width=max(2, int(1.4 * s)),
+                )
+                if self._branding_logo is not None:
+                    try:
+                        with Image.open(self._branding_logo) as raw_logo:
+                            lg = raw_logo.convert("RGBA").resize((46 * s, 46 * s), Image.Resampling.LANCZOS)
+                        base.alpha_composite(lg, (bx + 6 * s, by + 6 * s))
+                    except Exception:
+                        pass
+
+                out = base.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+                self._updates_hero_bg_photo = ImageTk.PhotoImage(out, master=canvas)
+                canvas.create_image(0, 0, anchor="nw", image=self._updates_hero_bg_photo)
+            except Exception:
+                self._updates_hero_bg_photo = None
+                _draw_canvas_rounded_box(canvas, 1, 1, w - 1, h - 1, 14, fill=p.card_alt, outline=p.card_border)
+        else:
+            _draw_canvas_rounded_box(canvas, 1, 1, w - 1, h - 1, 14, fill=p.card_alt, outline=p.card_border)
+
+        # Crisp native canvas typography layered cleanly over the gradient banner
+        tx = 92
+        title_id = canvas.create_text(
+            tx, 34,
+            text=t("app.name", self.language),
+            anchor="w",
+            fill=p.fg,
+            font=(p.font_family, 15, "bold"),
+        )
+        t_bbox = canvas.bbox(title_id) or (tx, 20, tx + 96, 48)
+        ver_x = t_bbox[2] + 10
+        ver_text = f"v{APP_VERSION}"
+        ver_w = max(56, len(ver_text) * 8 + 18)
+        _draw_canvas_rounded_box(
+            canvas, ver_x, 22, ver_x + ver_w, 44, 11,
+            fill=p.badge_bg, outline=p.accent_gold if p.is_dark else p.card_border,
+        )
+        canvas.create_text(
+            ver_x + ver_w / 2, 33,
+            text=ver_text,
+            anchor="center",
+            fill=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+        )
+        if can_apply and badge_new_txt:
+            nx = ver_x + ver_w + 8
+            nw = max(92, len(badge_new_txt) * 7 + 22)
+            _draw_canvas_rounded_box(
+                canvas, nx, 22, nx + nw, 44, 11,
+                fill=p.accent_gold, outline=p.accent_gold,
+            )
+            canvas.create_text(
+                nx + nw / 2, 33,
+                text=f"● {badge_new_txt}",
+                anchor="center",
+                fill=p.accent_fg,
+                font=(p.font_family, 8, "bold"),
+            )
+
+        canvas.create_text(
+            tx, 64,
+            text=tagline,
+            anchor="w",
+            fill=p.fg_secondary,
+            width=max(240, w - tx - 28),
+            font=(p.font_family, 9),
+        )
+        canvas.create_text(
+            tx, 96,
+            text=meta_line,
+            anchor="w",
+            fill=p.muted,
+            width=max(240, w - tx - 28),
+            font=(p.font_family, 8),
+        )
+
     def _build_settings_updates_panel(self) -> None:
         tk = self._tk
         p = self._palette
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_panels["updates"] = panel
 
-        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
-        card.pack(fill="x", pady=(0, 10))
-        self._themed_cards.append(card)
+        # Card 1: Cozy Petit Planet Horizontal Hero Banner + Inline Action Row (Items #8, #9, #11)
+        hero_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=14, pady=12)
+        hero_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(hero_card)
 
-        tk.Label(
-            card.body,
-            text=self._t("settings.section_updates"),
+        self._updates_hero_bg_photo = None
+        self._updates_hero_canvas = tk.Canvas(
+            hero_card.body,
+            height=126,
             bg=p.card_bg,
-            fg=p.fg,
-            font=(p.font_family, 11, "bold"),
-        ).pack(anchor="w", pady=(0, 10))
-
-        ver_wrap = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        ver_wrap.pack(fill="x", pady=(0, 4))
-        tk.Label(
-            ver_wrap,
-            text=f"{self._t('settings.current_version')}: v{APP_VERSION}",
-            bg=p.card_bg,
-            fg=p.fg,
-            font=(p.font_family, 10, "bold"),
-        ).pack(side="left")
+            bd=0,
+            highlightthickness=0,
+        )
+        self._updates_hero_canvas.pack(fill="x", pady=(0, 12))
+        self._updates_hero_canvas.bind(
+            "<Configure>",
+            lambda e: self._render_updates_hero_banner(width=int(getattr(e, "width", 0))),
+        )
+        self._render_updates_hero_banner(width=620)
 
         can_apply = self._can_apply_update(self._last_update_result)
-        self._update_new_badge = tk.Label(
-            ver_wrap,
-            text=f"  ● {self._t('settings.update_badge_new')}  ",
-            bg=p.badge_bg,
-            fg=p.badge_fg,
-            font=(p.font_family, 8, "bold"),
-            pady=2,
-        )
-        if can_apply:
-            self._update_new_badge.pack(side="left", padx=(10, 0))
-
-        ed_key = "cjk" if self.edition == "cjk" else "latin"
-        ed_name = self._t(f"app.edition_{ed_key}")
-        ed_langs = self._t(f"app.edition_{ed_key}_langs")
-        self._edition_note_lbl = tk.Label(
-            card.body,
-            text=self._t("settings.edition_note", edition=ed_name, langs=ed_langs),
-            bg=p.card_bg,
-            fg=p.muted,
-            font=(p.font_family, 8),
-            justify="left",
-            anchor="w",
-            wraplength=540,
-        )
-        self._edition_note_lbl.pack(anchor="w", pady=(0, 12))
-
-        btn_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        btn_row = tk.Frame(hero_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         btn_row.pack(fill="x")
+        self._updates_btn_row = btn_row
 
         self.check_updates_btn = self._ui["CozyCapsuleButton"](
             btn_row,
-            text=self._t("settings.check_updates"),
+            text=f"↻  {self._t('settings.check_updates')}",
             command=self.check_updates_async,
             palette=p,
             variant="secondary" if can_apply else "primary",
             parent_bg=p.card_bg,
-            height=36,
-            min_width=148,
+            height=34,
+            min_width=152,
+            padx=14,
+            font_size=9,
+            bold=(not can_apply),
             state="disabled" if self._update_in_progress else "normal",
         )
-        self.check_updates_btn.pack(side="left", padx=(0, 10))
+        self.check_updates_btn.pack(side="left", padx=(0, 8))
         self._themed_controls.append(self.check_updates_btn)
 
         apply_label = (
@@ -11357,13 +11822,18 @@ class PepHudManagerWindow:
             palette=p,
             variant="primary",
             parent_bg=p.card_bg,
-            height=36,
-            min_width=136,
+            height=34,
+            min_width=132,
+            padx=14,
+            font_size=9,
+            bold=True,
             state="normal" if (can_apply and not self._update_in_progress) else "disabled",
             badge_dot=can_apply,
         )
-        self.apply_update_btn.pack(side="left", padx=(0, 10))
         self._themed_controls.append(self.apply_update_btn)
+        # Item #11: Hide 'Cập nhật ngay' completely when already on the latest version!
+        if can_apply:
+            self.apply_update_btn.pack(side="left", padx=(0, 8))
 
         self.cancel_update_btn = self._ui["CozyCapsuleButton"](
             btn_row,
@@ -11372,16 +11842,48 @@ class PepHudManagerWindow:
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
-            height=36,
-            min_width=88,
+            height=34,
+            min_width=82,
+            padx=10,
+            font_size=9,
             state="normal" if self._update_in_progress else "disabled",
         )
         self._themed_controls.append(self.cancel_update_btn)
         if self._update_in_progress and self._update_cancel_event is not None:
-            self.cancel_update_btn.pack(side="left")
+            self.cancel_update_btn.pack(side="left", padx=(0, 8))
+
+        self.updates_changelog_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=f"{self._t('settings.updates_changelog_btn')} ›",
+            command=lambda: self.open_external_url(GITHUB_RELEASES_URL),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=126,
+            padx=12,
+            font_size=8,
+        )
+        self.updates_changelog_btn.pack(side="right")
+        self._themed_controls.append(self.updates_changelog_btn)
+
+        self.updates_homepage_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.updates_homepage_btn"),
+            command=lambda: self.open_external_url(GITHUB_REPO_URL),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=118,
+            padx=12,
+            font_size=8,
+        )
+        self.updates_homepage_btn.pack(side="right", padx=(0, 8))
+        self._themed_controls.append(self.updates_homepage_btn)
 
         # Collapsible progress bar + transfer telemetry (hidden when idle)
-        self._update_progress_frame = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._update_progress_frame = tk.Frame(hero_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         self._update_progress_bar = self._ui["CozyProgressBar"](
             self._update_progress_frame,
             palette=p,
@@ -11406,7 +11908,7 @@ class PepHudManagerWindow:
 
         # Collapsible update status row — hidden when empty (ZERO blank dead line!)
         self._update_status_lbl = tk.Label(
-            card.body,
+            hero_card.body,
             textvariable=self._update_status_var,
             bg=p.card_bg,
             fg=p.muted,
@@ -11414,11 +11916,13 @@ class PepHudManagerWindow:
             wraplength=540,
             justify="left",
         )
-
-        # Auto-check & auto-install HoYoPlay toggle switches
-        self._update_divider = tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0)
-        self._update_divider.pack(fill="x", pady=14)
+        self._update_divider = None
         self._sync_update_status_visibility()
+
+        # Card 2: Clean Auto-Check & Auto-Install Toggles Card
+        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        card.pack(fill="x")
+        self._themed_cards.append(card)
 
         auto_chk_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         auto_chk_row.pack(fill="x", pady=(0, 10))
@@ -11445,7 +11949,7 @@ class PepHudManagerWindow:
             "updates_actions",
             btn_row,
             ("settings.section_updates", "settings.check_updates", "settings.current_version", "settings.apply_update"),
-            ("update", "release", "version", "edition", "download", "github"),
+            ("update", "release", "version", "edition", "download", "github", "changelog"),
         )
         self._register_settings_row(
             "updates",
@@ -11454,6 +11958,8 @@ class PepHudManagerWindow:
             ("settings.auto_check_updates",),
             ("auto", "check", "update"),
         )
+
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(0, 10))
 
         auto_inst_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         auto_inst_row.pack(fill="x")
@@ -11549,17 +12055,19 @@ class PepHudManagerWindow:
 
         self.diagnostics_refresh_btn = self._ui["CozyCapsuleButton"](
             diag_hdr,
-            text=self._t("settings.diagnostics_refresh"),
+            text="↻",
             command=self.refresh_diagnostics,
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
             height=28,
-            min_width=74,
-            padx=10,
-            font_size=8,
+            min_width=32,
+            padx=6,
+            font_size=11,
+            bold=True,
         )
         self.diagnostics_refresh_btn.pack(side="right", padx=(0, 6))
+        self._attach_hover_tooltip(self.diagnostics_refresh_btn, self._t("settings.diagnostics_refresh"))
         self._themed_controls.append(self.diagnostics_refresh_btn)
 
         self._diagnostics_hint_lbl = tk.Label(
@@ -11683,16 +12191,19 @@ class PepHudManagerWindow:
 
         self.error_log_refresh_btn = self._ui["CozyCapsuleButton"](
             btn_row,
-            text=self._t("settings.error_log_refresh"),
+            text="↻",
             command=self.refresh_error_log,
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
             height=32,
-            min_width=76,
-            padx=10,
+            min_width=34,
+            padx=8,
+            font_size=12,
+            bold=True,
         )
         self.error_log_refresh_btn.pack(side="left", padx=(0, 6))
+        self._attach_hover_tooltip(self.error_log_refresh_btn, self._t("settings.error_log_refresh"))
         self._themed_controls.append(self.error_log_refresh_btn)
 
         self.error_log_copy_btn = self._ui["CozyCapsuleButton"](
@@ -11865,7 +12376,7 @@ class PepHudManagerWindow:
         link_specs = (
             ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "secondary"),
             ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary"),
-            ("issues", "settings.about_link_issues", lambda: self.open_external_url(GITHUB_ISSUES_URL), "secondary"),
+            ("issues", "report_issue.button", self.open_report_issue_dialog, "secondary"),
             ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary"),
         )
         for key, label_key, cmd, variant in link_specs:
@@ -11976,6 +12487,7 @@ class PepHudManagerWindow:
             dlg._window_icon_photo = icon_photo
         if old_handles:
             _destroy_win32_hicons(old_handles)
+        self._apply_manager_display_affinity(dlg)
         if not getattr(dlg, "_win32_hicon_cleanup_bound", False):
             dlg._win32_hicon_cleanup_bound = True
 
@@ -12642,7 +13154,11 @@ class PepHudManagerWindow:
                         )
                         dlg._issue_link_url = res.issue_url
                         self._status_bar_var.set(msg)
-                        self.open_external_url(res.issue_url)
+                        if not getattr(self, "_closed", False):
+                            try:
+                                dlg.after(1100, _close)
+                            except Exception:
+                                pass
 
                     self._dispatch_to_ui(_ok)
                 except DuplicateSubmissionError as exc:
@@ -12810,6 +13326,16 @@ class PepHudManagerWindow:
                         panel.pack(fill="x", anchor="n")
                     else:
                         panel.pack_forget()
+            pinned_bar = getattr(self, "_hud_pinned_tab_bar", None)
+            if pinned_bar is not None:
+                try:
+                    if section == "hud_overlay":
+                        if not pinned_bar.winfo_manager():
+                            pinned_bar.pack(fill="x", pady=(0, 10))
+                    else:
+                        pinned_bar.pack_forget()
+                except Exception:
+                    pass
             if section == "hud_overlay":
                 if requested_subtab is not None:
                     self.select_hud_subtab(requested_subtab)
@@ -13361,6 +13887,16 @@ class PepHudManagerWindow:
                     self._retheme_orders_in_place(old_p, new_p, already_themed=themed_custom)
                 except Exception:
                     pass
+            if hasattr(self, "_updates_hero_canvas"):
+                try:
+                    self._render_updates_hero_banner()
+                except Exception:
+                    pass
+            if hasattr(self, "_history_splitter"):
+                try:
+                    self._history_splitter.configure(bg=new_p.window_bg)
+                except Exception:
+                    pass
             self._refresh_status_indicators()
             for dlg_attr in ("_report_issue_dialog", "_donate_dialog"):
                 dlg = getattr(self, dlg_attr, None)
@@ -13786,11 +14322,11 @@ class PepHudManagerWindow:
             self._status_bar_var.set(self._t("profiles.delete_active_blocked", uid=disp_uid))
             return False
         if confirm:
-            approved = self._messagebox.askyesno(
+            approved = bool(self._show_cozy_confirm(
                 self._t("profiles.delete_confirm_title"),
                 self._t("profiles.delete_confirm_body", uid=disp_uid),
-                parent=self.window,
-            )
+                danger=True,
+            ))
             if not approved:
                 return False
         try:
@@ -14190,8 +14726,12 @@ class PepHudManagerWindow:
         tracking_override = getattr(self, "_tracking_uid_override", None)
         auto_check = bool(self._auto_check_updates_var.get())
         auto_install = bool(self._auto_install_updates_var.get())
-        exclude_cap = bool(self._exclude_capture_var.get())
         streamer_mode = bool(self._streamer_mode_var.get())
+        exclude_cap = streamer_mode
+        try:
+            self._exclude_capture_var.set(streamer_mode)
+        except Exception:
+            pass
         show_orders_overlay = bool(self._show_orders_overlay_var.get())
         # Preserve any Alt+Drag Orders Overlay coordinates written on disk by DesktopOverlay.
         disk_status = self._status_store.load()
@@ -14357,11 +14897,22 @@ class PepHudManagerWindow:
         self._status_auto_hide_seconds = self._master_auto_hide_seconds if bool(self._master_auto_hide_enabled_var.get()) else 0
         self._persist_overlay_and_status_settings()
 
+    def _on_hud_motion_toggled(self) -> None:
+        if self._suppress_settings_events:
+            return
+        enabled = bool(self._hud_motion_enabled_var.get())
+        self._hud_transition_ms = 250 if enabled else 0
+        self._persist_overlay_and_status_settings()
+
     def _on_hud_transition_changed(self, ms_val: int) -> None:
         if self._suppress_settings_events:
             return
         norm = normalize_hud_transition_ms(ms_val)
         self._hud_transition_ms = norm
+        try:
+            self._hud_motion_enabled_var.set(norm > 0)
+        except Exception:
+            pass
         for v, btn in getattr(self, "_hud_transition_btns", {}).items():
             try:
                 btn.configure(variant="primary" if v == norm else "secondary", bold=(v == norm))
@@ -14458,9 +15009,14 @@ class PepHudManagerWindow:
         self._persist_overlay_and_status_settings()
 
     def _on_exclude_capture_changed(self) -> None:
-        self._persist_overlay_and_status_settings()
+        val = bool(self._exclude_capture_var.get())
+        self._streamer_mode_var.set(val)
+        self._on_streamer_mode_changed()
 
     def _on_streamer_mode_changed(self) -> None:
+        val = bool(self._streamer_mode_var.get())
+        self._exclude_capture_var.set(val)
+        self._apply_manager_display_affinity()
         self._persist_overlay_and_status_settings()
         self.refresh_profiles()
         self.refresh_history()
@@ -14552,8 +15108,9 @@ class PepHudManagerWindow:
             self._theme_var.set(self.theme)
             self._opacity_var.set(round(ov.opacity * 100))
             self._opacity_label_var.set(f"{round(ov.opacity * 100)}%")
-            self._exclude_capture_var.set(bool(ov.exclude_from_capture))
+            self._exclude_capture_var.set(bool(ov.streamer_mode))
             self._streamer_mode_var.set(bool(ov.streamer_mode))
+            self._hud_motion_enabled_var.set(bool(self._hud_transition_ms > 0))
             self._master_auto_hide_enabled_var.set(bool(st.master_auto_hide_enabled))
             self._row1_compact_var.set(bool(st.row1_compact))
             self._row1_show_clock_var.set(bool(st.row1_show_clock))
@@ -14589,6 +15146,7 @@ class PepHudManagerWindow:
         finally:
             self._suppress_settings_events = False
 
+        self._apply_manager_display_affinity()
         self._rebuild_preserving_state()
         self.select_settings_section(self._active_settings_section)
         self._refresh_status_indicators()
@@ -14657,11 +15215,11 @@ class PepHudManagerWindow:
         return res
 
     def reset_settings_confirm_dialog(self) -> SettingsResetResult | None:
-        ok = self._messagebox.askyesno(
+        ok = bool(self._show_cozy_confirm(
             self._t("settings.reset_confirm_title"),
             self._t("settings.reset_confirm_body"),
-            parent=self.window,
-        )
+            danger=True,
+        ))
         if not ok:
             return None
         return self.reset_settings_to_defaults(preserve_tracking_uid=True)
@@ -14741,11 +15299,10 @@ class PepHudManagerWindow:
 
     def export_local_diagnostics_dialog(self) -> LocalDiagnosticExportResult | None:
         """Prompt for explicit opt-in consent and save a local redacted diagnostic ZIP."""
-        ok = self._messagebox.askyesno(
+        ok = bool(self._show_cozy_confirm(
             self._t("settings.diagnostics_export_confirm_title"),
             self._t("settings.diagnostics_export_confirm_body"),
-            parent=self.window,
-        )
+        ))
         if not ok:
             return None
         from tkinter import filedialog
@@ -14897,7 +15454,7 @@ class PepHudManagerWindow:
     def _confirm_cleanup_action(self, title: str, body: str) -> bool:
         if callable(self._cleanup_confirm_fn):
             return bool(self._cleanup_confirm_fn(title, body))
-        return bool(self._messagebox.askyesno(title, body, parent=self.window))
+        return bool(self._show_cozy_confirm(title, body, danger=True))
 
     def refresh_cleanup_preview(self) -> CleanupPreview:
         """Refresh read-only counts for allowlisted cleanup targets."""
@@ -15125,6 +15682,14 @@ class PepHudManagerWindow:
                     state="normal" if (can_apply and not busy) else "disabled",
                     badge_dot=can_apply,
                 )
+                if can_apply:
+                    if not self.apply_update_btn.winfo_manager():
+                        if hasattr(self, "check_updates_btn") and self.check_updates_btn.winfo_manager():
+                            self.apply_update_btn.pack(side="left", padx=(0, 8), after=self.check_updates_btn)
+                        else:
+                            self.apply_update_btn.pack(side="left", padx=(0, 8))
+                else:
+                    self.apply_update_btn.pack_forget()
             except Exception:
                 pass
         if hasattr(self, "cancel_update_btn"):
@@ -15132,17 +15697,14 @@ class PepHudManagerWindow:
                 show_cancel = bool(busy and self._update_cancel_event is not None)
                 self.cancel_update_btn.configure(state="normal" if show_cancel else "disabled")
                 if show_cancel:
-                    self.cancel_update_btn.pack(side="left")
+                    self.cancel_update_btn.pack(side="left", padx=(0, 8))
                 else:
                     self.cancel_update_btn.pack_forget()
             except Exception:
                 pass
-        if hasattr(self, "_update_new_badge"):
+        if hasattr(self, "_updates_hero_canvas"):
             try:
-                if can_apply:
-                    self._update_new_badge.pack(side="left", padx=(10, 0))
-                else:
-                    self._update_new_badge.pack_forget()
+                self._render_updates_hero_banner()
             except Exception:
                 pass
         self._refresh_settings_nav_styles()
@@ -15571,10 +16133,37 @@ class PepHudManagerWindow:
         self._set_update_buttons_state(busy=False)
 
     def _handle_tk_exception(self, exc_type, exc_value, exc_tb) -> None:
-        """Persist any unhandled Tkinter callback exception and prompt redacted crash report."""
+        """Persist any unhandled Tkinter callback exception and prompt redacted crash report.
+
+        Rate-limits and deduplicates identical exception signatures so a repeated UI
+        hover/event error can never spam crash popups in a loop.
+        """
         if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
             return
         try:
+            exc_name = getattr(exc_type, "__name__", None) or type(exc_value).__name__
+            exc_msg = str(exc_value or "").strip()[:160]
+            last_frame = ""
+            tb_cur = exc_tb
+            while tb_cur is not None and tb_cur.tb_next is not None:
+                tb_cur = tb_cur.tb_next
+            if tb_cur is not None and getattr(tb_cur, "tb_frame", None) is not None:
+                code = tb_cur.tb_frame.f_code
+                last_frame = f"{Path(code.co_filename).name}:{tb_cur.tb_lineno}:{code.co_name}"
+            sig = (str(exc_name), exc_msg, last_frame)
+            now_mono = time.monotonic()
+            dedup_map = getattr(self, "_tk_exc_dedup", None)
+            if not isinstance(dedup_map, dict):
+                dedup_map = {}
+                self._tk_exc_dedup = dedup_map
+            prev_ts = dedup_map.get(sig)
+            if prev_ts is not None and (now_mono - prev_ts) < 60.0:
+                return
+            dedup_map[sig] = now_mono
+            if len(dedup_map) > 64:
+                cutoff = now_mono - 60.0
+                for k in [key for key, ts in dedup_map.items() if ts < cutoff]:
+                    dedup_map.pop(k, None)
             record = record_exception_crash(
                 self.data_dir,
                 source="tk",
@@ -15585,6 +16174,13 @@ class PepHudManagerWindow:
                 app_root=self.app_root,
                 started_monotonic=getattr(self, "_started_mono", None),
             )
+            existing_dlg = getattr(self, "_report_issue_dialog", None)
+            if existing_dlg is not None:
+                try:
+                    if existing_dlg.winfo_exists():
+                        return
+                except Exception:
+                    pass
             self._dispatch_to_ui(lambda r=record: self._trigger_auto_crash_report(r))
         except Exception:
             try:
@@ -15766,11 +16362,7 @@ class PepHudManagerWindow:
                 if pid is not None:
                     self._live_status_error = False
                     self._overlay_started_mono = time.monotonic()
-                    if game_open:
-                        self._status_bar_var.set(self._t("controls.overlay_started", pid=pid))
-                    else:
-                        # Prominent red Footer status pill already shows game-not-open clearly.
-                        self._status_bar_var.set("")
+                    self._status_bar_var.set("")
                 self._refresh_status_indicators()
                 return pid
             if getattr(sys, "frozen", False):
@@ -15801,10 +16393,7 @@ class PepHudManagerWindow:
             self._overlay_started_mono = time.monotonic()
             self._overlay_job.assign(proc)
             self._live_status_error = False
-            if game_open:
-                self._status_bar_var.set(self._t("controls.overlay_started", pid=proc.pid))
-            else:
-                self._status_bar_var.set("")
+            self._status_bar_var.set("")
             self._refresh_status_indicators()
             return int(proc.pid)
         except OSError as exc:
@@ -16269,7 +16858,7 @@ class PepHudManagerWindow:
         gc.collect()
         return cleared
 
-    def hide_to_tray(self) -> None:
+    def hide_to_tray(self, *, notify: bool = True) -> None:
         self._hidden_to_tray = True
         self._hide_main_nav_tooltip()
         self._cancel_restore_repaint_jobs()
@@ -16286,6 +16875,14 @@ class PepHudManagerWindow:
             self.window.withdraw()
         except Exception:
             pass
+        if notify and self.tray is not None and hasattr(self.tray, "show_balloon"):
+            try:
+                self.tray.show_balloon(
+                    self._t("app.name"),
+                    self._t("tray.minimized_notice"),
+                )
+            except Exception:
+                pass
         self.trim_memory_for_tray()
 
     def _read_manager_preference(self, key: str) -> bool:

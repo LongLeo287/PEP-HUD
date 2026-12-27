@@ -332,15 +332,15 @@ class TestAltGating(unittest.TestCase):
             # Redundant poll while Alt stays held does zero Win32 style writes
             self.assertIs(overlay._sync_farm_timer_alt_state(u32), False)
             self.assertEqual(len(u32.set_style_calls), 1)
-            # Releasing Alt restores WS_EX_TRANSPARENT and arms 7s collapse if a menu is open
+            # Releasing Alt restores WS_EX_TRANSPARENT and immediately collapses any open menu (Item #5)
             overlay._speed_menu_open = True
             overlay._farm_timer_menu_after_id = None
+            overlay._sync_farm_timer_dock = mock.Mock(side_effect=lambda *a, **k: None)
             u32.alt_down = False
             self.assertIs(overlay._sync_farm_timer_alt_state(u32), True)
             self.assertTrue(u32.exstyle & ov._EX_TRANSPARENT)
-            self.assertIsNotNone(overlay._farm_timer_menu_after_id)
-            delay_ms, _cb = root.timers[overlay._farm_timer_menu_after_id]
-            self.assertEqual(delay_ms, 7000)
+            self.assertFalse(overlay._speed_menu_open)
+            self.assertIsNone(overlay._farm_timer_menu_after_id)
 
 
 class TestMenuAutoCollapse(unittest.TestCase):

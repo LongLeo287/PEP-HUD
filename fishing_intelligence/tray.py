@@ -44,6 +44,10 @@ _NIM_DELETE = 0x00000002
 _NIF_MESSAGE = 0x00000001
 _NIF_ICON = 0x00000002
 _NIF_TIP = 0x00000004
+_NIF_INFO = 0x00000010
+_NIIF_INFO = 0x00000001
+_NIIF_USER = 0x00000004
+_NIIF_NOSOUND = 0x00000010
 
 _MF_STRING = 0x00000000
 _MF_GRAYED = 0x00000001
@@ -895,6 +899,37 @@ class Win32SystemTray:
                 self._shell32.Shell_NotifyIconW(_NIM_MODIFY, ctypes.byref(nid))
             except Exception:
                 _LOG.debug("Shell_NotifyIconW(NIM_MODIFY) failed", exc_info=True)
+
+    def show_balloon(self, title: str, message: str, *, silent: bool = True) -> bool:
+        """Show a native Windows system-tray balloon/toast notification via ``Shell_NotifyIconW``."""
+        if sys.platform != "win32":
+            return False
+        clean_title = str(title or "").strip()[:63]
+        clean_msg = str(message or "").strip()[:255]
+        if not clean_msg:
+            return False
+        with self._lock:
+            if not self._icon_added or not self._hwnd or self._shell32 is None:
+                return False
+            nid = _NOTIFYICONDATAW()
+            nid.cbSize = ctypes.sizeof(_NOTIFYICONDATAW)
+            nid.hWnd = wintypes.HWND(self._hwnd)
+            nid.uID = 1
+            nid.uFlags = _NIF_INFO | _NIF_ICON
+            nid.hIcon = wintypes.HICON(self._hicon)
+            nid.szInfoTitle = clean_title
+            nid.szInfo = clean_msg
+            flags = (_NIIF_USER if self._hicon else _NIIF_INFO)
+            if silent:
+                flags |= _NIIF_NOSOUND
+            nid.dwInfoFlags = flags
+            if self._hicon:
+                nid.hBalloonIcon = wintypes.HICON(self._hicon)
+            try:
+                return bool(self._shell32.Shell_NotifyIconW(_NIM_MODIFY, ctypes.byref(nid)))
+            except Exception:
+                _LOG.debug("Shell_NotifyIconW(NIF_INFO) failed", exc_info=True)
+                return False
 
     def stop(self) -> None:
         """Remove the tray icon and cleanly exit the Win32 message loop (idempotent)."""

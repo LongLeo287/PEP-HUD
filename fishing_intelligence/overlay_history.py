@@ -432,6 +432,15 @@ class OverlayHistory:
                     return ProcessSession(session_id, pid, created_at, source, prev_origin, acc)
                 suffix += 1
                 session_id = f"{prefix}:{suffix}"
+            # When opening a fresh suffixed session on an already-running process
+            # (e.g., restarting Overlay after a manual_stop), anchor the new
+            # session at ``observed_at`` / ``monotonic`` so playtime counts ONLY
+            # the new session instead of double-counting prior segments.
+            if suffix > 0:
+                started_at = observed_at
+                started = utc_text(started_at)
+                source = "first_valid_observation"
+                origin = monotonic
             self.connection.execute(
                 "INSERT INTO process_sessions(session_id, pid, started_at, start_source, monotonic_origin, "
                 "ended_at, duration_seconds, end_source, accumulated_seconds, last_heartbeat_at) "

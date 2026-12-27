@@ -116,7 +116,7 @@ class TestManagerWindowSettingsScrollAndRestore(unittest.TestCase):
 
                 hud_panel = app._settings_panels["hud_overlay"]
                 self.assertTrue(app._widget_is_descendant(app.opacity_scale, hud_panel))
-                self.assertTrue(app._widget_is_descendant(app.exclude_capture_toggle, hud_panel))
+                self.assertFalse(hasattr(app, "exclude_capture_toggle"))
                 self.assertTrue(app._widget_is_descendant(app.streamer_mode_toggle, hud_panel))
                 self.assertTrue(app._widget_is_descendant(app.status_auto_hide_combo, hud_panel))
                 self.assertTrue(app._widget_is_descendant(app.row3_toggle, hud_panel))
@@ -344,7 +344,6 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
 
                 # Capture live widget identities before interactions
                 orig_opacity = app.opacity_scale
-                orig_excl = app.exclude_capture_toggle
                 orig_streamer = app.streamer_mode_toggle
                 orig_row3 = app.row3_toggle
                 orig_combo = app.status_auto_hide_combo
@@ -376,7 +375,8 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
 
                 with patch.object(tk.Misc, "destroy", _tracking_destroy):
                     # 1) Toggling switches performs 0 widget destructions
-                    app.exclude_capture_toggle._toggle()
+                    app.hud_motion_toggle._toggle()
+                    app.hud_motion_toggle._toggle()
                     app.row3_toggle._toggle()
                     app.farm_rate_toggle._toggle()
                     app.streamer_mode_toggle._toggle()
@@ -410,7 +410,6 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
 
                 self.assertEqual(destroyed_widgets, [], f"Expected 0 widget destructions, got: {destroyed_widgets[:10]}")
                 self.assertIs(app.opacity_scale, orig_opacity)
-                self.assertIs(app.exclude_capture_toggle, orig_excl)
                 self.assertIs(app.streamer_mode_toggle, orig_streamer)
                 self.assertIs(app.row3_toggle, orig_row3)
                 self.assertIs(app.status_auto_hide_combo, orig_combo)

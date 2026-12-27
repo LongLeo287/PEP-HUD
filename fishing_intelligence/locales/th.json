@@ -860,7 +860,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Hides HUD from OBS and masks UIDs.",
+      "value": "ซ่อน PEP HUD จาก OBS/การจับภาพ และปิดบัง UID",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1662,6 +1662,30 @@
     "folder_not_writable": {
       "value": "Directory is not writable: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "เอฟเฟกต์การเคลื่อนไหว",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "เปิดเพื่อแสดง/ซ่อน HUD แบบนุ่มนวล (250ms) หรือปิดเพื่อแสดงทันที",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "ผู้ช่วยแบบอ่านอย่างเดียวขนาดเบาสำหรับ Petit Planet · โอเพนซอร์ส",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · รุ่น {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "หน้าหลักโปรเจกต์",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "บันทึกการอัปเดต",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1703,6 +1727,10 @@
     },
     "check_updates": {
       "value": "Check for Updates",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "ย่อโปรแกรม PEP HUD ไปยังถาดระบบแล้ว",
       "origin": "app_ui"
     }
   },
@@ -2471,6 +2499,16 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "ยืนยัน",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "ยกเลิก",
       "origin": "app_ui"
     }
   }

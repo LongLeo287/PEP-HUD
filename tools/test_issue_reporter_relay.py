@@ -212,7 +212,7 @@ class IssueReporterRelayTests(unittest.TestCase):
                 self.assertTrue(posts[0][1]["is_crash"])
                 self.assertEqual(posts[0][1]["category"], "crash")
                 self.assertEqual(win._issue_link_url, "https://github.com/LongLeo287/PEP-HUD/issues/99")
-                self.assertIn("https://github.com/LongLeo287/PEP-HUD/issues/99", opened_urls)
+                self.assertEqual(opened_urls, [])
                 win._close()
             finally:
                 root.destroy()

@@ -37,8 +37,8 @@ from .ui_theme import ThemeTokens, resolve_theme
 CONFIRM_TIMEOUT_SECONDS: float = 3.0
 HOVER_LEAVE_DEBOUNCE_SECONDS: float = 0.20
 DRAG_THRESHOLD_PX: int = 4
-DEFAULT_ORDERS_ANCHOR_Y_RATIO: float = 0.16
-DEFAULT_TOP_RIGHT_MENU_RATIO: float = 0.13
+DEFAULT_ORDERS_ANCHOR_Y_RATIO: float = 0.195
+DEFAULT_TOP_RIGHT_MENU_RATIO: float = 0.155
 _SUPERSAMPLE: int = 2
 
 ORDERS_CATEGORY_ICON_KEYS: dict[str, str] = {
@@ -389,7 +389,7 @@ def plan_orders_overlay_rect(
         desired_right = ox + int(activity_area_right)
         x = max(min_x, min(max_x, desired_right - cw))
     else:
-        right_margin = max(pad, min(round(8.0 * sc), max(pad, vis_w // 20)))
+        right_margin = max(pad, min(round(20.0 * sc), max(pad, vis_w // 20)))
         x = max(min_x, min(max_x, vis_right - right_margin - cw))
 
     min_menu_bottom = vis_y + round(vis_h * DEFAULT_TOP_RIGHT_MENU_RATIO)

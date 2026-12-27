@@ -860,7 +860,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Hides HUD from OBS and masks UIDs.",
+      "value": "PEP HUD'u OBS/kayıttan gizler ve UID'yi maskeler.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1662,6 +1662,30 @@
     "folder_not_writable": {
       "value": "Directory is not writable: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Hareket efektleri",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Akıcı HUD açılış/kapanış animasyonunu (250 ms) açar; kapalıyken anında görünür.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet için hafif salt okunur yardımcı · Açık kaynak",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition} Sürümü",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Proje Sayfası",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Değişiklik Günlüğü",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1703,6 +1727,10 @@
     },
     "check_updates": {
       "value": "Check for Updates",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD sistem tepsisine küçültüldü",
       "origin": "app_ui"
     }
   },
@@ -2471,6 +2499,16 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Onayla",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "İptal",
       "origin": "app_ui"
     }
   }

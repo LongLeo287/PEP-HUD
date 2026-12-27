@@ -541,7 +541,7 @@ class OverlaySettings:
     tracking_uid_override: str | None = None
     auto_check_updates: bool = True
     auto_install_updates: bool = False
-    exclude_from_capture: bool = True
+    exclude_from_capture: bool = False
     streamer_mode: bool = False
     edition: str = DEFAULT_EDITION
     show_status_gather_row: bool = True
@@ -766,6 +766,7 @@ class OverlaySettings:
         else:
             activity_enabled = raw_visible
 
+        streamer_flag = value.get("streamer_mode", default.streamer_mode) is True
         settings = cls(
             x=_int_value(value.get("x"), default.x),
             y=_int_value(value.get("y"), default.y),
@@ -787,8 +788,8 @@ class OverlaySettings:
             tracking_uid_override=value.get("tracking_uid_override"),
             auto_check_updates=value.get("auto_check_updates", default.auto_check_updates) is not False,
             auto_install_updates=value.get("auto_install_updates", default.auto_install_updates) is True,
-            exclude_from_capture=value.get("exclude_from_capture", default.exclude_from_capture) is not False,
-            streamer_mode=value.get("streamer_mode", default.streamer_mode) is True,
+            exclude_from_capture=streamer_flag,
+            streamer_mode=streamer_flag,
             edition=normalize_edition(value.get("edition", default.edition), default=default.edition),
             show_status_gather_row=raw_show_gather,
             status_gather_categories=normalize_status_gather_categories(value.get("status_gather_categories")),

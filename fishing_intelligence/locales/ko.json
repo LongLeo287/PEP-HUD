@@ -860,7 +860,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Hides HUD from OBS and masks UIDs.",
+      "value": "OBS·화면 캡처에서 PEP HUD를 숨기고 UID를 가립니다.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1662,6 +1662,30 @@
     "folder_not_writable": {
       "value": "Directory is not writable: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "모션 효과",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "켜면 HUD가 부드럽게 표시/숨김(250ms)되고, 끄면 즉시 전환됩니다.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet용 경량 읽기 전용 도우미 · 오픈 소스",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition} 에디션",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "프로젝트 홈",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "변경 기록",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1703,6 +1727,10 @@
     },
     "check_updates": {
       "value": "Check for Updates",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD가 시스템 트레이로 최소화되었습니다",
       "origin": "app_ui"
     }
   },
@@ -2471,6 +2499,16 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "확인",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "취소",
       "origin": "app_ui"
     }
   }

@@ -2734,6 +2734,134 @@ def _win32_alt_is_down(user32=None) -> bool:
         return False
 
 
+_CURSOR_SHOWING = 0x00000001
+_ELEVATION_CACHE: dict[int, bool] = {}
+_SELF_ELEVATED_CACHE: bool | None = None
+
+
+class _CURSORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("hCursor", wintypes.HANDLE),
+        ("ptScreenPos", wintypes.POINT),
+    ]
+
+
+def _win32_cursor_showing(user32=None) -> bool:
+    """Return True when the OS mouse cursor is globally visible (not hidden by game camera).
+
+    Read-only ``GetCursorInfo`` query that remains unaffected by Windows UIPI
+    even when an elevated (High-IL) game such as ``PetitPlanet.exe`` holds
+    foreground focus and blocks ``GetAsyncKeyState(VK_MENU)`` for Medium-IL
+    overlays. In Petit Planet, the OS cursor is hidden during gameplay and
+    becomes visible strictly while the player holds Alt (``Alt Show Cursor``).
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        fn = getattr(u32, "GetCursorInfo", None)
+        if fn is None:
+            return False
+        try:
+            if getattr(fn, "argtypes", None) != (ctypes.c_void_p,):
+                fn.argtypes = (ctypes.c_void_p,)
+                fn.restype = wintypes.BOOL
+        except AttributeError:
+            pass
+        ci = _CURSORINFO()
+        ci.cbSize = ctypes.sizeof(_CURSORINFO)
+        if not fn(ctypes.byref(ci)):
+            return False
+        return bool((int(ci.flags) & _CURSOR_SHOWING) and bool(ci.hCursor))
+    except Exception:
+        return False
+
+
+def _win32_pid_is_elevated(pid: int | None) -> bool | None:
+    """Return whether ``pid`` runs with an elevated (High-IL) token (cached, read-only)."""
+    if sys.platform != "win32" or not isinstance(pid, int) or pid <= 0:
+        return None
+    if pid in _ELEVATION_CACHE:
+        return _ELEVATION_CACHE[pid]
+    try:
+        kernel32 = _private_win32_dll("kernel32")
+        advapi32 = _private_win32_dll("advapi32")
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        advapi32.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        advapi32.GetTokenInformation.argtypes = (
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+        )
+        advapi32.GetTokenInformation.restype = wintypes.BOOL
+        h_proc = kernel32.OpenProcess(0x1000, False, wintypes.DWORD(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h_proc:
+            # ACCESS_DENIED from a Medium-IL process indicates a higher-IL or protected process.
+            err = ctypes.get_last_error()
+            if err == 5:
+                _ELEVATION_CACHE[pid] = True
+                return True
+            return None
+        try:
+            h_tok = wintypes.HANDLE()
+            if not advapi32.OpenProcessToken(h_proc, 0x0008, ctypes.byref(h_tok)):  # TOKEN_QUERY
+                err = ctypes.get_last_error()
+                if err == 5:
+                    _ELEVATION_CACHE[pid] = True
+                    return True
+                return None
+            try:
+                elev = wintypes.DWORD(0)
+                ret = wintypes.DWORD(0)
+                if advapi32.GetTokenInformation(h_tok, 20, ctypes.byref(elev), ctypes.sizeof(elev), ctypes.byref(ret)):
+                    val = bool(elev.value)
+                    _ELEVATION_CACHE[pid] = val
+                    return val
+                return None
+            finally:
+                kernel32.CloseHandle(h_tok)
+        finally:
+            kernel32.CloseHandle(h_proc)
+    except Exception:
+        return None
+
+
+def _win32_self_is_elevated() -> bool:
+    global _SELF_ELEVATED_CACHE
+    if _SELF_ELEVATED_CACHE is None:
+        _SELF_ELEVATED_CACHE = bool(_win32_pid_is_elevated(os.getpid()))
+    return bool(_SELF_ELEVATED_CACHE)
+
+
+def _win32_uipi_blocks_async_keys(target_pid: int | None) -> bool:
+    """Return True when target game is elevated while PEP HUD runs non-elevated."""
+    if sys.platform != "win32" or not isinstance(target_pid, int) or target_pid <= 0:
+        return False
+    if _win32_self_is_elevated():
+        return False
+    return bool(_win32_pid_is_elevated(target_pid))
+
+
+def _win32_hud_interact_active(user32=None, *, uipi_cursor_fallback: bool = False) -> bool:
+    """Return True when the user can interact with Alt-gated HUD overlays.
+
+    Checks ``GetAsyncKeyState(VK_MENU)`` first; when Windows UIPI blocks
+    key-state queries against an elevated foreground game (e.g. ``PetitPlanet.exe``
+    running as Admin while PEP HUD runs non-elevated), falls back to the
+    read-only global ``GetCursorInfo`` visibility check matching Petit Planet's
+    ``Alt Show Cursor`` behavior.
+    """
+    if _win32_alt_is_down(user32):
+        return True
+    if uipi_cursor_fallback:
+        return _win32_cursor_showing(user32)
+    return False
+
+
 def _tk_alt_is_down(event) -> bool:
     """Recognize Tk's Mod1/Alt state for the non-native fallback surface."""
     try:
@@ -2923,6 +3051,7 @@ def _install_noactivate_wndproc(
     hit_test_client: Callable[[int, int], bool] | None = None,
     on_client_click: Callable[[int, int], None] | None = None,
     require_alt: bool = False,
+    is_alt_active: Callable[[], bool] | None = None,
 ) -> bool:
     """Subclass an overlay HWND for no-activate, zero-erase-flicker, display sync, and optional Alt+Click.
 
@@ -2938,7 +3067,7 @@ def _install_noactivate_wndproc(
     if on_display_change is not None:
         _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
     if hit_test_client is not None and on_client_click is not None:
-        _CLICKABLE_HITTEST_HANDLERS[hwnd] = (hit_test_client, on_client_click, bool(require_alt))
+        _CLICKABLE_HITTEST_HANDLERS[hwnd] = (hit_test_client, on_client_click, bool(require_alt), is_alt_active)
     if hwnd in _NOACTIVATE_SUBCLASSES:
         return True
     try:
@@ -2959,6 +3088,15 @@ def _install_noactivate_wndproc(
 
         holder: list[int] = [0]
 
+        def _check_alt_clickable(handlers) -> bool:
+            alt_fn = handlers[3] if len(handlers) >= 4 else None
+            if callable(alt_fn):
+                try:
+                    return bool(alt_fn())
+                except Exception:
+                    return _win32_alt_is_down(u32)
+            return _win32_alt_is_down(u32)
+
         @_WNDPROC_TYPE
         def _wndproc(h, msg, wparam, lparam):
             if msg == _WM_MOUSEACTIVATE:
@@ -2968,8 +3106,8 @@ def _install_noactivate_wndproc(
             if msg == _WM_NCHITTEST:
                 handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
                 if handlers is not None and screen_to_client is not None:
-                    hit_fn, _click_fn, req_alt = handlers
-                    if req_alt and not _win32_alt_is_down(u32):
+                    hit_fn, _click_fn, req_alt = handlers[:3]
+                    if req_alt and not _check_alt_clickable(handlers):
                         return _HTTRANSPARENT
                     sx, sy = _unpack_lparam_xy(lparam)
                     pt = _Point(sx, sy)
@@ -2982,8 +3120,8 @@ def _install_noactivate_wndproc(
             if msg == _WM_LBUTTONDOWN:
                 handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
                 if handlers is not None:
-                    hit_fn, _click_fn, req_alt = handlers
-                    if (not req_alt) or _win32_alt_is_down(u32):
+                    hit_fn, _click_fn, req_alt = handlers[:3]
+                    if (not req_alt) or _check_alt_clickable(handlers):
                         cx, cy = _unpack_lparam_xy(lparam)
                         try:
                             if hit_fn(cx, cy):
@@ -2994,8 +3132,8 @@ def _install_noactivate_wndproc(
             if msg == _WM_LBUTTONUP:
                 handlers = _CLICKABLE_HITTEST_HANDLERS.get(int(h))
                 if handlers is not None:
-                    hit_fn, click_fn, req_alt = handlers
-                    if (not req_alt) or _win32_alt_is_down(u32):
+                    hit_fn, click_fn, req_alt = handlers[:3]
+                    if (not req_alt) or _check_alt_clickable(handlers):
                         cx, cy = _unpack_lparam_xy(lparam)
                         try:
                             if hit_fn(cx, cy):
@@ -3032,6 +3170,7 @@ def _install_orders_wndproc(
     hit_test_client: Callable[[int, int], bool] | None = None,
     on_event: Callable[[str, int, int, int, int], None] | None = None,
     is_dragging: Callable[[], bool] | None = None,
+    is_alt_active: Callable[[], bool] | None = None,
 ) -> bool:
     """Subclass the dedicated Orders Overlay HWND for Alt-gated hover, drag, and clicks.
 
@@ -3049,7 +3188,7 @@ def _install_orders_wndproc(
     if on_display_change is not None:
         _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
     if hit_test_client is not None and on_event is not None:
-        _ORDERS_EVENT_HANDLERS[hwnd] = (hit_test_client, on_event, is_dragging)
+        _ORDERS_EVENT_HANDLERS[hwnd] = (hit_test_client, on_event, is_dragging, is_alt_active)
     if hwnd in _ORDERS_SUBCLASSES and hwnd in _NOACTIVATE_SUBCLASSES:
         return True
     try:
@@ -3120,6 +3259,15 @@ def _install_orders_wndproc(
                     return False
             return False
 
+        def _is_orders_alt_now(handlers) -> bool:
+            alt_fn = handlers[3] if len(handlers) >= 4 else None
+            if callable(alt_fn):
+                try:
+                    return bool(alt_fn())
+                except Exception:
+                    return _win32_alt_is_down(u32)
+            return _win32_alt_is_down(u32)
+
         @_WNDPROC_TYPE
         def _wndproc(h, msg, wparam, lparam):
             if msg == _WM_MOUSEACTIVATE:
@@ -3133,7 +3281,7 @@ def _install_orders_wndproc(
                 if handlers is not None:
                     if _is_dragging_now(handlers):
                         return _HTCLIENT
-                    if not _win32_alt_is_down(u32):
+                    if not _is_orders_alt_now(handlers):
                         return _HTTRANSPARENT
                     hit_fn = handlers[0]
                     if screen_to_client is not None:
@@ -3150,7 +3298,7 @@ def _install_orders_wndproc(
                 if handlers is not None:
                     evt_fn = handlers[1]
                     dragging_now = _is_dragging_now(handlers)
-                    alt_now = _win32_alt_is_down(u32)
+                    alt_now = _is_orders_alt_now(handlers)
                     if dragging_now or alt_now:
                         if not dragging_now and not tracking_leave[0] and track_mouse is not None:
                             tme = _TRACKMOUSEEVENT(
@@ -3188,7 +3336,7 @@ def _install_orders_wndproc(
                 return 0
             if msg == _WM_LBUTTONDOWN:
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
-                if handlers is not None and _win32_alt_is_down(u32):
+                if handlers is not None and _is_orders_alt_now(handlers):
                     if set_capture is not None:
                         try:
                             set_capture(wintypes.HWND(h))
@@ -4509,6 +4657,7 @@ class DesktopOverlay:
                 locale=self.settings.language,
                 language=self.settings.language,
                 game_language=self.settings.game_language,
+                exclude_from_capture=self.settings.exclude_from_capture,
                 streamer_mode=self.settings.streamer_mode,
             )
         self._detected_game_language: str | None = None
@@ -5639,7 +5788,22 @@ class DesktopOverlay:
             return True
         if cfg is None:
             cfg = getattr(self, "status_settings", None) or getattr(self, "settings", None)
-        return bool(getattr(cfg, "exclude_from_capture", True))
+        return bool(getattr(cfg, "streamer_mode", False) or getattr(cfg, "exclude_from_capture", False))
+
+    def _uipi_cursor_fallback_needed(self) -> bool:
+        target = getattr(self, "_validated_target", None)
+        pid = getattr(target, "pid", None)
+        if pid is None:
+            proc = getattr(self, "_process", None)
+            pid = getattr(proc, "pid", None)
+        return _win32_uipi_blocks_async_keys(pid)
+
+    def _is_hud_alt_active(self, user32=None) -> bool:
+        """Return whether Alt / cursor-unlocked HUD interaction is active (UIPI-safe)."""
+        return _win32_hud_interact_active(
+            user32,
+            uipi_cursor_fallback=self._uipi_cursor_fallback_needed(),
+        )
 
     def _uid_scan_in_progress(self) -> bool:
         """Return True while single-shot UID OCR is waiting to lock/rescan."""
@@ -6092,6 +6256,8 @@ class DesktopOverlay:
         clock_fn = getattr(self, "_clock", None)
         now = float(now_mono) if now_mono is not None else float(clock_fn() if callable(clock_fn) else time.monotonic())
         self._status_idle_last_activity_at = now
+        self._orders_last_activity_at = now
+        self._orders_idle_hidden = False
         was_collapsed = bool(getattr(self, "_status_idle_collapsed", False))
         if was_collapsed:
             self._status_idle_collapsed = False
@@ -6425,7 +6591,7 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             surface = getattr(self, "_farm_timer_layered_surface", None)
             if not getattr(self, "_farm_timer_visible", False):
-                want_ct = not _win32_alt_is_down(user32)
+                want_ct = not self._is_hud_alt_active(user32)
                 hwnd, _ = _show_windows_overlay(
                     ft_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=not want_ct,
                 )
@@ -6436,6 +6602,7 @@ class DesktopOverlay:
                     hit_test_client=self._farm_timer_hit_test,
                     on_client_click=self._schedule_farm_timer_client_click,
                     require_alt=True,
+                    is_alt_active=lambda u=user32: self._is_hud_alt_active(u),
                 )
                 _apply_display_affinity(
                     hwnd,
@@ -6613,7 +6780,7 @@ class DesktopOverlay:
         ctrl = getattr(self, "_orders_controller", None)
         if ctrl is None or not ctrl.alt_hover or ctrl.dragging:
             return
-        is_alt = _win32_alt_is_down() if sys.platform == "win32" else True
+        is_alt = self._is_hud_alt_active() if sys.platform == "win32" else True
         inside = self._orders_pointer_in_expanded_rect()
         if ctrl.poll_hover_leave(self._now_monotonic(), pointer_inside=inside, alt_down=is_alt):
             self._cancel_after("_orders_confirm_after_id")
@@ -6757,7 +6924,7 @@ class DesktopOverlay:
         if ctrl is None or getattr(self, "_stopped", False):
             return None
         now_mono = self._now_monotonic() if now is None else float(now)
-        is_alt = _win32_alt_is_down() if alt_down is None else bool(alt_down)
+        is_alt = self._is_hud_alt_active() if alt_down is None else bool(alt_down)
         rect = getattr(self, "_orders_native_rect", None) or (0, 0, 240, 80)
 
         if kind == "move":
@@ -6922,7 +7089,7 @@ class DesktopOverlay:
             or self._orders_native_hwnd <= 0
         ):
             return None
-        alt_down = _win32_alt_is_down(user32)
+        alt_down = self._is_hud_alt_active(user32)
         ctrl = getattr(self, "_orders_controller", None)
         dragging = bool(ctrl is not None and ctrl.dragging)
         want_ct = not (alt_down or dragging)
@@ -6969,8 +7136,9 @@ class DesktopOverlay:
         # Only query Win32 key/cursor state while actively hovered or dragging (ZERO polling when idle!).
         if sys.platform == "win32" and getattr(self, "_orders_visible", False):
             if ctrl.dragging:
-                is_alt = _win32_alt_is_down()
-                btn_down = _win32_lbutton_is_down()
+                is_alt = self._is_hud_alt_active()
+                uipi_blocked = self._uipi_cursor_fallback_needed()
+                btn_down = True if uipi_blocked else _win32_lbutton_is_down()
                 if not is_alt or not btn_down:
                     ctrl.dragging = False
                     self._commit_orders_drag_pos()
@@ -6986,7 +7154,7 @@ class DesktopOverlay:
                         if moved is not None and moved != prev:
                             self._sync_orders_overlay()
             elif ctrl.alt_hover:
-                is_alt = _win32_alt_is_down()
+                is_alt = self._is_hud_alt_active()
                 if not is_alt:
                     if ctrl.on_hover_leave(self._now_monotonic()):
                         self._cancel_after("_orders_leave_after_id")
@@ -7088,7 +7256,7 @@ class DesktopOverlay:
             alt_now = bool(ctrl.alt_hover or ctrl.dragging)
             if not alt_now and sys.platform == "win32":
                 try:
-                    alt_now = bool(_win32_alt_is_down(_private_win32_dll("user32")))
+                    alt_now = bool(self._is_hud_alt_active(_private_win32_dll("user32")))
                 except Exception:
                     alt_now = False
             prev_orders_sig = getattr(self, "_orders_last_activity_sig", None)
@@ -7228,7 +7396,7 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             surface = getattr(self, "_orders_layered_surface", None)
             if not getattr(self, "_orders_visible", False):
-                want_ct = not (_win32_alt_is_down(user32) or ctrl.dragging)
+                want_ct = not (self._is_hud_alt_active(user32) or ctrl.dragging)
                 hwnd, _ = _show_windows_overlay(
                     orders_root,
                     user32,
@@ -7245,6 +7413,7 @@ class DesktopOverlay:
                     hit_test_client=self._orders_hit_test,
                     on_event=self._enqueue_orders_event,
                     is_dragging=lambda: self._orders_drag_active,
+                    is_alt_active=lambda u=user32: self._is_hud_alt_active(u),
                 )
                 _apply_display_affinity(
                     hwnd,
@@ -9390,6 +9559,8 @@ class DesktopOverlay:
         self._theme_tokens = resolve_theme(getattr(settings, "theme", "system"))
         self._activity_draw_key = None
         self._status_draw_key = None
+        self._farm_timer_layered_key = None
+        self._farm_timer_hint_layered_key = None
         self._published_snapshot = None
         self._last_status_tick_key = None
         if prev_lang != settings.language:
@@ -9574,6 +9745,8 @@ class DesktopOverlay:
         status_tokens = resolve_theme(getattr(settings, "theme", "system"))
         self._status_draw_key = None
         self._activity_draw_key = None
+        self._farm_timer_layered_key = None
+        self._farm_timer_hint_layered_key = None
         self._published_snapshot = None
         self._last_status_tick_key = None
         if prev_lang != settings.language:
@@ -9598,6 +9771,8 @@ class DesktopOverlay:
                     _apply_display_affinity(self._status_native_hwnd, excl)
                 if getattr(self, "_farm_timer_native_hwnd", None):
                     _apply_display_affinity(self._farm_timer_native_hwnd, excl)
+                if getattr(self, "_farm_timer_hint_native_hwnd", None):
+                    _apply_display_affinity(self._farm_timer_hint_native_hwnd, excl)
                 if getattr(self, "_watermark_native_hwnd", None):
                     _apply_display_affinity(self._watermark_native_hwnd, excl)
                 if getattr(self, "_orders_native_hwnd", None):
@@ -12432,7 +12607,10 @@ class DesktopOverlay:
             pass
 
     def _sync_farm_timer_alt_state(self, user32=None) -> bool | None:
-        """Keep the side dock click-through while Alt is up and interactive only while Alt is held."""
+        """Keep the side dock click-through while Alt is up and interactive only while Alt is held.
+
+        Immediately collapses any open Speed/Goal submenu the instant Alt is released.
+        """
         if (
             sys.platform != "win32"
             or not getattr(self, "_farm_timer_visible", False)
@@ -12440,17 +12618,16 @@ class DesktopOverlay:
             or self._farm_timer_native_hwnd <= 0
         ):
             return None
-        want_ct = not _win32_alt_is_down(user32)
+        want_ct = not self._is_hud_alt_active(user32)
         prev_ct = getattr(self, "_farm_timer_alt_clickthrough_state", None)
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._farm_timer_native_hwnd, clickthrough=want_ct, user32=user32)
             self._farm_timer_alt_clickthrough_state = want_ct
-            if (
-                want_ct
-                and (getattr(self, "_speed_menu_open", False) or getattr(self, "_goal_menu_open", False))
-                and getattr(self, "_farm_timer_menu_after_id", None) is None
-            ):
-                self._schedule_farm_timer_menu_auto_collapse()
+            if want_ct and (getattr(self, "_speed_menu_open", False) or getattr(self, "_goal_menu_open", False)):
+                self._speed_menu_open = False
+                self._goal_menu_open = False
+                self._cancel_farm_timer_menu_auto_collapse()
+                self._sync_farm_timer_dock()
         return want_ct
 
     def _pump_win32_callbacks(self) -> None:
@@ -12601,7 +12778,7 @@ class DesktopOverlay:
                 or getattr(status_cfg_alt, "show_farm_goal_button", False)
             ):
                 try:
-                    if _win32_alt_is_down(_private_win32_dll("user32")):
+                    if self._is_hud_alt_active(_private_win32_dll("user32")):
                         self._wake_status_idle()
                 except Exception:
                     pass

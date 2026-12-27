@@ -810,7 +810,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Ẩn HUD khỏi OBS và che UID.",
+      "value": "Ẩn PEP HUD khỏi OBS/quay chụp & che UID.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1612,6 +1612,30 @@
     "folder_not_writable": {
       "value": "Thư mục không có quyền ghi: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Hiệu ứng chuyển động",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Bật để ẩn/hiện HUD mượt mà (250ms); tắt để hiện/ẩn tức thì.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Trợ lý đọc-only siêu nhẹ cho Petit Planet · Mã nguồn mở",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · Bản {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Trang chủ dự án",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Nhật ký cập nhật",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1653,6 +1677,10 @@
     },
     "check_updates": {
       "value": "Kiểm tra cập nhật",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "Chương trình đã được thu nhỏ vào khay hệ thống",
       "origin": "app_ui"
     }
   },
@@ -2421,6 +2449,16 @@
     },
     "footer_empty": {
       "value": "Chưa có đơn nào",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Xác nhận",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Hủy",
       "origin": "app_ui"
     }
   }

@@ -1025,7 +1025,6 @@ def show_standalone_crash_dialog(
                         f"#{r.issue_number} — {r.issue_url}" if r.issue_number else r.issue_url
                     )
                     win._issue_link_url = r.issue_url
-                    opener(r.issue_url)
 
                 ui_queue.put(_ok)
             except DuplicateSubmissionError as exc:

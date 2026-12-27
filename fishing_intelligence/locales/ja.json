@@ -860,7 +860,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Hides HUD from OBS and masks UIDs.",
+      "value": "OBS・画面録画からPEP HUDを隠しUIDをマスクします。",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1662,6 +1662,30 @@
     "folder_not_writable": {
       "value": "Directory is not writable: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "アニメーション効果",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "オンでHUDを滑らかに表示/非表示（250ms）、オフで即座に切り替えます。",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet向けの軽量・読み取り専用アシスタント · オープンソース",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition}版",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "プロジェクトページ",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "更新履歴",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1703,6 +1727,10 @@
     },
     "check_updates": {
       "value": "Check for Updates",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUDはシステムトレイに最小化されました",
       "origin": "app_ui"
     }
   },
@@ -2471,6 +2499,16 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "確認",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "キャンセル",
       "origin": "app_ui"
     }
   }

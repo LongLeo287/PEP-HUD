@@ -839,7 +839,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Hides HUD from OBS and masks UIDs.",
+      "value": "Hide PEP HUD from OBS/capture and mask UID.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -1641,6 +1641,30 @@
     "folder_not_writable": {
       "value": "Directory is not writable: {path}",
       "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Motion effects",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Enable smooth HUD show/hide animations (250ms); turn off for instant display.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Lightweight read-only assistant for Petit Planet · Open source",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition} Edition",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Project Home",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Changelog",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1682,6 +1706,10 @@
     },
     "check_updates": {
       "value": "Check for Updates",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD has been minimized to the system tray",
       "origin": "app_ui"
     }
   },
@@ -2450,6 +2478,16 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Confirm",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Cancel",
       "origin": "app_ui"
     }
   }
