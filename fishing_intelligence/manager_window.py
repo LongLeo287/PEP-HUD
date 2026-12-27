@@ -5182,8 +5182,8 @@ class PepHudManagerWindow:
         self._live_status_state: str = "not_found"
         self._live_status_dot: str = self._palette.status_red_dot
         self._suppress_settings_events = False
-        self._active_settings_section: str = "hud_overlay"
-        self._active_hud_subtab: str = "general"
+        self._active_settings_section: str = "general"
+        self._active_hud_subtab: str = "status_bar"
 
         # History item filter & sort state
         self._hist_sort_col: str = "qty"
@@ -6485,10 +6485,64 @@ class PepHudManagerWindow:
         self.profiles_tree.column("star_code", width=155, minwidth=105, anchor="w", stretch=False)
         self.profiles_tree.pack(side="left", fill="both", expand=True)
         self.profiles_tree.bind("<<TreeviewSelect>>", self._on_profile_selected)
-        p_scroll = ttk.Scrollbar(table_wrap, orient="vertical", command=self.profiles_tree.yview, style="PEP.Vertical.TScrollbar")
-        p_scroll.pack(side="right", fill="y")
-        self.profiles_tree.configure(yscrollcommand=p_scroll.set)
-        self._scrollbar_targets[p_scroll] = self.profiles_tree
+        self._create_auto_hide_scrollbar(table_wrap, target=self.profiles_tree)
+
+    def _create_auto_hide_scrollbar(
+        self,
+        parent: Any,
+        *,
+        target: Any,
+        padx: tuple[int, int] | int = (0, 0),
+        slot_bg: str | None = None,
+    ) -> Any:
+        """Create a themed vertical scrollbar that auto-hides when content fits viewport.
+
+        Mounts inside a fixed-width 10px slot frame so toggling scrollbar visibility
+        never causes horizontal layout jitter.
+        """
+        tk = self._tk
+        ttk = self._ttk
+        if slot_bg is None:
+            try:
+                slot_bg = str(parent.cget("bg"))
+            except Exception:
+                slot_bg = self._palette.window_bg
+        slot = tk.Frame(parent, width=10, bg=slot_bg, bd=0, highlightthickness=0)
+        slot.pack_propagate(False)
+        slot.pack(side="right", fill="y", padx=padx)
+        sb = ttk.Scrollbar(
+            slot,
+            orient="vertical",
+            command=target.yview,
+            style="PEP.Vertical.TScrollbar",
+        )
+
+        def _on_yscroll(first: str, last: str) -> None:
+            try:
+                sb.set(first, last)
+            except Exception:
+                return
+            try:
+                f_val = float(first)
+                l_val = float(last)
+            except (TypeError, ValueError):
+                return
+            needs_scroll = not (f_val <= 0.001 and l_val >= 0.999)
+            try:
+                if needs_scroll:
+                    if not sb.winfo_manager():
+                        sb.pack(fill="both", expand=True)
+                else:
+                    if sb.winfo_manager():
+                        sb.pack_forget()
+            except Exception:
+                pass
+
+        target.configure(yscrollcommand=_on_yscroll)
+        self._scrollbar_targets[sb] = target
+        self._scrollbar_targets[slot] = target
+        sb._auto_hide_slot = slot
+        return sb
 
     def _is_streamer_mode(self) -> bool:
         var = getattr(self, "_streamer_mode_var", None)
@@ -6618,6 +6672,7 @@ class PepHudManagerWindow:
         self._themed_controls.append(hist_refresh)
 
         # Resizable vertical splitter between Sessions table (top) and Session Detail (bottom) (Item #16)
+        # opaqueresize=False glides a crisp divider line with zero mid-drag Treeview/RoundedCard smear.
         hist_paned = tk.PanedWindow(
             root,
             orient="vertical",
@@ -6627,7 +6682,7 @@ class PepHudManagerWindow:
             sashpad=2,
             sashrelief="flat",
             showhandle=False,
-            opaqueresize=True,
+            opaqueresize=False,
             sashcursor="sb_v_double_arrow",
         )
         hist_paned.pack(side="top", fill="both", expand=True)
@@ -6658,10 +6713,7 @@ class PepHudManagerWindow:
             self.history_tree.column(key, width=col_w, minwidth=min_w, anchor=anchor, stretch=stretch)
         self.history_tree.pack(side="left", fill="both", expand=True)
         self.history_tree.bind("<<TreeviewSelect>>", self._on_session_selected)
-        h_scroll = ttk.Scrollbar(sess_wrap, orient="vertical", command=self.history_tree.yview, style="PEP.Vertical.TScrollbar")
-        h_scroll.pack(side="right", fill="y")
-        self.history_tree.configure(yscrollcommand=h_scroll.set)
-        self._scrollbar_targets[h_scroll] = self.history_tree
+        self._create_auto_hide_scrollbar(sess_wrap, target=self.history_tree)
 
         # Card 2: Redesigned Selected Session Detail (KPI Strip + Filter/Sort Bar + Localized Table)
         detail_card = self._ui["RoundedCard"](bot_pane, palette=p, parent_bg=p.window_bg, padx=12, pady=10)
@@ -6670,6 +6722,28 @@ class PepHudManagerWindow:
 
         hist_paned.add(top_pane, minsize=128, height=168, stretch="first")
         hist_paned.add(bot_pane, minsize=220, stretch="always")
+
+        def _on_hist_splitter_release(_ev=None) -> None:
+            def _clean_repaint() -> None:
+                try:
+                    hist_paned.update_idletasks()
+                    for card in (sess_card, detail_card):
+                        redraw = getattr(card, "_redraw", None)
+                        if callable(redraw):
+                            redraw()
+                    if sys.platform == "win32":
+                        hwnd = int(hist_paned.winfo_id())
+                        if hwnd > 0:
+                            # RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN (0x0185)
+                            ctypes.windll.user32.RedrawWindow(hwnd, None, None, 0x0185)
+                except Exception:
+                    pass
+            try:
+                self.root.after_idle(_clean_repaint)
+            except Exception:
+                _clean_repaint()
+
+        hist_paned.bind("<ButtonRelease-1>", _on_hist_splitter_release, add="+")
 
         det_hdr = tk.Frame(detail_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         det_hdr.pack(fill="x", pady=(0, 6))
@@ -6781,10 +6855,7 @@ class PepHudManagerWindow:
             self.items_tree.heading(col_id, command=lambda c=col_id: self.toggle_history_sort(c))
         self._update_items_tree_headings()
         self.items_tree.pack(side="left", fill="both", expand=True)
-        i_scroll = ttk.Scrollbar(items_wrap, orient="vertical", command=self.items_tree.yview, style="PEP.Vertical.TScrollbar")
-        i_scroll.pack(side="right", fill="y")
-        self.items_tree.configure(yscrollcommand=i_scroll.set)
-        self._scrollbar_targets[i_scroll] = self.items_tree
+        self._create_auto_hide_scrollbar(items_wrap, target=self.items_tree)
 
     # ------------------------------------------------------------------
     # Tab 4 — Orders (Standalone Product-Management 3-Block Layout)
@@ -6886,19 +6957,13 @@ class PepHudManagerWindow:
             scroll_host, bg=p.window_bg, bd=0, highlightthickness=0,
         )
         self._orders_scroll_canvas.pack(side="left", fill="both", expand=True)
-        o_scroll = ttk.Scrollbar(
-            scroll_host, orient="vertical", command=self._orders_scroll_canvas.yview,
-            style="PEP.Vertical.TScrollbar",
-        )
-        o_scroll.pack(side="right", fill="y", padx=(6, 0))
-        self._orders_scroll_canvas.configure(yscrollcommand=o_scroll.set)
+        self._create_auto_hide_scrollbar(scroll_host, target=self._orders_scroll_canvas, padx=(6, 0))
 
         self._orders_body = tk.Frame(self._orders_scroll_canvas, bg=p.window_bg, bd=0, highlightthickness=0)
         self._orders_canvas_win = self._orders_scroll_canvas.create_window(
             (0, 0), window=self._orders_body, anchor="nw",
         )
         self._scrollable_canvases[self._orders_scroll_canvas] = (self._orders_body, self._orders_canvas_win)
-        self._scrollbar_targets[o_scroll] = self._orders_scroll_canvas
         self._orders_body.bind(
             "<Configure>",
             lambda _e: self._refresh_canvas_scrollregion(
@@ -7091,13 +7156,7 @@ class PepHudManagerWindow:
             self.orders_history_tree.heading(col_id, text=self._t(f"orders.col_{col_id}"))
             self.orders_history_tree.column(col_id, width=col_w, minwidth=min_w, anchor=anchor, stretch=stretch)
         self.orders_history_tree.pack(side="left", fill="both", expand=True)
-        oh_scroll = ttk.Scrollbar(
-            h_wrap, orient="vertical", command=self.orders_history_tree.yview,
-            style="PEP.Vertical.TScrollbar",
-        )
-        oh_scroll.pack(side="right", fill="y")
-        self.orders_history_tree.configure(yscrollcommand=oh_scroll.set)
-        self._scrollbar_targets[oh_scroll] = self.orders_history_tree
+        self._create_auto_hide_scrollbar(h_wrap, target=self.orders_history_tree)
 
         self._apply_orders_subtab_visibility()
 
@@ -7828,17 +7887,20 @@ class PepHudManagerWindow:
         w = max(48, int(width or canvas.winfo_width() or 220))
         h = 16
         canvas.delete("all")
+        track_fill = "#4D3F33" if p.is_dark else "#DDD0BA"
+        track_rim = "#6E5A49" if p.is_dark else p.card_border
         _draw_canvas_rounded_box(
-            canvas, 0, 1, w, h - 1, 7, fill=p.input_bg, outline=p.card_border, width=1,
+            canvas, 0, 1, w, h - 1, 7, fill=track_fill, outline=track_rim, width=1,
         )
         clamped_ratio = max(0.0, min(1.0, float(ratio)))
         eff_target = max(1, int(target or 100))
         eff_count = int(count) if count is not None else round(clamped_ratio * eff_target)
         if clamped_ratio > 0:
-            fw = max(12, round((w - 2) * clamped_ratio))
+            fw = max(6, round((w - 2) * clamped_ratio))
             fill_col = order_progress_stage_color(eff_count, eff_target, p.is_dark, completed=done)
             fx2 = min(w - 1, 1 + fw)
-            _draw_canvas_rounded_box(canvas, 1, 2, fx2, h - 2, 6, fill=fill_col)
+            r_fill = min(6, max(2, fw // 2))
+            _draw_canvas_rounded_box(canvas, 1, 2, fx2, h - 2, r_fill, fill=fill_col)
             if fx2 - 4 > 8:
                 # Subtle cozy top highlight sheen inside the filled bar
                 sheen_hex = "#FFFFFF" if not p.is_dark else "#F6EFE2"
@@ -7847,8 +7909,8 @@ class PepHudManagerWindow:
                     fill=sheen_hex, width=1, stipple="gray25",
                 )
         major_ticks, minor_ticks = order_progress_milestones(eff_target, include_minor=True)
-        major_col = p.card_bg if p.is_dark else "#FAF5EC"
-        minor_col = p.card_border
+        major_col = "#18130F" if p.is_dark else "#FAF5EC"
+        minor_col = "#2A211B" if p.is_dark else "#ECE2D0"
         span = w - 2
         for frac in minor_ticks:
             tx = 1 + round(span * frac)
@@ -7857,7 +7919,7 @@ class PepHudManagerWindow:
         for frac in major_ticks:
             tx = 1 + round(span * frac)
             if 6 < tx < w - 6:
-                canvas.create_line(tx, 2, tx, h - 2, fill=major_col, width=2)
+                canvas.create_line(tx, 1, tx, h - 1, fill=major_col, width=3)
 
     def _retheme_orders_in_place(
         self,
@@ -9216,14 +9278,7 @@ class PepHudManagerWindow:
             right_scroll_row, bg=p.window_bg, bd=0, highlightthickness=0,
         )
         self._settings_right_canvas.pack(side="left", fill="both", expand=True)
-        settings_scroll = ttk.Scrollbar(
-            right_scroll_row,
-            orient="vertical",
-            command=self._settings_right_canvas.yview,
-            style="PEP.Vertical.TScrollbar",
-        )
-        settings_scroll.pack(side="right", fill="y", padx=(8, 0))
-        self._settings_right_canvas.configure(yscrollcommand=settings_scroll.set)
+        self._create_auto_hide_scrollbar(right_scroll_row, target=self._settings_right_canvas, padx=(8, 0))
         self._settings_right_host = tk.Frame(self._settings_right_canvas, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_window_id = self._settings_right_canvas.create_window(
             (0, 0), window=self._settings_right_host, anchor="nw",
@@ -9232,7 +9287,6 @@ class PepHudManagerWindow:
             self._settings_right_host,
             self._settings_window_id,
         )
-        self._scrollbar_targets[settings_scroll] = self._settings_right_canvas
         self._settings_right_host.bind(
             "<Configure>",
             lambda _e: self._refresh_settings_scrollregion(reset_top=False),
@@ -9262,7 +9316,6 @@ class PepHudManagerWindow:
 
         # Build all settings panels upfront so programmatic vars/buttons always exist
         self._build_settings_hud_overlay_panel()
-        self._build_settings_farm_goal_panel()
         self._build_settings_system_panel()
         self._build_settings_cleanup_panel()
         self._build_settings_updates_panel()
@@ -9878,9 +9931,12 @@ class PepHudManagerWindow:
                 pass
 
     def select_hud_subtab(self, tab_key: str) -> None:
-        """Switch inner tab inside consolidated ``Giao diện & HUD`` atomically (zero flicker)."""
-        if tab_key not in ("general", "status_bar", "noti_orders"):
-            tab_key = "general"
+        """Switch inner tab inside ``HUD & Overlay`` atomically (Thanh trạng thái | Noti & Đơn hàng)."""
+        if tab_key == "general":
+            self.select_settings_section("general")
+            return
+        if tab_key not in ("status_bar", "noti_orders"):
+            tab_key = "status_bar"
         self._active_hud_subtab = tab_key
         panes = getattr(self, "_hud_subtab_panes", {})
         btns = getattr(self, "_hud_subtab_btns", {})
@@ -9900,27 +9956,31 @@ class PepHudManagerWindow:
         self._refresh_settings_scrollregion(reset_top=True)
 
     def _build_settings_hud_overlay_panel(self) -> None:
-        """Consolidated ``Giao diện & HUD`` section with 3 inner tabs: Chung | Thanh trạng thái | Noti & Đơn hàng."""
+        """Build the two clean OVERLAY & HUD sections:
+        (1) ``general`` (Chung & Giao diện — single clean page, no inner tabs)
+        (2) ``hud_overlay`` (HUD & Overlay — pinned 2-tab bar: Thanh trạng thái | Noti & Đơn hàng).
+        """
         tk = self._tk
         p = self._palette
+        pane_general = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["general"] = pane_general
+
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_panels["hud_overlay"] = panel
         self._per_item_auto_hide_rows: list[tuple[Any, Any, Any, Any]] = []
         self._hud_mode_pill_groups: dict[str, tuple[Any, Any]] = {}
         self._hud_transition_btns: dict[int, Any] = {}
 
-        # Top 3-tab horizontal pill bar PINNED above the scrollable area so scrolling
-        # never pushes the inner tabs out of view (Item #6).
+        # Top 2-tab horizontal pill bar PINNED above the scrollable area for HUD & Overlay
         pinned_parent = getattr(self, "_settings_pinned_bar_host", panel)
         tab_bar = tk.Frame(pinned_parent, bg=p.window_bg, bd=0, highlightthickness=0)
         self._hud_pinned_tab_bar = tab_bar
-        cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("general", "status_bar", "noti_orders") else "general"
+        cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("status_bar", "noti_orders") else "status_bar"
         self._active_hud_subtab = cur_tab
         self._hud_subtab_btns: dict[str, Any] = {}
         for tkey, i18n_key, min_w in (
-            ("general", "settings.tab_general", 92),
-            ("status_bar", "settings.tab_status_bar", 132),
-            ("noti_orders", "settings.tab_noti_orders", 136),
+            ("status_bar", "settings.tab_status_bar", 136),
+            ("noti_orders", "settings.tab_noti_orders", 140),
         ):
             is_act = cur_tab == tkey
             btn = self._ui["CozyCapsuleButton"](
@@ -9942,17 +10002,15 @@ class PepHudManagerWindow:
 
         subtab_host = tk.Frame(panel, bg=p.window_bg, bd=0, highlightthickness=0)
         subtab_host.pack(fill="x")
-        pane_general = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
         pane_status = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
         pane_noti = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._hud_subtab_panes: dict[str, Any] = {
-            "general": pane_general,
             "status_bar": pane_status,
             "noti_orders": pane_noti,
         }
 
         # =====================================================================
-        # TAB 1 — CHUNG (Ngôn ngữ & Giao diện + Hiển thị & Quyền riêng tư)
+        # SECTION 1 — CHUNG & GIAO DIỆN (single clean page, no inner tabs)
         # =====================================================================
         lang_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
         lang_card.pack(fill="x", pady=(0, 8))
@@ -10005,12 +10063,11 @@ class PepHudManagerWindow:
             font=(p.font_family, 10),
         ).pack(side="left", anchor="center", padx=(0, 12))
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "app_language",
             lang_row,
             ("settings.app_language", "settings.app_language_hint", "settings.language"),
             ("language", "app language", "locale"),
-            inner_tab="general",
         )
 
         # In-Game Language Row (auto-detect + active package flavor languages)
@@ -10050,12 +10107,11 @@ class PepHudManagerWindow:
             side="left", anchor="center",
         )
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "game_language",
             game_lang_row,
             ("settings.game_language", "settings.game_language_hint", "settings.game_language_auto"),
             ("game language", "hud language", "ocr", "auto-detect"),
-            inner_tab="general",
         )
 
         self._game_lang_hint_lbl = tk.Label(
@@ -10107,12 +10163,11 @@ class PepHudManagerWindow:
             font=(p.font_family, 10),
         ).pack(side="left", anchor="center", padx=(0, 12))
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "theme",
             theme_row,
             ("settings.theme", "settings.theme_hint", "settings.theme_dark", "settings.theme_light", "settings.theme_system"),
             ("theme", "dark", "light", "system"),
-            inner_tab="general",
         )
 
         # Card 2: Hiển thị & Quyền riêng tư (Opacity, OBS, Streamer, Master Auto-Hide, Transition Speed)
@@ -10165,12 +10220,11 @@ class PepHudManagerWindow:
             font=(p.font_family, 10),
         ).pack(side="left", anchor="center", padx=(0, 12))
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "opacity",
             op_row,
             ("settings.opacity", "settings.opacity_hint"),
             ("opacity", "transparency", "alpha"),
-            inner_tab="general",
         )
 
         # Unified Streamer Mode (merges OBS/screenshot capture exclusion + UID masking into 1 toggle)
@@ -10209,12 +10263,11 @@ class PepHudManagerWindow:
         )
         self._streamer_mode_hint_lbl.pack(anchor="w", pady=(2, 0))
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "streamer_mode",
             streamer_row,
             ("settings.streamer_mode", "settings.streamer_mode_hint"),
             ("streamer", "obs", "privacy", "uid", "mask"),
-            inner_tab="general",
         )
 
         # Master Auto-Hide Toggle + Time Dropdown (15s / 30s / 1p / 3p / 5p)
@@ -10284,12 +10337,11 @@ class PepHudManagerWindow:
         )
         self._master_auto_hide_hint_lbl.pack(anchor="w", pady=(2, 0))
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "status_auto_hide",
             idle_row,
             ("settings.master_auto_hide", "settings.status_auto_hide"),
             ("master", "idle", "auto-hide", "collapse", "status bar"),
-            inner_tab="general",
         )
 
         # Simplified single toggle: Hiệu ứng chuyển động (ON = 250ms smooth, OFF = 0ms instant)
@@ -10328,12 +10380,11 @@ class PepHudManagerWindow:
         )
         self._hud_motion_hint_lbl.pack(anchor="w", pady=(2, 0))
         self._register_settings_row(
-            "hud_overlay",
+            "general",
             "hud_transition_speed",
             trans_row,
             ("settings.hud_motion_toggle", "settings.hud_motion_hint", "settings.hud_transition_speed"),
             ("transition", "animation", "motion", "speed", "ms", "smooth", "fade"),
-            inner_tab="general",
         )
 
         # =====================================================================
@@ -12304,16 +12355,8 @@ class PepHudManagerWindow:
             height=12,
             state="disabled",
         )
-        scroll = ttk.Scrollbar(
-            text_wrap,
-            orient="vertical",
-            command=self._error_log_text.yview,
-            style="PEP.Vertical.TScrollbar",
-        )
-        self._error_log_text.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
+        self._create_auto_hide_scrollbar(text_wrap, target=self._error_log_text, slot_bg=p.input_bg)
         self._error_log_text.pack(side="left", fill="both", expand=True)
-        self._scrollbar_targets[scroll] = self._error_log_text
         # Prevent keyboard Tab focus trap inside read-only tk.Text viewer
         self._error_log_text.bind("<Tab>", self._on_readonly_text_tab)
         self._error_log_text.bind("<Shift-Tab>", self._on_readonly_text_shift_tab)
@@ -13032,13 +13075,8 @@ class PepHudManagerWindow:
             pady=6,
             state="disabled",
         )
-        preview_scroll = ttk.Scrollbar(
-            prev_wrap, orient="vertical", command=preview_text.yview, style="PEP.Vertical.TScrollbar",
-        )
-        preview_text.configure(yscrollcommand=preview_scroll.set)
+        self._create_auto_hide_scrollbar(prev_wrap, target=preview_text, slot_bg=p.input_bg)
         preview_text.pack(side="left", fill="both", expand=True)
-        preview_scroll.pack(side="right", fill="y")
-        self._scrollbar_targets[preview_scroll] = preview_text
 
         def _refresh_preview(_e=None) -> DiagnosticPreview:
             cat_key = cat_display_to_key.get(cat_var.get(), DEFAULT_ISSUE_CATEGORY)
@@ -13310,17 +13348,16 @@ class PepHudManagerWindow:
     def select_settings_section(self, section: str) -> None:
         """Switch active panel inside the HoYoPlay Settings left sub-nav atomically."""
         requested_subtab: str | None = None
-        if section == "general":
+        if section in ("hud", "hud_overlay"):
             section = "hud_overlay"
-            requested_subtab = "general"
-        elif section == "row3":
+        elif section in ("row3", "status_bar"):
             section = "hud_overlay"
             requested_subtab = "status_bar"
         elif section == "noti_orders":
             section = "hud_overlay"
             requested_subtab = "noti_orders"
         if section not in self._settings_panels:
-            section = "hud_overlay"
+            section = "general"
         prev_section = getattr(self, "_active_settings_section", None)
         already_mapped = (
             prev_section == section
@@ -14724,18 +14761,20 @@ class PepHudManagerWindow:
         orders_auto_hide_seconds = normalize_orders_auto_hide_seconds(
             getattr(self, "_orders_auto_hide_seconds", DEFAULT_ORDERS_AUTO_HIDE_SECONDS)
         )
-        show_farm_rate = bool(self._show_farm_rate_var.get())
-        show_farm_goal_btn = bool(self._show_farm_goal_btn_var.get())
+        # Farm Speed / Session Goal dock & strip removed (covered by Status Bar & Orders);
+        # persist disabled flags while keeping legacy JSON schema fields compatible.
+        show_farm_rate = False
+        show_farm_goal_btn = False
         farm_timer_side = normalize_farm_timer_side(self._farm_timer_side_code)
         farm_goals_map = {
             cat: {
-                "enabled": bool(self._farm_goal_enabled_vars[cat].get()),
+                "enabled": False,
                 "target": normalize_session_goal_target(self._farm_goal_target_vars[cat].get()),
             }
             for cat in FARM_GOAL_CATEGORIES
         }
-        goal_enabled = any(entry["enabled"] for entry in farm_goals_map.values())
-        first_enabled_cat = next((c for c in FARM_GOAL_CATEGORIES if farm_goals_map[c]["enabled"]), "fish")
+        goal_enabled = False
+        first_enabled_cat = "fish"
         goal_target = int(farm_goals_map[first_enabled_cat]["target"])
         close_tray = self._close_behavior_var.get() != "exit"
         start_win = bool(self._start_windows_var.get())

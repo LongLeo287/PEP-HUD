@@ -163,9 +163,12 @@ class DpiAndMultiMonitorManagerGateTests(unittest.TestCase):
                 for tab_idx in range(len(app.notebook.tabs())):
                     app.notebook.select(tab_idx)
                     root.update_idletasks()
-                # Pinned 3-tab Appearance & HUD bar stays mounted above scroll canvas
-                app.select_settings_section("hud")
-                for hud_sub in ("general", "status_bar", "noti_orders"):
+                # Split OVERLAY & HUD sections: general (clean page) + hud_overlay (pinned 2-tab bar)
+                app.select_settings_section("general")
+                root.update_idletasks()
+                self.assertEqual(app._active_settings_section, "general")
+                app.select_settings_section("hud_overlay")
+                for hud_sub in ("status_bar", "noti_orders"):
                     app.select_hud_subtab(hud_sub)
                     root.update_idletasks()
                     self.assertEqual(app._active_hud_subtab, hud_sub)

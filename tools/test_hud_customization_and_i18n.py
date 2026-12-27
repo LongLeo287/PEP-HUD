@@ -116,14 +116,15 @@ class TestItem8SettingsAndMasterAutoHide(unittest.TestCase):
             gather_row_auto_hide_seconds=10,
             row3_auto_hide_seconds=10,
             activity_auto_hide_enabled=False,
-            activity_auto_hide_seconds=15,
+            activity_auto_hide_seconds=4,
             orders_auto_hide_enabled=False,
             orders_auto_hide_seconds=180,
         )
         self.assertEqual(effective_master_auto_hide_seconds(cfg_master_on), 60)
         self.assertEqual(effective_row2_auto_hide_seconds(cfg_master_on), 60)
         self.assertEqual(effective_row3_auto_hide_seconds(cfg_master_on), 60)
-        self.assertEqual(effective_activity_auto_hide_seconds(cfg_master_on), 60)
+        # Activity Noti is always capped at min(master_s, activity_s) so it stays crisp (2-5s)
+        self.assertEqual(effective_activity_auto_hide_seconds(cfg_master_on), 4)
         self.assertEqual(effective_orders_auto_hide_seconds(cfg_master_on), 60)
 
         # Turning Master Auto-Hide OFF restores exact preserved per-item behavior
@@ -362,13 +363,15 @@ class TestItem8And9ManagerWindowUI(unittest.TestCase):
 
     def test_consolidated_nav_3tabs_search_and_master_auto_hide_dimming(self) -> None:
         overlay_keys = [s.key for s in SETTINGS_SECTIONS if s.group == "overlay"]
-        self.assertEqual(overlay_keys, ["hud_overlay", "farm_goal"])
+        self.assertEqual(overlay_keys, ["general", "hud_overlay"])
 
         app = self._make_app(edition="latin")
         try:
+            app.select_settings_section("general")
+            self.assertEqual(app._active_settings_section, "general")
             app.select_settings_section("hud_overlay")
             self.assertEqual(app._active_settings_section, "hud_overlay")
-            self.assertEqual(app._active_hud_subtab, "general")
+            self.assertEqual(app._active_hud_subtab, "status_bar")
 
             # Set non-default per-item values first
             app._row2_auto_hide_enabled_var.set(True)
@@ -376,7 +379,7 @@ class TestItem8And9ManagerWindowUI(unittest.TestCase):
             app._row3_auto_hide_enabled_var.set(True)
             app._gather_row_auto_hide_seconds = 10
             app._activity_auto_hide_enabled_var.set(False)
-            app._activity_auto_hide_seconds = 15
+            app._activity_auto_hide_seconds = 5
             app._orders_auto_hide_enabled_var.set(True)
             app._orders_auto_hide_seconds = 180
             app._persist_overlay_and_status_settings()
@@ -393,7 +396,7 @@ class TestItem8And9ManagerWindowUI(unittest.TestCase):
             self.assertTrue(app.status_settings.row3_auto_hide_enabled)
             self.assertEqual(app.status_settings.gather_row_auto_hide_seconds, 10)
             self.assertFalse(app.status_settings.activity_auto_hide_enabled)
-            self.assertEqual(app.status_settings.activity_auto_hide_seconds, 15)
+            self.assertEqual(app.status_settings.activity_auto_hide_seconds, 5)
             self.assertTrue(app.status_settings.orders_auto_hide_enabled)
             self.assertEqual(app.status_settings.orders_auto_hide_seconds, 180)
 
@@ -404,8 +407,9 @@ class TestItem8And9ManagerWindowUI(unittest.TestCase):
                 self.assertFalse(toggle.is_disabled())
                 self.assertFalse(combo.is_disabled())
 
-            # Search jumps directly to matching inner tab
-            app.select_hud_subtab("general")
+            # Search jumps directly to matching section / inner tab
+            app.select_settings_section("hud_overlay")
+            app.select_hud_subtab("status_bar")
             app._settings_search_var.set("Noti")
             app._on_settings_search_changed()
             self.assertEqual(app._active_hud_subtab, "noti_orders")

@@ -30,13 +30,21 @@ from fishing_intelligence.overlay_settings import OverlaySettings
 class Part2AuditLockdownTests(unittest.TestCase):
     def test_app_language_decoupled_from_detected_game_language(self) -> None:
         ov = DesktopOverlay.__new__(DesktopOverlay)
-        ov.settings = OverlaySettings(language="en", game_language="auto")
+        # When game_language == "auto", verified live detected game language auto-switches overlays
+        ov.settings = OverlaySettings(language="vi", game_language="auto")
         ov.status_settings = None
+        ov._detected_game_language = "en"
+        self.assertEqual(ov._active_app_language(), "en")
+        ov._detected_game_language = "vi"
+        self.assertEqual(ov._active_app_language(), "vi")
+        # When game_language is explicitly pinned (not "auto"), overlays strictly follow app_language
+        ov.settings = OverlaySettings(language="en", game_language="en")
         ov._detected_game_language = "vi"
         self.assertEqual(ov._active_app_language(), "en")
-        ov.settings = OverlaySettings(language="vi", game_language="auto")
-        ov._detected_game_language = "en"
-        self.assertEqual(ov._active_app_language(), "vi")
+        # When no game language is detected yet, overlays follow app_language
+        ov.settings = OverlaySettings(language="en", game_language="auto")
+        ov._detected_game_language = None
+        self.assertEqual(ov._active_app_language(), "en")
 
     def test_insect_event_type_prioritized_over_legacy_shore_other_category(self) -> None:
         self.assertEqual(map_activity_to_farm_timer_category("insect_catch", "shore_other"), "insects")

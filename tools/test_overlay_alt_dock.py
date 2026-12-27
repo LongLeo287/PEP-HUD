@@ -420,53 +420,19 @@ class TestFirstUseHintAndLocales(unittest.TestCase):
             self.assertFalse(store.load().farm_dock_hint_seen)
 
     def test_hint_shows_once_persists_seen_and_auto_hides(self) -> None:
+        # Farm Timers / Session Goal side dock & hint are retired in v1.0.3;
+        # _sync_farm_timer_dock always keeps dock & hint cleanly hidden even if legacy JSON had flags True.
         with tempfile.TemporaryDirectory() as tmp:
             store_path = Path(tmp) / "status_bar_settings.json"
             store = StatusBarSettingsStore(store_path)
-            initial = StatusSettings(show_farm_rate_on_status=False, show_farm_goal_button=False, farm_dock_hint_seen=False)
-            store.save(initial)
-            overlay, root, clock = _make_stub_overlay(status_cfg=initial, store=store)
-            # First init with dock disabled does not request hint
-            overlay._status_settings_changed(initial)
-            self.assertFalse(overlay._farm_timer_hint_requested)
-
-            # Enabling Speed for the first time while status is hidden keeps hint pending
-            overlay._status_visible = False
-            enabled = StatusSettings(show_farm_rate_on_status=True, show_farm_goal_button=False, farm_dock_hint_seen=False)
-            overlay._status_settings_changed(enabled)
-            self.assertTrue(overlay._farm_timer_hint_requested)
-            overlay._sync_farm_timer_dock()
-            self.assertFalse(overlay._farm_timer_hint_visible)
-            self.assertFalse(store.load().farm_dock_hint_seen)
-
-            # Once dock becomes visible, hint shows, persists seen=True, schedules 7s hide
+            enabled = StatusSettings(show_farm_rate_on_status=True, show_farm_goal_button=True, farm_dock_hint_seen=False)
+            store.save(enabled)
+            overlay, _root, _clock = _make_stub_overlay(status_cfg=enabled, store=store)
             overlay._status_visible = True
             with mock.patch.object(sys, "platform", "linux"):
                 overlay._sync_farm_timer_dock()
-            self.assertTrue(overlay._farm_timer_hint_visible)
-            self.assertTrue(overlay.status_settings.farm_dock_hint_seen)
-            self.assertTrue(store.load().farm_dock_hint_seen)
-            hint_tid = overlay._farm_timer_hint_after_id
-            self.assertIsNotNone(hint_tid)
-            delay_ms, _cb = root.timers[hint_tid]
-            self.assertGreaterEqual(delay_ms, 5000)
-            self.assertLessEqual(delay_ms, 10000)
-
-            # Subsequent frames must not re-save to disk
-            with mock.patch.object(store, "save", wraps=store.save) as wrapped_save:
-                clock[0] += 0.2
-                with mock.patch.object(sys, "platform", "linux"):
-                    overlay._sync_farm_timer_dock()
-                wrapped_save.assert_not_called()
-
-            # Firing auto-hide withdraws the hint and clears pending flag
-            root.fire(hint_tid)
+            self.assertFalse(overlay._farm_timer_visible)
             self.assertFalse(overlay._farm_timer_hint_visible)
-            self.assertFalse(overlay._farm_timer_hint_requested)
-
-            # Toggling off and back on does not repeat the hint
-            overlay._status_settings_changed(StatusSettings(show_farm_rate_on_status=False, farm_dock_hint_seen=True))
-            overlay._status_settings_changed(StatusSettings(show_farm_rate_on_status=True, farm_dock_hint_seen=True))
             self.assertFalse(overlay._farm_timer_hint_requested)
 
     def test_hint_localization_parity_and_render_for_all_15_locales(self) -> None:

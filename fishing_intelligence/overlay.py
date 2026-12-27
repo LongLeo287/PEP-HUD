@@ -2800,36 +2800,25 @@ def _win32_hwnd_is_screen_capture_tool(hwnd: int | None = None, user32=None) -> 
         return False
 
 
-def _win32_cursor_showing(user32=None) -> bool:
-    """Return True when the OS mouse cursor is globally visible (not hidden or locked by game camera).
+def _win32_cursor_showing(user32=None, *, target_rect: tuple[int, int, int, int] | None = None) -> bool:
+    """Return True when the OS mouse cursor is globally unlocked/visible (not camera-locked).
 
-    Read-only ``GetCursorInfo`` + ``GetClipCursor`` query that remains unaffected by
-    Windows UIPI even when an elevated (High-IL) game such as ``PetitPlanet.exe`` holds
-    foreground focus and blocks ``GetAsyncKeyState(VK_MENU)`` for Medium-IL overlays.
-    In Petit Planet, the OS cursor is hidden/locked during gameplay and becomes free &
-    visible while the player holds Alt (``Alt Show Cursor``).
+    Read-only ``GetCursorInfo`` + ``GetClipCursor`` query unaffected by Windows UIPI
+    even when an elevated (High-IL) game such as ``PetitPlanet.exe`` holds foreground
+    focus and blocks ``GetAsyncKeyState(VK_MENU)`` for Medium-IL overlays.
+
+    In Petit Planet, normal gameplay locks the camera via ``CursorLockMode.Locked``
+    (``GetClipCursor`` is a 0x0 or tiny <=100x100 center box and cursor is hidden at
+    screen center). Holding ``Alt`` (``Alt Show Cursor``) unlocks ``GetClipCursor``
+    to the full viewport/screen and frees pointer movement across the screen — whether
+    the game displays an OS hardware cursor (``CURSOR_SHOWING``) or a custom Unity
+    software cursor.
     """
     if sys.platform != "win32":
         return False
     try:
         u32 = user32 or _private_win32_dll("user32")
-        fn = getattr(u32, "GetCursorInfo", None)
-        if fn is None:
-            return False
-        try:
-            if getattr(fn, "argtypes", None) != (ctypes.c_void_p,):
-                fn.argtypes = (ctypes.c_void_p,)
-                fn.restype = wintypes.BOOL
-        except AttributeError:
-            pass
-        ci = _CURSORINFO()
-        ci.cbSize = ctypes.sizeof(_CURSORINFO)
-        if not fn(ctypes.byref(ci)):
-            return False
-        if not ((int(ci.flags) & _CURSOR_SHOWING) and bool(ci.hCursor)):
-            return False
-        # Unity CursorLockMode.Locked can clip the cursor to a tiny center box even if
-        # CURSOR_SHOWING briefly reports set; treat tightly clipped cursor as locked.
+        clip_unlocked: bool | None = None
         clip_fn = getattr(u32, "GetClipCursor", None)
         if clip_fn is not None:
             try:
@@ -2843,11 +2832,43 @@ def _win32_cursor_showing(user32=None) -> bool:
                 if clip_fn(ctypes.byref(clip)):
                     cw = int(clip.right) - int(clip.left)
                     ch = int(clip.bottom) - int(clip.top)
-                    if cw > 0 and ch > 0 and cw <= 100 and ch <= 100:
+                    # Unity CursorLockMode.Locked clips the cursor to 0x0 or a tiny
+                    # center box (<=100x100) during camera control; fail closed immediately.
+                    if 0 <= cw <= 100 and 0 <= ch <= 100:
                         return False
+                    if cw > 100 and ch > 100:
+                        clip_unlocked = True
             except Exception:
                 pass
-        return True
+
+        fn = getattr(u32, "GetCursorInfo", None)
+        if fn is None:
+            return False
+        try:
+            if getattr(fn, "argtypes", None) != (ctypes.c_void_p,):
+                fn.argtypes = (ctypes.c_void_p,)
+                fn.restype = wintypes.BOOL
+        except AttributeError:
+            pass
+        ci = _CURSORINFO()
+        ci.cbSize = ctypes.sizeof(_CURSORINFO)
+        if not fn(ctypes.byref(ci)):
+            return False
+        if (int(ci.flags) & _CURSOR_SHOWING) and bool(ci.hCursor):
+            return True
+        # Software-cursor Unity fallback: when GetClipCursor is confirmed unlocked
+        # (>100x100) and the pointer has moved away from the game window's center
+        # (>40px), the player has released camera lock (Alt Show Cursor) even if the
+        # game renders its own custom cursor with CURSOR_SHOWING == 0.
+        if clip_unlocked and target_rect is not None and len(target_rect) == 4:
+            tx, ty, tw, th = (int(target_rect[0]), int(target_rect[1]), int(target_rect[2]), int(target_rect[3]))
+            if tw > 200 and th > 200:
+                cx = tx + tw // 2
+                cy = ty + th // 2
+                px, py = int(ci.ptScreenPos.x), int(ci.ptScreenPos.y)
+                if abs(px - cx) > 40 or abs(py - cy) > 40:
+                    return True
+        return False
     except Exception:
         return False
 
@@ -2919,19 +2940,24 @@ def _win32_uipi_blocks_async_keys(target_pid: int | None) -> bool:
     return bool(_win32_pid_is_elevated(target_pid))
 
 
-def _win32_hud_interact_active(user32=None, *, uipi_cursor_fallback: bool = False) -> bool:
+def _win32_hud_interact_active(
+    user32=None,
+    *,
+    uipi_cursor_fallback: bool = False,
+    target_rect: tuple[int, int, int, int] | None = None,
+) -> bool:
     """Return True when the user can interact with Alt-gated HUD overlays.
 
     Checks ``GetAsyncKeyState(VK_MENU)`` first; when Windows UIPI blocks
     key-state queries against an elevated foreground game (e.g. ``PetitPlanet.exe``
     running as Admin while PEP HUD runs non-elevated), falls back to the
-    read-only global ``GetCursorInfo`` visibility check matching Petit Planet's
-    ``Alt Show Cursor`` behavior.
+    read-only global ``GetCursorInfo`` + ``GetClipCursor`` unlocked-cursor check
+    matching Petit Planet's ``Alt Show Cursor`` behavior.
     """
     if _win32_alt_is_down(user32):
         return True
     if uipi_cursor_fallback:
-        return _win32_cursor_showing(user32)
+        return _win32_cursor_showing(user32, target_rect=target_rect)
     return False
 
 
@@ -3352,10 +3378,12 @@ def _install_orders_wndproc(
             if msg == _WM_NCHITTEST:
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
                 if handlers is not None:
+                    alt_now = _is_orders_alt_now(handlers)
+                    if not alt_now:
+                        captured[0] = False
+                        return _HTTRANSPARENT
                     if _is_dragging_now(handlers):
                         return _HTCLIENT
-                    if not _is_orders_alt_now(handlers):
-                        return _HTTRANSPARENT
                     hit_fn = handlers[0]
                     if screen_to_client is not None:
                         sx, sy = _unpack_lparam_xy(lparam)
@@ -3412,8 +3440,7 @@ def _install_orders_wndproc(
                 if handlers is not None and _is_orders_alt_now(handlers):
                     if set_capture is not None:
                         try:
-                            set_capture(wintypes.HWND(h))
-                            captured[0] = True
+                            captured[0] = bool(set_capture(wintypes.HWND(h)))
                         except Exception:
                             captured[0] = False
                     cx, cy = _unpack_lparam_xy(lparam)
@@ -4906,52 +4933,12 @@ class DesktopOverlay:
             borderwidth=0,
         )
         self._status_canvas.pack(fill="both", expand=True)
-        # Dedicated Alt+Click side dock (WS_EX_TRANSPARENT on while Alt is up so
-        # clicks pass straight to the game; cleared only while Alt is held;
-        # WS_EX_NOACTIVATE + MA_NOACTIVATE always preserved).
-        self._farm_timer_root = tk.Toplevel(self.root)
-        self._farm_timer_root.withdraw()
-        self._farm_timer_root.protocol("WM_DELETE_WINDOW", self.stop)
-        self._farm_timer_root.title("Petit Planet Farm Timers")
-        self._farm_timer_root.overrideredirect(True)
-        self._farm_timer_root.resizable(False, False)
-        if sys.platform != "win32":
-            self._farm_timer_root.attributes("-topmost", True)
-        self._farm_timer_canvas = tk.Canvas(
-            self._farm_timer_root,
-            width=1,
-            height=1,
-            background=self._theme_tokens.surface,
-            highlightthickness=0,
-            borderwidth=0,
-        )
-        self._farm_timer_canvas.pack(fill="both", expand=True)
-        self._farm_timer_canvas.bind(
-            "<ButtonRelease-1>",
-            lambda ev: (
-                self._handle_farm_timer_client_click(int(getattr(ev, "x", -1)), int(getattr(ev, "y", -1)))
-                if _tk_alt_is_down(ev)
-                else None
-            ),
-        )
-        # Click-through first-use Alt+Click hint pill near the Speed/Goal dock.
-        self._farm_timer_hint_root = tk.Toplevel(self.root)
-        self._farm_timer_hint_root.withdraw()
-        self._farm_timer_hint_root.protocol("WM_DELETE_WINDOW", self.stop)
-        self._farm_timer_hint_root.title("Petit Planet Hint")
-        self._farm_timer_hint_root.overrideredirect(True)
-        self._farm_timer_hint_root.resizable(False, False)
-        if sys.platform != "win32":
-            self._farm_timer_hint_root.attributes("-topmost", True)
-        self._farm_timer_hint_canvas = tk.Canvas(
-            self._farm_timer_hint_root,
-            width=1,
-            height=1,
-            background=self._theme_tokens.surface,
-            highlightthickness=0,
-            borderwidth=0,
-        )
-        self._farm_timer_hint_canvas.pack(fill="both", expand=True)
+        # Redundant Farm Timers / Session Goal side dock & hint removed (covered by
+        # Status Bar & Orders Overlay); do not create unused Tk Toplevel windows.
+        self._farm_timer_root = None
+        self._farm_timer_canvas = None
+        self._farm_timer_hint_root = None
+        self._farm_timer_hint_canvas = None
         # Click-through slim "[Logo A1] LongLeo" watermark pill anchored delicately
         # above the top-right shoulder of the Status Bar (never steals focus or clicks).
         self._watermark_root = tk.Toplevel(self.root)
@@ -5875,9 +5862,19 @@ class DesktopOverlay:
 
     def _is_hud_alt_active(self, user32=None) -> bool:
         """Return whether Alt / cursor-unlocked HUD interaction is active (UIPI-safe)."""
+        target_rect = None
+        target = getattr(self, "_validated_target", None)
+        if target is not None:
+            cr = getattr(target, "client_rect", None) or getattr(target, "rect", None)
+            if cr is not None:
+                if hasattr(cr, "x"):
+                    target_rect = (int(cr.x), int(cr.y), int(cr.width), int(cr.height))
+                elif isinstance(cr, (tuple, list)) and len(cr) == 4:
+                    target_rect = (int(cr[0]), int(cr[1]), int(cr[2]), int(cr[3]))
         return _win32_hud_interact_active(
             user32,
             uipi_cursor_fallback=self._uipi_cursor_fallback_needed(),
+            target_rect=target_rect,
         )
 
     def _uid_scan_in_progress(self) -> bool:
@@ -6542,42 +6539,17 @@ class DesktopOverlay:
         return completed
 
     def _sync_farm_timer_dock(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
-        """Render and atomically position/show/hide the vertical 2-circular-icon Speed + Goal dock."""
-        ft_root = getattr(self, "_farm_timer_root", None)
-        if ft_root is None or getattr(self, "_stopped", False):
-            return
-        status_cfg = getattr(self, "status_settings", None)
-        show_speed = bool(getattr(status_cfg, "show_farm_rate_on_status", False)) if status_cfg is not None else False
-        show_goal = bool(getattr(status_cfg, "show_farm_goal_button", False)) if status_cfg is not None else False
-        idle_collapsed = bool(getattr(self, "_status_idle_collapsed", False))
-        dock_tier = (
-            layout.status_dock_tier
-            if layout is not None
-            else getattr(self, "_status_dock_tier", STATUS_DOCK_DEFAULT)
-        )
-        precision_farming_mode = (
-            dock_tier == STATUS_DOCK_ABOVE_FARM
-            or bool(getattr(self, "_farm_toolbar_visible", False))
-        )
-        status_rect = getattr(self, "_status_native_rect", None)
-        status_visible = bool(getattr(self, "_status_visible", False))
-        if (
-            (not show_speed and not show_goal)
-            or idle_collapsed
-            or precision_farming_mode
-            or not status_visible
-            or status_rect is None
-        ):
-            self._speed_menu_open = False
-            self._goal_menu_open = False
-            self._cancel_farm_timer_menu_auto_collapse()
-            if getattr(self, "_farm_timer_visible", False):
-                self._hide_farm_timer_dock()
-            elif not show_speed and not show_goal:
-                self._farm_timer_hint_requested = False
-                self._farm_timer_hint_until = 0.0
-                self._hide_farm_timer_hint()
-            return
+        """Farm Timers / Session Goal side dock is retired; keep hidden cleanly."""
+        self._speed_menu_open = False
+        self._goal_menu_open = False
+        self._cancel_farm_timer_menu_auto_collapse()
+        self._farm_timer_hint_requested = False
+        self._farm_timer_hint_until = 0.0
+        if getattr(self, "_farm_timer_visible", False):
+            self._hide_farm_timer_dock()
+        if getattr(self, "_farm_timer_hint_visible", False):
+            self._hide_farm_timer_hint()
+        return
 
         if layout is None:
             last = getattr(self, "_last_view", None)
@@ -6688,8 +6660,9 @@ class DesktopOverlay:
                 self._farm_timer_per_pixel_active = True
                 if surface is not None:
                     surface.commit(hwnd, img, int(dx), int(dy), alpha=master_alpha, content_key=cache_key)
-                _reveal_windows_overlay(ft_root, hwnd, user32, clickable=not want_ct)
+                _reveal_windows_overlay(ft_root, hwnd, user32, clickable=True)
                 _hide_layered_child_hwnds(hwnd, user32)
+                _set_farm_timer_clickthrough(hwnd, clickthrough=want_ct, user32=user32)
                 self._farm_timer_alt_clickthrough_state = want_ct
                 self._farm_timer_visible = True
             else:
@@ -7172,7 +7145,7 @@ class DesktopOverlay:
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._orders_native_hwnd, clickthrough=want_ct, user32=user32)
             self._orders_alt_clickthrough_state = want_ct
-            _LOG.debug("orders_overlay clickthrough=%s alt_down=%s dragging=%s", want_ct, alt_down, dragging)
+            _LOG.info("orders_overlay clickthrough=%s alt_down=%s dragging=%s", want_ct, alt_down, dragging)
         if ctrl is not None:
             if not want_ct and alt_down and not dragging:
                 pos = _win32_cursor_pos(user32)
@@ -8465,15 +8438,31 @@ class DesktopOverlay:
         canvas.tag_lower(rail)
 
     def _active_app_language(self) -> str:
-        """Return the user's configured display language for Status Bar & Activity Overlay.
+        """Return the effective live display language for all 4 overlay surfaces.
 
-        Display language (``app_language``) is strictly decoupled from in-game OCR
-        recognition language (``game_language`` / ``_detected_game_language``):
-        changing or detecting the game language never overrides the user's chosen
-        overlay display language.
+        - When ``game_language == "auto"`` AND a verified in-game HUD/banner
+          language has been detected (``_detected_game_language``), automatically
+          follow the detected game language across Status Bar, Activity Overlay,
+          Orders Overlay, and Farm Timers so switching Petit Planet's language
+          instantly flips all overlays.
+        - When ``game_language`` is explicitly pinned (not ``"auto"``) or no
+          live game language is currently detected (e.g. immediately after a
+          manual ``app_language`` change in Settings), use ``app_language``.
         """
         settings = getattr(self, "settings", None)
         status_settings = getattr(self, "status_settings", None)
+        game_lang = normalize_game_language(
+            getattr(settings, "game_language", None)
+            or getattr(status_settings, "game_language", None)
+            or DEFAULT_GAME_LANGUAGE,
+            default=DEFAULT_GAME_LANGUAGE,
+        )
+        if game_lang == GAME_LANGUAGE_AUTO:
+            detected = getattr(self, "_detected_game_language", None)
+            if isinstance(detected, str) and detected.strip():
+                norm_det = normalize_language(detected, default="")
+                if norm_det:
+                    return norm_det
         settings_lang = getattr(settings, "language", None)
         status_lang = getattr(status_settings, "language", None)
         return normalize_language(settings_lang or status_lang or DEFAULT_LANGUAGE)
@@ -8556,6 +8545,13 @@ class DesktopOverlay:
         if rerender and (changed or self._active_app_language() != prev_effective):
             self._activity_draw_key = None
             self._status_draw_key = None
+            self._status_layered_key = None
+            self._activity_layered_key = None
+            self._orders_layered_key = None
+            self._orders_committed_state = None
+            self._farm_timer_layered_key = None
+            self._farm_timer_hint_layered_key = None
+            self._last_status_tick_key = None
             self._published_snapshot = None
             self._refresh_ui_font_for_language(self._active_app_language())
             self._rerender_visible_surfaces_for_settings()
@@ -8952,10 +8948,11 @@ class DesktopOverlay:
         gather_master_on = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
         render_gather = bool(gather_master_on and (show_gather or r3_progress > 0.0) and not row1_only)
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
-        farm_goals = getattr(status_cfg, "farm_goals", None) if status_cfg is not None else None
-        goal_enabled = bool(getattr(status_cfg, "session_goal_enabled", False)) if status_cfg is not None else False
-        goal_metric = getattr(status_cfg, "session_goal_metric", DEFAULT_SESSION_GOAL_METRIC) if status_cfg is not None else DEFAULT_SESSION_GOAL_METRIC
-        goal_target = getattr(status_cfg, "session_goal_target", DEFAULT_SESSION_GOAL_TARGET) if status_cfg is not None else DEFAULT_SESSION_GOAL_TARGET
+        # Redundant Session Goal strip under Status Bar is retired (Orders Overlay covers targets).
+        farm_goals = None
+        goal_enabled = False
+        goal_metric = DEFAULT_SESSION_GOAL_METRIC
+        goal_target = DEFAULT_SESSION_GOAL_TARGET
         r1_clock = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_clock", True))
         r1_play = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_playtime", True))
         r1_stam = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_stamina", True))
@@ -9635,11 +9632,19 @@ class DesktopOverlay:
         self._theme_tokens = resolve_theme(getattr(settings, "theme", "system"))
         self._activity_draw_key = None
         self._status_draw_key = None
+        self._status_layered_key = None
+        self._activity_layered_key = None
+        self._orders_layered_key = None
+        self._orders_committed_state = None
         self._farm_timer_layered_key = None
         self._farm_timer_hint_layered_key = None
         self._published_snapshot = None
         self._last_status_tick_key = None
-        if prev_lang != settings.language:
+        if prev_lang is not None and prev_lang != settings.language:
+            self._detected_game_language = None
+            self._detected_game_language_source = None
+            self._refresh_ui_font_for_language(settings.language)
+        elif prev_lang != settings.language:
             self._refresh_ui_font_for_language(settings.language)
         self._sync_recognizer_game_language()
         try:
@@ -9821,11 +9826,19 @@ class DesktopOverlay:
         status_tokens = resolve_theme(getattr(settings, "theme", "system"))
         self._status_draw_key = None
         self._activity_draw_key = None
+        self._status_layered_key = None
+        self._activity_layered_key = None
+        self._orders_layered_key = None
+        self._orders_committed_state = None
         self._farm_timer_layered_key = None
         self._farm_timer_hint_layered_key = None
         self._published_snapshot = None
         self._last_status_tick_key = None
-        if prev_lang != settings.language:
+        if prev_lang is not None and prev_lang != settings.language:
+            self._detected_game_language = None
+            self._detected_game_language_source = None
+            self._refresh_ui_font_for_language(settings.language)
+        elif prev_lang != settings.language:
             self._refresh_ui_font_for_language(settings.language)
         self._sync_recognizer_game_language()
         try:
@@ -12701,7 +12714,7 @@ class DesktopOverlay:
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._farm_timer_native_hwnd, clickthrough=want_ct, user32=user32)
             self._farm_timer_alt_clickthrough_state = want_ct
-            _LOG.debug("farm_timer_dock clickthrough=%s", want_ct)
+            _LOG.info("farm_timer_dock clickthrough=%s", want_ct)
             if want_ct and (getattr(self, "_speed_menu_open", False) or getattr(self, "_goal_menu_open", False)):
                 self._speed_menu_open = False
                 self._goal_menu_open = False
@@ -13229,17 +13242,17 @@ class DesktopOverlay:
             if getattr(self, "_orders_layered_surface", None) is not None:
                 cleanup.callback(self._orders_layered_surface.close)
             cleanup.callback(self.root.destroy)
-            if hasattr(self, "status_root"):
+            if getattr(self, "status_root", None) is not None:
                 cleanup.callback(self.status_root.destroy)
-            if hasattr(self, "_farm_timer_root"):
+            if getattr(self, "_farm_timer_root", None) is not None:
                 cleanup.callback(self._farm_timer_root.destroy)
-            if hasattr(self, "_farm_timer_hint_root"):
+            if getattr(self, "_farm_timer_hint_root", None) is not None:
                 cleanup.callback(self._farm_timer_hint_root.destroy)
-            if hasattr(self, "_watermark_root"):
+            if getattr(self, "_watermark_root", None) is not None:
                 cleanup.callback(self._watermark_root.destroy)
-            if hasattr(self, "_uid_mask_root"):
+            if getattr(self, "_uid_mask_root", None) is not None:
                 cleanup.callback(self._uid_mask_root.destroy)
-            if hasattr(self, "_orders_root"):
+            if getattr(self, "_orders_root", None) is not None:
                 cleanup.callback(self._orders_root.destroy)
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_native_hwnd", None))
             cleanup.callback(_remove_noactivate_wndproc, getattr(self, "_status_native_hwnd", None))

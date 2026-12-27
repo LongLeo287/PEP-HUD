@@ -898,6 +898,98 @@ def _elide_pil_text(draw, text: str, font, max_w: int) -> str:
     return best
 
 
+def _draw_orders_milestone_bar(
+    canvas,
+    *,
+    bar_x1: int,
+    bar_y1: int,
+    bar_x2: int,
+    bar_y2: int,
+    ratio: float,
+    cnt_val: int,
+    tgt_val: int,
+    done_flag: bool,
+    is_dark: bool,
+    sc: float,
+    ssaa: int = 2,
+    with_sheen: bool = True,
+) -> None:
+    """Draw a high-contrast segmented milestone progress bar onto ``canvas``.
+
+    Uses a rounded-pill alpha mask so tiny non-zero progress (e.g. ``2/100``)
+    hugs the left end cleanly without circular pill bulging, and cuts crisp
+    2-3px high-contrast divider gaps between every milestone block so segments
+    are unmistakable even at ``0/100`` on Dark mode.
+    """
+    from PIL import Image, ImageChops, ImageDraw
+    from .hud_render import parse_hex_color
+
+    bar_w = max(1, int(bar_x2) - int(bar_x1))
+    bar_h = max(1, int(bar_y2) - int(bar_y1))
+    bar_r = max(2, bar_h // 2)
+
+    # High-contrast warm unfilled track clearly lifted off the dark card (#241C16)
+    track_col = (84, 69, 56, 242) if is_dark else (216, 200, 175, 245)
+    track_rim = (118, 98, 80, 145) if is_dark else (182, 162, 134, 165)
+    tick_col = (22, 17, 13, 255) if is_dark else (252, 247, 238, 255)
+
+    # Build rounded-pill alpha mask matching exact track geometry
+    mask = Image.new("L", (bar_w, bar_h), 0)
+    mask_draw = ImageDraw.Draw(mask)
+    mask_draw.rounded_rectangle((0, 0, bar_w - 1, bar_h - 1), radius=bar_r, fill=255)
+
+    strip = Image.new("RGBA", (bar_w, bar_h), (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(strip)
+    sdraw.rectangle((0, 0, bar_w - 1, bar_h - 1), fill=track_col)
+
+    clamped_ratio = max(0.0, min(1.0, float(ratio)))
+    if clamped_ratio > 0.0:
+        min_fill_px = max(3, round(2.6 * sc * ssaa))
+        fill_w = bar_w if clamped_ratio >= 1.0 else max(min_fill_px, round(bar_w * clamped_ratio))
+        fx2 = min(bar_w, fill_w)
+        stage_hex = order_progress_stage_color(cnt_val, tgt_val, is_dark, completed=done_flag)
+        fill_col = parse_hex_color(stage_hex, 255)
+        sdraw.rectangle((0, 0, max(0, fx2 - 1), bar_h - 1), fill=fill_col)
+        if with_sheen and fx2 > max(bar_r + 2, 6):
+            sheen_h = max(1, bar_h // 3)
+            sdraw.rectangle(
+                (0, 1, max(0, fx2 - 1), min(bar_h - 2, 1 + sheen_h)),
+                fill=(255, 255, 255, 52 if is_dark else 38),
+            )
+
+    # Crisp 2-3px high-contrast milestone divider gaps cutting across track & fill
+    major_ticks, _minor_ticks = order_progress_milestones(tgt_val, include_minor=False)
+    tick_w = max(3, round(2.2 * sc * ssaa))
+    half_tw = tick_w // 2
+    for frac in major_ticks:
+        tx_m = round(bar_w * frac)
+        if bar_r < tx_m < bar_w - bar_r:
+            x_l = max(0, tx_m - half_tw)
+            x_r = min(bar_w - 1, x_l + tick_w - 1)
+            sdraw.rectangle((x_l, 0, x_r, bar_h - 1), fill=tick_col)
+
+    # Clip strip cleanly to rounded-pill silhouette and add subtle outer rim
+    alpha_ch = strip.getchannel("A")
+    strip.putalpha(ImageChops.multiply(alpha_ch, mask))
+    rim_layer = Image.new("RGBA", (bar_w, bar_h), (0, 0, 0, 0))
+    rim_draw = ImageDraw.Draw(rim_layer)
+    rim_draw.rounded_rectangle(
+        (0, 0, bar_w - 1, bar_h - 1),
+        radius=bar_r,
+        outline=track_rim,
+        width=max(1, round(0.7 * sc * ssaa)),
+    )
+    # Re-cut dividers over rim so milestone notches stay razor sharp top-to-bottom
+    for frac in major_ticks:
+        tx_m = round(bar_w * frac)
+        if bar_r < tx_m < bar_w - bar_r:
+            x_l = max(0, tx_m - half_tw)
+            x_r = min(bar_w - 1, x_l + tick_w - 1)
+            rim_draw.rectangle((x_l, 0, x_r, bar_h - 1), fill=(0, 0, 0, 0))
+    strip.alpha_composite(rim_layer, (0, 0))
+    canvas.alpha_composite(strip, (int(bar_x1), int(bar_y1)))
+
+
 def render_orders_overlay_image(
     state: OrdersOverlayViewState,
     tokens: ThemeTokens | None = None,
@@ -1150,23 +1242,24 @@ def render_orders_overlay_image(
             bar_x2 = bar_x1 + c_bar_w * s
             bar_y1 = round(cy - bar_h_s / 2.0)
             bar_y2 = bar_y1 + bar_h_s
-            bar_span = max(1, bar_x2 - bar_x1)
-            draw.rounded_rectangle((bar_x1, bar_y1, bar_x2, bar_y2), radius=bar_r_s, fill=track_col)
             ratio = max(0.0, min(1.0, float(item.get("progress_ratio", 0.0))))
             cnt_val = item.get("count", 0)
             tgt_val = item.get("target", 1)
-            if ratio > 0.0:
-                fill_w = max(bar_h_s, round(bar_span * ratio))
-                stage_hex = order_progress_stage_color(cnt_val, tgt_val, is_dark, completed=done_flag)
-                fx2 = min(bar_x2, bar_x1 + fill_w)
-                draw.rounded_rectangle((bar_x1, bar_y1, fx2, bar_y2), radius=bar_r_s, fill=parse_hex_color(stage_hex, 255))
-            major_ticks, _minor = order_progress_milestones(tgt_val, include_minor=False)
-            tick_w = max(2, round(1.2 * sc * s))
-            half_tw = tick_w // 2
-            for frac in major_ticks:
-                tx_m = bar_x1 + round(bar_span * frac)
-                if bar_x1 + bar_r_s < tx_m < bar_x2 - bar_r_s:
-                    draw.rectangle((tx_m - half_tw, bar_y1, tx_m - half_tw + tick_w - 1, bar_y2), fill=tick_col)
+            _draw_orders_milestone_bar(
+                canvas,
+                bar_x1=bar_x1,
+                bar_y1=bar_y1,
+                bar_x2=bar_x2,
+                bar_y2=bar_y2,
+                ratio=ratio,
+                cnt_val=cnt_val,
+                tgt_val=tgt_val,
+                done_flag=done_flag,
+                is_dark=is_dark,
+                sc=sc,
+                ssaa=s,
+                with_sheen=False,
+            )
             cur_x = bar_x2 + c_inner_gap * s
 
             px0, py0, ptw, pth = _measure_text(draw, ptxt, font_row)
@@ -1453,41 +1546,25 @@ def render_orders_overlay_image(
             bar_y1 = round(rcy - bar_h_s / 2.0)
             bar_y2 = bar_y1 + bar_h_s
             if bar_x2 > bar_x1 + 12:
-                bar_span = bar_x2 - bar_x1
-                draw.rounded_rectangle((bar_x1, bar_y1, bar_x2, bar_y2), radius=bar_r_s, fill=track_col)
                 ratio = max(0.0, min(1.0, float(item.get("progress_ratio", 0.0))))
                 cnt_val = item.get("count", 0)
                 tgt_val = item.get("target", 1)
                 done_flag = bool(item.get("completed", False)) or ratio >= 1.0
-                if ratio > 0.0:
-                    fill_w = max(bar_h_s, round(bar_span * ratio))
-                    stage_hex = order_progress_stage_color(cnt_val, tgt_val, is_dark, completed=done_flag)
-                    fill_col = parse_hex_color(stage_hex, 255)
-                    fx2 = min(bar_x2, bar_x1 + fill_w)
-                    draw.rounded_rectangle(
-                        (bar_x1, bar_y1, fx2, bar_y2),
-                        radius=bar_r_s,
-                        fill=fill_col,
-                    )
-                    # Subtle cozy top sheen strip across the filled portion
-                    sheen_h = max(1, bar_h_s // 3)
-                    if fx2 - bar_x1 > bar_r_s * 2:
-                        draw.rounded_rectangle(
-                            (bar_x1 + 1, bar_y1 + 1, fx2 - 1, min(bar_y2 - 1, bar_y1 + 1 + sheen_h)),
-                            radius=max(1, sheen_h // 2),
-                            fill=(255, 255, 255, 58 if is_dark else 72),
-                        )
-                # Clean milestone divider notches cutting across track & fill
-                major_ticks, _minor_ticks = order_progress_milestones(tgt_val, include_minor=False)
-                tick_w = max(2, round(1.3 * sc * s))
-                half_tw = tick_w // 2
-                for frac in major_ticks:
-                    tx_m = bar_x1 + round(bar_span * frac)
-                    if bar_x1 + bar_r_s < tx_m < bar_x2 - bar_r_s:
-                        draw.rectangle(
-                            (tx_m - half_tw, bar_y1, tx_m - half_tw + tick_w - 1, bar_y2),
-                            fill=tick_col,
-                        )
+                _draw_orders_milestone_bar(
+                    canvas,
+                    bar_x1=bar_x1,
+                    bar_y1=bar_y1,
+                    bar_x2=bar_x2,
+                    bar_y2=bar_y2,
+                    ratio=ratio,
+                    cnt_val=cnt_val,
+                    tgt_val=tgt_val,
+                    done_flag=done_flag,
+                    is_dark=is_dark,
+                    sc=sc,
+                    ssaa=s,
+                    with_sheen=True,
+                )
 
             # Right-aligned count/target + completion checkmark
             ptxt = str(item.get("progress_text") or f"{item.get('count', 0)}/{item.get('target', 1)}")

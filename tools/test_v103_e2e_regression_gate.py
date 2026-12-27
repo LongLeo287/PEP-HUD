@@ -480,7 +480,44 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
             self.assertTrue(ov2._orders_idle_hidden)
             self.assertFalse(ov2._orders_visible)
 
+        # 3b) _win32_cursor_showing rejects 0x0 center lock AND unlocks for Unity software cursor away from center
+        class _FakeLocked0x0User32:
+            def GetCursorInfo(self, ptr):
+                import ctypes
+                from fishing_intelligence.overlay import _CURSORINFO
+                ci = ctypes.cast(ptr, ctypes.POINTER(_CURSORINFO)).contents
+                ci.flags = 0
+                ci.hCursor = 0
+                ci.ptScreenPos.x, ci.ptScreenPos.y = 1280, 800
+                return 1
+
+            def GetClipCursor(self, ptr):
+                import ctypes
+                from ctypes import wintypes
+                r = ctypes.cast(ptr, ctypes.POINTER(wintypes.RECT)).contents
+                r.left, r.top, r.right, r.bottom = 1280, 800, 1280, 800
+                return 1
+
+        class _FakeSoftwareCursorAltUser32:
+            def GetCursorInfo(self, ptr):
+                import ctypes
+                from fishing_intelligence.overlay import _CURSORINFO
+                ci = ctypes.cast(ptr, ctypes.POINTER(_CURSORINFO)).contents
+                ci.flags = 0  # Unity software cursor hides OS cursor
+                ci.hCursor = 0
+                ci.ptScreenPos.x, ci.ptScreenPos.y = 2367, 307  # Over Orders Overlay
+                return 1
+
+            def GetClipCursor(self, ptr):
+                import ctypes
+                from ctypes import wintypes
+                r = ctypes.cast(ptr, ctypes.POINTER(wintypes.RECT)).contents
+                r.left, r.top, r.right, r.bottom = 0, 0, 2560, 1600
+                return 1
+
         self.assertFalse(_win32_cursor_showing(_FakeUser32()))
+        self.assertFalse(_win32_cursor_showing(_FakeLocked0x0User32(), target_rect=(0, 0, 2560, 1600)))
+        self.assertTrue(_win32_cursor_showing(_FakeSoftwareCursorAltUser32(), target_rect=(0, 0, 2560, 1600)))
 
     # ------------------------------------------------------------------
     # (g) ManagerWindow zero-exception interactive sweep across EVERY tab
@@ -523,10 +560,15 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
                     app.select_orders_subtab(sub)
                     root.update_idletasks()
 
-                # Settings: pinned 3-tab HUD + CozyDropdown open/close + Updates hero + Light<->Dark
-                app.select_settings_section("hud")
+                # Settings: split Chung & Giao diện + HUD & Overlay (pinned 2-tab bar) + History opaqueresize=False
+                from fishing_intelligence.settings_ia import SETTINGS_SECTIONS
+                self.assertEqual([s.key for s in SETTINGS_SECTIONS if s.group == "overlay"], ["general", "hud_overlay"])
+                self.assertFalse(bool(app._history_splitter.cget("opaqueresize")))
+                app.select_settings_section("general")
                 root.update_idletasks()
-                for sub in ("general", "status_bar", "noti_orders"):
+                app.select_settings_section("hud_overlay")
+                root.update_idletasks()
+                for sub in ("status_bar", "noti_orders"):
                     app.select_hud_subtab(sub)
                     root.update_idletasks()
 

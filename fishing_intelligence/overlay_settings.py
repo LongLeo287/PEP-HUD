@@ -59,8 +59,8 @@ ROW2_AUTO_HIDE_OPTIONS: tuple[int, ...] = (10, 20, 30, 60, 180, 300)
 DEFAULT_ROW2_AUTO_HIDE_SECONDS = 30
 ROW3_AUTO_HIDE_DURATION_OPTIONS: tuple[int, ...] = (10, 20, 30, 60, 180, 300)
 DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS = 30
-ACTIVITY_AUTO_HIDE_OPTIONS: tuple[int, ...] = (5, 10, 15, 30, 60)
-DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS = 30
+ACTIVITY_AUTO_HIDE_OPTIONS: tuple[int, ...] = (2, 3, 4, 5, 8, 10)
+DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS = 4
 ORDERS_AUTO_HIDE_OPTIONS: tuple[int, ...] = (15, 30, 60, 180, 300)
 DEFAULT_ORDERS_AUTO_HIDE_SECONDS = 30
 SESSION_GOAL_METRICS: tuple[str, ...] = ("creatures", "fish", "coins", "stamina")
@@ -169,9 +169,15 @@ def normalize_gather_row_auto_hide_seconds(value: object) -> int:
 
 
 def normalize_activity_auto_hide_seconds(value: object) -> int:
-    """Normalize Activity Overlay (Noti) auto-hide timeout to ``5, 10, 15, 30, 60`` seconds."""
+    """Normalize Activity Overlay (Noti) auto-hide timeout to ``2, 3, 4, 5, 8, 10`` seconds.
+
+    Migrates the legacy 30s default smoothly to the crisp 4s default.
+    """
+    parsed = _parse_duration_seconds(value)
+    if parsed == 30:
+        return DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS
     return _nearest_positive_option(
-        _parse_duration_seconds(value),
+        parsed,
         ACTIVITY_AUTO_HIDE_OPTIONS,
         DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS,
     )
@@ -233,16 +239,22 @@ def effective_row3_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
 
 
 def effective_activity_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
-    """Return active Activity Overlay (Noti) auto-hide timeout honoring Master Auto-Hide."""
+    """Return active Activity Overlay (Noti) auto-hide timeout.
+
+    When Master Auto-Hide is ON, cap Noti at ``min(master_s, activity_s)`` so
+    transient activity notifications always fade out crisply (default 4s) even
+    when Status Bar / Orders use a longer 30s-300s master timer.
+    """
     if settings is None:
         return DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS
+    act_s = normalize_activity_auto_hide_seconds(
+        getattr(settings, "activity_auto_hide_seconds", DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS)
+    )
     master_s = effective_master_auto_hide_seconds(settings)
     if master_s > 0:
-        return master_s
+        return min(master_s, act_s)
     if bool(getattr(settings, "activity_auto_hide_enabled", True)):
-        return normalize_activity_auto_hide_seconds(
-            getattr(settings, "activity_auto_hide_seconds", DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS)
-        )
+        return act_s
     return 0
 
 
