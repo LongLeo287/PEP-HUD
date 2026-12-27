@@ -49,10 +49,26 @@ GITHUB_REPO = "PEP-HUD"
 GITHUB_API_BASE = "https://api.github.com"
 GITHUB_OAUTH_BASE = "https://github.com"
 GITHUB_ISSUES_NEW_URL = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/issues/new"
-# Public non-secret OAuth App client_id may be configured via environment variable;
-# NO PAT or client secret is ever embedded in source or packaged binaries.
+# Official public non-secret GitHub OAuth App Client ID for Device Flow.
+# May be overridden via PEP_HUD_GITHUB_OAUTH_CLIENT_ID; NO PAT or client secret
+# is ever embedded in source or packaged binaries.
+DEFAULT_GITHUB_OAUTH_CLIENT_ID = "Ov23lioAM0zvadFhE1qw"
 GITHUB_OAUTH_CLIENT_ID_ENV = "PEP_HUD_GITHUB_OAUTH_CLIENT_ID"
 GITHUB_OAUTH_SCOPE = "public_repo"
+
+
+def resolve_github_oauth_client_id(oauth_client_id: str | None = None) -> str:
+    """Resolve the public GitHub OAuth Device Flow client_id (never a secret).
+
+    Precedence:
+    1. Explicit ``oauth_client_id`` argument (including ``""`` to fail closed).
+    2. Non-empty ``PEP_HUD_GITHUB_OAUTH_CLIENT_ID`` environment variable override.
+    3. Built-in public ``DEFAULT_GITHUB_OAUTH_CLIENT_ID``.
+    """
+    if oauth_client_id is not None:
+        return str(oauth_client_id).strip()
+    env_cid = os.environ.get(GITHUB_OAUTH_CLIENT_ID_ENV, "").strip()
+    return env_cid or DEFAULT_GITHUB_OAUTH_CLIENT_ID
 
 DPAPI_TOKEN_FILENAME = "github-oauth-token.dpapi"
 _CRYPTPROTECT_UI_FORBIDDEN = 0x01
@@ -607,8 +623,7 @@ class GitHubIssueReporter:
     ) -> None:
         self.data_dir = Path(data_dir).resolve()
         self.token_store = token_store or DpapiTokenStore(self.data_dir)
-        env_cid = os.environ.get(GITHUB_OAUTH_CLIENT_ID_ENV, "").strip()
-        self.oauth_client_id = (oauth_client_id if oauth_client_id is not None else env_cid).strip()
+        self.oauth_client_id = resolve_github_oauth_client_id(oauth_client_id)
         self._http_post = http_post_fn or _default_http_post_json
         self._clock = clock_fn or time.monotonic
         self._dedupe_cooldown = max(5.0, float(dedupe_cooldown_seconds))
@@ -763,6 +778,7 @@ class GitHubIssueReporter:
 
 __all__ = [
     "AuthRequiredError",
+    "DEFAULT_GITHUB_OAUTH_CLIENT_ID",
     "DeviceAuthChallenge",
     "DiagnosticPreview",
     "DpapiTokenStore",
@@ -780,4 +796,5 @@ __all__ = [
     "collect_sensitive_terms",
     "export_redacted_diagnostic_zip",
     "redact_issue_text",
+    "resolve_github_oauth_client_id",
 ]
