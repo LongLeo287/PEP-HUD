@@ -712,7 +712,7 @@
       "origin": "app_ui"
     },
     "settings_subtitle": {
-      "value": "Configure the PEP HUD interface and behavior.",
+      "value": "Customize appearance and HUD.",
       "origin": "app_ui"
     },
     "settings_search_placeholder": {
@@ -772,11 +772,11 @@
       "origin": "app_ui"
     },
     "exclude_from_capture": {
-      "value": "Nascondi HUD da screenshot e OBS",
+      "value": "Hide HUD from screenshots & OBS",
       "origin": "app_ui"
     },
     "exclude_from_capture_hint": {
-      "value": "Esclude barra di stato e overlay da screenshot, OBS e cattura WGC (Win10 2004+).",
+      "value": "Keeps HUD hidden in screenshots and OBS.",
       "origin": "app_ui"
     },
     "streamer_mode": {
@@ -784,7 +784,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Nasconde tutto il PEP HUD da screenshot/OBS/dirette e copre l’UID nell’angolo come UID: ••••••••.",
+      "value": "Hides HUD from OBS and masks UIDs.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -916,7 +916,7 @@
       "origin": "app_ui"
     },
     "row3_hint": {
-      "value": "Choose which gather categories appear on Row 3 of the status bar.",
+      "value": "Pick gather categories shown on Row 3.",
       "origin": "app_ui"
     },
     "update_badge_new": {
@@ -932,7 +932,7 @@
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Verifies SHA256SUMS.txt and preserves your ./data/ folder.",
+      "value": "Auto-updates safely while keeping your data.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1084,7 +1084,7 @@
       "origin": "app_ui"
     },
     "error_log_privacy_hint": {
-      "value": "Raccoglie errori recenti di Manager, Overlay e Auto-Updater. UID di gioco e nomi utente Windows vengono oscurati automaticamente.",
+      "value": "Recent errors (UIDs and usernames auto-redacted).",
       "origin": "app_ui"
     },
     "error_log_empty": {
@@ -1132,7 +1132,7 @@
       "origin": "app_ui"
     },
     "game_language_hint": {
-      "value": "Legge i banner nella lingua del gioco e mostra tutto nella lingua dell'app.",
+      "value": "Matches in-game text language for tracking.",
       "origin": "app_ui"
     },
     "section_status_extras": {
@@ -1140,11 +1140,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "3 cronometri ritmo (Pesci · Spiaggia · Insetti)",
+      "value": "Speed timer button on HUD",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Mostra 3 pulsanti cronometro accanto alla Barra di stato (Alt + clic, senza perdere focus).",
+      "value": "Shows stopwatch button for catch pace.",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1152,7 +1152,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Barra di avanzamento sottile nella Barra di stato; diventa verde al 100%.",
+      "value": "Set independent targets per fauna category.",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1184,7 +1184,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Lato",
+      "value": "Speed & Goal dock side",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1204,7 +1204,7 @@
       "origin": "app_ui"
     },
     "row3_auto_hide_hint": {
-      "value": "Nasconde la Riga 3 senza nuove raccolte (il conteggio continua in background).",
+      "value": "Hides Row 3 when idle; keeps counting.",
       "origin": "app_ui"
     },
     "row3_auto_hide_always": {
@@ -1216,15 +1216,15 @@
       "origin": "app_ui"
     },
     "auto_start_with_game_hint": {
-      "value": "Avvia l’Overlay quando rileva PetitPlanet.exe (sola lettura); rispetta l’arresto manuale.",
+      "value": "Starts Overlay automatically when game opens.",
       "origin": "app_ui"
     },
     "show_farm_goal_button": {
-      "value": "Goal circular button beside Status Bar",
+      "value": "Goal button on HUD",
       "origin": "app_ui"
     },
     "show_farm_goal_button_hint": {
-      "value": "Shows a circular Goal button below Speed to toggle Fish · Shore · Insects progress bars.",
+      "value": "Quick toggle for session goal bars.",
       "origin": "app_ui"
     },
     "status_auto_hide": {
@@ -1232,7 +1232,7 @@
       "origin": "app_ui"
     },
     "status_auto_hide_hint": {
-      "value": "Hides Row 2, Row 3, Goals, and Speed dock after inactivity, keeping only Row 1; expands again on new activity or click.",
+      "value": "Keeps Row 1 when idle; expands on activity.",
       "origin": "app_ui"
     },
     "status_auto_hide_off": {
@@ -1272,31 +1272,31 @@
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Configure app language, in-game HUD language sync, and light/dark theme.",
+      "value": "Language and light/dark theme.",
       "origin": "app_ui"
     },
     "subtitle_row3": {
-      "value": "Choose gather categories shown on Status Bar Row 3 and idle auto-hide timing.",
+      "value": "Gather categories on Row 3.",
       "origin": "app_ui"
     },
     "subtitle_farm_goal": {
-      "value": "Configure speed timer dock placement and independent fauna session goals.",
+      "value": "Speed dock and session fauna goals.",
       "origin": "app_ui"
     },
     "subtitle_system": {
-      "value": "Manage portable data folder, startup behavior, settings backup/restore, and defaults.",
+      "value": "Data folder, startup, and backup.",
       "origin": "app_ui"
     },
     "subtitle_updates": {
-      "value": "Check GitHub Releases, manage edition details, and configure automatic updates.",
+      "value": "Check and manage app updates.",
       "origin": "app_ui"
     },
     "subtitle_error_log": {
-      "value": "Inspect read-only runtime health diagnostics, redacted error logs, and issue reporting.",
+      "value": "App health, redacted logs, and issue reports.",
       "origin": "app_ui"
     },
     "subtitle_about": {
-      "value": "Official links, open-source license, and community support for PEP HUD.",
+      "value": "Official links, license, and support.",
       "origin": "app_ui"
     },
     "settings_search_empty": {
@@ -1316,23 +1316,23 @@
       "origin": "app_ui"
     },
     "app_language_hint": {
-      "value": "Changes the display language of Manager Window and fallback overlay labels.",
+      "value": "Display language for the app UI.",
       "origin": "app_ui"
     },
     "theme_hint": {
-      "value": "Switch between Cozy Dark, Cozy Light, or follow your Windows theme automatically.",
+      "value": "Choose Dark, Light, or follow Windows.",
       "origin": "app_ui"
     },
     "opacity_hint": {
-      "value": "Adjust transparency of the Status Bar and Activity Overlay (20%–100%).",
+      "value": "In-game HUD opacity (20%–100%).",
       "origin": "app_ui"
     },
     "data_folder_hint": {
-      "value": "All profiles, session history, settings, and logs stay portable inside this folder.",
+      "value": "Stores profiles, history, and settings.",
       "origin": "app_ui"
     },
     "start_with_windows_hint": {
-      "value": "Launch PEP HUD silently into the System Tray when you sign in to Windows.",
+      "value": "Starts minimized to tray on sign-in.",
       "origin": "app_ui"
     },
     "section_backup_reset": {
@@ -1340,7 +1340,7 @@
       "origin": "app_ui"
     },
     "backup_reset_hint": {
-      "value": "Export or restore settings as privacy-safe JSON (excludes UIDs, names, tokens, and databases). Resetting settings preserves all profiles and session history.",
+      "value": "No UIDs included. Reset keeps history.",
       "origin": "app_ui"
     },
     "backup_export_btn": {
@@ -1384,7 +1384,7 @@
       "origin": "app_ui"
     },
     "diagnostics_hint": {
-      "value": "Read-only environment, database, and runtime status with zero UIDs, names, or secrets.",
+      "value": "Read-only health check with zero personal data.",
       "origin": "app_ui"
     },
     "diagnostics_refresh": {
@@ -1436,7 +1436,7 @@
       "origin": "app_ui"
     },
     "subtitle_cleanup": {
-      "value": "Clear allowlisted cache/temp files and configure manual retention for logs and history.",
+      "value": "Clear temp files and manage retention.",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding": {
@@ -1464,7 +1464,7 @@
       "origin": "app_ui"
     },
     "subtitle_hud_overlay": {
-      "value": "Configure opacity, privacy, Status Bar auto-collapse, and Row 3 (10 gather groups).",
+      "value": "Opacity, privacy, and Row 3.",
       "origin": "app_ui"
     }
   },
@@ -1728,7 +1728,7 @@
       "origin": "app_ui"
     },
     "files_hint": {
-      "value": "Only safe allowlisted folders/files inside the active portable data directory are targeted. Settings, profiles, and databases are never deleted here. Explicit confirmation is always required.",
+      "value": "Clears cache and temp files only; keeps your data.",
       "origin": "app_ui"
     },
     "cache_label": {
@@ -1756,7 +1756,7 @@
       "origin": "app_ui"
     },
     "retention_hint": {
-      "value": "Default is Do not delete. Changing this choice only saves your preference and never deletes files automatically.",
+      "value": "Pick a window, then click Apply manually.",
       "origin": "app_ui"
     },
     "retention_label": {
@@ -1934,7 +1934,7 @@
       "origin": "app_ui"
     },
     "status_active": {
-      "value": "Running",
+      "value": "Farming",
       "origin": "app_ui"
     },
     "status_paused": {
@@ -2127,6 +2127,50 @@
     },
     "confirm_cancel_body": {
       "value": "Cancel active order {code}? Status Bar and session history will not be affected.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Quick Create Order",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Queue ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "History ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "{count} queued",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "No queued orders",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Customer (optional)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (optional)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Qty",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Create & Start",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Queue",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Today: {completed} done",
       "origin": "app_ui"
     }
   }
