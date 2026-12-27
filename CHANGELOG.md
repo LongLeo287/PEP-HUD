@@ -3,21 +3,41 @@
 All notable changes to **PEP HUD** are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/).
 
-## [1.0.3] - 2026-12-26
+## [1.0.3] - 2026-12-27
 
 ### Added
-- **Full Windows 10 & Windows 11 Capture Compatibility (Issue #2)**: Implemented a 4-tier Windows Graphics Capture (WGC) capability ladder (gracefully degrading `minimum_update_interval`, `draw_border`, and `cursor_capture` across Windows 11 24H2+, 21H2–23H2, and Windows 10 1903–22H2) plus an automatic read-only `PrintWindow(PW_RENDERFULLCONTENT)` → `BitBlt` fallback stream when WGC is unavailable or yields blank/zero frames, alongside Win10-safe DPI, display-affinity, DWM attribute, and client-crop guards.
-- **3-Button Fauna Speed Timers & Session Goal Bar**: Added opt-in side buttons on the Status Bar (`Fish` / `Shellfish` / `Insects`, configurable left or right) clickable via `Alt+Click` (`WS_EX_NOACTIVATE` / `MA_NOACTIVATE` without stealing game focus), recording per-catch pace (`XXs/catch` or `Xm YYs/catch`) in SQLite and displaying run breakdowns inside **History → Session Details**, plus an optional thin **Session Goal** progress bar across all 15 languages.
-- **Streamer Mode & Capture Privacy**: Added a dedicated Streamer Mode toggle (`WDA_EXCLUDEFROMCAPTURE` across Overlay and Manager windows plus clean UID masking) so streamers can hide PEP HUD from OBS/capture sources and mask UIDs safely.
-- **Separate App & Game Languages with Auto-Detect Hot-Reload**: Decoupled UI language from in-game OCR language with automatic hot-reload when switching languages.
-- **Official Logo A1 Branding, Taskbar Icon & Slim Watermark**: Upgraded branding to Logo A1 (`pep-hud-logo.png` and 7-size `pep-hud.ico`), added a subtle bottom-right Logo A1 watermark left of the UID, set explicit Win32 `AppUserModelID` (`LongLeo.PEPHUD.Desktop`) + `WM_SETICON` (`ICON_BIG` / `ICON_SMALL`) so Windows 10/11 Taskbar always displays Logo A1, and cleaned the Manager window title and header to `PEP HUD` (moving the version label cleanly to **Settings → Updates & About**).
-- **Expanded Offline Catalog & Backpack Planner Foundation**: Synced the bundled catalog to **3,779 entities** (42,285 localized entries across 15 languages, 309 crafting recipes, 164 cooking recipes) and **2,474 verified 64×64 offline icons**, alongside the read-only backpack scanner & planner engine.
-- **FP16-B ONNX OCR Model Compression**: Compressed bundled PP-OCRv5 ONNX models (~49.6% smaller) while preserving verified CPU recognition accuracy and latency.
+- **Standalone Orders (`Đơn hàng`) — Manager Tab & Dedicated Orders Overlay**:
+  - Added a 1-glance **Orders** tab inside `ManagerWindow` featuring 2-click inline Quick-Create, an Active Hero card, segmented **Queue | History** tabs, independent targets for **Fish**, **Shore Creatures**, and **Bugs**, strict no-carryover between customers, mid-order target edits preserving existing progress, multi-day pause/resume across the `06:00` server daily reset, and automatic Streamer Mode masking of customer UIDs and names.
+  - Added a dedicated minimal **Orders Overlay** anchored on the right side (below the top-right game menu and above the Activity Overlay) with zero button clutter at rest, `Alt+Hover` controls featuring a 3-second inline confirmation for destructive actions (Reset / Cancel), `Alt+Drag` repositioning with clamped viewport bounds, a remaining-queue footer, and automatic hiding during NPC dialogs, cutscenes, and menus.
+- **First-Run Onboarding Wizard & Safe Local Cleanup**:
+  - Added a native per-data-directory **First-Run Onboarding** wizard (language selection + optional non-admin Desktop shortcut, polished Logo A1 Win32 chrome & 4× AA widgets) that defers cleanly when launched minimized and runs once per portable `./data/` directory.
+  - Added **Safe Local Cleanup** controls inside Settings (`Do not delete` by default, optional `7 / 15 / 30`-day retention strictly allowlisted to cache, temp, logs, and expired history sessions inside `./data/`, always confirmation-gated and symlink/junction-safe).
+- **Built-in Redacted Issue Reporter, GitHub OAuth Device Flow & Automatic Crash Prompt**:
+  - Added a privacy-first **GitHub Issue Reporter** inside Settings with transparent redaction preview (automatically strips UIDs, profile names, star codes, local paths, tokens, and raw frames; never attaches screenshots or SQLite databases), duplicate-submission protection, optional **GitHub OAuth Device Flow** (using a public non-secret `Client ID` only and Windows DPAPI encrypted local token storage — zero embedded PATs or secrets), and a guaranteed **offline redacted ZIP export** + pre-filled GitHub issue URL fallback.
+  - Added an **automatic redacted crash-report prompt** after unexpected application exits.
+- **Alt+Click Speed/Goal HUD Dock & Status Bar Auto-Hide Motion**:
+  - Added a circular side **Speed / Goal HUD dock** (`Fish` / `Shellfish` / `Insects` stopwatches logging `s/catch` pace into Session History + multi-select **Session Goal** bar) gated by `Alt+Click` (`WS_EX_NOACTIVATE` / `MA_NOACTIVATE` so it never steals game focus), with menu auto-collapse and a first-use Alt guidance hint.
+  - Added **Status Bar idle auto-hide** and **Row 3 smooth cubic ease-out reveal/collapse motion** with 3-level auto height shift.
+- **Streamer Mode & Capture Privacy**:
+  - Added a dedicated **Streamer Mode** toggle enabling `WDA_EXCLUDEFROMCAPTURE` across Overlay and Manager windows, an opaque `UID: ••••••••` mask, and masked customer identifiers in Orders.
+- **Full Windows 10 & Windows 11 Capture Compatibility (Issue #2)**:
+  - Implemented a 4-tier Windows Graphics Capture (WGC) capability ladder across Windows 11 24H2+, 21H2–23H2, and Windows 10 1903–22H2 plus automatic read-only `PrintWindow(PW_RENDERFULLCONTENT)` / `BitBlt` fallback and Win10-safe DPI, display-affinity, DWM, and client-crop guards.
+- **Modular Settings IA (`HUD & Overlay`), Search, Backup/Restore & Health Diagnostics**:
+  - Consolidated overlay appearance and capture controls into a unified **`HUD & Overlay`** Settings tab, added diacritic-folded full-content Settings search with row highlighting, privacy-safe JSON Settings Backup & Restore, recoverable Reset to Defaults (`.bak` snapshots), and zero-PII Environment & Health Diagnostics.
+- **Official Logo A1 Branding, Expanded 15-Language Offline Catalog & FP16-B OCR Models**:
+  - Upgraded branding to **Logo A1** (`pep-hud-logo.png`, 7-size `pep-hud.ico`, Win32 `AppUserModelID` + `WM_SETICON` taskbar icon, and slim bottom-right Logo A1 watermark left of UID).
+  - Synced the offline catalog to **3,175 active items & creatures** (`3,779` total records, `42,285` localized rows across 15 official languages, `309` crafting recipes, `164` cooking recipes) and **2,474 verified `64×64` game color icons**, paired with decoupled App/Game language auto-detect hot-reload and FP16-B compressed PP-OCRv5 ONNX models (~49.6% smaller).
+
+### Changed
+- **Zero-Flicker ManagerWindow, Frameless Chrome & Polished Dialogs**: Overhauled `ManagerWindow` to a HoYoPlay-grade native shell with in-place structural diffing to eliminate tab reload flicker, simplified concise Settings copy, unified app-wide mouse-wheel scrolling, added reusable close confirmation, and fixed Donate popup flash, centering, QR image references, and sibling dialog chrome.
+- **Strict Portable `./data/` & Edition Isolation**: Removed all legacy `%LOCALAPPDATA%` migration code so runtime state stays strictly inside `./data/`, and isolated portable edition language pickers cleanly between Standard (Latin) and Extended (CJK/TH/RU) builds.
 
 ### Fixed
-- **Session History Lifecycle, Auto-Reconcile & `06:00` Server Reset Split**: Enforced the 1-session = 1 game launch-to-exit rule with clean closure on `PetitPlanet.exe` exit, automatic session splitting across the `06:00` server daily reset boundary, and automatic startup reconciliation of any orphaned `ended_at IS NULL` / `exit_unavailable` rows so stale sessions never remain stuck as `"Running"` while preserving 100% of recorded events.
-- **P0 Banner Accuracy (Icon Veto, Anti-Dup, Quantity Sync & Snow Island Gate)**: Added CPU circular icon CV cross-verification + Settlement Gate, prevented wave/scenery/mid-slide double-counting (`1` counted as `x2`), synced `xN` quantity parsing, and stabilized Snow Island gameplay-gate detection.
-- **P0 Tk GIL Re-entrancy Crash in Win32 Hooks**: Made Win32 `WinEventHook` Alt-Tab foreground tracking and custom `WndProc` callbacks thread/GIL-safe to eliminate rare Tcl/Tk re-entrancy crashes, plus 45s playtime heartbeat and tray RAM trim.
+- **Crash-Safe Canonical Event Ledger, Durable Outbox Replay & Atomic Stores**: Promoted SQLite `accepted_events` to the canonical source of truth with a durable FIFO Activity Overlay render outbox (verified with isolated real `TerminateProcess` hard-kill crash-replay tests), atomic `.bak` persistence across Orders, Profiles, and Settings stores, and a bounded uncertain-event queue.
+- **OCR Throughput, Backlog Decimation & Fail-Closed Icon-Only Backup**: Eliminated backlog OCR spirals via change-preserving frame decimation, fast-rec single-pass, pre-OCR slide gating, high-confidence fail-closed icon-only banner backup, bounded backlog re-OCR promotion, 1–3 banner burst summary (`×N`), queue blink/bounce/ping-pong deduplication, diacritic resilience, wood icon veto, quantity `×N` sync, and Snow Island gate stability.
+- **Sticky WGC Self-Recovery & Orders Ledger Sync**: Fixed sticky WGC fallback dropouts so capture recovers cleanly, added ribbon drop diagnostics, and tightened prefix-refined Orders synchronization with idempotent ledger ingestion.
+- **Session History Lifecycle, Profiles & `06:00` Server Reset Split**: Enforced 1-session = 1 game launch-to-exit lifecycle, automatic `06:00` server-reset splitting, realtime History updates, durable profile display-name persistence & UID override, auto-start with game, and startup orphan session reconciliation (including the missing `timedelta` import fix).
+- **Win32 Thread Safety & Onboarding Startup Stability**: Eliminated Tk GIL re-entrancy crashes in Win32 `WinEventHook` Alt-Tab and `WndProc` callbacks, fixed the Windows Tk first-run onboarding deadlock on withdrawn parent windows and minimized-startup deferral, and added a 45-second playtime heartbeat plus tray RAM trim.
 
 ## [1.0.2] - 2026-12-24
 

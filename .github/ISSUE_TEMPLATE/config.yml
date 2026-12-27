@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Official Website & Documentation (pep-hud.vercel.app)
+    url: https://pep-hud.vercel.app
+    about: Browse PEP HUD v1.0.3 features, editions, and setup guide.
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/LongLeo287/PEP-HUD/security/advisories/new
+    about: Privately report security, privacy, or code-signing concerns.

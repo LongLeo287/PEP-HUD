@@ -1,0 +1,55 @@
+name: Bug Report / Báo lỗi
+description: Report a bug in PEP HUD (OCR, Overlay, Orders, Updater, or Manager UI).
+title: "[BUG][v1.0.3] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Tip:** You can also submit a privacy-redacted report directly from inside PEP HUD (**Settings → Diagnostics / Report Issue**).
+        **Privacy reminder:** Please NEVER paste real player UIDs, unredacted local paths, or unredacted screenshots containing your UID.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component / Khu vực lỗi
+      options:
+        - Overlay & Status Bar (ui)
+        - Activity Banner / OCR Recognition (ocr)
+        - Orders Tab & Orders Overlay (ui)
+        - Auto-Updater (updater)
+        - Manager Window / Settings / Crash (bug)
+        - Other (question)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: PEP HUD Version & Edition / Phiên bản & Gói
+      placeholder: "e.g. v1.0.3 — Standard (Latin) or Extended (CJK)"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Windows Version, Resolution & In-Game Language / Môi trường
+      placeholder: "e.g. Windows 11 24H2, 1920x1080 Borderless, Tiếng Việt"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / Mô tả lỗi & Các bước tái hiện
+      placeholder: "Describe what you expected vs. what actually happened, and steps to reproduce."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Error Logs (optional) / Nhật ký lỗi đã ẩn danh (tùy chọn)
+      description: Copy from Settings → Error Log Viewer (auto-redacted) or attach a redacted diagnostic ZIP.
+      render: text

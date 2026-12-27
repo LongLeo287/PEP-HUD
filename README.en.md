@@ -1,60 +1,68 @@
 <div align="center">
 
-<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD" width="140" />
+<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD — Official Logo A1" width="144" />
 
 # PEP HUD
 
 [Tiếng Việt](README.md) · **English**
 
-Ultra-lightweight 100% read-only native HUD overlay & session tracker for **Petit Planet** (Windows)
+Ultra-lightweight, 100% read-only native HUD overlay, **Orders** tracker & session companion for **Petit Planet** (Windows)
 
 [![Release](https://img.shields.io/github/v/release/LongLeo287/PEP-HUD?include_prereleases&label=Release&color=2f7d57)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Stars](https://img.shields.io/github/stars/LongLeo287/PEP-HUD?color=d6a24a)](https://github.com/LongLeo287/PEP-HUD/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?color=4a9f76)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/release.yml?branch=main&label=Build)](https://github.com/LongLeo287/PEP-HUD/actions/workflows/release.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-237483)](https://github.com/LongLeo287/PEP-HUD/releases)
+[![Website](https://img.shields.io/badge/Website-pep--hud.vercel.app-1f7a5c)](https://pep-hud.vercel.app)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20Portable-237483)](https://github.com/LongLeo287/PEP-HUD/releases)
+[![Languages](https://img.shields.io/badge/Languages-15%20Official-3a6ea5)](#languages)
+[![Safety](https://img.shields.io/badge/Mode-100%25%20Read--Only-2d8659)](#safety)
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-54665e)](LICENSE)
 
-Pure-native Windows companion (zero Electron, zero WebView2) using read-only Windows Graphics Capture (WGC) and offline CPU OCR — automatically tracking catches, insects, shore creatures, gathering, stamina, coins, and per-UID session history across 15 languages.
+[![Stars](https://img.shields.io/github/stars/LongLeo287/PEP-HUD?color=d6a24a)](https://github.com/LongLeo287/PEP-HUD/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?color=4a9f76)](https://github.com/LongLeo287/PEP-HUD/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/release.yml?branch=main&label=Release%20CI)](https://github.com/LongLeo287/PEP-HUD/actions/workflows/release.yml)
 
-[Website](https://pep-hud.vercel.app) · [Latest Release](https://github.com/LongLeo287/PEP-HUD/releases) · [Preview](#preview) · [Features](#features) · [Quick Start](#quick-start) · [Code Signing](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
+Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when idle/sleeping and ultra-light during gameplay. Strictly observes visible frames via **Windows Graphics Capture (WGC)** and offline CPU OCR to track fish, shore creatures, bugs, 10 gathering groups, stamina, coins, standalone **Orders**, and per-UID session history across **15 official game languages**.
+
+### 🌐 [Official Website: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Download v1.0.3 (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
+
+[Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.3 Features](#features) · [Quick Start](#quick-start) · [Code Signing](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
 
 </div>
 
 ---
 
-## 100% Read-Only Safety Guarantee
+<a id="safety"></a>
 
-PEP HUD is strictly **100% read-only** by design to keep your account safe:
+## 100% Read-Only Safety & Local Privacy Guarantee
 
-- **NEVER** injects DLLs, **NEVER** hooks processes, and **NEVER** reads or writes game memory.
-- **NEVER** modifies Petit Planet game files or assets.
+PEP HUD is engineered strictly as a **100% read-only**, local-first companion to keep your account and data safe:
+
+- **NEVER** reads or writes game memory, **NEVER** injects DLLs, and **NEVER** hooks game processes.
+- **NEVER** performs packet sniffing and **NEVER** modifies Petit Planet files or assets.
 - **NEVER** sends synthetic mouse/keyboard input and **NEVER** automates gameplay.
-- Strictly observes visible pixels via **Windows Graphics Capture (WGC)** and runs offline ONNX OCR locally on your CPU.
+- **ZERO background telemetry:** All profiles, session history, orders, and settings live locally inside **`./data/`** right beside `PEP-HUD.exe`.
+- Strictly observes visible pixels via **Windows Graphics Capture (WGC)** (with automatic read-only `PrintWindow`/`BitBlt` fallback across Windows 10 & 11) and runs offline FP16-B PP-OCRv5 models locally on CPU (`~0% GPU` when idle/sleeping, ultra-light during gameplay).
 
 ---
 
-## Download & Editions
+<a id="download"></a>
 
-Download the **Portable `.zip`** matching your Petit Planet in-game language from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) (verify integrity with `SHA256SUMS.txt`). Just unzip and run — no installer required.
+## Download & Portable Editions (v1.0.3)
 
-| Edition | Download Archive | Supported In-Game Languages | Bundled PP-OCRv5 ONNX Models (Apache-2.0) |
+Download the **Portable `.zip`** matching your Petit Planet in-game language from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) or browse the showcase at [pep-hud.vercel.app](https://pep-hud.vercel.app). Unzip and run immediately — no installer or administrator rights required.
+
+| Edition | v1.0.3 Release Archive | Supported In-Game Languages | Bundled PP-OCRv5 ONNX Models (FP16-B · Apache-2.0) |
 | --- | --- | --- | --- |
-| **Standard** *(Latin Languages)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 languages:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
-| **Extended** *(CJK & Non-Latin)* | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 languages:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + `ch`, `korean`, `eslav`, `th` recognizers |
+| **Standard (Latin)** *(Recommended for English & Vietnamese)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 Latin languages:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
+| **Extended (CJK / TH / RU)** | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 Non-Latin languages:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + `ch`, `korean`, `eslav`, `th` recognizers |
 
-> **100% Portable Storage (`./data/`):** All session history, UID profiles, and settings live cleanly inside **`./data/`** right beside `PEP-HUD.exe` (never polluting `%LOCALAPPDATA%`). Updating PEP HUD keeps `./data/` completely intact, and you can relocate it anytime from **Settings → Data Folder**.
+### Verify Archive Integrity with `SHA256SUMS.txt` (PowerShell)
 
----
+```powershell
+# Compare the SHA-256 hash of your downloaded ZIP against SHA256SUMS.txt on GitHub Releases
+Get-FileHash .\PEP-HUD-v1.0.3-win64-latin-portable.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
 
-<a id="code-signing"></a>
-
-## Code Signing
-
-Free code signing provided by SignPath.io, certificate by SignPath Foundation.
-
-- **Rollout Transparency:** Automated Authenticode code signing via **SignPath.io** (built on public GitHub Actions runners directly from this repository) is enabled for official releases starting from **`v1.1.0`** onwards. Releases in the **`v1.0.x`** series are distributed with **`SHA256SUMS.txt`** for integrity verification.
-- **Signing Policy:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing scope, maintainer approval controls, verification commands, and security reporting procedures.
+> **100% Portable Storage (`./data/`):** All session history, UID profiles, orders, and settings stay cleanly inside **`./data/`** beside `PEP-HUD.exe` (never polluting `%LOCALAPPDATA%`). Updating via 1-Click Safe Updates always preserves `./data/`, and you can relocate it anytime from **Settings → Data Folder**.
 
 ---
 
@@ -62,7 +70,7 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ## Visual Preview
 
-*Preview images below are rendered from synthetic demo data using bundled open-source fonts (zero real player UIDs).*
+*Preview images below are produced directly by PEP HUD's real native renderers from synthetic demo data using bundled open-source fonts — zero real player UIDs or personal data.*
 
 <details open>
 <summary>🌙 Full Overlay — Cozy Dark Theme</summary>
@@ -75,6 +83,13 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 <summary>☀️ Full Overlay — Cozy Light Theme</summary>
 
 ![PEP HUD — Full Overlay Cozy Light](assets/previews/combined-light.png)
+
+</details>
+
+<details open>
+<summary>📦 New in v1.0.3: Orders Overlay (Minimal Default & Alt+Hover Controls)</summary>
+
+![PEP HUD — Orders Overlay v1.0.3](assets/previews/orders-dark.png)
 
 </details>
 
@@ -96,40 +111,56 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 <a id="features"></a>
 
-## Key Features
+## Key Highlights & What's New in v1.0.3
 
-- 🪶 **Pure-Native & Lightweight**: Zero Electron, zero WebView2, 0% GPU overhead — click-through alpha-blended overlays with minimal RAM and CPU footprint.
 - 📊 **3-Row Adaptive Status Bar**:
-  - **Row 1**: Clock, playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.
-  - **Row 2**: Fauna counters (**Fish**, **Shellfish**, **Insects**) with separate **Purple** & **Gold** rarity highlights.
-  - **Row 3**: **10 toggleable Gather categories** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**, **Crop**).
-- 🎴 **Activity Overlay Card**: Displays verified catches and gathers with habitat, exclusive regions, season, time/weather, tier styling (White / Purple / Gold), and **2,474 offline 64×64 icons**. Foreign or guest-owned banners fail closed and never pollute your counters.
-- ⏱️ **Fauna Speed Timers, Session Goal & Streamer Mode**: Opt-in 3-button side stopwatches (**Fish**, **Shellfish**, **Insects** — clickable via `Alt+Click` without stealing game focus) logging per-catch pace (`s/catch`) into Session History, plus an optional **Session Goal** progress bar and **Streamer Mode** (hides PEP HUD from OBS/capture and masks UID).
-- 🖥️ **3-Tab Management Window & System Tray**: Clean **Profiles**, **History**, and **Settings** tabs, single-instance guard, Cozy Dark & Light modes, automatic `06:00` server-reset session splitting, and full **Windows 10 & Windows 11** capture compatibility (tiered WGC + read-only `PrintWindow`/`BitBlt` fallback).
-- 🪪 **Multi-Account UID Tracking & `06:00` Server Reset**: Automatically detects your bottom-right UID read-only, isolates history per account, and resets daily stats accurately at **`06:00` server time** (`Asia`, `America`, `Europe`, `TW / HK / MO`).
-- 🔄 **1-Click Auto-Updater**: Checks GitHub Releases (SemVer 2.0.0), downloads the matching Standard/Extended edition, enforces mandatory SHA-256 verification before updating, and preserves `./data/`.
-- 🌍 **15-Language Support & Bundled Open-Source Fonts**: Offline catalog of **3,779 entities (42,285 localized rows across 15 locales)** paired with FP16-B compressed PP-OCRv5 ONNX models. Bundles **Be Vietnam Pro** and **Noto Sans / Noto Sans CJK** (SIL OFL 1.1) — never reads fonts from your game directory.
+  - **Row 1**: Live clock, pure session playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.
+  - **Row 2**: **Fish → Shore Creatures → Bugs** counters with separate **Purple** & **Gold** rarity highlights.
+  - **Row 3**: **10 toggleable gather groups** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**, **Crop**) with **smooth cubic ease-out auto-hide** and **3-level auto height shift** when idle.
+  - **Alt+Click Speed / Goal Dock**: Opt-in side stopwatches (`s/catch`) for Fish / Shore Creatures / Bugs and a multi-select Session Goal bar — triggered via `Alt+Click` without stealing game focus, with menu auto-collapse and a first-use hint.
+- 🎴 **Activity Overlay**:
+  - Reads the game's **2-slot left banner stack** and displays verified catches & gathers as **white / purple / gold tapering ribbons** with habitat, exclusive regions, season, time/weather, and crisp real game color icons.
+  - Supports **1–3 recent banner burst summary (`×N`)**, **fail-closed visitor filtering** (ignores guest banners), **30s auto-hide**, plus **high-confidence icon-only backup** and **bounded backlog re-OCR** so rapid harvest bursts never stall or double-count.
+- 📦 **Standalone Orders (`Đơn hàng`) — NEW in v1.0.3**:
+  - **1-glance ManagerWindow `Orders` tab**: 2-click inline Quick-Create, Active Hero card, segmented **Queue | History** tabs, independent targets for **Fish / Shore Creatures / Bugs**, strict **no-carryover** between customers, **mid-order edits preserving progress**, and **multi-day pause/resume** across the `06:00` server daily reset.
+  - **Standalone minimal Orders Overlay**: Anchored on the right side (below the top-right game menu & above Activity Overlay) with zero button clutter at rest; **`Alt+Hover`** reveals compact status/timer & controls with a **3-second inline confirm** for Reset/Cancel, **`Alt+Drag`** repositioning, and **auto-hide in NPC dialogs, cutscenes, and menus**.
+- 🖥️ **Zero-Flicker ManagerWindow & `HUD & Overlay` Settings**:
+  - Pure-native HoYoPlay-grade shell with **zero-flicker in-place updates**, consolidated **`HUD & Overlay`** settings, diacritic-folded full-content Settings search, and privacy-safe JSON Settings Backup/Restore.
+  - **First-Run Onboarding Wizard**: Pick your language and optionally create a non-admin Desktop shortcut on first launch.
+  - **Safe Local Cleanup**: Defaults to *Do not delete*; targets only allowlisted cache/temp/log/expired-history artifacts (`7 / 15 / 30`-day retention) inside `./data/` and always requires explicit confirmation.
+  - **One-Click Safe Updates**: Chunked streaming download with live progress UI, mandatory `SHA256SUMS.txt` verification, and guaranteed `./data/` preservation.
+- 🛡️ **Streamer Mode & 100% Read-Only Privacy**:
+  - Enables **`WDA_EXCLUDEFROMCAPTURE`** across Overlay & Manager windows, overlays an opaque **`UID: ••••••••`** mask, and masks customer UIDs/names across both the Orders tab and Orders Overlay.
+  - Automatic read-only multi-UID tracking with accurate **`06:00` server-time** daily reset splitting (`Asia`, `America`, `Europe`, `TW / HK / MO`).
+- 🧱 **Crash-Safe Event Ledger & Automatic Crash Reporter (OAuth Device Flow)**:
+  - Canonical SQLite **Event Ledger** + durable **FIFO outbox replay** and atomic **`.bak` store recovery** ensure hard kills or crashes never lose or duplicate records, paired with WGC self-recovery on Windows 10 & 11.
+  - **Built-in Redacted Issue Reporter & Automatic Crash-Report Prompt**: Transparent privacy preview (strips UIDs, player names, star codes, local paths, and tokens; never attaches game frames, screenshots, or SQLite DBs), optional **GitHub OAuth Device Flow** (public non-secret `Client ID` only, Windows DPAPI encrypted local token, zero embedded secrets), or guaranteed **offline redacted ZIP export** + pre-filled GitHub issue URL.
+- 🌍 **15-Language Offline Catalog & Bundled Open-Source Fonts**:
+  - Bundles **3,175 synced active items & creatures** (`42,285` localized rows across **15 official game languages**), **2,474 real `64×64` game color icons**, and decoupled App/Game language auto-detect hot-reload.
+  - Ships **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (`SIL OFL 1.1`) locally — never reads fonts from your game installation.
+
+<a id="languages"></a>
 
 <details>
-<summary>🌐 View full 15-language coverage table</summary>
+<summary>🌐 View all 15 supported game languages</summary>
 
-| Code | Language | Edition | HUD Entity Coverage | Fallback Policy |
-| --- | --- | --- | --- | --- |
-| `vi` | Tiếng Việt | Standard | 618 / 618 (100%) | Verified complete |
-| `en` | English | Standard | 618 / 618 (100%) | Verified complete |
-| `es` | Español | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `id` | Bahasa Indonesia | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `fr` | Français | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `de` | Deutsch | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `pt` | Português | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `tr` | Türkçe | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `it` | Italiano | Standard | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `zh-CN` | 简体中文 | Extended | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `zh-TW` | 繁體中文 | Extended | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `ja` | 日本語 | Extended | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `ko` | 한국어 | Extended | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `ru` | Русский | Extended | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
-| `th` | ภาษาไทย | Extended | 597 / 618 (96.6%) | Auto `en` fallback for 21 additional gather items |
+| Code | Language | Portable Edition | Catalog & UI Notes |
+| --- | --- | --- | --- |
+| `vi` | Tiếng Việt | Standard (Latin) | Complete UI & offline catalog |
+| `en` | English | Standard (Latin) | Complete UI & offline catalog |
+| `es` | Español | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `id` | Bahasa Indonesia | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `fr` | Français | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `de` | Deutsch | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `pt` | Português | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `tr` | Türkçe | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `it` | Italiano | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
+| `zh-CN` | 简体中文 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `ch` recognizer |
+| `zh-TW` | 繁體中文 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `ch` recognizer |
+| `ja` | 日本語 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `ch` recognizer |
+| `ko` | 한국어 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `korean` recognizer |
+| `ru` | Русский | Extended (CJK/TH/RU) | Complete UI + synced catalog + `eslav` recognizer |
+| `th` | ภาษาไทย | Extended (CJK/TH/RU) | Complete UI + synced catalog + `th` recognizer |
 
 </details>
 
@@ -139,19 +170,19 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ## Quick Start
 
-1. Download `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(or `-cjk-portable.zip`)* from [Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Download `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(or `-cjk-portable.zip`)* from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Extract to any writable folder (e.g. `D:\Games\PEP-HUD\`).
-3. Double-click **`PEP-HUD.exe`** — the Management Window and System Tray icon open immediately.
-4. Click **Start Overlay**, pick your language & server if needed, and launch **Petit Planet**.
+3. Double-click **`PEP-HUD.exe`** — the First-Run Onboarding wizard lets you choose your language and an optional non-admin Desktop shortcut, then opens the Management Window and System Tray.
+4. Click **Start Overlay** (or enable auto-start with game under **Settings → HUD & Overlay**) and play **Petit Planet** normally.
 
-> Closing the Management Window keeps your running Overlay alive in the System Tray without interrupting your session.
+> Closing the Management Window minimizes PEP HUD to the System Tray without interrupting your active Overlay or session counters.
 
 <details>
 <summary>⌨️ Optional CLI Flags</summary>
 
 ```powershell
-.\PEP-HUD.exe --version       # Print version & edition
-.\PEP-HUD.exe --self-check    # Verify catalog, OCR models, font, branding & portable ./data/
+.\PEP-HUD.exe --version       # Print version & portable edition (latin / cjk)
+.\PEP-HUD.exe --self-check    # Verify offline catalog, OCR models, fonts & portable ./data/
 .\PEP-HUD.exe --minimized     # Start minimized to System Tray
 ```
 
@@ -159,17 +190,28 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ---
 
+<a id="code-signing"></a>
+
+## Code Signing
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- **Rollout Transparency:** Automated Authenticode code signing via **SignPath.io** (built on public GitHub Actions runners directly from this repository) is enabled for official releases starting from **`v1.1.0`** onwards. Releases in the **`v1.0.x`** series are distributed with **`SHA256SUMS.txt`** for integrity verification.
+- **Signing Policy:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing scope, maintainer approval controls, verification commands, and security reporting procedures.
+
+---
+
 <a id="support"></a>
 
 ## Support
 
-PEP HUD is **100% free and open-source (`AGPL-3.0`)** — no ads, no paywalled features. If it makes your Petit Planet sessions more enjoyable, consider leaving a [⭐ Star](https://github.com/LongLeo287/PEP-HUD) or offering completely **voluntary** support via the QR codes below:
+PEP HUD is **100% free and open-source (`AGPL-3.0`)** — no ads, no paywalled features. If it makes your Petit Planet sessions more enjoyable, consider leaving a [⭐ Star on GitHub](https://github.com/LongLeo287/PEP-HUD) or offering completely **voluntary** support via the QR codes below:
 
 <div align="center">
   <table>
     <tr>
-      <td align="center"><strong>MB Bank (VietQR)</strong><br /><img src="assets/branding/donate-mb-bank-qr.png" alt="MB Bank Support QR" width="220" /></td>
-      <td align="center"><strong>MoMo (VietQR)</strong><br /><img src="assets/branding/donate-momo-qr.png" alt="MoMo Support QR" width="220" /></td>
+      <td align="center"><strong>MB Bank (VietQR)</strong><br /><img src="assets/branding/donate-mb-bank-qr.png" alt="MB Bank Support QR" width="210" /></td>
+      <td align="center"><strong>MoMo (VietQR)</strong><br /><img src="assets/branding/donate-momo-qr.png" alt="MoMo Support QR" width="210" /></td>
     </tr>
   </table>
 </div>
@@ -231,6 +273,7 @@ Requires **Windows 10/11 (x64)** and **Python 3.11+**:
 ## License, Third-Party Notices & DMCA
 
 - **Author:** **LongLeo** ([https://github.com/LongLeo287/PEP-HUD](https://github.com/LongLeo287/PEP-HUD))
+- **Website:** [https://pep-hud.vercel.app](https://pep-hud.vercel.app)
 - **License:** [GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)
-- **Third-Party Notices:** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full notices covering bundled libraries, OCR models, and SIL OFL 1.1 fonts.
+- **Third-Party Notices:** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full notices covering bundled libraries, OCR models (`Apache-2.0`), and SIL OFL 1.1 fonts.
 - **Disclaimer & DMCA:** PEP HUD is an independent, non-commercial fan-made companion project and is **not** affiliated with, endorsed by, or sponsored by HoYoverse / Cognosphere. *Petit Planet* and all associated trademarks and original assets remain the property of their respective owners. Rights holders requesting removal of any referenced community asset may open a [GitHub Issue](https://github.com/LongLeo287/PEP-HUD/issues) for prompt review and takedown.

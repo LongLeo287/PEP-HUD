@@ -1,60 +1,68 @@
 <div align="center">
 
-<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD" width="140" />
+<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD — Official Logo A1" width="144" />
 
 # PEP HUD
 
 **Tiếng Việt** · [English](README.en.md)
 
-Overlay hiển thị chỉ số & nhật ký phiên chơi siêu nhẹ, 100% chỉ đọc cho **Petit Planet** (Windows)
+Overlay hiển thị chỉ số, theo dõi **Đơn hàng** & nhật ký phiên chơi siêu nhẹ, 100% chỉ đọc cho **Petit Planet** (Windows)
 
 [![Release](https://img.shields.io/github/v/release/LongLeo287/PEP-HUD?include_prereleases&label=Release&color=2f7d57)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Stars](https://img.shields.io/github/stars/LongLeo287/PEP-HUD?color=d6a24a)](https://github.com/LongLeo287/PEP-HUD/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?color=4a9f76)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/release.yml?branch=main&label=Build)](https://github.com/LongLeo287/PEP-HUD/actions/workflows/release.yml)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-237483)](https://github.com/LongLeo287/PEP-HUD/releases)
+[![Website](https://img.shields.io/badge/Website-pep--hud.vercel.app-1f7a5c)](https://pep-hud.vercel.app)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20Portable-237483)](https://github.com/LongLeo287/PEP-HUD/releases)
+[![Languages](https://img.shields.io/badge/Languages-15%20Official-3a6ea5)](#languages)
+[![Safety](https://img.shields.io/badge/Mode-100%25%20Read--Only-2d8659)](#safety)
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-54665e)](LICENSE)
 
-Thuần Native Windows (không Electron, không WebView2), chỉ quan sát khung hình hiển thị bằng Windows Graphics Capture (WGC) và OCR ngoại tuyến trên CPU — tự động thống kê câu cá, bắt côn trùng, nhặt sinh vật biển, thu thập tài nguyên, thể lực và lịch sử phiên chơi cho 15 ngôn ngữ.
+[![Stars](https://img.shields.io/github/stars/LongLeo287/PEP-HUD?color=d6a24a)](https://github.com/LongLeo287/PEP-HUD/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?color=4a9f76)](https://github.com/LongLeo287/PEP-HUD/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/release.yml?branch=main&label=Release%20CI)](https://github.com/LongLeo287/PEP-HUD/actions/workflows/release.yml)
 
-[Trang chủ](https://pep-hud.vercel.app) · [Tải bản mới nhất](https://github.com/LongLeo287/PEP-HUD/releases) · [Xem trước](#preview) · [Tính năng](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
+Thuần Native Windows (không Electron, không WebView2) — `~0% GPU` khi nghỉ/chờ và siêu nhẹ khi đang chơi. Chỉ quan sát khung hình hiển thị bằng **Windows Graphics Capture (WGC)** và OCR ngoại tuyến trên CPU để theo dõi câu cá, bắt sinh vật biển, bắt côn trùng, 10 nhóm thu thập, thể lực, xu, **Đơn hàng (`Orders`)** và lịch sử phiên chơi trên **15 ngôn ngữ chính thức**.
+
+### 🌐 [Trang chủ chính thức: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Tải bản v1.0.3 mới nhất (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
+
+[Cam kết an toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.3](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
 
 </div>
 
 ---
 
-## Cam kết An toàn 100% Chỉ đọc
+<a id="safety"></a>
 
-PEP HUD được thiết kế tuyệt đối **100% chỉ đọc (read-only)** để bảo vệ tài khoản của bạn:
+## Cam kết An toàn 100% Chỉ đọc & Quyền riêng tư
 
-- **KHÔNG** chèn DLL, **KHÔNG** hook tiến trình, **KHÔNG** đọc hoặc ghi bộ nhớ game.
-- **KHÔNG** chỉnh sửa tệp cài đặt hay tài nguyên của Petit Planet.
+PEP HUD được thiết kế tuyệt đối **100% chỉ đọc (read-only)** và lưu trữ hoàn toàn cục bộ để bảo vệ tài khoản của bạn:
+
+- **KHÔNG** đọc hoặc ghi bộ nhớ game, **KHÔNG** chèn DLL, **KHÔNG** hook tiến trình game.
+- **KHÔNG** bắt gói tin mạng (packet sniffing) và **KHÔNG** chỉnh sửa tệp hay tài nguyên của Petit Planet.
 - **KHÔNG** gửi thao tác chuột/bàn phím giả lập và **KHÔNG** tự động hóa việc chơi game.
-- Chỉ đọc khung hình hiển thị bằng **Windows Graphics Capture (WGC)** và nhận diện chữ ngoại tuyến hoàn toàn trên CPU.
+- **KHÔNG** thu thập telemetry ngầm: toàn bộ hồ sơ, lịch sử, đơn hàng và cài đặt nằm gọn trong thư mục di động **`./data/`** ngay cạnh `PEP-HUD.exe`.
+- Chỉ đọc khung hình hiển thị qua **Windows Graphics Capture (WGC)** (có fallback chỉ đọc `PrintWindow`/`BitBlt` cho Windows 10/11) và nhận diện chữ ngoại tuyến bằng mô hình PP-OCRv5 nén FP16-B trên CPU (`~0% GPU` khi nghỉ/chờ, siêu nhẹ khi chơi).
 
 ---
 
-## Tải xuống & Chọn phiên bản
+<a id="download"></a>
 
-Tải bản **Portable `.zip`** phù hợp với ngôn ngữ game Petit Planet của bạn tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) (có thể đối chiếu mã SHA-256 trong tệp `SHA256SUMS.txt`). Giải nén là chạy ngay, không cần cài đặt.
+## Tải xuống & Chọn phiên bản Portable (v1.0.3)
 
-| Phiên bản | Tệp tải về | Ngôn ngữ game hỗ trợ | Mô hình OCR tích hợp (PP-OCRv5 · Apache-2.0) |
+Tải gói **Portable `.zip`** phù hợp với ngôn ngữ trong game Petit Planet tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) hoặc xem hướng dẫn trực quan tại [pep-hud.vercel.app](https://pep-hud.vercel.app). Giải nén là chạy ngay, không cần cài đặt hay quyền Quản trị viên.
+
+| Phiên bản | Tệp phát hành v1.0.3 | Ngôn ngữ game hỗ trợ | Mô hình OCR tích hợp (PP-OCRv5 · FP16-B · Apache-2.0) |
 | --- | --- | --- | --- |
-| **Bản Thường** *(Khuyên dùng cho Tiếng Việt & Tiếng Anh)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 ngôn ngữ Latin:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
-| **Bản Mở Rộng** *(CJK & Không phải Latin)* | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 ngôn ngữ:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + bộ nhận diện `ch`, `korean`, `eslav`, `th` |
+| **Bản Thường (Standard — Latin)** *(Khuyên dùng cho Tiếng Việt & Tiếng Anh)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 ngôn ngữ Latin:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
+| **Bản Mở Rộng (Extended — CJK/TH/RU)** | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 ngôn ngữ:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + bộ nhận diện `ch`, `korean`, `eslav`, `th` |
 
-> **Lưu trữ di động 100% (`./data/`):** Toàn bộ lịch sử chơi, hồ sơ UID và cài đặt được lưu gọn trong thư mục **`./data/`** ngay cạnh `PEP-HUD.exe` (không làm rác `%LOCALAPPDATA%`). Khi cập nhật bản mới, thư mục `./data/` luôn được giữ nguyên. Bạn cũng có thể đổi thư mục dữ liệu bất kỳ lúc nào trong **Cài đặt → Thư mục dữ liệu**.
+### Kiểm tra toàn vẹn tệp bằng `SHA256SUMS.txt` (PowerShell)
 
----
+```powershell
+# Đối chiếu mã SHA-256 của tệp ZIP đã tải với tệp SHA256SUMS.txt trên GitHub Releases
+Get-FileHash .\PEP-HUD-v1.0.3-win64-latin-portable.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
 
-<a id="code-signing"></a>
-
-## Chữ ký số (Code Signing)
-
-Free code signing provided by SignPath.io, certificate by SignPath Foundation.
-
-- **Lộ trình áp dụng minh bạch:** Chữ ký số Authenticode tự động qua **SignPath.io** (xây dựng trực tiếp trên GitHub Actions từ mã nguồn mở của dự án) được kích hoạt cho các bản phát hành chính thức từ **`v1.1.0`** trở đi. Các bản **`v1.0.x`** được phát hành kèm tệp **`SHA256SUMS.txt`** để người dùng tự đối chiếu toàn vẹn tệp tải về.
-- **Chính sách ký số:** Xem đầy đủ phạm vi ký, vai trò phê duyệt và quy trình bảo mật tại [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+> **Lưu trữ di động 100% (`./data/`):** Toàn bộ lịch sử phiên, hồ sơ UID, đơn hàng và cài đặt được lưu gọn trong **`./data/`** ngay cạnh `PEP-HUD.exe` (không ghi rác vào `%LOCALAPPDATA%`). Khi cập nhật 1-Click lên bản mới, thư mục `./data/` luôn được giữ nguyên. Bạn có thể đổi vị trí thư mục dữ liệu bất kỳ lúc nào trong **Cài đặt → Thư mục dữ liệu**.
 
 ---
 
@@ -62,7 +70,7 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ## Xem trước giao diện
 
-*Ảnh minh họa bên dưới được kết xuất từ dữ liệu mô phỏng với bộ font mở tích hợp sẵn (không chứa UID thật của người chơi).*
+*Ảnh minh họa bên dưới được kết xuất trực tiếp từ bộ dựng hình thật của PEP HUD bằng dữ liệu mô phỏng và bộ font mở đóng gói sẵn — tuyệt đối không chứa UID thật hay thông tin cá nhân.*
 
 <details open>
 <summary>🌙 Giao diện tổng quan — Chế độ Tối (Cozy Dark)</summary>
@@ -75,6 +83,13 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 <summary>☀️ Giao diện tổng quan — Chế độ Sáng (Cozy Light)</summary>
 
 ![PEP HUD — Giao diện tổng quan chế độ Sáng](assets/previews/combined-light.png)
+
+</details>
+
+<details open>
+<summary>📦 Mới ở v1.0.3: Orders Overlay (Tối giản mặc định & Điều khiển khi Alt+Hover)</summary>
+
+![PEP HUD — Orders Overlay v1.0.3](assets/previews/orders-dark.png)
 
 </details>
 
@@ -96,40 +111,56 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 <a id="features"></a>
 
-## Tính năng nổi bật
+## Tính năng nổi bật & Điểm mới trong v1.0.3
 
-- 🪶 **Thuần Native siêu nhẹ**: Không Electron, không WebView2, 0% tải GPU — giao diện phủ xuyên chuột mượt mà, tiêu tốn rất ít RAM/CPU khi chơi game.
 - 📊 **Thanh trạng thái 3 hàng linh hoạt (Status Bar)**:
-  - **Hàng 1**: Đồng hồ hiện tại, thời gian chơi, thể lực hiện tại & tổng thể lực đã dùng trong ngày (xử lý `<1ms`), tổng xu kiếm được.
-  - **Hàng 2**: Đếm sinh vật đã bắt (**Cá**, **Sinh vật biển**, **Côn trùng**) kèm tách riêng số lượng phẩm chất **Tím** & **Vàng**.
-  - **Hàng 3**: **10 nhóm thu thập** bật/tắt tùy ý (**Gỗ**, **Nhựa cây**, **Quặng**, **Trái cây**, **Hoa**, **Vỏ sò**, **San hô**, **Nấm**, **Cỏ dại**, **Cây trồng**).
-- 🎴 **Thẻ hoạt động (Activity Overlay)**: Tự động hiển thị thông tin chi tiết ngay khi bạn câu cá hoặc thu thập (môi trường sống, khu vực độc quyền, mùa, thời gian/thời tiết, khung phẩm chất Trắng/Tím/Vàng cùng **2.474 icon 64×64 ngoại tuyến**). Banner của người chơi khác ghé thăm tự động bị bỏ qua (fail-closed) để không làm sai lệch bộ đếm của bạn.
-- ⏱️ **Đo tốc độ farm & Mục tiêu phiên**: Tùy chọn 3 nút bấm giờ gọn bên hông Status Bar (**Cá**, **Sinh vật biển**, **Côn trùng** — hỗ trợ `Alt+Click` không cướp focus game) lưu chi tiết tốc độ mỗi con (`giây/con`) vào Lịch sử phiên, kèm thanh **Mục tiêu phiên** tùy chọn và **Chế độ Streamer** (ẩn HUD khỏi OBS/quay màn hình & che UID).
-- 🖥️ **Cửa sổ Quản lý 3 thẻ & Khay hệ thống (System Tray)**: 3 tab trực quan (**Hồ sơ**, **Lịch sử**, **Cài đặt**), tự ngăn mở trùng ứng dụng, hỗ trợ giao diện Sáng/Tối, tự tách phiên theo mốc reset **`06:00`**, và tương thích đầy đủ **Windows 10 & Windows 11** (bậc thang WGC + fallback chỉ đọc `PrintWindow`/`BitBlt`).
-- 🪪 **Tự nhận diện nhiều UID & Giờ Reset Server `06:00`**: Đọc UID góc phải dưới (chỉ đọc) để tự tách nhật ký theo từng tài khoản, đồng thời tính chính xác mốc reset ngày mới **`06:00`** theo từng máy chủ (`Asia`, `America`, `Europe`, `TW / HK / MO`).
-- 🔄 **Cập nhật tự động 1-Click**: Tự kiểm tra phiên bản mới từ GitHub Releases (SemVer 2.0.0), chọn đúng bản Thường/Mở Rộng, xác thực mã SHA-256 bắt buộc trước khi cập nhật và giữ nguyên dữ liệu `./data/`.
-- 🌍 **Hỗ trợ 15 ngôn ngữ & Bộ font mở đóng gói sẵn**: Danh mục ngoại tuyến gồm **3.779 mục (42.285 bản dịch trên 15 ngôn ngữ)** kết hợp mô hình OCR PP-OCRv5 nén FP16-B siêu nhẹ. Đóng gói sẵn font mở **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (SIL OFL 1.1), không lấy font từ thư mục game.
+  - **Hàng 1**: Đồng hồ thời gian thực, thời gian chơi thuần của phiên, thể lực hiện tại & tổng thể lực đã dùng trong ngày (`<1ms`), tổng xu kiếm được.
+  - **Hàng 2**: Bộ đếm **Cá → Sinh vật biển → Côn trùng** kèm tách riêng biểu tượng phẩm chất **Tím** & **Vàng**.
+  - **Hàng 3**: **10 nhóm thu thập** bật/tắt tùy ý (**Gỗ**, **Nhựa cây**, **Quặng**, **Trái cây**, **Hoa**, **Vỏ sò**, **San hô**, **Nấm**, **Cỏ dại**, **Cây trồng**) với **hiệu ứng ẩn/hiện mượt (cubic ease-out)** và **tự điều chỉnh độ cao 3 cấp** khi nghỉ.
+  - **Dock Tốc độ / Mục tiêu (`Alt+Click`)**: Tùy chọn bấm giờ tốc độ farm (`giây/con`) cho Cá / Sinh vật biển / Côn trùng và thanh Mục tiêu phiên — thao tác bằng `Alt+Click` không cướp focus game, tự thu gọn menu và có gợi ý dùng lần đầu.
+- 🎴 **Thẻ hoạt động (Activity Overlay)**:
+  - Đọc cụm **2-slot banner bên trái** của game và hiển thị dải ribbon thuôn nhọn theo phẩm chất (**Trắng / Tím / Vàng**) kèm môi trường sống, khu vực độc quyền, mùa, thời gian/thời tiết và icon màu sắc nét từ game.
+  - Tự gộp **tóm tắt chuỗi nhặt nhanh 1–3 banner (`×N`)**, **lọc fail-closed banner khách ghé thăm**, **tự ẩn sau 30 giây**, kèm **sao lưu nhận diện bằng icon độ tin cậy cao** và **tái OCR có giới hạn cho hàng đợi tồn đọng** để không bỏ sót hay đếm trùng khi nhặt liên tục.
+- 📦 **Quản lý Đơn hàng (`Đơn hàng`) — MỚI ở v1.0.3**:
+  - **Tab `Đơn hàng` 1-ánh-nhìn trên ManagerWindow**: Tạo nhanh 2-click ngay tại chỗ, thẻ **Đơn đang làm (Active Hero)** rõ ràng, tab phân tách **Hàng chờ | Lịch sử**, mục tiêu độc lập cho **Cá / Sinh vật biển / Côn trùng**, **tuyệt đối không cộng dồn tràn sang khách kế tiếp (no-carryover)**, sửa mục tiêu giữa chừng vẫn giữ nguyên tiến độ đã farm, và hỗ trợ **tạm dừng / tiếp tục qua nhiều ngày** vượt mốc reset server `06:00`.
+  - **Orders Overlay độc lập tối giản**: Neo gọn bên phải (dưới menu góc trên-phải và phía trên Activity Overlay), không hiển thị nút bấm gây rối mắt ở trạng thái thường; giữ **`Alt+Hover`** để mở điều khiển nhanh (có xác nhận nội tuyến **3 giây** cho Đặt lại / Hủy), hỗ trợ **`Alt+Drag`** di chuyển vị trí và **tự ẩn khi vào hội thoại NPC, cutscene hoặc menu**.
+- 🖥️ **ManagerWindow mượt không nhấp nháy & Cài đặt (`HUD & Overlay`)**:
+  - Cập nhật giao diện **tại chỗ không nhấp nháy (zero-flicker)**, gộp gọn mục cài đặt **`HUD & Overlay`**, tìm kiếm cài đặt không dấu toàn văn, sao lưu/khôi phục JSON cài đặt sạch thông tin cá nhân.
+  - **Trình hướng dẫn lần đầu (First-Run Onboarding)**: Chọn ngôn ngữ và tạo lối tắt Desktop (không cần quyền Quản trị viên).
+  - **Dọn dẹp cục bộ an toàn (Safe Local Cleanup)**: Mặc định *Không tự xóa*, chỉ dọn theo danh sách trắng (cache/temp/log/lịch sử hết hạn 7/15/30 ngày) trong `./data/` và luôn yêu cầu xác nhận rõ ràng.
+  - **Cập nhật 1-Click an toàn**: Tải theo luồng có thanh tiến trình trực tiếp, bắt buộc đối chiếu `SHA256SUMS.txt` trước khi áp dụng và luôn giữ nguyên `./data/`.
+- 🛡️ **Chế độ Streamer (`Streamer Mode`) & 100% Chỉ đọc**:
+  - Kích hoạt **`WDA_EXCLUDEFROMCAPTURE`** ẩn cửa sổ PEP HUD khỏi OBS / phần mềm quay màn hình, che UID bằng lớp phủ **`UID: ••••••••`**, đồng thời ẩn tên/UID khách hàng trong cả tab Đơn hàng và Orders Overlay.
+  - Tự nhận diện nhiều UID đọc-chỉ (read-only) và tự tách phiên theo mốc reset **`06:00`** theo máy chủ (`Asia`, `America`, `Europe`, `TW / HK / MO`).
+- 🧱 **Sổ cái sự kiện chống sập (Event Ledger) & Báo lỗi tự động (OAuth Device Flow)**:
+  - Kiến trúc **SQLite Event Ledger** chuẩn hóa kèm hàng đợi **FIFO Outbox replay** và phục hồi nguyên tử **`.bak`** cho kho lưu trữ, giúp không mất hay trùng sự kiện ngay cả khi tắt nóng đột ngột; kết hợp tự phục hồi WGC cho Windows 10 & Windows 11.
+  - **Nhắc gửi báo cáo sự cố tự động & Trình báo lỗi tích hợp**: Tự động che mờ UID, tên người chơi, mã sao, đường dẫn máy và token trước khi hiển thị bản xem trước (không bao giờ đính kèm khung hình game hay tệp SQLite); hỗ trợ gửi trực tiếp bằng **GitHub OAuth Device Flow** (chỉ dùng `Client ID` công khai, mã hóa token cục bộ bằng Windows DPAPI, không nhúng bí mật/PAT) hoặc **xuất gói ZIP đã ẩn danh ngoại tuyến**.
+- 🌍 **Danh mục ngoại tuyến 15 ngôn ngữ & Font mở đóng gói sẵn**:
+  - Đồng bộ **3.175 vật phẩm & sinh vật hoạt động** (`42.285` bản dịch trên **15 ngôn ngữ chính thức**), **2.474 icon màu 64×64 thật từ game**, tách riêng ngôn ngữ giao diện và ngôn ngữ game (tự động nhận diện hot-reload).
+  - Đóng gói sẵn bộ font mở **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (`SIL OFL 1.1`), tuyệt đối không lấy font từ thư mục game.
+
+<a id="languages"></a>
 
 <details>
 <summary>🌐 Xem danh sách đầy đủ 15 ngôn ngữ hỗ trợ</summary>
 
-| Mã | Ngôn ngữ | Phiên bản | Độ phủ HUD | Chính sách dự phòng |
-| --- | --- | --- | --- | --- |
-| `vi` | Tiếng Việt | Bản Thường | 618 / 618 (100%) | Đầy đủ |
-| `en` | English | Bản Thường | 618 / 618 (100%) | Đầy đủ |
-| `es` | Español | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `id` | Bahasa Indonesia | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `fr` | Français | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `de` | Deutsch | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `pt` | Português | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `tr` | Türkçe | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `it` | Italiano | Bản Thường | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `zh-CN` | 简体中文 | Bản Mở Rộng | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `zh-TW` | 繁體中文 | Bản Mở Rộng | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `ja` | 日本語 | Bản Mở Rộng | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `ko` | 한국어 | Bản Mở Rộng | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `ru` | Русский | Bản Mở Rộng | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
-| `th` | ภาษาไทย | Bản Mở Rộng | 597 / 618 (96.6%) | Tự dùng `en` cho 21 mục thu thập bổ sung |
+| Mã | Ngôn ngữ | Phiên bản Portable | Ghi chú danh mục & giao diện |
+| --- | --- | --- | --- |
+| `vi` | Tiếng Việt | Bản Thường (Latin) | Giao diện & danh mục đầy đủ 100% |
+| `en` | English | Bản Thường (Latin) | Giao diện & danh mục đầy đủ 100% |
+| `es` | Español | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `id` | Bahasa Indonesia | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `fr` | Français | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `de` | Deutsch | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `pt` | Português | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `tr` | Türkçe | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `it` | Italiano | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
+| `zh-CN` | 简体中文 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `ch` |
+| `zh-TW` | 繁體中文 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `ch` |
+| `ja` | 日本語 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `ch` |
+| `ko` | 한국어 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `korean` |
+| `ru` | Русский | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `eslav` |
+| `th` | ภาษาไทย | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `th` |
 
 </details>
 
@@ -139,19 +170,19 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ## Hướng dẫn nhanh
 
-1. Tải `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(hoặc bản `-cjk-portable.zip`)* tại [Releases](https://github.com/LongLeo287/PEP-HUD/releases).
-2. Giải nén vào một thư mục bình thường có quyền ghi (ví dụ: `D:\Games\PEP-HUD\`).
-3. Mở **`PEP-HUD.exe`** — Cửa sổ Quản lý và biểu tượng dưới Khay hệ thống sẽ xuất hiện ngay lập tức.
-4. Nhấn **Bắt đầu Overlay**, chọn ngôn ngữ & máy chủ nếu cần, rồi vào chơi **Petit Planet** như bình thường.
+1. Tải `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(hoặc bản `-cjk-portable.zip`)* tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+2. Giải nén vào một thư mục có quyền ghi (ví dụ: `D:\Games\PEP-HUD\`).
+3. Mở **`PEP-HUD.exe`** — trình hướng dẫn lần đầu giúp bạn chọn ngôn ngữ và tạo lối tắt Desktop (tùy chọn), sau đó mở Cửa sổ Quản lý & Khay hệ thống.
+4. Nhấn **Bắt đầu Overlay** (hoặc bật tự động chạy cùng game trong **Cài đặt → HUD & Overlay**), rồi vào chơi **Petit Planet** như bình thường.
 
-> Khi đóng cửa sổ Quản lý, Overlay vẫn tiếp tục hoạt động bình thường dưới Khay hệ thống để không làm gián đoạn phiên chơi của bạn.
+> Đóng Cửa sổ Quản lý sẽ thu gọn ứng dụng xuống Khay hệ thống mà **không** làm gián đoạn Overlay hay bộ đếm phiên đang chạy.
 
 <details>
 <summary>⌨️ Tham số dòng lệnh nâng cao (tùy chọn)</summary>
 
 ```powershell
-.\PEP-HUD.exe --version       # Xem phiên bản & gói ngôn ngữ
-.\PEP-HUD.exe --self-check    # Kiểm tra danh mục, mô hình OCR, font & thư mục ./data/
+.\PEP-HUD.exe --version       # Xem phiên bản & gói ngôn ngữ (latin / cjk)
+.\PEP-HUD.exe --self-check    # Kiểm tra danh mục ngoại tuyến, mô hình OCR, font & ./data/
 .\PEP-HUD.exe --minimized     # Khởi động thu gọn xuống Khay hệ thống
 ```
 
@@ -159,17 +190,28 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 ---
 
+<a id="code-signing"></a>
+
+## Chữ ký số (Code Signing)
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- **Lộ trình minh bạch:** Chữ ký số Authenticode tự động qua **SignPath.io** (biên dịch công khai trên GitHub Actions từ mã nguồn mở của repo này) được kích hoạt cho các bản phát hành chính thức từ **`v1.1.0`** trở đi. Các bản **`v1.0.x`** luôn phát hành kèm tệp **`SHA256SUMS.txt`** để người dùng tự đối chiếu toàn vẹn.
+- **Chính sách ký số:** Xem đầy đủ phạm vi ký, vai trò phê duyệt và quy trình bảo mật tại [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
+---
+
 <a id="support"></a>
 
 ## Ủng hộ dự án
 
-PEP HUD hoàn toàn **100% miễn phí & mã nguồn mở (`AGPL-3.0`)** — không quảng cáo, không khóa tính năng. Nếu công cụ giúp hành trình khám phá Petit Planet của bạn thú vị hơn, bạn có thể tặng dự án một [⭐ Star](https://github.com/LongLeo287/PEP-HUD) hoặc ủng hộ hoàn toàn **tự nguyện** qua mã QR bên dưới:
+PEP HUD hoàn toàn **100% miễn phí & mã nguồn mở (`AGPL-3.0`)** — không quảng cáo, không khóa tính năng. Nếu công cụ giúp hành trình khám phá Petit Planet của bạn nhẹ nhàng hơn, bạn có thể tặng dự án một [⭐ Star trên GitHub](https://github.com/LongLeo287/PEP-HUD) hoặc ủng hộ hoàn toàn **tự nguyện** qua mã QR bên dưới:
 
 <div align="center">
   <table>
     <tr>
-      <td align="center"><strong>MB Bank (VietQR)</strong><br /><img src="assets/branding/donate-mb-bank-qr.png" alt="MB Bank Support QR" width="220" /></td>
-      <td align="center"><strong>MoMo (VietQR)</strong><br /><img src="assets/branding/donate-momo-qr.png" alt="MoMo Support QR" width="220" /></td>
+      <td align="center"><strong>MB Bank (VietQR)</strong><br /><img src="assets/branding/donate-mb-bank-qr.png" alt="MB Bank Support QR" width="210" /></td>
+      <td align="center"><strong>MoMo (VietQR)</strong><br /><img src="assets/branding/donate-momo-qr.png" alt="MoMo Support QR" width="210" /></td>
     </tr>
   </table>
 </div>
@@ -181,7 +223,7 @@ PEP HUD hoàn toàn **100% miễn phí & mã nguồn mở (`AGPL-3.0`)** — kh�
 - **[Gameta](https://gameta.gg/petit-planet/)**: Nguồn dữ liệu cộng đồng 15 ngôn ngữ và bộ icon cho danh mục ngoại tuyến.
 - **[MaaPetit](https://github.com/architect9331/MaaPetit)**: Nguồn cảm hứng lớn về trải nghiệm người dùng và công cụ cộng đồng cho Petit Planet.
 - **[MaaFramework](https://github.com/MaaXYZ/MaaFramework)**: Cảm hứng từ hệ sinh thái mã nguồn mở cộng đồng.
-- **[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)**: Bộ mô hình nhận diện văn bản PP-OCRv5 mã nguồn mở (Apache-2.0, phân phối ONNX qua [RapidOCR](https://github.com/RapidAI/RapidOCR)).
+- **[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)**: Bộ mô hình nhận diện văn bản PP-OCRv5 mã nguồn mở (`Apache-2.0`, phân phối ONNX qua [RapidOCR](https://github.com/RapidAI/RapidOCR)).
 
 ---
 
@@ -215,7 +257,7 @@ Yêu cầu **Windows 10/11 (x64)** và **Python 3.11+**:
 # 1. Tạo môi trường ảo cục bộ, cài thư viện & tải mô hình PP-OCRv5 đã xác thực SHA-256
 .\setup_ocr.ps1 -IncludeCjk
 
-# 2. Chạy cổng kiểm tra quyền riêng tư, danh mục ngoại tuyến & đóng gói
+# 2. Chạy cổng kiểm tra quyền riêng tư, danh mục ngoại tuyến & kiểm thử phát hành
 .\verify_release.ps1
 
 # 3. Đóng gói 2 bản Portable ZIP (Thường & Mở Rộng) kèm SHA256SUMS.txt
@@ -231,6 +273,7 @@ Yêu cầu **Windows 10/11 (x64)** và **Python 3.11+**:
 ## Bản quyền, Thành phần bên thứ ba & DMCA
 
 - **Tác giả:** **LongLeo** ([https://github.com/LongLeo287/PEP-HUD](https://github.com/LongLeo287/PEP-HUD))
+- **Trang chủ:** [https://pep-hud.vercel.app](https://pep-hud.vercel.app)
 - **Giấy phép mã nguồn:** [GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)
-- **Thông báo bên thứ ba:** Xem chi tiết giấy phép của các thư viện, mô hình OCR và bộ font mở tại [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Thông báo bên thứ ba:** Xem chi tiết giấy phép của các thư viện, mô hình OCR (`Apache-2.0`) và bộ font mở (`SIL OFL 1.1`) tại [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Tuyên bố miễn trừ & DMCA:** PEP HUD là dự án cộng đồng phi thương mại, độc lập và **không** liên kết, **không** được xác nhận hay tài trợ bởi HoYoverse / Cognosphere. *Petit Planet* cùng toàn bộ nhãn hiệu và tài nguyên gốc thuộc quyền sở hữu của chủ sở hữu tương ứng. Nếu bạn là chủ sở hữu bản quyền và muốn yêu cầu gỡ bỏ bất kỳ tài nguyên tham chiếu nào, vui lòng mở [GitHub Issue](https://github.com/LongLeo287/PEP-HUD/issues) để tác giả xử lý và gỡ bỏ kịp thời.
