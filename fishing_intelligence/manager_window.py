@@ -1618,16 +1618,76 @@ def _apply_win32_frameless_chrome(window) -> bool:
         newly_installed = False
         if not hook_installed and _WNDPROC_TYPE is not None and _NCCALCSIZE_PARAMS is not None:
             call_prev = user32.CallWindowProcW
+            is_zoomed = getattr(user32, "IsZoomed", None)
+            if is_zoomed is not None:
+                is_zoomed.argtypes = (wintypes.HWND,)
+                is_zoomed.restype = wintypes.BOOL
+            get_win_rect = user32.GetWindowRect
+            get_win_rect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+            get_win_rect.restype = wintypes.BOOL
+            get_dpi_fn = getattr(user32, "GetDpiForWindow", None)
+            if get_dpi_fn is not None:
+                get_dpi_fn.argtypes = (wintypes.HWND,)
+                get_dpi_fn.restype = wintypes.UINT
+            _WM_NCHITTEST = 0x0084
+            _HTNOWHERE = 0
+            _HTLEFT = 10
+            _HTRIGHT = 11
+            _HTTOP = 12
+            _HTTOPLEFT = 13
+            _HTTOPRIGHT = 14
+            _HTBOTTOM = 15
+            _HTBOTTOMLEFT = 16
+            _HTBOTTOMRIGHT = 17
             prev_box = [0]
 
             def _frameless_wndproc(h, msg, wp, lp):
                 prev = prev_box[0]
                 if msg == _WM_NCCALCSIZE and wp:
-                    params_ptr = ctypes.cast(lp, ctypes.POINTER(_NCCALCSIZE_PARAMS))
-                    orig_top = int(params_ptr.contents.rgrc[0].top)
-                    call_prev(prev, h, msg, wp, lp)
-                    params_ptr.contents.rgrc[0].top = orig_top
+                    if is_zoomed is not None and is_zoomed(h):
+                        params_ptr = ctypes.cast(lp, ctypes.POINTER(_NCCALCSIZE_PARAMS))
+                        orig_top = int(params_ptr.contents.rgrc[0].top)
+                        call_prev(prev, h, msg, wp, lp)
+                        params_ptr.contents.rgrc[0].top = orig_top
+                        return 0
+                    # Non-maximized: preserve exact rgrc[0] on ALL 4 sides so DWM
+                    # creates 0px invisible outer ghost resize border outside the frame.
                     return 0
+                if msg == _WM_NCHITTEST:
+                    if is_zoomed is not None and is_zoomed(h):
+                        return call_prev(prev, h, msg, wp, lp)
+                    rc = wintypes.RECT()
+                    if get_win_rect(h, ctypes.byref(rc)):
+                        sx = ctypes.c_short(int(lp) & 0xFFFF).value
+                        sy = ctypes.c_short((int(lp) >> 16) & 0xFFFF).value
+                        if sx < rc.left or sx >= rc.right or sy < rc.top or sy >= rc.bottom:
+                            return _HTNOWHERE
+                        dpi = int(get_dpi_fn(h)) if get_dpi_fn is not None else 96
+                        if dpi < 72 or dpi > 480:
+                            dpi = 96
+                        border = max(5, round(5.0 * dpi / 96.0))
+                        top_border = max(4, round(4.0 * dpi / 96.0))
+                        on_left = sx < rc.left + border
+                        on_right = sx >= rc.right - border
+                        on_top = sy < rc.top + top_border
+                        on_bottom = sy >= rc.bottom - border
+                        if on_top and on_left:
+                            return _HTTOPLEFT
+                        if on_top and on_right:
+                            return _HTTOPRIGHT
+                        if on_bottom and on_left:
+                            return _HTBOTTOMLEFT
+                        if on_bottom and on_right:
+                            return _HTBOTTOMRIGHT
+                        if on_left:
+                            return _HTLEFT
+                        if on_right:
+                            return _HTRIGHT
+                        if on_top:
+                            return _HTTOP
+                        if on_bottom:
+                            return _HTBOTTOM
+                    return call_prev(prev, h, msg, wp, lp)
                 if msg == _WM_ERASEBKGND:
                     return 1
                 if msg == _WM_NCDESTROY:

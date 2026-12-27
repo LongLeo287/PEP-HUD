@@ -684,6 +684,54 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
             self.assertNotIn("123456789", body_sent)
             self.assertNotIn("Alice", body_sent)
 
+    # ------------------------------------------------------------------
+    # (i) Bug 1 (latency), Bug 2 (WindowIdentity.process_id UIPI), Bug 3 (0px ghost resize)
+    # ------------------------------------------------------------------
+    def test_flow_i_latency_uipi_window_identity_and_zero_ghost_border(self) -> None:
+        from fishing_intelligence.overlay import WindowIdentity
+
+        # Bug 1: Snappy Activity Overlay cadence & animation timings
+        self.assertLessEqual(DesktopOverlay._POLL_MS, 80)
+        self.assertLessEqual(DesktopOverlay._ACTIVITY_SHOW_ANIM_S, 0.12)
+        self.assertEqual(DesktopOverlay._DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS, 4.0)
+
+        # Bug 2: _uipi_cursor_fallback_needed MUST read WindowIdentity.process_id (not just .pid)
+        ov = DesktopOverlay.__new__(DesktopOverlay)
+        ov._validated_target = WindowIdentity(
+            hwnd=0x38606CA,
+            process_id=7476,
+            process_name="PetitPlanet.exe",
+            title="PetitPlanet",
+        )
+        ov._process = None
+        ov._last_view = (
+            OverlayLayout.fit_window(
+                Rect(0, 0, 2560, 1600), Rect(0, 0, 2560, 1600), 1.5, OverlaySettings(), OverlaySettings(),
+            ),
+            None,
+        )
+        seen_pids = []
+        def _fake_uipi(pid):
+            seen_pids.append(pid)
+            return pid == 7476
+
+        with patch("fishing_intelligence.overlay._win32_uipi_blocks_async_keys", side_effect=_fake_uipi):
+            self.assertTrue(ov._uipi_cursor_fallback_needed())
+            self.assertEqual(seen_pids, [7476])
+
+        # Bug 2b: _is_hud_alt_active passes physical target_rect from _last_view into _win32_hud_interact_active
+        captured_kwargs = {}
+        def _fake_interact(u32=None, *, uipi_cursor_fallback=False, target_rect=None):
+            captured_kwargs["uipi"] = uipi_cursor_fallback
+            captured_kwargs["rect"] = target_rect
+            return True
+
+        with patch("fishing_intelligence.overlay._win32_uipi_blocks_async_keys", return_value=True), \
+             patch("fishing_intelligence.overlay._win32_hud_interact_active", side_effect=_fake_interact):
+            self.assertTrue(ov._is_hud_alt_active())
+        self.assertTrue(captured_kwargs["uipi"])
+        self.assertEqual(captured_kwargs["rect"], (0, 0, 2560, 1600))
+
 
 if __name__ == "__main__":
     unittest.main()

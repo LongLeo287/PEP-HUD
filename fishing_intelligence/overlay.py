@@ -4539,17 +4539,17 @@ class DesktopOverlay:
     wrapper is styled for click-through and shown without activation.
     """
 
-    # Match the capture provider's 125 ms frame-copy throttle so a newly
-    # accepted result does not wait for the old 500 ms polling cadence.
-    _POLL_MS = 125
+    # Fast 75 ms polling cadence so newly accepted catches appear immediately
+    # (idle frames skip OCR in <0.5 ms so steady-state CPU stays near zero).
+    _POLL_MS = 75
     # Low-power deep-sleep intervals when game is backgrounded or in menus.
     _BACKGROUND_SLEEP_MS = 1000
     _MENU_IDLE_POLL_MS = 500
-    # Smooth, lightweight animation timings (zero PIL redraws during motion).
-    _ACTIVITY_HIDE_ANIM_S = 0.26
-    _ACTIVITY_SHOW_ANIM_S = 0.18
-    _ACTIVITY_UPDATE_ANIM_S = 0.12
-    _ACTIVITY_SHOW_SLIDE_PX = 14
+    # Smooth, snappy animation timings (zero PIL redraws during motion).
+    _ACTIVITY_HIDE_ANIM_S = 0.24
+    _ACTIVITY_SHOW_ANIM_S = 0.10
+    _ACTIVITY_UPDATE_ANIM_S = 0.10
+    _ACTIVITY_SHOW_SLIDE_PX = 10
     _ACTIVITY_UPDATE_SLIDE_PX = 6
     _ACTIVITY_HIDE_SLIDE_PX = 12
     _STATUS_SLIDE_ANIM_S = 0.18
@@ -4558,7 +4558,7 @@ class DesktopOverlay:
     _ROW3_ANIM_TICK_MS = 28
     _ANIM_TICK_MS = 16
     _STATUS_CLOCK_TICK_MS = 200
-    _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 30.0
+    _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 4.0
     _UID_RESCAN_AFTER_NON_GAMEPLAY_S = 15.0
     _POST_MENU_BANNER_GRACE_SECONDS = 3.0
     _FARM_DOCK_MENU_COLLAPSE_MS = 7000
@@ -5073,10 +5073,15 @@ class DesktopOverlay:
                     card_rect = getattr(self, "_card_native_rect", None)
                     scale = float(getattr(self, "_card_scale", 1.0))
                     offset_px = max(4, round(self._ACTIVITY_SHOW_SLIDE_PX * scale))
+                    start_alpha = (
+                        target_opacity
+                        if self._hud_transition_seconds(self._ACTIVITY_SHOW_ANIM_S) <= 0.0
+                        else min(target_opacity, target_opacity * 0.55)
+                    )
                     if use_per_pixel:
                         # Style hidden HWND -> atomically upload first premultiplied frame
-                        # (position + size + 0% alpha) via UpdateLayeredWindow BEFORE revealing
-                        # with ShowWindow(SW_SHOWNOACTIVATE) so there is ZERO blank/stale flash!
+                        # at visible initial alpha BEFORE revealing with ShowWindow(SW_SHOWNOACTIVATE)
+                        # so the card appears immediately on frame 0 with zero blank wait!
                         hwnd, _ = _show_windows_overlay(
                             self.root, user32, None, per_pixel_alpha=True, show_window=False,
                         )
@@ -5092,13 +5097,13 @@ class DesktopOverlay:
                         self._activity_per_pixel_active = True
                         if card_rect is not None:
                             cx, cy, _cw, _ch = card_rect
-                            self._commit_activity_surface(cx + offset_px, cy, 0.0, upload=True)
+                            self._commit_activity_surface(cx + offset_px, cy, start_alpha, upload=True)
                         hwnd, style = _reveal_windows_overlay(self.root, hwnd, user32)
                         if first_init:
                             _LOG.info("overlay_hwnd=0x%X exstyle=0x%08X", self._native_hwnd, style)
                     else:
                         hwnd, style = _show_windows_overlay(
-                            self.root, user32, 0.0, per_pixel_alpha=False, show_window=True,
+                            self.root, user32, start_alpha, per_pixel_alpha=False, show_window=True,
                         )
                         _install_noactivate_wndproc(hwnd, user32, on_display_change=self._on_display_change)
                         _apply_display_affinity(
@@ -5120,7 +5125,7 @@ class DesktopOverlay:
                             )
                     self._visible = True
                     self._activity_shown_seq = event_seq
-                    self._start_activity_show_anim(target_opacity)
+                    self._start_activity_show_anim(target_opacity, start_alpha=start_alpha)
                 elif not self.root.winfo_ismapped():
                     self.root.deiconify()
                     self._visible = True
@@ -5854,23 +5859,60 @@ class DesktopOverlay:
 
     def _uipi_cursor_fallback_needed(self) -> bool:
         target = getattr(self, "_validated_target", None)
-        pid = getattr(target, "pid", None)
+        pid = getattr(target, "process_id", None)
+        if pid is None:
+            pid = getattr(target, "pid", None)
         if pid is None:
             proc = getattr(self, "_process", None)
             pid = getattr(proc, "pid", None)
+        if pid is None and sys.platform == "win32":
+            hwnd = getattr(target, "hwnd", None)
+            if isinstance(hwnd, int) and hwnd > 0:
+                try:
+                    u32 = _private_win32_dll("user32")
+                    out_pid = wintypes.DWORD(0)
+                    u32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+                    u32.GetWindowThreadProcessId.restype = wintypes.DWORD
+                    u32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(out_pid))
+                    if out_pid.value:
+                        pid = int(out_pid.value)
+                except Exception:
+                    pass
         return _win32_uipi_blocks_async_keys(pid)
 
     def _is_hud_alt_active(self, user32=None) -> bool:
         """Return whether Alt / cursor-unlocked HUD interaction is active (UIPI-safe)."""
         target_rect = None
-        target = getattr(self, "_validated_target", None)
-        if target is not None:
-            cr = getattr(target, "client_rect", None) or getattr(target, "rect", None)
-            if cr is not None:
-                if hasattr(cr, "x"):
-                    target_rect = (int(cr.x), int(cr.y), int(cr.width), int(cr.height))
-                elif isinstance(cr, (tuple, list)) and len(cr) == 4:
-                    target_rect = (int(cr[0]), int(cr[1]), int(cr[2]), int(cr[3]))
+        last = getattr(self, "_last_view", None)
+        if isinstance(last, tuple) and len(last) >= 1 and last[0] is not None:
+            lay = last[0]
+            sw = int(getattr(lay, "screen_width", 0) or 0)
+            sh = int(getattr(lay, "screen_height", 0) or 0)
+            ox = int(getattr(lay, "origin_x", 0) or 0)
+            oy = int(getattr(lay, "origin_y", 0) or 0)
+            if sw > 0 and sh > 0:
+                target_rect = (ox, oy, sw, sh)
+        if target_rect is None:
+            target = getattr(self, "_validated_target", None)
+            if target is not None:
+                cr = getattr(target, "client_rect", None) or getattr(target, "rect", None)
+                if cr is not None:
+                    if hasattr(cr, "x"):
+                        target_rect = (int(cr.x), int(cr.y), int(cr.width), int(cr.height))
+                    elif isinstance(cr, (tuple, list)) and len(cr) == 4:
+                        target_rect = (int(cr[0]), int(cr[1]), int(cr[2]), int(cr[3]))
+                elif sys.platform == "win32":
+                    hwnd = getattr(target, "hwnd", None)
+                    if isinstance(hwnd, int) and hwnd > 0:
+                        try:
+                            u32 = user32 or _private_win32_dll("user32")
+                            wr = wintypes.RECT()
+                            u32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+                            u32.GetWindowRect.restype = wintypes.BOOL
+                            if u32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(wr)):
+                                target_rect = (int(wr.left), int(wr.top), int(wr.right - wr.left), int(wr.bottom - wr.top))
+                        except Exception:
+                            pass
         return _win32_hud_interact_active(
             user32,
             uipi_cursor_fallback=self._uipi_cursor_fallback_needed(),
@@ -10555,7 +10597,15 @@ class DesktopOverlay:
             now_lang = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
             reprobe = bool(getattr(self, "_hud_lang_reprobe_needed", False))
             last_probe = float(getattr(self, "_hud_lang_last_probe_mono", -999.0))
-            if reprobe or (now_lang - last_probe) >= 6.0:
+            # Avoid 500-860ms periodic HUD OCR stalls during active gameplay:
+            # - Immediate probe right after menu/settings close (reprobe=True)
+            # - Fast 4s retry only until initial language lock
+            # - Relaxed 60s steady-state safety probe once already locked
+            # - Always defer if a reward banner frame is queued in capture ring!
+            has_reward_pending = bool(getattr(capture, "has_pending_reward", False))
+            already_locked = bool(getattr(self, "_detected_game_language", None))
+            probe_interval_s = 60.0 if already_locked else 4.0
+            if not has_reward_pending and (reprobe or (now_lang - last_probe) >= probe_interval_s):
                 ocr_for_lang = getattr(getattr(self, "catch_panel_adapter", None), "ocr", None)
                 if ocr_for_lang is not None and frame is not None:
                     self._hud_lang_last_probe_mono = now_lang
