@@ -1674,6 +1674,54 @@
     "close": {
       "value": "Close",
       "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Not sure / General issue",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Detection / Wrong count",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Overlay display / Position",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Orders",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Crash / Unexpected exit",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Feedback / Feature request",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD encountered an unexpected error",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "PEP HUD detected an unexpected crash or exit. Redacted diagnostics are pre-filled below — please review and confirm if you want to submit.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "App exited unexpectedly on previous run",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "App crashed during startup",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "Overlay exited unexpectedly while running",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "App encountered an unexpected error",
+      "origin": "app_ui"
     }
   },
   "onboarding": {

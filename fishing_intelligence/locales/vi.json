@@ -1624,6 +1624,54 @@
     "close": {
       "value": "Đóng",
       "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Không rõ / Lỗi chung",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Không nhận diện / Đếm sai",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Overlay hiển thị / Vị trí",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Đơn hàng",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Treo / Đóng bất ngờ",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Góp ý / Tính năng",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD gặp sự cố bất ngờ",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "PEP HUD vừa phát hiện một sự cố đóng bất ngờ. Dữ liệu chẩn đoán đã được che kín — hãy xem trước và xác nhận nếu bạn muốn gửi báo lỗi.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "Ứng dụng đóng bất ngờ ở lần chạy trước",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "Ứng dụng gặp lỗi ngay khi khởi động",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "Overlay dừng bất ngờ khi đang chạy",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "Ứng dụng gặp lỗi không mong muốn",
+      "origin": "app_ui"
     }
   },
   "onboarding": {

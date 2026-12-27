@@ -73,17 +73,53 @@ def resolve_github_oauth_client_id(oauth_client_id: str | None = None) -> str:
 DPAPI_TOKEN_FILENAME = "github-oauth-token.dpapi"
 _CRYPTPROTECT_UI_FORBIDDEN = 0x01
 
+DEFAULT_ISSUE_CATEGORY = "general"
+
 ISSUE_CATEGORIES: tuple[tuple[str, str], ...] = (
-    ("bug", "bug"),
-    ("ocr", "ocr"),
-    ("overlay_ui", "ui"),
-    ("updater", "updater"),
-    ("other", "question"),
+    ("general", "bug"),
+    ("recognition", "ocr"),
+    ("overlay", "ui"),
+    ("orders", "orders"),
+    ("crash", "crash"),
+    ("feature", "enhancement"),
 )
+
+LEGACY_ISSUE_CATEGORY_ALIASES: Mapping[str, str] = {
+    "bug": "general",
+    "other": "general",
+    "question": "general",
+    "updater": "general",
+    "performance": "general",
+    "ocr": "recognition",
+    "banner": "recognition",
+    "detection": "recognition",
+    "overlay_ui": "overlay",
+    "ui": "overlay",
+    "order": "orders",
+    "freeze": "crash",
+    "hang": "crash",
+    "exit": "crash",
+    "enhancement": "feature",
+    "suggestion": "feature",
+    "feedback": "feature",
+}
+
+
+def normalize_issue_category(category: str | None) -> str:
+    """Normalize current or legacy issue category keys into one of the 6 canonical keys."""
+    key = str(category or "").strip().lower()
+    cat_keys = {k for k, _ in ISSUE_CATEGORIES}
+    if key in cat_keys:
+        return key
+    mapped = LEGACY_ISSUE_CATEGORY_ALIASES.get(key)
+    if mapped in cat_keys:
+        return mapped
+    return DEFAULT_ISSUE_CATEGORY
 
 _TOKEN_SECRET_RE = re.compile(
     r"(?i)\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}\b|\bgithub_pat_[A-Za-z0-9_]{10,}\b|Bearer\s+[A-Za-z0-9._\-]{12,}"
 )
+_QUOTED_ABS_PATH_RE = re.compile(r"(?i)([\"'])([A-Z]:[\\/][^\"'\r\n]+)\1")
 _LOCAL_ABS_PATH_RE = re.compile(r"(?i)\b[A-Z]:[\\/][^\s\"'<>|)\]]+")
 _GENERIC_UID_DIGITS_RE = re.compile(r"(?<![0-9A-Za-z._:/\\-])\d{7,12}(?![0-9A-Za-z._-])")
 _RAW_FRAME_URI_RE = re.compile(r"(?i)data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{16,}")
@@ -219,15 +255,22 @@ def redact_issue_text(
                 out, n_p = pat.subn(label, out)
                 counts["paths"] += n_p
 
-    # 3. Redact any remaining Windows drive paths (keeping only basename for stack traces)
-    def _mask_abs_path(match: re.Match[str]) -> str:
+    # 3. Redact any remaining Windows drive paths (quoted paths with spaces first, then unquoted)
+    def _mask_raw_path(raw: str) -> str:
         counts["paths"] += 1
-        raw = match.group(0)
         leaf = raw.replace("\\", "/").rsplit("/", 1)[-1]
         if leaf and "." in leaf and not re.search(r"\d{7,}", leaf):
             return f"<LOCAL_PATH>/{leaf}"
         return "<LOCAL_PATH>"
 
+    def _mask_quoted_abs_path(match: re.Match[str]) -> str:
+        quote = match.group(1)
+        return f"{quote}{_mask_raw_path(match.group(2))}{quote}"
+
+    def _mask_abs_path(match: re.Match[str]) -> str:
+        return _mask_raw_path(match.group(0))
+
+    out = _QUOTED_ABS_PATH_RE.sub(_mask_quoted_abs_path, out)
     out = _LOCAL_ABS_PATH_RE.sub(_mask_abs_path, out)
 
     # 4. Redact known profile names, star codes, and UIDs from local DBs
@@ -302,7 +345,7 @@ def _collect_safe_diagnostic_summary(
 
 def build_redacted_diagnostic_preview(
     *,
-    category: str,
+    category: str = DEFAULT_ISSUE_CATEGORY,
     user_summary: str,
     user_details: str,
     data_dir: Path | None,
@@ -318,7 +361,7 @@ def build_redacted_diagnostic_preview(
 ) -> DiagnosticPreview:
     """Build a complete, privacy-redacted GitHub Issue preview ready for user consent."""
     cat_map = dict(ISSUE_CATEGORIES)
-    norm_cat = category if category in cat_map else "bug"
+    norm_cat = normalize_issue_category(category)
     cat_label = cat_map[norm_cat]
 
     sensitive = tuple(dict.fromkeys((*collect_sensitive_terms(data_dir), *extra_sensitive_terms)))
@@ -779,6 +822,7 @@ class GitHubIssueReporter:
 __all__ = [
     "AuthRequiredError",
     "DEFAULT_GITHUB_OAUTH_CLIENT_ID",
+    "DEFAULT_ISSUE_CATEGORY",
     "DeviceAuthChallenge",
     "DiagnosticPreview",
     "DpapiTokenStore",
@@ -791,10 +835,12 @@ __all__ = [
     "ISSUE_CATEGORIES",
     "IssueReporterError",
     "IssueSubmitResult",
+    "LEGACY_ISSUE_CATEGORY_ALIASES",
     "build_prefilled_github_issue_url",
     "build_redacted_diagnostic_preview",
     "collect_sensitive_terms",
     "export_redacted_diagnostic_zip",
+    "normalize_issue_category",
     "redact_issue_text",
     "resolve_github_oauth_client_id",
 ]

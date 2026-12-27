@@ -12706,6 +12706,28 @@ def main(argv=None) -> int:
             log_path=args.log_file,
             include_console=bool(sys.stderr is not None and hasattr(sys.stderr, "isatty") and sys.stderr.isatty()),
         )
+    from .app_paths import resolve_app_root, resolve_data_dir
+    from .crash_guard import (
+        install_crash_hooks,
+        is_interactive_desktop,
+        is_manager_sentinel_alive,
+        record_exception_crash,
+        show_standalone_crash_dialog,
+    )
+
+    started_mono = time.monotonic()
+    if args.history_file is not None:
+        overlay_data_dir = Path(args.history_file).expanduser().resolve().parent
+    elif args.settings_file:
+        overlay_data_dir = Path(args.settings_file).expanduser().resolve().parent
+    else:
+        overlay_data_dir = resolve_data_dir(create=True)
+    restore_hooks = install_crash_hooks(
+        overlay_data_dir,
+        component="overlay",
+        app_root=resolve_app_root(),
+        started_monotonic=started_mono,
+    )
     try:
         run_overlay(
             title=args.title, duration_seconds=args.duration_seconds, hwnd=args.hwnd, rois=args.roi, refresh_ms=args.interval_ms,
@@ -12725,7 +12747,32 @@ def main(argv=None) -> int:
             server_reset_hour=args.server_reset_hour,
         )
     except (OverlayUnavailable, OSError, sqlite3.Error, ValueError) as exc:
+        if sys.stderr is None:
+            return 1
         parser.exit(1, f"{exc}\n")
+    except Exception as exc:
+        record = record_exception_crash(
+            overlay_data_dir,
+            source="overlay_main",
+            exc_type=type(exc),
+            exc_value=exc,
+            exc_tb=exc.__traceback__,
+            component="overlay",
+            app_root=resolve_app_root(),
+            started_monotonic=started_mono,
+        )
+        if not is_manager_sentinel_alive(overlay_data_dir) and is_interactive_desktop():
+            try:
+                show_standalone_crash_dialog(
+                    record,
+                    data_dir=overlay_data_dir,
+                    app_root=resolve_app_root(),
+                )
+            except Exception:
+                pass
+        return 1
+    finally:
+        restore_hooks()
     return 0
 
 

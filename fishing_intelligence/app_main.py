@@ -24,6 +24,7 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+import time
 from typing import Sequence
 
 from .app_paths import (
@@ -323,19 +324,52 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["ok"] else 1
 
-    from .manager_window import main as manager_main, set_windows_app_user_model_id
+    from .crash_guard import (
+        is_interactive_desktop,
+        record_exception_crash,
+        show_standalone_crash_dialog,
+    )
+    started_mono = time.monotonic()
+    crash_data_dir = (
+        Path(args.data_dir).expanduser().resolve()
+        if args.data_dir is not None
+        else resolve_data_dir(create=True)
+    )
+    try:
+        from .manager_window import main as manager_main, set_windows_app_user_model_id
 
-    set_windows_app_user_model_id()
-    mgr_argv: list[str] = []
-    if args.data_dir is not None:
-        mgr_argv.extend(["--data-dir", str(args.data_dir)])
-    if args.edition is not None:
-        mgr_argv.extend(["--edition", args.edition])
-    if args.minimized:
-        mgr_argv.append("--minimized")
-    if args.no_tray:
-        mgr_argv.append("--no-tray")
-    return int(manager_main(mgr_argv))
+        set_windows_app_user_model_id()
+        mgr_argv: list[str] = []
+        if args.data_dir is not None:
+            mgr_argv.extend(["--data-dir", str(args.data_dir)])
+        if args.edition is not None:
+            mgr_argv.extend(["--edition", args.edition])
+        if args.minimized:
+            mgr_argv.append("--minimized")
+        if args.no_tray:
+            mgr_argv.append("--no-tray")
+        return int(manager_main(mgr_argv))
+    except Exception as exc:
+        record = record_exception_crash(
+            crash_data_dir,
+            source="app_main",
+            exc_type=type(exc),
+            exc_value=exc,
+            exc_tb=exc.__traceback__,
+            component="manager",
+            app_root=resolve_app_root(),
+            started_monotonic=started_mono,
+        )
+        if is_interactive_desktop():
+            try:
+                show_standalone_crash_dialog(
+                    record,
+                    data_dir=crash_data_dir,
+                    app_root=resolve_app_root(),
+                )
+            except Exception:
+                pass
+        return 1
 
 
 __all__ = ["build_parser", "main", "run_self_check"]

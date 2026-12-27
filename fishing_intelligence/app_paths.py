@@ -41,6 +41,8 @@ OVERLAY_LOG_NAME: Final[str] = "fishing-overlay.log"
 ONBOARDING_STATE_NAME: Final[str] = "onboarding-state.json"
 CLEANUP_SETTINGS_NAME: Final[str] = "cleanup-settings.json"
 CLEANUP_DIAGNOSTIC_LOG_NAME: Final[str] = "cleanup-diagnostics.log"
+CRASH_SENTINEL_NAME: Final[str] = "crash-sentinel.json"
+PENDING_CRASH_REPORT_NAME: Final[str] = "pending-crash-report.json"
 
 _CSIDL_PERSONAL: Final[int] = 0x0005
 
@@ -271,11 +273,13 @@ __all__ = [
     "BOOTSTRAP_CONFIG_NAME",
     "CLEANUP_DIAGNOSTIC_LOG_NAME",
     "CLEANUP_SETTINGS_NAME",
+    "CRASH_SENTINEL_NAME",
     "DOCUMENTS_APP_FOLDER",
     "HISTORY_DB_NAME",
     "ONBOARDING_STATE_NAME",
     "OVERLAY_LOG_NAME",
     "OVERLAY_SETTINGS_NAME",
+    "PENDING_CRASH_REPORT_NAME",
     "PORTABLE_DATA_DIR_NAME",
     "PROFILES_DB_NAME",
     "STATUS_BAR_SETTINGS_NAME",

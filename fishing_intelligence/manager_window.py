@@ -130,8 +130,20 @@ from .error_log import (
     install_global_exception_hooks,
     log_unhandled_exception,
 )
+from .crash_guard import (
+    CrashReportRecord,
+    OVERLAY_FLASH_EXIT_WINDOW_SECONDS,
+    clear_pending_crash_report,
+    consume_pending_crash_report,
+    install_crash_hooks,
+    mark_clean_exit,
+    mark_process_started,
+    record_exception_crash,
+    record_overlay_exit_crash,
+)
 from .issue_reporter import (
     AuthRequiredError,
+    DEFAULT_ISSUE_CATEGORY,
     DeviceAuthChallenge,
     DiagnosticPreview,
     DuplicateSubmissionError,
@@ -140,6 +152,7 @@ from .issue_reporter import (
     ISSUE_CATEGORIES,
     IssueSubmitResult,
     build_redacted_diagnostic_preview,
+    normalize_issue_category,
 )
 from .settings_ia import (
     LocalDiagnosticExportResult,
@@ -4224,6 +4237,8 @@ class PepHudManagerWindow:
         show_onboarding_fn: Callable[..., OnboardingState] | None = None,
         cleanup_confirm_fn: Callable[[str, str], bool] | None = None,
         orders_confirm_fn: Callable[[str, str], bool] | None = None,
+        pid_alive_fn: Callable[[int], bool] | None = None,
+        crash_prompt_delay_ms: int = 400,
     ) -> None:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
@@ -4284,12 +4299,35 @@ class PepHudManagerWindow:
         self._cleanup_settings: CleanupSettings = load_cleanup_settings(self.data_dir)
         self._overlay_job = OverlayChildJob()
         self._overlay_proc: subprocess.Popen | None = None
+        self._started_mono: float = time.monotonic()
+        self._pid_alive_fn = pid_alive_fn
+        self._crash_prompt_delay_ms: int = max(0, int(crash_prompt_delay_ms))
+        self._crash_prompt_job: str | None = None
+        self._pending_crash_record: CrashReportRecord | None = None
+        self._last_auto_crash_mono: float = -1e9
+        self._last_auto_crash_id: str | None = None
+        self._auto_crash_cooldown_seconds: float = 30.0
+        self._overlay_started_mono: float | None = None
+        self._overlay_stop_requested: bool = False
+        self._overlay_crash_backoff_until: float = 0.0
         try:
             configure_manager_error_logging(self.data_dir)
         except OSError:
             pass
 
         self._bind_stores(self.data_dir)
+        try:
+            self._pending_crash_record = consume_pending_crash_report(
+                self.data_dir,
+                current_pid=os.getpid(),
+                pid_alive_fn=self._pid_alive_fn,
+            )
+        except Exception:
+            self._pending_crash_record = None
+        try:
+            mark_process_started(self.data_dir, component="manager")
+        except OSError:
+            pass
         self.overlay_settings = self._overlay_store.load()
         self.status_settings = self._status_store.load()
         stored_language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
@@ -4597,6 +4635,13 @@ class PepHudManagerWindow:
 
         self._schedule_poll()
         self._schedule_ui_queue_pump()
+        if (
+            self._pending_crash_record is not None
+            and not start_minimized
+            and not self._hidden_to_tray
+            and not self._onboarding_deferred
+        ):
+            self._schedule_pending_crash_prompt()
         if self._auto_check_on_startup and bool(self._auto_check_updates_var.get()):
             try:
                 self._startup_update_job = self.root.after(400, self._run_startup_update_check)
@@ -10343,7 +10388,7 @@ class PepHudManagerWindow:
     def build_issue_preview(
         self,
         *,
-        category: str = "bug",
+        category: str = DEFAULT_ISSUE_CATEGORY,
         summary: str = "",
         details: str = "",
     ) -> DiagnosticPreview:
@@ -10392,7 +10437,79 @@ class PepHudManagerWindow:
             self.open_external_url(result.issue_url)
         return result
 
-    def open_report_issue_dialog(self):
+    def _schedule_pending_crash_prompt(self) -> None:
+        if self._closed or self._pending_crash_record is None:
+            return
+        prev_job = getattr(self, "_crash_prompt_job", None)
+        if prev_job is not None:
+            try:
+                self.root.after_cancel(prev_job)
+            except Exception:
+                pass
+            self._crash_prompt_job = None
+        try:
+            self._crash_prompt_job = self.root.after(
+                self._crash_prompt_delay_ms,
+                self._flush_pending_crash_prompt,
+            )
+        except Exception:
+            self._crash_prompt_job = None
+
+    def _flush_pending_crash_prompt(self) -> None:
+        self._crash_prompt_job = None
+        if (
+            self._closed
+            or self._hidden_to_tray
+            or self._onboarding_in_progress
+            or self._onboarding_deferred
+        ):
+            return
+        record = self._pending_crash_record
+        self._pending_crash_record = None
+        if record is not None:
+            self._trigger_auto_crash_report(record)
+
+    def _trigger_auto_crash_report(self, record: CrashReportRecord):
+        """Open Issue Reporter for a detected crash with single-dialog & cooldown guards."""
+        if self._closed:
+            return None
+        if self._hidden_to_tray or self._onboarding_in_progress or self._onboarding_deferred:
+            self._pending_crash_record = record
+            return None
+        existing = getattr(self, "_report_issue_dialog", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    return None
+            except Exception:
+                pass
+        now = time.monotonic()
+        if (
+            record.crash_id == getattr(self, "_last_auto_crash_id", None)
+            and (now - getattr(self, "_last_auto_crash_mono", -1e9)) < getattr(self, "_auto_crash_cooldown_seconds", 30.0)
+        ):
+            return None
+        if (now - getattr(self, "_last_auto_crash_mono", -1e9)) < 5.0:
+            return None
+        self._last_auto_crash_mono = now
+        self._last_auto_crash_id = record.crash_id
+        clear_pending_crash_report(self.data_dir, expected_crash_id=record.crash_id, archive=True)
+        prefill_summary, prefill_details = record.format_prefill(self.language)
+        return self.open_report_issue_dialog(
+            initial_category="crash",
+            initial_summary=prefill_summary,
+            initial_details=prefill_details,
+            crash_notice=True,
+        )
+
+    def open_report_issue_dialog(
+        self,
+        *,
+        initial_category: str = DEFAULT_ISSUE_CATEGORY,
+        initial_summary: str = "",
+        initial_details: str = "",
+        crash_notice: bool = False,
+    ):
         """Open the privacy-first Report Issue modal (preview -> consent -> GitHub API / ZIP fallback)."""
         tk = self._tk
         ttk = self._ttk
@@ -10413,7 +10530,7 @@ class PepHudManagerWindow:
         self._report_issue_dialog = dlg
         self._report_auth_cancel = None
         dlg.withdraw()
-        dlg.title(f"{self._t('app.name')} — {self._t('report_issue.title')}")
+        dlg.title("PEP HUD")
         dlg.configure(bg=p.window_bg)
         dlg.transient(self.window)
         dlg.resizable(True, True)
@@ -10430,7 +10547,7 @@ class PepHudManagerWindow:
 
         tk.Label(
             outer,
-            text=self._t("report_issue.title"),
+            text=self._t("report_issue.crash_dialog_title" if crash_notice else "report_issue.title"),
             bg=p.window_bg,
             fg=p.fg,
             font=(p.font_family, 13, "bold"),
@@ -10445,15 +10562,33 @@ class PepHudManagerWindow:
             anchor="w",
             justify="left",
             wraplength=600,
-        ).pack(fill="x", pady=(2, 10))
+        ).pack(fill="x", pady=(2, 8 if crash_notice else 10))
 
-        # Category + Summary row
+        if crash_notice:
+            banner_bg = "#3B2F18" if p.is_dark else "#FEF3C7"
+            banner_fg = "#FDE68A" if p.is_dark else "#92400E"
+            tk.Label(
+                outer,
+                text=self._t("report_issue.crash_detected_banner"),
+                bg=banner_bg,
+                fg=banner_fg,
+                font=(p.font_family, 8, "bold"),
+                anchor="w",
+                justify="left",
+                wraplength=590,
+                padx=10,
+                pady=6,
+            ).pack(fill="x", pady=(0, 10))
+
+        # Category + Summary row (6 player-friendly choices, default = "general")
         cat_display_to_key = {
             self._t(f"report_issue.cat_{key}"): key for key, _lbl in ISSUE_CATEGORIES
         }
+        cat_key_to_display = {key: disp for disp, key in cat_display_to_key.items()}
         cat_labels = tuple(cat_display_to_key.keys())
-        cat_var = tk.StringVar(value=cat_labels[0])
-        summary_var = tk.StringVar(value="")
+        norm_init_cat = normalize_issue_category(initial_category)
+        cat_var = tk.StringVar(value=cat_key_to_display.get(norm_init_cat, cat_labels[0]))
+        summary_var = tk.StringVar(value=str(initial_summary or ""))
         consent_var = tk.BooleanVar(value=False)
         attach_zip_var = tk.BooleanVar(value=False)
         status_var = tk.StringVar(value="")
@@ -10475,7 +10610,7 @@ class PepHudManagerWindow:
             values=cat_labels,
             palette=p,
             parent_bg=p.window_bg,
-            width=210,
+            width=225,
         )
         cat_combo.pack(anchor="w")
 
@@ -10521,6 +10656,8 @@ class PepHudManagerWindow:
             pady=6,
         )
         details_text.pack(fill="x", expand=True)
+        if initial_details:
+            details_text.insert("1.0", str(initial_details))
 
         # Redacted Preview Header + Read-Only Text
         prev_hdr = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
@@ -10562,7 +10699,7 @@ class PepHudManagerWindow:
         self._scrollbar_targets[preview_scroll] = preview_text
 
         def _refresh_preview(_e=None) -> DiagnosticPreview:
-            cat_key = cat_display_to_key.get(cat_var.get(), "bug")
+            cat_key = cat_display_to_key.get(cat_var.get(), DEFAULT_ISSUE_CATEGORY)
             summary_raw = "" if getattr(summary_entry, "_showing_placeholder", False) else summary_entry.entry.get()
             details_raw = details_text.get("1.0", "end-1c")
             prev = self.build_issue_preview(category=cat_key, summary=summary_raw, details=details_raw)
@@ -10591,12 +10728,21 @@ class PepHudManagerWindow:
         summary_entry.entry.bind("<KeyRelease>", _refresh_preview, add="+")
         details_text.bind("<KeyRelease>", _refresh_preview, add="+")
 
-        # Consent + Optional ZIP checkboxes
+        # Consent + Optional ZIP checkboxes (localized ON/OFF toggle labels)
+        toggle_on_txt = self._t("settings.toggle_on")
+        toggle_off_txt = self._t("settings.toggle_off")
+
         consent_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
         consent_row.pack(fill="x", pady=(0, 4))
-        self._ui["CozyToggleSwitch"](
-            consent_row, variable=consent_var, palette=p, parent_bg=p.window_bg,
-        ).pack(side="left", padx=(0, 8))
+        consent_toggle = self._ui["CozyToggleSwitch"](
+            consent_row,
+            variable=consent_var,
+            palette=p,
+            parent_bg=p.window_bg,
+            on_text=toggle_on_txt,
+            off_text=toggle_off_txt,
+        )
+        consent_toggle.pack(side="left", padx=(0, 8))
         tk.Label(
             consent_row, text=self._t("report_issue.consent_label"),
             bg=p.window_bg, fg=p.fg, font=(p.font_family, 9, "bold"), anchor="w",
@@ -10604,9 +10750,15 @@ class PepHudManagerWindow:
 
         zip_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
         zip_row.pack(fill="x", pady=(0, 8))
-        self._ui["CozyToggleSwitch"](
-            zip_row, variable=attach_zip_var, palette=p, parent_bg=p.window_bg,
-        ).pack(side="left", padx=(0, 8))
+        attach_zip_toggle = self._ui["CozyToggleSwitch"](
+            zip_row,
+            variable=attach_zip_var,
+            palette=p,
+            parent_bg=p.window_bg,
+            on_text=toggle_on_txt,
+            off_text=toggle_off_txt,
+        )
+        attach_zip_toggle.pack(side="left", padx=(0, 8))
         tk.Label(
             zip_row, text=self._t("report_issue.attach_zip_label"),
             bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9), anchor="w",
@@ -10823,14 +10975,19 @@ class PepHudManagerWindow:
 
         # Expose dialog handles cleanly for automated UI tests
         dlg._cat_var = cat_var
+        dlg._cat_display_to_key = cat_display_to_key
         dlg._summary_var = summary_var
+        dlg._details_text = details_text
         dlg._consent_var = consent_var
         dlg._attach_zip_var = attach_zip_var
+        dlg._consent_toggle = consent_toggle
+        dlg._attach_zip_toggle = attach_zip_toggle
         dlg._status_var = status_var
         dlg._preview_text = preview_text
         dlg._refresh_preview = _refresh_preview
         dlg._on_submit = _on_submit
         dlg._on_fallback = _on_fallback
+        dlg._crash_notice = bool(crash_notice)
 
         _sync_auth_ui()
         _refresh_preview()
@@ -13326,11 +13483,26 @@ class PepHudManagerWindow:
         self._set_update_buttons_state(busy=False)
 
     def _handle_tk_exception(self, exc_type, exc_value, exc_tb) -> None:
-        """Persist any unhandled Tkinter callback exception into redacted manager-error.log."""
+        """Persist any unhandled Tkinter callback exception and prompt redacted crash report."""
+        if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+            return
         try:
-            log_unhandled_exception("tk", exc_type, exc_value, exc_tb, data_dir=self.data_dir)
+            record = record_exception_crash(
+                self.data_dir,
+                source="tk",
+                exc_type=exc_type,
+                exc_value=exc_value,
+                exc_tb=exc_tb,
+                component="manager",
+                app_root=self.app_root,
+                started_monotonic=getattr(self, "_started_mono", None),
+            )
+            self._dispatch_to_ui(lambda r=record: self._trigger_auto_crash_report(r))
         except Exception:
-            pass
+            try:
+                log_unhandled_exception("tk", exc_type, exc_value, exc_tb, data_dir=self.data_dir)
+            except Exception:
+                pass
 
     def refresh_error_log(self) -> str:
         """Reload and display redacted error/warning lines from Manager, Overlay, and Updater."""
@@ -13389,6 +13561,7 @@ class PepHudManagerWindow:
 
     def _terminate_owned_overlay(self, *, timeout: float = 2.5) -> bool:
         """Gracefully stop overlay and force-terminate owned child process if it hangs."""
+        self._overlay_stop_requested = True
         stopped = False
         try:
             stopped = bool(self._stop_overlay_fn())
@@ -13413,6 +13586,7 @@ class PepHudManagerWindow:
                 pass
             finally:
                 self._overlay_proc = None
+                self._overlay_started_mono = None
         return stopped
 
     def confirm_install_staged_update(self) -> bool:
@@ -13480,17 +13654,30 @@ class PepHudManagerWindow:
     # Overlay Process Lifecycle + Custom Tray Popup & Window Visibility
     # ------------------------------------------------------------------
 
+    def _is_owned_overlay_alive(self) -> bool:
+        """Return True if our spawned Overlay child process is still alive (including startup)."""
+        proc = getattr(self, "_overlay_proc", None)
+        if proc is None:
+            return False
+        try:
+            return proc.poll() is None
+        except Exception:
+            return False
+
     def start_overlay(self) -> int | None:
-        if self._overlay_running_fn():
+        if self._overlay_running_fn() or self._is_owned_overlay_alive():
             self._status_bar_var.set(self._t("controls.overlay_already_running"))
             return None
         game_open = bool(self._game_running_fn())
         self._overlay_start_without_game = not game_open
+        self._overlay_stop_requested = False
+        self._overlay_crash_backoff_until = 0.0
         try:
             if self._start_overlay_fn is not None:
                 pid = self._start_overlay_fn()
                 if pid is not None:
                     self._live_status_error = False
+                    self._overlay_started_mono = time.monotonic()
                     if game_open:
                         self._status_bar_var.set(self._t("controls.overlay_started", pid=pid))
                     else:
@@ -13523,6 +13710,7 @@ class PepHudManagerWindow:
                 )
             proc = subprocess.Popen(args, **kwargs)
             self._overlay_proc = proc
+            self._overlay_started_mono = time.monotonic()
             self._overlay_job.assign(proc)
             self._live_status_error = False
             if game_open:
@@ -13539,6 +13727,7 @@ class PepHudManagerWindow:
 
     def stop_overlay(self) -> bool:
         self._overlay_start_without_game = False
+        self._overlay_stop_requested = True
         if self._game_running_fn is is_game_running:
             self._manual_stopped_game_pid = find_running_game_pid()
         else:
@@ -13548,14 +13737,67 @@ class PepHudManagerWindow:
         self._refresh_status_indicators()
         return stopped
 
+    def _check_overlay_process_health(self) -> CrashReportRecord | None:
+        """Detect unexpected Overlay subprocess exits (non-zero or flash-exit within 15s)."""
+        proc = getattr(self, "_overlay_proc", None)
+        if proc is None:
+            return None
+        try:
+            rc = proc.poll()
+        except Exception:
+            return None
+        if rc is None:
+            return None
+        started_mono = getattr(self, "_overlay_started_mono", None)
+        user_stopped = bool(getattr(self, "_overlay_stop_requested", False))
+        self._overlay_proc = None
+        self._overlay_started_mono = None
+        if user_stopped or self._closed:
+            return None
+        uptime = max(0.0, time.monotonic() - started_mono) if started_mono is not None else None
+        record: CrashReportRecord | None = None
+        try:
+            pending = consume_pending_crash_report(
+                self.data_dir,
+                current_pid=os.getpid(),
+                pid_alive_fn=self._pid_alive_fn,
+            )
+            if pending is not None and pending.component == "overlay":
+                record = pending
+        except Exception:
+            record = None
+        if record is None:
+            if self._overlay_running_fn():
+                return None
+            is_flash_exit = bool(
+                uptime is not None
+                and uptime <= OVERLAY_FLASH_EXIT_WINDOW_SECONDS
+            )
+            if rc != 0 or is_flash_exit:
+                record = record_overlay_exit_crash(
+                    self.data_dir,
+                    returncode=int(rc),
+                    uptime_seconds=uptime,
+                    app_root=self.app_root,
+                )
+        if record is None:
+            return None
+        self._overlay_crash_backoff_until = time.monotonic() + 60.0
+        self._live_status_error = True
+        self._refresh_status_indicators()
+        self._trigger_auto_crash_report(record)
+        return record
+
     def _maybe_auto_start_overlay_with_game(self) -> bool:
         """Read-only auto-launch Overlay when PetitPlanet.exe appears, honoring manual Stop."""
         if not bool(getattr(self, "_auto_start_game_var", None) and self._auto_start_game_var.get()):
             return False
+        if time.monotonic() < getattr(self, "_overlay_crash_backoff_until", 0.0):
+            return False
         if not self._game_running_fn():
             self._manual_stopped_game_pid = None
             return False
-        if self._overlay_running_fn():
+        if self._overlay_running_fn() or self._is_owned_overlay_alive():
             return False
         current_pid = find_running_game_pid() if self._game_running_fn is is_game_running else -1
         if current_pid is not None and self._manual_stopped_game_pid == current_pid:
@@ -13897,6 +14139,7 @@ class PepHudManagerWindow:
         try:
             if self._guard is not None and self._guard.poll_wake_requested():
                 self.show_window()
+            self._check_overlay_process_health()
             self._refresh_status_indicators()
             self._maybe_auto_start_overlay_with_game()
             self._maybe_auto_refresh_history()
@@ -14125,6 +14368,8 @@ class PepHudManagerWindow:
             self._schedule_restore_repaint()
         except Exception:
             pass
+        if not self._closed and getattr(self, "_pending_crash_record", None) is not None:
+            self._schedule_pending_crash_prompt()
 
     def handle_close_button(self) -> None:
         """Show the close choice once, then honor the remembered action."""
@@ -14171,7 +14416,7 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
                 setattr(self, attr, None)
-        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_kpi_reflow_job", "_resize_repaint_job"):
+        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_crash_prompt_job", "_kpi_reflow_job", "_resize_repaint_job"):
             job = getattr(self, attr, None)
             if job is not None:
                 try:
@@ -14179,6 +14424,7 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
                 setattr(self, attr, None)
+        self._overlay_stop_requested = True
         overlay_was_running = bool(self._overlay_running_fn())
         if stop_running_overlay:
             self._terminate_owned_overlay(timeout=2.5)
@@ -14200,6 +14446,10 @@ class PepHudManagerWindow:
         _destroy_win32_hicons(getattr(self, "_win32_hicons", ()))
         self._win32_hicons = []
         _uninstall_win32_frameless_chrome(self.window)
+        try:
+            mark_clean_exit(self.data_dir, component="manager")
+        except OSError:
+            pass
         close_manager_error_logging(self.data_dir)
         try:
             if self._owns_root:
@@ -14245,7 +14495,13 @@ def main(argv: list[str] | None = None) -> int:
             start_minimized=args.minimized,
             auto_check_on_startup=True,
         )
-        install_global_exception_hooks(app.data_dir)
+        install_crash_hooks(
+            app.data_dir,
+            component="manager",
+            app_root=app.app_root,
+            started_monotonic=app._started_mono,
+            on_crash_callback=lambda rec: app._dispatch_to_ui(lambda r=rec: app._trigger_auto_crash_report(r)),
+        )
         app.run()
         return 0
     finally:
