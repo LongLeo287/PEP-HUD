@@ -98,16 +98,41 @@ class _BITMAPINFO(ctypes.Structure):
     ]
 
 
-def _build_wgc_tier_candidates(window_handle: int, interval_ms: int | None) -> tuple[tuple[str, dict[str, object], int | None], ...]:
+def _windows_build_number() -> int | None:
+    """Return the numeric Windows OS build (e.g. 19045 on Win10 22H2, 26100 on Win11 24H2)."""
+    if sys.platform != "win32":
+        return None
+    get_ver = getattr(sys, "getwindowsversion", None)
+    if not callable(get_ver):
+        return None
+    try:
+        return int(get_ver().build)
+    except Exception:
+        return None
+
+
+def _build_wgc_tier_candidates(
+    window_handle: int,
+    interval_ms: int | None,
+    *,
+    windows_build: int | None = None,
+) -> tuple[tuple[str, dict[str, object], int | None], ...]:
     """Return Windows Graphics Capture constructor tiers ordered newest -> most compatible.
 
-    1. Win11 24H2+ (Build 26100+): cursor_capture=False, draw_border=False, minimum_update_interval
-    2. Win11 21H2-23H2 (Build 22000+): cursor_capture=False, draw_border=False
-    3. Win10 2004-22H2 (Build 19041+): cursor_capture=False (omits draw_border)
-    4. Win10 1903-1909 (Build 18362+): window_hwnd only
+    Filters out flags unsupported by the detected Windows build so Win10 / Win11 < 24H2
+    never passes Win11-only WinRT properties to ``GraphicsCaptureSession``:
+
+    1. Win11 24H2+ (Build >= 26100): cursor_capture=False, draw_border=False, minimum_update_interval
+    2. Win11 21H2-23H2 (Build >= 22000): cursor_capture=False, draw_border=False
+    3. Win10 2004-22H2 (Build >= 19041): cursor_capture=False (omits draw_border & minimum_update_interval)
+    4. Win10 1903-1909 (Build >= 18362): window_hwnd only (cursor_capture=None)
+    5. Pre-1903 (Build < 18362): empty tuple -> immediate PrintWindow/BitBlt fallback
     """
+    build = _windows_build_number() if windows_build is None else windows_build
+    if build is not None and build < 18362:
+        return ()
     tiers: list[tuple[str, dict[str, object], int | None]] = []
-    if interval_ms is not None:
+    if interval_ms is not None and (build is None or build >= 26100):
         tiers.append((
             "wgc_win11_24h2",
             {
@@ -118,19 +143,21 @@ def _build_wgc_tier_candidates(window_handle: int, interval_ms: int | None) -> t
             },
             int(interval_ms),
         ))
-    tiers.append((
-        "wgc_win11_21h2",
-        {"window_hwnd": window_handle, "cursor_capture": False, "draw_border": False},
-        None,
-    ))
-    tiers.append((
-        "wgc_win10_2004",
-        {"window_hwnd": window_handle, "cursor_capture": False},
-        None,
-    ))
+    if build is None or build >= 22000:
+        tiers.append((
+            "wgc_win11_21h2",
+            {"window_hwnd": window_handle, "cursor_capture": False, "draw_border": False},
+            None,
+        ))
+    if build is None or build >= 19041:
+        tiers.append((
+            "wgc_win10_2004",
+            {"window_hwnd": window_handle, "cursor_capture": False},
+            None,
+        ))
     tiers.append((
         "wgc_win10_1903",
-        {"window_hwnd": window_handle},
+        {"window_hwnd": window_handle, "cursor_capture": None},
         None,
     ))
     return tuple(tiers)
@@ -1158,6 +1185,7 @@ class _GraphicsWindowCaptureBackend:
         owned_cache = cache is None
         surf_cache = {} if owned_cache else cache
         expected_bytes = width * height * 4
+        black_fallback: tuple[bytes, str] | None = None
         try:
             gdi32, mem_dc, bits_ptr = self._ensure_gdi_surface(surf_cache, width, height)
             print_window = getattr(self.user32, "PrintWindow", None)
@@ -1168,26 +1196,10 @@ class _GraphicsWindowCaptureBackend:
                     raw = ctypes.string_at(bits_ptr.value, expected_bytes)
                     if not _pixels_all_black(raw, width, height):
                         return width, height, raw, "gdi_printwindow"
+                    black_fallback = (raw, "gdi_printwindow")
 
-            # Fallback 2: Read-only BitBlt from window client DC.
-            get_dc = getattr(self.user32, "GetDC", None)
-            release_dc = getattr(self.user32, "ReleaseDC", None)
-            if get_dc is not None and release_dc is not None:
-                get_dc.argtypes = (wintypes.HWND,)
-                get_dc.restype = wintypes.HDC
-                release_dc.argtypes = (wintypes.HWND, wintypes.HDC)
-                release_dc.restype = ctypes.c_int
-                src_dc = get_dc(hwnd)
-                if src_dc:
-                    try:
-                        if gdi32.BitBlt(mem_dc, 0, 0, width, height, src_dc, 0, 0, _SRCCOPY):
-                            raw = ctypes.string_at(bits_ptr.value, expected_bytes)
-                            return width, height, raw, "gdi_bitblt"
-                    finally:
-                        release_dc(hwnd, src_dc)
-
-            # Last resort: PrintWindow without PW_CLIENTONLY cropped to client area.
-            if print_window is not None:
+                # Fallback 2: PrintWindow(PW_RENDERFULLCONTENT) on full window cropped to client area
+                # (often succeeds on Win10 D3D11/borderless windows when PW_CLIENTONLY returns black).
                 wrect = wintypes.RECT()
                 origin = wintypes.POINT()
                 if self.user32.GetWindowRect(hwnd, ctypes.byref(wrect)) and self.user32.ClientToScreen(hwnd, ctypes.byref(origin)):
@@ -1206,10 +1218,38 @@ class _GraphicsWindowCaptureBackend:
                                     full_raw[row * stride + ox * 4:row * stride + (ox + width) * 4]
                                     for row in range(oy, oy + height)
                                 )
-                                return width, height, cropped, "gdi_printwindow"
+                                if not _pixels_all_black(cropped, width, height):
+                                    return width, height, cropped, "gdi_printwindow"
+                                if black_fallback is None:
+                                    black_fallback = (cropped, "gdi_printwindow")
                         finally:
                             self.release_gdi_cache(full_cache)
-            raise WindowCaptureError("Read-only PrintWindow and BitBlt capture failed")
+
+            # Fallback 3: Read-only BitBlt from window client DC.
+            get_dc = getattr(self.user32, "GetDC", None)
+            release_dc = getattr(self.user32, "ReleaseDC", None)
+            if get_dc is not None and release_dc is not None:
+                get_dc.argtypes = (wintypes.HWND,)
+                get_dc.restype = wintypes.HDC
+                release_dc.argtypes = (wintypes.HWND, wintypes.HDC)
+                release_dc.restype = ctypes.c_int
+                src_dc = get_dc(hwnd)
+                if src_dc:
+                    try:
+                        if gdi32.BitBlt(mem_dc, 0, 0, width, height, src_dc, 0, 0, _SRCCOPY):
+                            raw = ctypes.string_at(bits_ptr.value, expected_bytes)
+                            if not _pixels_all_black(raw, width, height):
+                                return width, height, raw, "gdi_bitblt"
+                            if black_fallback is None:
+                                black_fallback = (raw, "gdi_bitblt")
+                    finally:
+                        release_dc(hwnd, src_dc)
+
+            if black_fallback is not None:
+                return width, height, black_fallback[0], black_fallback[1]
+            raise WindowCaptureError(
+                f"Read-only PrintWindow and BitBlt capture failed (os_build={_windows_build_number()})"
+            )
         finally:
             if owned_cache:
                 self.release_gdi_cache(surf_cache)
@@ -1220,6 +1260,7 @@ class _GraphicsWindowCaptureBackend:
             raise WindowCaptureError(f"window handle {window_handle} is no longer valid")
         if self.user32.IsIconic(hwnd):
             raise WindowCaptureError("selected window is minimized")
+        win_build = _windows_build_number()
         wgc_cls = None
         wgc_error: Exception | None = None
         try:
@@ -1229,12 +1270,12 @@ class _GraphicsWindowCaptureBackend:
             wgc_error = exc
 
         if wgc_cls is not None:
-            for tier_name, kwargs, _ in _build_wgc_tier_candidates(window_handle, None):
+            for tier_name, kwargs, _ in _build_wgc_tier_candidates(window_handle, None, windows_build=win_build):
                 ready = Event()
                 pixels: list[tuple[int, int, object]] = []
                 try:
                     capture = wgc_cls(**kwargs)
-                except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                except Exception as exc:
                     wgc_error = exc
                     continue
 
@@ -1250,6 +1291,13 @@ class _GraphicsWindowCaptureBackend:
 
                 try:
                     control = capture.start_free_threaded()
+                    is_fin = getattr(control, "is_finished", None)
+                    if callable(is_fin) and is_fin() and not pixels:
+                        try:
+                            control.wait()
+                        except Exception as exc:
+                            wgc_error = exc
+                            continue
                     if not ready.wait(2.0):
                         try:
                             control.stop()
@@ -1258,7 +1306,7 @@ class _GraphicsWindowCaptureBackend:
                         wgc_error = WindowCaptureError(f"{tier_name} returned no frame within 2 seconds")
                         continue
                     control.wait()
-                except (TypeError, RuntimeError, OSError, ValueError) as exc:
+                except Exception as exc:
                     wgc_error = exc
                     continue
                 if not pixels:
@@ -1272,16 +1320,22 @@ class _GraphicsWindowCaptureBackend:
                 return width, height, data[y:y + height, x:x + width].tobytes()
 
         _LOG.warning(
-            "WGC one-shot capture unavailable (%s); falling back to read-only PrintWindow/BitBlt.",
+            "[CAPTURE_FALLBACK_GDI] WGC one-shot capture unavailable (os_build=%s error=%s); falling back to read-only PrintWindow/BitBlt.",
+            win_build,
             wgc_error,
         )
-        width, height, raw, _tier = self.capture_gdi_client(window_handle)
+        width, height, raw, gdi_tier = self.capture_gdi_client(window_handle)
+        _LOG.info(
+            "One-shot read-only fallback succeeded (os_build=%s backend=%s size=%dx%d).",
+            win_build, gdi_tier, width, height,
+        )
         return width, height, raw
 
     def start_fallback_stream(self, window_handle: int, *, reason: str = ""):
         """Open a read-only PrintWindow/BitBlt fallback stream compatible with WGC consumers."""
         _LOG.warning(
-            "Using read-only PrintWindow/BitBlt fallback capture stream (reason=%s)",
+            "[CAPTURE_FALLBACK_GDI] Using read-only PrintWindow/BitBlt fallback capture stream (os_build=%s backend=gdi_printwindow reason=%s)",
+            _windows_build_number(),
             reason or "wgc_unavailable",
         )
         return _GdiFallbackCaptureStream(self, window_handle)
@@ -1821,6 +1875,7 @@ class _GraphicsCaptureStream:
         self._control = None
         self._capture = None
         self._closed_by_user = False
+        self._win_build = _windows_build_number()
         self.capture_tier: str = "wgc_uninitialized"
         self._supports_interval_reconfigure = False
         self._wgc_valid_frames = 0
@@ -1840,12 +1895,16 @@ class _GraphicsCaptureStream:
     def _create_capture(self, interval_ms: int | None):
         """Compatibility helper creating the highest-tier WGC instance."""
         last_exc: Exception | None = None
-        for _tier_name, kwargs, _eff_interval in _build_wgc_tier_candidates(self.window_handle, interval_ms):
+        for _tier_name, kwargs, _eff_interval in _build_wgc_tier_candidates(
+            self.window_handle, interval_ms, windows_build=self._win_build,
+        ):
             try:
                 return self._windows_capture_cls(**kwargs)
-            except (TypeError, RuntimeError, OSError, ValueError) as exc:
+            except Exception as exc:
                 last_exc = exc
-        raise WindowCaptureError(f"Windows Graphics Capture failed to construct: {last_exc}") from last_exc
+        raise WindowCaptureError(
+            f"Windows Graphics Capture failed to construct (os_build={self._win_build}): {last_exc}"
+        ) from last_exc
 
     def _on_frame_arrived(self, frame, _control) -> None:
         backend = self._backend
@@ -1897,8 +1956,12 @@ class _GraphicsCaptureStream:
                 if self._wgc_valid_frames == 0:
                     self._wgc_black_streak += 1
                     if self._wgc_black_streak >= 6:
+                        _LOG.warning(
+                            "[CAPTURE_BLACK_FRAMES] WGC consecutive all-black frames (os_build=%s backend=%s streak=%d); triggering PrintWindow/BitBlt fallback",
+                            self._win_build, self.capture_tier, self._wgc_black_streak,
+                        )
                         raise WgcFallbackRequired(
-                            f"{self.capture_tier} returned {self._wgc_black_streak} consecutive all-black frames"
+                            f"{self.capture_tier} returned {self._wgc_black_streak} consecutive all-black frames (os_build={self._win_build})"
                         )
             else:
                 self._wgc_valid_frames += 1
@@ -2005,6 +2068,9 @@ class _GraphicsCaptureStream:
         except Exception as exc:
             self.gameplay_blocked_at = now
             with self._condition:
+                if isinstance(exc, WgcFallbackRequired):
+                    self._frames.clear()
+                    self._has_pending_reward = False
                 self._error = exc
                 self._condition.notify_all()
             return
@@ -2035,10 +2101,21 @@ class _GraphicsCaptureStream:
 
     def _start_capture_locked(self, interval_ms: int | None) -> None:
         errors: list[str] = []
-        for tier_name, kwargs, eff_interval in _build_wgc_tier_candidates(self.window_handle, interval_ms):
+        tiers = _build_wgc_tier_candidates(
+            self.window_handle, interval_ms, windows_build=self._win_build,
+        )
+        if not tiers:
+            _LOG.warning(
+                "[CAPTURE_WGC_UNSUPPORTED] WGC unsupported on Windows build %s; falling back to read-only PrintWindow/BitBlt",
+                self._win_build,
+            )
+            raise WindowCaptureError(
+                f"Windows Graphics Capture unsupported on os_build={self._win_build}; PrintWindow/BitBlt fallback required"
+            )
+        for tier_name, kwargs, eff_interval in tiers:
             try:
                 capture = self._windows_capture_cls(**kwargs)
-            except (TypeError, RuntimeError, OSError, ValueError) as exc:
+            except Exception as exc:
                 errors.append(f"{tier_name}(init): {exc}")
                 continue
 
@@ -2052,8 +2129,18 @@ class _GraphicsCaptureStream:
 
             try:
                 control = capture.start_free_threaded()
-            except (TypeError, RuntimeError, OSError, ValueError) as exc:
+            except Exception as exc:
                 errors.append(f"{tier_name}(start): {exc}")
+                continue
+
+            is_fin = getattr(control, "is_finished", None)
+            if callable(is_fin) and is_fin() and self._wgc_valid_frames == 0 and not self._frames:
+                err_detail = "capture thread exited immediately"
+                try:
+                    control.wait()
+                except Exception as exc:
+                    err_detail = str(exc)
+                errors.append(f"{tier_name}(async_start): {err_detail}")
                 continue
 
             prev_tier = self.capture_tier
@@ -2064,16 +2151,23 @@ class _GraphicsCaptureStream:
             self._supports_interval_reconfigure = tier_name == "wgc_win11_24h2"
             if prev_tier != tier_name:
                 if tier_name == "wgc_win11_24h2":
-                    _LOG.info("WGC stream active (tier=%s interval_ms=%s)", tier_name, eff_interval)
+                    _LOG.info(
+                        "WGC stream active (os_build=%s backend=%s interval_ms=%s)",
+                        self._win_build, tier_name, eff_interval,
+                    )
                 else:
                     _LOG.warning(
-                        "WGC stream degraded to compatibility tier=%s (prior errors=%s)",
-                        tier_name, "; ".join(errors[:2]) or "none",
+                        "WGC stream using compatibility tier (os_build=%s backend=%s prior_errors=%s)",
+                        self._win_build, tier_name, "; ".join(errors[:2]) or "none",
                     )
             return
 
+        _LOG.warning(
+            "[CAPTURE_WGC_FAILED] WGC failed across all compatibility tiers (os_build=%s errors=%s); falling back to PrintWindow/BitBlt",
+            self._win_build, "; ".join(errors),
+        )
         raise WindowCaptureError(
-            f"Windows Graphics Capture failed across all 4 Windows compatibility tiers: {'; '.join(errors)}"
+            f"Windows Graphics Capture failed across all compatibility tiers (os_build={self._win_build}): {'; '.join(errors)}"
         )
 
     def _stop_capture_locked(self) -> None:
@@ -2245,19 +2339,35 @@ class _GraphicsCaptureStream:
 
         deadline = time.monotonic() + timeout
         with self._condition:
+            if isinstance(self._error, WgcFallbackRequired):
+                raise self._error
             while not self._frames:
                 if self._error is not None:
                     raise self._error
+                control = self._control
+                is_fin = getattr(control, "is_finished", None) if control is not None else None
+                if callable(is_fin) and is_fin() and self._wgc_valid_frames == 0 and self.frames_copied == 0:
+                    _LOG.warning(
+                        "[CAPTURE_WGC_FAILED] WGC capture thread terminated before delivering any frame (os_build=%s backend=%s); falling back to PrintWindow/BitBlt",
+                        self._win_build, self.capture_tier,
+                    )
+                    raise WgcFallbackRequired(
+                        f"{self.capture_tier} exited before delivering a frame (os_build={self._win_build})"
+                    )
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     if self._wgc_valid_frames == 0 and self.frames_copied == 0:
+                        _LOG.warning(
+                            "[CAPTURE_WGC_FAILED] WGC timed out with 0 frames (os_build=%s backend=%s timeout=%.1fs); falling back to PrintWindow/BitBlt",
+                            self._win_build, self.capture_tier, timeout,
+                        )
                         raise WgcFallbackRequired(
-                            f"{self.capture_tier} returned no frames within {timeout:.1f} seconds"
+                            f"{self.capture_tier} returned no frames within {timeout:.1f} seconds (os_build={self._win_build})"
                         )
                     raise WindowCaptureError(
-                        f"Windows Graphics Capture returned no frame within {timeout:.1f} seconds"
+                        f"Windows Graphics Capture returned no frame within {timeout:.1f} seconds (os_build={self._win_build})"
                     )
-                self._condition.wait(remaining)
+                self._condition.wait(min(remaining, 0.25))
             batch = []
             rewards = 0
             while self._frames:
@@ -2696,6 +2806,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             "frames_copied": self._closed_frames_copied + getattr(self._stream, "frames_copied", 0),
             "capture_interval_ms": getattr(self._stream, "current_interval_ms", None),
             "capture_tier": getattr(self._stream, "capture_tier", None),
+            "os_build": _windows_build_number(),
             "menu_idle": bool(getattr(self._stream, "menu_idle", False)),
             "stream_paused": bool(getattr(self._stream, "paused", False)),
             "reconfigure_count": getattr(self._stream, "reconfigure_count", 0),
@@ -2825,6 +2936,9 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             self._stream_handle = None
             raise
         self._stream_handle = handle
+        self._using_gdi_fallback = isinstance(self._stream, _GdiFallbackCaptureStream)
+        if self._using_gdi_fallback:
+            self._last_fallback_handle = handle
         self._starts += 1
         return self._stream
 
@@ -2893,8 +3007,8 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                         self._last_fallback_handle = handle
                         self._gdi_black_frame_streak = 0
                         _LOG.warning(
-                            "WGC fallback active for %.1fs (strike=%d reason=%s)",
-                            cooldown, self._wgc_fallback_strikes, fallback_exc,
+                            "[CAPTURE_FALLBACK_GDI] WGC fallback active for %.1fs (os_build=%s strike=%d reason=%s)",
+                            cooldown, _windows_build_number(), self._wgc_fallback_strikes, fallback_exc,
                         )
                         self._close_stream()
                         stream = self._backend.start_fallback_stream(handle, reason=str(fallback_exc))
@@ -2971,8 +3085,11 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                         if self._gdi_black_frame_streak >= self._GDI_BLACK_FRAME_RESET_STREAK:
                             now_blk = self._monotonic()
                             _LOG.warning(
-                                "PrintWindow/BitBlt fallback returned %d consecutive all-black frames; clearing fallback to retry WGC (strikes=%d)",
-                                self._gdi_black_frame_streak, self._wgc_fallback_strikes,
+                                "[CAPTURE_BLACK_FRAMES] PrintWindow/BitBlt fallback returned %d consecutive all-black frames (os_build=%s backend=%s); clearing fallback to retry WGC (strikes=%d)",
+                                self._gdi_black_frame_streak,
+                                _windows_build_number(),
+                                getattr(self._stream, "capture_tier", "gdi"),
+                                self._wgc_fallback_strikes,
                             )
                             self._gdi_black_frame_streak = 0
                             self._using_gdi_fallback = False

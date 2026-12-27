@@ -397,12 +397,23 @@ class OnboardingWizardDialog:
         self._center(parent)
         self._apply_window_chrome()
         try:
+            from .manager_window import _lift_all_rounded_cards, _redraw_win32_window_tree
+
+            self.dialog.update_idletasks()
+            _lift_all_rounded_cards(self.dialog, redraw_cards=True)
             self.dialog.deiconify()
             self.dialog.update_idletasks()
             self._apply_window_chrome()
+            _lift_all_rounded_cards(self.dialog, redraw_cards=True)
+            _redraw_win32_window_tree(self.dialog, erase=True)
+            self.dialog.after(65, lambda: _lift_all_rounded_cards(self.dialog, redraw_cards=False))
             self.dialog.lift()
         except Exception:
-            pass
+            try:
+                self.dialog.deiconify()
+                self.dialog.lift()
+            except Exception:
+                pass
         try:
             self.dialog.attributes("-topmost", True)
             self.dialog.update_idletasks()

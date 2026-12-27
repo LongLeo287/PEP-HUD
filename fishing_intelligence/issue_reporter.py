@@ -331,10 +331,20 @@ def _collect_safe_diagnostic_summary(
     theme: str = "system",
 ) -> dict[str, Any]:
     """Build a strictly non-PII technical summary (never reads UIDs, names, or frames)."""
+    os_build: int | None = None
+    os_label = f"{platform.system()} {platform.release()} ({platform.machine()})"
+    if sys.platform == "win32":
+        try:
+            os_build = int(sys.getwindowsversion().build)
+            win_name = "Windows 11" if os_build >= 22000 else "Windows 10"
+            os_label = f"{win_name} Build {os_build} ({platform.machine()})"
+        except Exception:
+            pass
     summary: dict[str, Any] = {
         "app_version": str(app_version),
         "edition": str(edition),
-        "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "os": os_label,
+        "os_build": os_build,
         "python": platform.python_version(),
         "frozen": bool(getattr(sys, "frozen", False)),
         "theme": str(theme),
@@ -343,6 +353,27 @@ def _collect_safe_diagnostic_summary(
         "detected_game_language": str(detected_game_language) if detected_game_language else None,
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    try:
+        from .settings_ia import _probe_display_and_elevation, read_runtime_health_snapshot
+
+        dpi_scale, monitor_count, app_elevated = _probe_display_and_elevation()
+        summary["dpi_scale"] = dpi_scale
+        summary["monitor_count"] = monitor_count
+        summary["app_elevated"] = app_elevated
+        rt = read_runtime_health_snapshot(data_dir)
+        if rt:
+            summary["game_attached"] = bool(rt.get("game_attached", False))
+            summary["game_mode"] = str(rt.get("game_mode") or "unknown")
+            summary["game_client_size"] = rt.get("game_client_size")
+            summary["game_elevated"] = rt.get("game_elevated")
+            summary["capture_backend"] = str(rt.get("capture_backend") or "none")
+            summary["capture_total_frames"] = int(rt.get("capture_total_frames") or 0)
+            summary["capture_black_frames"] = int(rt.get("capture_black_frames") or 0)
+            summary["last_fault_code"] = rt.get("last_fault_code")
+            summary["ocr_status"] = str(rt.get("ocr_status") or "unknown")
+            summary["uid_detected"] = bool(rt.get("uid_detected", False))
+    except Exception:
+        pass
     if data_dir is not None:
         base = Path(data_dir)
         ov_path = base / "overlay-settings.json"

@@ -949,18 +949,55 @@ def show_standalone_crash_dialog(
 
     summary_entry.bind("<KeyRelease>", _refresh_preview, add="+")
 
-    consent_chk = tk.Checkbutton(
-        outer,
+    consent_row = tk.Frame(outer, bg="#FAF8F4", bd=0, highlightthickness=0)
+    consent_row.pack(fill="x", pady=(0, 6))
+    consent_chk = tk.Canvas(
+        consent_row,
+        width=18,
+        height=18,
+        bg="#FAF8F4",
+        bd=0,
+        highlightthickness=0,
+        takefocus=1,
+        cursor="hand2",
+    )
+    consent_chk.pack(side="left", padx=(0, 8))
+
+    def _redraw_consent(*_args) -> None:
+        if not consent_chk.winfo_exists():
+            return
+        checked = bool(consent_var.get())
+        consent_chk.delete("all")
+        fill_hx = "#F5C451" if checked else "#FFFFFF"
+        bdr_hx = "#D69A1F" if checked else "#C9B99F"
+        consent_chk.create_rectangle(2, 2, 16, 16, fill=fill_hx, outline=bdr_hx, width=1.5)
+        if checked:
+            consent_chk.create_line(4, 9, 8, 13, 14, 5, fill="#261A0E", width=2.2)
+
+    def _toggle_consent(_e=None):
+        consent_var.set(not bool(consent_var.get()))
+        _redraw_consent()
+        return "break"
+
+    consent_chk.bind("<Button-1>", _toggle_consent)
+    consent_chk.bind("<space>", _toggle_consent)
+    consent_chk.bind("<Return>", _toggle_consent)
+    try:
+        consent_var.trace_add("write", _redraw_consent)
+    except Exception:
+        pass
+    consent_lbl = tk.Label(
+        consent_row,
         text=t("report_issue.consent_label", lang),
-        variable=consent_var,
         bg="#FAF8F4",
         fg="#1F2937",
-        activebackground="#FAF8F4",
-        selectcolor="#FFFFFF",
         font=("Segoe UI", 9, "bold"),
         anchor="w",
+        cursor="hand2",
     )
-    consent_chk.pack(fill="x", pady=(0, 6))
+    consent_lbl.pack(side="left", fill="x", expand=True)
+    consent_lbl.bind("<Button-1>", _toggle_consent)
+    _redraw_consent()
 
     tk.Label(
         outer,

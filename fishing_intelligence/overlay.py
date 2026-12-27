@@ -10396,6 +10396,22 @@ class DesktopOverlay:
             self._reset_vision_evidence()
         self._sample_stamp = getattr(frame, "captured_monotonic", None)
         if frame is None:
+            focus_valid = self._capture_target_valid(expected_target)
+            self._sample_focus_valid = focus_valid
+            if observation.status == ObserverStatus.DEGRADED and observation.message:
+                now_warn = self._clock()
+                last_msg, last_at = getattr(self, "_last_capture_degraded_log", (None, -999.0))
+                if observation.message != last_msg or (now_warn - last_at) >= 15.0:
+                    self._last_capture_degraded_log = (observation.message, now_warn)
+                    cap_diag = getattr(getattr(self.observer, "_capture", None), "capture_diagnostics", {}) or {}
+                    _LOG.warning(
+                        "[CAPTURE_WGC_FAILED] capture degraded (os_build=%s backend=%s failures=%s): %s",
+                        cap_diag.get("os_build"),
+                        cap_diag.get("capture_tier") or "unknown",
+                        cap_diag.get("consecutive_failures", 0),
+                        observation.message,
+                    )
+            self._check_silent_health_faults(frame=None, target=expected_target)
             self._reset_vision_evidence()
             self._gameplay_active = False
             self._last_gameplay_reason = "no captured frame"
@@ -10745,6 +10761,12 @@ class DesktopOverlay:
                     )
                     if det_lang:
                         self._sampled_hud_lang = (det_lang, det_hits)
+                    else:
+                        self._emit_silent_fault(
+                            "LANG_DETECT_FAILED",
+                            f"1-shot Backpack HUD language probe returned no match (client={frame.width}x{frame.height})",
+                            cooldown_s=60.0,
+                        )
         uid_adapter = getattr(self, "uid_adapter", None)
         if uid_adapter is not None:
             try:
@@ -10774,7 +10796,129 @@ class DesktopOverlay:
             hud = self.current_fish_adapter.observe(frame, ocr_only=True)
         elif self.current_fish_adapter:
             hud = self.current_fish_adapter.observe(frame)
+        self._check_silent_health_faults(frame=frame, target=expected_target)
         return observation, panels, hud
+
+    def _emit_silent_fault(self, code: str, detail: str, *, cooldown_s: float = 30.0) -> bool:
+        """Emit one rate-limited structured silent-fault WARNING into fishing-overlay.log."""
+        now_m = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+        seen = getattr(self, "_silent_fault_times", None)
+        if seen is None:
+            seen = {}
+            self._silent_fault_times = seen
+        last_at = float(seen.get(code, -9999.0))
+        if (now_m - last_at) < float(cooldown_s):
+            return False
+        seen[code] = now_m
+        self._last_fault_code = str(code)
+        _LOG.warning("[%s] %s", code, detail)
+        return True
+
+    def _check_silent_health_faults(
+        self,
+        *,
+        frame: CaptureFrame | None,
+        target: WindowIdentity | None,
+    ) -> None:
+        """Detect silent capture/UID stalls and persist zero-PII runtime-health.json."""
+        now_m = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+        attached = target is not None or getattr(self, "_validated_target", None) is not None
+        if not attached:
+            return
+        if getattr(self, "_health_attached_since", None) is None:
+            self._health_attached_since = now_m
+        capture = getattr(getattr(self, "observer", None), "_capture", None)
+        cap_diag = getattr(capture, "capture_diagnostics", {}) if capture is not None else {}
+        backend = str(cap_diag.get("capture_tier") or "none")
+        total_frames = int(cap_diag.get("frames_copied") or cap_diag.get("capture_count") or 0)
+        black_frames = int(cap_diag.get("gdi_black_frame_streak") or 0)
+
+        if frame is not None and frame.payload is not None and frame.width > 0 and frame.height > 0:
+            if getattr(self, "_health_first_frame_at", None) is None:
+                self._health_first_frame_at = now_m
+            self._health_last_client_size = f"{int(frame.width)}x{int(frame.height)}"
+        else:
+            if getattr(self, "_health_first_frame_at", None) is None and (now_m - self._health_attached_since) >= 10.0:
+                self._emit_silent_fault(
+                    "CAPTURE_NO_FRAMES_10S",
+                    (
+                        f"game attached for {now_m - self._health_attached_since:.1f}s with 0 valid frames "
+                        f"(os_build={cap_diag.get('os_build')} backend={backend})"
+                    ),
+                    cooldown_s=30.0,
+                )
+
+        uid_detected = bool(
+            getattr(self, "_active_uid", None)
+            or getattr(getattr(self, "uid_adapter", None), "locked_uid", None)
+            or (getattr(self, "_sampled_uid_obs", None) and getattr(self._sampled_uid_obs, "uid", None))
+        )
+        first_frame_at = getattr(self, "_health_first_frame_at", None)
+        if not uid_detected and first_frame_at is not None and (now_m - first_frame_at) >= 15.0:
+            roi_stats = "roi=unavailable"
+            if frame is not None and frame.payload is not None and frame.pixel_format == "BGRA32":
+                try:
+                    import numpy as np
+                    from .live import default_uid_roi, _bgr
+
+                    rect = default_uid_roi().for_frame(frame)
+                    crop = _bgr(frame, rect)
+                    luma = 0.114 * crop[:, :, 0] + 0.587 * crop[:, :, 1] + 0.299 * crop[:, :, 2]
+                    light_ratio = float((luma >= 165.0).mean())
+                    roi_stats = (
+                        f"client={frame.width}x{frame.height} uid_roi={rect} "
+                        f"mean_luma={float(luma.mean()):.1f} std_luma={float(luma.std()):.1f} light_ratio={light_ratio:.3f}"
+                    )
+                except Exception:
+                    roi_stats = f"client={frame.width}x{frame.height}"
+            self._emit_silent_fault(
+                "UID_STUCK_15S",
+                f"UID undetected after {now_m - first_frame_at:.1f}s of frames ({roi_stats}; backend={backend})",
+                cooldown_s=60.0,
+            )
+
+        # Periodically persist zero-PII runtime-health.json for ManagerWindow/Issue Reporter
+        last_write = float(getattr(self, "_health_last_write_mono", -999.0))
+        if (now_m - last_write) >= 5.0:
+            self._health_last_write_mono = now_m
+            data_dir = getattr(self, "_health_data_dir", None)
+            if data_dir is None:
+                hp = getattr(getattr(self, "_history", None), "path", None)
+                if hp and str(hp) != ":memory:":
+                    data_dir = Path(str(hp)).expanduser().resolve().parent
+                    self._health_data_dir = data_dir
+            if data_dir is not None:
+                from .ocr import UnavailableOcrProvider
+
+                ocr_obj = getattr(getattr(self, "catch_panel_adapter", None), "ocr", None)
+                ocr_diag = str(getattr(ocr_obj, "diagnostic", "") or "")
+                if ocr_obj is None:
+                    ocr_status = "unknown"
+                elif isinstance(ocr_obj, UnavailableOcrProvider):
+                    ocr_status = "missing" if "missing" in ocr_diag.casefold() else "failed"
+                else:
+                    ocr_status = "ready"
+                try:
+                    from .settings_ia import write_runtime_health_snapshot
+
+                    write_runtime_health_snapshot(
+                        data_dir,
+                        {
+                            "game_attached": True,
+                            "game_mode": "Unknown",
+                            "game_client_size": getattr(self, "_health_last_client_size", None),
+                            "game_elevated": None,
+                            "capture_backend": backend,
+                            "capture_total_frames": total_frames,
+                            "capture_black_frames": black_frames,
+                            "last_fault_code": getattr(self, "_last_fault_code", None),
+                            "ocr_status": ocr_status,
+                            "uid_detected": uid_detected,
+                            "detected_game_language": getattr(self, "_detected_game_language", None),
+                        },
+                    )
+                except Exception:
+                    pass
 
     @staticmethod
     def _decimate_replay_batch(
@@ -10969,8 +11113,19 @@ class DesktopOverlay:
                 break
             try:
                 bg_frame = cap_bg(discovered.hwnd)
-            except Exception:
-                _LOG.debug("background uid capture skipped", exc_info=True)
+            except Exception as exc:
+                now_bg_warn = self._clock() if callable(getattr(self, "_clock", None)) else time.monotonic()
+                last_bg_msg, last_bg_at = getattr(self, "_last_bg_uid_capture_warn", (None, -999.0))
+                err_txt = f"{type(exc).__name__}: {exc}"
+                if err_txt != last_bg_msg or (now_bg_warn - last_bg_at) >= 15.0:
+                    self._last_bg_uid_capture_warn = (err_txt, now_bg_warn)
+                    cap_diag = getattr(capture, "capture_diagnostics", {}) or {}
+                    _LOG.warning(
+                        "background uid capture failed (os_build=%s backend=%s): %s",
+                        cap_diag.get("os_build"),
+                        cap_diag.get("capture_tier") or "one_shot",
+                        err_txt,
+                    )
                 break
             if bg_frame is None:
                 break
@@ -13715,7 +13870,13 @@ def run_overlay(
             gameta_refresh = (GametaRefreshManager(gameta_star_code, snapshot_dir=None)
                               if history.path == ":memory:" else GametaRefreshManager(gameta_star_code))
             startup.callback(gameta_refresh.close)
+        from .ocr import UnavailableOcrProvider
+
         ocr = catch_panel_ocr_provider(effective_ocr_language)
+        if isinstance(ocr, UnavailableOcrProvider):
+            ocr_diag = str(getattr(ocr, "diagnostic", "") or "OCR unavailable")
+            code = "OCR_MODEL_MISSING" if "missing" in ocr_diag.casefold() or "not found" in ocr_diag.casefold() else "OCR_INIT_FAILED"
+            _LOG.warning("[%s] %s", code, ocr_diag)
         hud_metrics = GameplayHudMetricsAdapter(capture, ocr=ocr)
         _LOG.info("%s | catalog_read_only=%s | app_language=%s game_language=%s",
                   ocr.diagnostic, read_only_catalog, initial_settings.language, initial_settings.game_language)

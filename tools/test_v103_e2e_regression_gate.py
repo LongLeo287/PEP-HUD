@@ -959,7 +959,17 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
         self.assertEqual(validate_all_locale_packs(), {})
         vi_tagline = i18n_t("settings.updates_hero_tagline", "vi")
         self.assertNotIn("đọc-only", vi_tagline)
-        self.assertEqual(vi_tagline, "Trợ lý chỉ đọc siêu nhẹ cho Petit Planet · Mã nguồn mở")
+        self.assertNotIn("chỉ đọc", vi_tagline.lower())
+        self.assertEqual(vi_tagline, "Trợ lý siêu nhẹ cho Petit Planet · Mã nguồn mở")
+        en_tagline = i18n_t("settings.updates_hero_tagline", "en")
+        self.assertNotIn("read-only", en_tagline.lower())
+        self.assertEqual(en_tagline, "Lightweight assistant for Petit Planet · Open-Source")
+        vi_about_sub = i18n_t("settings.about_hero_subtitle", "vi")
+        self.assertNotIn("chỉ đọc", vi_about_sub.lower())
+        self.assertEqual(vi_about_sub, "Tác giả: LongLeo · Trợ lý siêu nhẹ, miễn phí & mã nguồn mở cho Petit Planet")
+        en_about_sub = i18n_t("settings.about_hero_subtitle", "en")
+        self.assertNotIn("read-only", en_about_sub.lower())
+        self.assertEqual(en_about_sub, "By LongLeo · Free & open-source lightweight assistant for Petit Planet")
         self.assertEqual(i18n_t("status_bar.coins", "en"), "Dough")
         self.assertNotIn("Dought", i18n_t("status_bar.coins", "en"))
 
@@ -1217,6 +1227,304 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
         # Once locked, subsequent background ticks perform 0 captures!
         self.assertFalse(ov_bg._maybe_run_background_uid_probe(executor=None))
         self.assertEqual(bg_captures[0], 3)
+
+    def test_flow_l_win10_build_19045_wgc_flags_gdi_fallback_and_error_logging(self) -> None:
+        """GitHub Issue #2 (Win10 Build 19045): WGC build-aware tiers, GDI PrintWindow/BitBlt fallback, and error log diagnostics."""
+        import logging
+        from pathlib import Path
+        from unittest.mock import patch
+        import numpy as np
+        from fishing_intelligence import live as live_mod
+        from fishing_intelligence.error_log import (
+            OVERLAY_LOG_NAME,
+            close_manager_error_logging,
+            collect_error_log_entries,
+        )
+        close_manager_error_logging()
+        from fishing_intelligence.live import (
+            _GdiFallbackCaptureStream,
+            _GraphicsCaptureStream,
+            _GraphicsWindowCaptureBackend,
+            _build_wgc_tier_candidates,
+            WgcFallbackRequired,
+            WindowsWindowCaptureProvider,
+        )
+        from fishing_intelligence.observer import FishingObservation, ObserverStatus
+
+        # 1. OS-build-aware tier filtering: Win10 Build 19045 MUST NEVER pass draw_border or minimum_update_interval
+        tiers_win10 = _build_wgc_tier_candidates(0x1234, 100, windows_build=19045)
+        self.assertEqual([t[0] for t in tiers_win10], ["wgc_win10_2004", "wgc_win10_1903"])
+        for _name, kwargs, _iv in tiers_win10:
+            self.assertNotIn("draw_border", kwargs)
+            self.assertNotIn("minimum_update_interval", kwargs)
+        self.assertEqual(tiers_win10[0][1].get("cursor_capture"), False)
+        self.assertIsNone(tiers_win10[1][1].get("cursor_capture"))
+
+        # Win11 23H2 (22631) omits minimum_update_interval, includes draw_border
+        tiers_win11_23h2 = _build_wgc_tier_candidates(0x1234, 100, windows_build=22631)
+        self.assertEqual([t[0] for t in tiers_win11_23h2], ["wgc_win11_21h2", "wgc_win10_2004", "wgc_win10_1903"])
+        self.assertNotIn("minimum_update_interval", tiers_win11_23h2[0][1])
+        self.assertEqual(tiers_win11_23h2[0][1].get("draw_border"), False)
+
+        # Win11 24H2 (26100) includes all 4 tiers
+        tiers_win11_24h2 = _build_wgc_tier_candidates(0x1234, 100, windows_build=26100)
+        self.assertEqual([t[0] for t in tiers_win11_24h2], ["wgc_win11_24h2", "wgc_win11_21h2", "wgc_win10_2004", "wgc_win10_1903"])
+
+        # Pre-1903 Win10 (17763) skips WGC completely -> immediate PrintWindow/BitBlt fallback
+        self.assertEqual(_build_wgc_tier_candidates(0x1234, 100, windows_build=17763), ())
+
+        # 2. Simulate Win10 Build 19045 where WGC rejects cursor_capture=False (TypeError/OSError) -> strips flag -> succeeds on wgc_win10_1903
+        attempted_kwargs: list[dict[str, object]] = []
+
+        class _FakeControl:
+            def __init__(self, *, finished: bool = False) -> None:
+                self._finished = finished
+                self.stopped = False
+
+            def is_finished(self) -> bool:
+                return self._finished
+
+            def stop(self) -> None:
+                self.stopped = True
+
+            def wait(self) -> None:
+                pass
+
+        class _Win10StrippingWgc:
+            def __init__(self, **kwargs) -> None:
+                attempted_kwargs.append(dict(kwargs))
+                if "draw_border" in kwargs or "minimum_update_interval" in kwargs:
+                    raise AssertionError(f"Win10 19045 must not pass Win11-only flags: {kwargs}")
+                if kwargs.get("cursor_capture") is False:
+                    raise OSError("E_NOINTERFACE: IsCursorCaptureEnabled unsupported")
+                self._handlers: dict[str, object] = {}
+
+            def event(self, fn):
+                self._handlers[fn.__name__] = fn
+                return fn
+
+            def start_free_threaded(self):
+                return _FakeControl(finished=False)
+
+        fake_backend = SimpleNamespace(
+            foreground_only=False,
+            user32=SimpleNamespace(GetForegroundWindow=lambda: 0x1234),
+            is_foreground_or_owned=lambda _h: True,
+        )
+        with patch.object(live_mod, "_windows_build_number", return_value=19045), \
+             patch.dict("sys.modules", {"windows_capture": SimpleNamespace(WindowsCapture=_Win10StrippingWgc)}):
+            stream = _GraphicsCaptureStream(fake_backend, 0x1234)
+            try:
+                self.assertEqual(stream.capture_tier, "wgc_win10_1903")
+                self.assertEqual(len(attempted_kwargs), 2)
+                self.assertEqual(attempted_kwargs[0].get("cursor_capture"), False)
+                self.assertIsNone(attempted_kwargs[1].get("cursor_capture"))
+
+                # 3. Simulate 6 consecutive all-black WGC frames -> raises WgcFallbackRequired!
+                black_buf = np.zeros((128, 128, 4), dtype=np.uint8)
+                black_frame = SimpleNamespace(width=128, height=128, frame_buffer=black_buf)
+                for _ in range(6):
+                    stream._last_copy = 0.0
+                    stream._on_frame_arrived(black_frame, None)
+                with self.assertRaises(WgcFallbackRequired) as ctx:
+                    stream.drain_frames(timeout=0.05)
+                self.assertIn("os_build=19045", str(ctx.exception))
+            finally:
+                stream.close()
+
+        # 4. Simulate Win10 Build 19045 where WGC fails completely -> automatic Read-Only PrintWindow/BitBlt fallback + WARNING in error log!
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            logs_dir = data_dir / "logs"
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            log_file = logs_dir / OVERLAY_LOG_NAME
+            fh = logging.FileHandler(log_file, encoding="utf-8")
+            fh.setLevel(logging.WARNING)
+            fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(name)s] %(message)s"))
+            pkg_logger = logging.getLogger("fishing_intelligence")
+            pkg_logger.addHandler(fh)
+            prev_level = pkg_logger.level
+            pkg_logger.setLevel(logging.INFO)
+            try:
+                non_black = np.full((64, 64, 4), 180, dtype=np.uint8).tobytes()
+
+                class _AllFailWgc:
+                    def __init__(self, **kwargs) -> None:
+                        raise OSError("COM 0x80004002 E_NOINTERFACE on Win10 19045")
+
+                win10_backend = _GraphicsWindowCaptureBackend.__new__(_GraphicsWindowCaptureBackend)
+                win10_backend.foreground_only = False
+                win10_backend.user32 = SimpleNamespace(GetForegroundWindow=lambda: 0x5555)
+                win10_backend.is_foreground_or_owned = lambda _h: True
+                win10_backend.capture_gdi_client = lambda _h, *, cache=None: (64, 64, non_black, "gdi_printwindow")
+                win10_backend.release_gdi_cache = lambda _c: None
+
+                with patch.object(live_mod, "_windows_build_number", return_value=19045), \
+                     patch.dict("sys.modules", {"windows_capture": SimpleNamespace(WindowsCapture=_AllFailWgc)}):
+                    provider = WindowsWindowCaptureProvider(backend=win10_backend, window_handle=0x5555)
+                    frame = provider.capture()
+                    self.assertEqual((frame.width, frame.height), (64, 64))
+                    self.assertEqual(frame.payload, non_black)
+                    self.assertIsInstance(provider._stream, _GdiFallbackCaptureStream)
+                    diag = provider.capture_diagnostics
+                    self.assertTrue(diag["gdi_fallback_active"])
+                    self.assertEqual(diag["capture_tier"], "gdi_printwindow")
+                    self.assertEqual(diag["os_build"], 19045)
+                    provider.close()
+
+                # 5. DesktopOverlay._sample() with frame=None + DEGRADED: zero UnboundLocalError + logs WARNING with os_build & backend!
+                ov_deg = DesktopOverlay.__new__(DesktopOverlay)
+                ov_deg.stamina_profile = None
+                ov_deg._executor = None
+                ov_deg._clock = lambda: 500.0
+                ov_deg._reset_vision_evidence = lambda: None
+                ov_deg._scene_expired = lambda _f=None: False
+                ov_deg._capture_target_valid = lambda _t: True
+                ov_deg._non_gameplay_since = None
+                ov_deg._status_dock_tier_tracker = None
+                ov_deg.observer = SimpleNamespace(
+                    last_frame=None,
+                    _capture=SimpleNamespace(capture_diagnostics={
+                        "os_build": 19045,
+                        "capture_tier": "gdi_printwindow",
+                        "consecutive_failures": 2,
+                    }),
+                    observe=lambda: FishingObservation(
+                        captured_at=datetime.now(timezone.utc),
+                        status=ObserverStatus.DEGRADED,
+                        confidence=0.0,
+                        message="capture unavailable: PrintWindow failed on Win10 19045",
+                        frame_id=None,
+                    ),
+                )
+                obs, panels, hud = ov_deg._sample(expected_target=None)
+                self.assertEqual(obs.status, ObserverStatus.DEGRADED)
+                self.assertEqual(panels, ())
+                self.assertIsNone(hud)
+
+                fh.flush()
+                err_text, err_count = collect_error_log_entries(data_dir)
+                self.assertGreaterEqual(err_count, 2, f"Nhật ký lỗi must capture Win10 fallback & degraded errors, got: {err_text!r}")
+                self.assertIn("os_build=19045", err_text)
+                self.assertIn("gdi_printwindow", err_text)
+                self.assertIn("capture degraded", err_text)
+            finally:
+                pkg_logger.removeHandler(fh)
+                pkg_logger.setLevel(prev_level)
+                fh.close()
+
+    def test_flow_m_health_snapshot_and_silent_fault_codes(self) -> None:
+        """CHECK 2: Auto Health & Environment Snapshot Header + silent-fault error codes with ZERO PII leaks."""
+        import logging
+        from pathlib import Path
+        import numpy as np
+        from fishing_intelligence.error_log import OVERLAY_LOG_NAME, close_manager_error_logging, collect_error_log_entries
+        from fishing_intelligence.issue_reporter import build_redacted_diagnostic_preview
+        from fishing_intelligence.observer import CaptureFrame
+        from fishing_intelligence.overlay import WindowIdentity
+        from fishing_intelligence.settings_ia import (
+            collect_settings_diagnostics,
+            format_diagnostics_text,
+            write_runtime_health_snapshot,
+        )
+
+        close_manager_error_logging()
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            logs_dir = data_dir / "logs"
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            log_file = logs_dir / OVERLAY_LOG_NAME
+            fh = logging.FileHandler(log_file, encoding="utf-8")
+            fh.setLevel(logging.WARNING)
+            fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(name)s] %(message)s"))
+            pkg_logger = logging.getLogger("fishing_intelligence")
+            pkg_logger.addHandler(fh)
+            prev_level = pkg_logger.level
+            pkg_logger.setLevel(logging.INFO)
+            try:
+                now_box = [100.0]
+                ov = DesktopOverlay.__new__(DesktopOverlay)
+                ov._clock = lambda: now_box[0]
+                ov._validated_target = WindowIdentity(0x9999, 8888, "PetitPlanet.exe", "PetitPlanet", alive=True, visible=True)
+                ov._health_data_dir = data_dir
+                ov._active_uid = None
+                ov._sampled_uid_obs = None
+                ov.uid_adapter = SimpleNamespace(locked_uid=None)
+                ov.catch_panel_adapter = SimpleNamespace(ocr=SimpleNamespace(diagnostic="OnnxOCR ready"))
+                ov.observer = SimpleNamespace(
+                    _capture=SimpleNamespace(capture_diagnostics={
+                        "os_build": 19045,
+                        "capture_tier": "gdi_printwindow",
+                        "frames_copied": 0,
+                        "capture_count": 0,
+                        "gdi_black_frame_streak": 0,
+                    })
+                )
+
+                # 1. Game attached >= 10s with 0 frames -> [CAPTURE_NO_FRAMES_10S]
+                ov._check_silent_health_faults(frame=None, target=ov._validated_target)
+                now_box[0] = 112.0
+                ov._check_silent_health_faults(frame=None, target=ov._validated_target)
+
+                # 2. Frames arrive at 1024x768, UID remains undetected >= 15s -> [UID_STUCK_15S] (ZERO UID digits!)
+                bgra = np.full((768, 1024, 4), 120, dtype=np.uint8).tobytes()
+                f1024 = CaptureFrame("hf-1", datetime.now(timezone.utc), 1024, 768, bgra, "BGRA32", 1024 * 4)
+                ov.observer._capture.capture_diagnostics["frames_copied"] = 12
+                ov._check_silent_health_faults(frame=f1024, target=ov._validated_target)
+                now_box[0] = 130.0
+                ov._check_silent_health_faults(frame=f1024, target=ov._validated_target)
+
+                # Also simulate [CAPTURE_FALLBACK_GDI] warning
+                ov._emit_silent_fault("CAPTURE_FALLBACK_GDI", "WGC fallback to gdi_printwindow (os_build=19045)")
+                fh.flush()
+
+                # Verify runtime-health.json written & strictly zero-PII
+                write_runtime_health_snapshot(
+                    data_dir,
+                    {
+                        "game_attached": True,
+                        "game_mode": "Windowed",
+                        "game_client_size": "1024x768",
+                        "game_elevated": False,
+                        "capture_backend": "gdi_printwindow",
+                        "capture_total_frames": 12,
+                        "capture_black_frames": 0,
+                        "last_fault_code": "UID_STUCK_15S",
+                        "ocr_status": "ready",
+                        "uid_detected": False,
+                    },
+                )
+
+                snap = collect_settings_diagnostics(data_dir=data_dir, game_running=True, overlay_running=True)
+                header = format_diagnostics_text(snap)
+                self.assertIn("Build ", header)
+                self.assertIn("backend=gdi_printwindow", header)
+                self.assertIn("client_size=1024x768", header)
+                self.assertIn("ocr=ready", header)
+                self.assertIn("uid_detected=False", header)
+                self.assertIn("last_fault=UID_STUCK_15S", header)
+
+                err_text, err_count = collect_error_log_entries(data_dir)
+                self.assertGreaterEqual(err_count, 3)
+                self.assertIn("[CAPTURE_NO_FRAMES_10S]", err_text)
+                self.assertIn("[UID_STUCK_15S]", err_text)
+                self.assertIn("1024x768", err_text)
+                self.assertIn("[CAPTURE_FALLBACK_GDI]", err_text)
+
+                prev = build_redacted_diagnostic_preview(
+                    category="recognition",
+                    user_summary="UID not detected on Win10",
+                    user_details="Windowed 1024x768",
+                    data_dir=data_dir,
+                )
+                self.assertIn("gdi_printwindow", prev.body_markdown)
+                self.assertIn("[CAPTURE_NO_FRAMES_10S]", prev.body_markdown)
+                self.assertIn("[UID_STUCK_15S]", prev.body_markdown)
+                self.assertNotIn("C:\\Users\\", prev.body_markdown)
+            finally:
+                pkg_logger.removeHandler(fh)
+                pkg_logger.setLevel(prev_level)
+                fh.close()
 
 
 if __name__ == "__main__":

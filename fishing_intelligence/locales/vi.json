@@ -38,7 +38,7 @@
       "origin": "app_ui"
     },
     "read_only_badge": {
-      "value": "Chỉ đọc · An toàn",
+      "value": "An toàn · Không can thiệp game",
       "origin": "app_ui"
     },
     "edition_latin_langs": {
@@ -582,7 +582,7 @@
       "origin": "app_ui"
     },
     "err_read_only": {
-      "value": "Kho hồ sơ đang mở ở chế độ chỉ đọc.",
+      "value": "Kho hồ sơ đang bị khóa ghi tạm thời.",
       "origin": "app_ui"
     },
     "err_invalid_label": {
@@ -914,7 +914,7 @@
       "origin": "app_ui"
     },
     "update_readonly_error": {
-      "value": "Không thể tự cập nhật tại đây (thư mục chỉ đọc hoặc đang chạy từ mã nguồn).",
+      "value": "Không thể tự cập nhật tại đây (thư mục bị khóa ghi hoặc đang chạy từ mã nguồn).",
       "origin": "app_ui"
     },
     "saved_live": {
@@ -1010,7 +1010,7 @@
       "origin": "app_ui"
     },
     "about_readonly_title": {
-      "value": "An toàn Chỉ đọc (100% Read-Only)",
+      "value": "An toàn tuyệt đối · Không can thiệp game",
       "origin": "app_ui"
     },
     "about_readonly_body": {
@@ -1406,11 +1406,11 @@
       "origin": "app_ui"
     },
     "section_diagnostics": {
-      "value": "Chẩn đoán hệ thống (Chỉ đọc)",
+      "value": "Chẩn đoán hệ thống",
       "origin": "app_ui"
     },
     "diagnostics_hint": {
-      "value": "Chỉ đọc, không chứa UID hay thông tin cá nhân.",
+      "value": "Thông tin an toàn, không chứa UID hay dữ liệu cá nhân.",
       "origin": "app_ui"
     },
     "diagnostics_refresh": {
@@ -1622,7 +1622,7 @@
       "origin": "app_ui"
     },
     "updates_hero_tagline": {
-      "value": "Trợ lý chỉ đọc siêu nhẹ cho Petit Planet · Mã nguồn mở",
+      "value": "Trợ lý siêu nhẹ cho Petit Planet · Mã nguồn mở",
       "origin": "app_ui"
     },
     "updates_hero_meta": {
@@ -1638,7 +1638,7 @@
       "origin": "app_ui"
     },
     "about_hero_subtitle": {
-      "value": "Tác giả: LongLeo · Trợ lý chỉ đọc miễn phí & mã nguồn mở cho Petit Planet",
+      "value": "Tác giả: LongLeo · Trợ lý siêu nhẹ, miễn phí & mã nguồn mở cho Petit Planet",
       "origin": "app_ui"
     }
   },
@@ -1698,7 +1698,7 @@
       "origin": "app_ui"
     },
     "overlay_started": {
-      "value": "Đã khởi động Overlay chỉ đọc (PID {pid}).",
+      "value": "Đã khởi động Overlay (PID {pid}).",
       "origin": "app_ui"
     },
     "overlay_already_running": {
@@ -2481,6 +2481,10 @@
     },
     "confirm_complete_body": {
       "value": "Đánh dấu đơn {code} là đã hoàn thành và chuyển sang Lịch sử?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Tạo đơn mới",
       "origin": "app_ui"
     }
   },

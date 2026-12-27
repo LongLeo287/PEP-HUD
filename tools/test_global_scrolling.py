@@ -170,13 +170,23 @@ class TestGlobalScrollingAllTabs(unittest.TestCase):
                 self.assertTrue(bool(sc.cget("scrollregion")))
 
                 # 4) Orders tab canvas scrolls smoothly & updates scrollregion dynamically on resize
+                for q_i in range(10):
+                    o_sc = app.order_manager.create_order(
+                        targets={"fish": 50 + q_i * 10, "bug": 40},
+                        customer_name=f"ScrollGuest {q_i}",
+                        start_immediately=True,
+                    )
+                    if q_i < 9:
+                        app.order_manager.pause_order(o_sc.order_id)
                 app.notebook.select(3)
+                app.select_orders_subtab("in_progress")
+                app.refresh_orders(reload_disk=False)
                 app.window.focus_force()
                 app.root.update()
                 oc = app._orders_scroll_canvas
                 self.assertGreater(app._orders_body.winfo_reqheight(), oc.winfo_height())
-                ox = app._orders_active_card.winfo_rootx() + 60
-                oy = app._orders_active_card.winfo_rooty() + 15
+                ox = oc.winfo_rootx() + 60
+                oy = oc.winfo_rooty() + 40
                 app._on_global_mousewheel(
                     SimpleNamespace(widget=app.window, delta=-120, num="??", x_root=ox, y_root=oy),
                 )

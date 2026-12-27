@@ -387,6 +387,8 @@ class OrderFormDialog:
         )
         self._error_var = tk.StringVar(value="")
 
+        self._cards: list[Any] = []
+        self._cat_checkboxes: dict[str, Any] = {}
         self._build_ui()
         self._apply_window_chrome()
         self.window.bind("<Escape>", lambda _e: self.close())
@@ -420,7 +422,7 @@ class OrderFormDialog:
                 outer,
                 text=self._t("orders.dialog_edit_preserve_hint"),
                 bg=p.window_bg,
-                fg=p.accent_gold,
+                fg=p.accent_gold if p.is_dark else p.badge_fg,
                 font=(p.font_family, 8),
                 wraplength=470,
                 justify="left",
@@ -431,6 +433,7 @@ class OrderFormDialog:
         # Card 1: Categories + All 3 + Preset Chips + Slider
         cat_card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=14, pady=12)
         cat_card.pack(fill="x", pady=(0, 10))
+        self._cards.append(cat_card)
 
         cat_hdr = tk.Frame(cat_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         cat_hdr.pack(fill="x", pady=(0, 8))
@@ -463,29 +466,28 @@ class OrderFormDialog:
             row = tk.Frame(cat_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
             row.pack(fill="x", pady=5)
 
-            chk = tk.Checkbutton(
+            chk = self._build_cozy_checkbox(
                 row,
                 variable=self._cat_enabled_vars[cat],
                 command=lambda c=cat: self._on_cat_toggle(c),
-                bg=p.card_bg,
-                activebackground=p.card_bg,
-                fg=p.fg,
-                activeforeground=p.fg,
-                selectcolor=p.input_bg,
-                bd=0,
-                highlightthickness=0,
-                takefocus=True,
-                cursor="hand2",
             )
-            chk.pack(side="left", padx=(0, 4))
+            chk.pack(side="left", padx=(0, 8))
+            self._cat_checkboxes[cat] = chk
+
+            def _toggle_row(_ev=None, c=cat):
+                var = self._cat_enabled_vars[c]
+                var.set(not var.get())
+                self._on_cat_toggle(c)
 
             if self._get_icon_photo is not None:
                 photo = self._get_icon_photo(FAUNA_CATEGORY_ICON_KEYS[cat], 20)
                 if photo is not None:
                     self._icon_refs.append(photo)
-                    tk.Label(row, image=photo, bg=p.card_bg, bd=0).pack(side="left", padx=(0, 6))
+                    icon_lbl = tk.Label(row, image=photo, bg=p.card_bg, bd=0, cursor="hand2")
+                    icon_lbl.pack(side="left", padx=(0, 6))
+                    icon_lbl.bind("<Button-1>", _toggle_row)
 
-            tk.Label(
+            name_lbl = tk.Label(
                 row,
                 text=localize_order_category(cat, self._locale),
                 bg=p.card_bg,
@@ -493,7 +495,10 @@ class OrderFormDialog:
                 font=(p.font_family, 9, "bold"),
                 width=14,
                 anchor="w",
-            ).pack(side="left")
+                cursor="hand2",
+            )
+            name_lbl.pack(side="left")
+            name_lbl.bind("<Button-1>", _toggle_row)
 
             if self._edit_order is not None and cat in self._edit_order.categories:
                 prog = self._edit_order.categories[cat]
@@ -616,7 +621,7 @@ class OrderFormDialog:
             slider_row,
             textvariable=self._slider_readout_var,
             bg=p.badge_bg,
-            fg=p.accent_gold,
+            fg=p.badge_fg,
             font=(p.font_family, 9, "bold"),
             width=5,
             padx=6,
@@ -628,6 +633,7 @@ class OrderFormDialog:
         # Card 2: Order count (create mode only) + Customer Name + Customer UID + Note
         meta_card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=14, pady=12)
         meta_card.pack(fill="x", pady=(0, 8))
+        self._cards.append(meta_card)
 
         def _add_field(
             label_text: str,
@@ -750,34 +756,17 @@ class OrderFormDialog:
             )
             self.save_btn.pack(side="right")
         else:
-            has_active = self._manager.active_order is not None
-            self.add_start_btn = self._ui["CozyCapsuleButton"](
+            self.add_queue_btn = self._ui["CozyCapsuleButton"](
                 footer,
-                text=self._t("orders.btn_add_and_start"),
-                command=lambda: self.submit(start_now=True),
+                text=self._t("orders.btn_create_order"),
+                command=lambda: self.submit(start_now=False),
                 palette=p,
                 variant="primary",
                 parent_bg=p.window_bg,
                 height=34,
                 min_width=142,
-                padx=14,
+                padx=16,
                 bold=True,
-            )
-            self.add_start_btn.pack(side="right", padx=(8, 0))
-            if has_active:
-                self.add_start_btn.configure(state="disabled")
-
-            self.add_queue_btn = self._ui["CozyCapsuleButton"](
-                footer,
-                text=self._t("orders.btn_add_to_queue"),
-                command=lambda: self.submit(start_now=False),
-                palette=p,
-                variant="secondary" if not has_active else "primary",
-                parent_bg=p.window_bg,
-                height=34,
-                min_width=126,
-                padx=14,
-                bold=has_active,
             )
             self.add_queue_btn.pack(side="right")
 
@@ -970,9 +959,127 @@ class OrderFormDialog:
             cb(action)
         return True
 
+    def _build_cozy_checkbox(self, master, *, variable, command):
+        """Render a cozy antialiased themed rounded checkbox (zero ugly white OS square)."""
+        tk = self._tk
+        p = self._palette
+        sz = 20
+        canvas = tk.Canvas(
+            master,
+            width=sz,
+            height=sz,
+            bg=p.card_bg,
+            bd=0,
+            highlightthickness=0,
+            takefocus=1,
+            cursor="hand2",
+        )
+        state = {"hovered": False, "photo": None}
+
+        def _hex_rgba(hex_str: str, alpha: int = 255) -> tuple[int, int, int, int]:
+            raw = str(hex_str or "").strip().lstrip("#")
+            if len(raw) == 6:
+                return (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16), alpha)
+            return (245, 196, 81, alpha)
+
+        def _redraw(*_args) -> None:
+            if not canvas.winfo_exists():
+                return
+            checked = bool(variable.get())
+            hovered = bool(state["hovered"])
+            fill_hex = (
+                (p.accent_gold_hover if hovered else p.accent_gold)
+                if checked
+                else (p.card_hover if hovered else p.input_bg)
+            )
+            border_hex = (
+                fill_hex
+                if checked
+                else (p.input_focus if hovered else p.input_border)
+            )
+            canvas.delete("all")
+            try:
+                from PIL import Image, ImageDraw, ImageTk
+
+                scale = 4
+                w = h = sz * scale
+                img = Image.new("RGBA", (w, h), _hex_rgba(p.card_bg, 255))
+                d = ImageDraw.Draw(img)
+                inset = 1 * scale
+                rad = 5 * scale
+                d.rounded_rectangle(
+                    (inset, inset, w - inset - 1, h - inset - 1),
+                    radius=rad,
+                    fill=_hex_rgba(fill_hex, 255),
+                    outline=_hex_rgba(border_hex, 255),
+                    width=max(2, round(1.5 * scale)),
+                )
+                if checked:
+                    chk_col = _hex_rgba(p.accent_gold_fg, 255)
+                    lw = max(3, round(2.2 * scale))
+                    d.line(
+                        [
+                            (round(0.25 * w), round(0.52 * h)),
+                            (round(0.43 * w), round(0.70 * h)),
+                            (round(0.76 * w), round(0.32 * h)),
+                        ],
+                        fill=chk_col,
+                        width=lw,
+                        joint="curve",
+                    )
+                resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
+                photo = ImageTk.PhotoImage(img.resize((sz, sz), resampling), master=canvas)
+                state["photo"] = photo
+                canvas.create_image(0, 0, anchor="nw", image=photo)
+            except Exception:
+                canvas.create_rectangle(2, 2, sz - 2, sz - 2, fill=fill_hex, outline=border_hex, width=1.5)
+                if checked:
+                    canvas.create_line(5, 10, 9, 14, 15, 6, fill=p.accent_gold_fg, width=2.2)
+
+        def _toggle(_event=None):
+            variable.set(not bool(variable.get()))
+            _redraw()
+            if callable(command):
+                command()
+            return "break"
+
+        canvas.bind("<Button-1>", _toggle)
+        canvas.bind("<space>", _toggle)
+        canvas.bind("<Return>", _toggle)
+        canvas.bind("<Enter>", lambda _e: (state.__setitem__("hovered", True), _redraw()))
+        canvas.bind("<Leave>", lambda _e: (state.__setitem__("hovered", False), _redraw()))
+        try:
+            variable.trace_add("write", _redraw)
+        except Exception:
+            pass
+        _redraw()
+        return canvas
+
+    def _ensure_cards_lifted(self, *, redraw_cards: bool = False, erase: bool = False) -> None:
+        """Guarantee RoundedCard bodies stay strictly above card background canvases on Win32."""
+        try:
+            if not self.window.winfo_exists():
+                return
+            for card in self._cards:
+                if not card.winfo_exists():
+                    continue
+                if redraw_cards and hasattr(card, "_redraw"):
+                    card._redraw(force=True, allow_pil=True)
+                bg_canvas = getattr(card, "_bg_canvas", None)
+                body = getattr(card, "body", None)
+                if bg_canvas is not None and bg_canvas.winfo_exists():
+                    self._tk.Misc.lower(bg_canvas)
+                if body is not None and body.winfo_exists():
+                    self._tk.Misc.lift(body)
+            from .manager_window import _redraw_win32_window_tree
+
+            _redraw_win32_window_tree(self.window, erase=erase)
+        except Exception:
+            pass
+
     def show(self) -> None:
         try:
-            from .manager_window import _center_geometry_over_parent, _redraw_win32_window_tree
+            from .manager_window import _center_geometry_over_parent
 
             dw, dh, px, py = _center_geometry_over_parent(
                 self.window,
@@ -983,14 +1090,19 @@ class OrderFormDialog:
                 pad_h=14,
             )
             self.window.geometry(f"{dw}x{dh}{px:+d}{py:+d}")
+            self.window.update_idletasks()
+            self._ensure_cards_lifted(redraw_cards=True, erase=False)
             self._apply_window_chrome()
             self.window.deiconify()
             self.window.update_idletasks()
             self._apply_window_chrome()
-            _redraw_win32_window_tree(self.window, erase=False)
+            self._ensure_cards_lifted(redraw_cards=True, erase=True)
+            self.window.update()
             self.window.lift()
             self.window.focus_force()
             self.window.grab_set()
+            # Guard against RoundedCard's 45ms deferred PIL resize pass ever covering body children
+            self.window.after(65, lambda: self._ensure_cards_lifted(redraw_cards=False, erase=False))
             for cat in FAUNA_CATEGORY_KEYS:
                 if self._cat_enabled_vars[cat].get() and cat in self._cat_entries:
                     self._cat_entries[cat].entry.focus_set()

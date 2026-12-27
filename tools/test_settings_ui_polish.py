@@ -30,27 +30,27 @@ from fishing_intelligence.settings_ia import (
 class TestSettingsUnifiedHudOverlayIAAndLocales(unittest.TestCase):
     def test_hud_overlay_merges_overlay_controls_and_row3_without_duplicate_nav_item(self) -> None:
         keys = [spec.key for spec in SETTINGS_SECTIONS]
-        self.assertNotIn("general", keys)
+        self.assertIn("general", keys)
         self.assertIn("hud_overlay", keys)
-        self.assertIn("farm_goal", keys)
+        self.assertNotIn("farm_goal", keys)
         self.assertNotIn("row3", keys)
         overlay_keys = [spec.key for spec in SETTINGS_SECTIONS if spec.group == "overlay"]
-        self.assertEqual(overlay_keys, ["hud_overlay", "farm_goal"])
+        self.assertEqual(overlay_keys, ["general", "hud_overlay"])
         self.assertEqual(SETTINGS_SECTION_BY_KEY["hud_overlay"].group, "overlay")
 
         corpus_vi = build_section_search_corpus(lambda k: t(k, "vi"))
-        # Consolidated Giao diện & HUD resolves OBS, Row 3, Streamer, and Theme cleanly
+        # General + HUD & Overlay resolve OBS, Row 3, Streamer, and Theme cleanly
         res_obs = filter_settings_sections("OBS", corpus_vi)
-        self.assertIn("hud_overlay", res_obs.matched_sections)
+        self.assertTrue({"general", "hud_overlay"} & set(res_obs.matched_sections))
 
         res_row3 = filter_settings_sections("Hàng 3", corpus_vi)
         self.assertIn("hud_overlay", res_row3.matched_sections)
 
         res_streamer = filter_settings_sections("Streamer", corpus_vi)
-        self.assertIn("hud_overlay", res_streamer.matched_sections)
+        self.assertTrue({"general", "hud_overlay"} & set(res_streamer.matched_sections))
 
         res_theme = filter_settings_sections("Giao diện", corpus_vi)
-        self.assertIn("hud_overlay", res_theme.matched_sections)
+        self.assertIn("general", res_theme.matched_sections)
 
     def test_all_15_locales_have_hud_overlay_keys_and_parity(self) -> None:
         clear_locale_cache()
@@ -114,19 +114,21 @@ class TestManagerWindowSettingsScrollAndRestore(unittest.TestCase):
                 self.assertEqual(app._active_settings_section, "hud_overlay")
                 app.root.update()
 
+                general_panel = app._settings_panels["general"]
                 hud_panel = app._settings_panels["hud_overlay"]
-                self.assertTrue(app._widget_is_descendant(app.opacity_scale, hud_panel))
+                self.assertTrue(app._widget_is_descendant(app.opacity_scale, general_panel))
                 self.assertFalse(hasattr(app, "exclude_capture_toggle"))
-                self.assertTrue(app._widget_is_descendant(app.streamer_mode_toggle, hud_panel))
-                self.assertTrue(app._widget_is_descendant(app.status_auto_hide_combo, hud_panel))
+                self.assertTrue(app._widget_is_descendant(app.streamer_mode_toggle, general_panel))
+                self.assertTrue(app._widget_is_descendant(app.status_auto_hide_combo, general_panel))
                 self.assertTrue(app._widget_is_descendant(app.row3_toggle, hud_panel))
                 self.assertTrue(app._widget_is_descendant(app.row3_auto_hide_combo, hud_panel))
                 self.assertEqual(set(app._gather_pills.keys()), set(STATUS_GATHER_CATEGORY_KEYS))
 
                 # 2) Auto-collapse dropdowns are comfortably wide for duration values
-                app.select_hud_subtab("general")
+                app.select_settings_section("general")
                 app.root.update()
                 self.assertGreaterEqual(app.status_auto_hide_combo.winfo_width(), 100)
+                app.select_settings_section("hud_overlay")
                 app.select_hud_subtab("status_bar")
                 app.root.update()
                 self.assertGreaterEqual(app.row3_auto_hide_combo.winfo_width(), 100)
@@ -161,12 +163,12 @@ class TestManagerWindowSettingsScrollAndRestore(unittest.TestCase):
                     app._on_settings_mousewheel(up_ev)
                     self.assertEqual(app._settings_right_canvas.yview()[0], 0.0)
 
-                # 4) Switching to farm_goal resets scroll to 0.0 with (0, 0) anchor and zero top gap
-                app.select_settings_section("farm_goal")
+                # 4) Switching to system resets scroll to 0.0 with (0, 0) anchor and zero top gap
+                app.select_settings_section("system")
                 app.root.update()
                 self.assertEqual(app._settings_right_canvas.yview()[0], 0.0)
                 self.assertEqual(app._settings_right_canvas.coords(app._settings_window_id), [0.0, 0.0])
-                self.assertEqual(app._settings_panels["farm_goal"].winfo_y(), 0)
+                self.assertEqual(app._settings_panels["system"].winfo_y(), 0)
 
                 # 5) Cleanup status label stays unmapped when empty (no hollow bottom gap), maps when non-empty
                 app.select_settings_section("cleanup")
@@ -377,8 +379,9 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
                     # 1) Toggling switches performs 0 widget destructions
                     app.hud_motion_toggle._toggle()
                     app.hud_motion_toggle._toggle()
+                    app.row2_toggle._toggle()
+                    app.row2_toggle._toggle()
                     app.row3_toggle._toggle()
-                    app.farm_rate_toggle._toggle()
                     app.streamer_mode_toggle._toggle()
                     app.streamer_mode_toggle._toggle()
 
@@ -689,7 +692,7 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
             self.assertEqual(len(r_collapsed.status_rows), 1)
             self.assertTrue(overlay._status_idle_collapsed)
 
-            # 2) Toggle BOTH Speed & Goal buttons ON in ManagerWindow -> persists & wakes Overlay immediately!
+            # 2) Toggle Row 2 ON in ManagerWindow -> persists & wakes Overlay immediately (Farm Timers dock retired)!
             mgr = PepHudManagerWindow(
                 data_dir=d,
                 enable_tray=False,
@@ -700,24 +703,22 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
                 overlay_running_fn=lambda: False,
             )
             try:
-                mgr._show_farm_rate_var.set(True)
-                mgr._show_farm_goal_btn_var.set(True)
-                mgr._on_status_extras_changed()
+                mgr._row2_enabled_var.set(True)
+                mgr._on_hud_customization_changed()
             finally:
                 mgr.exit_application(stop_running_overlay=False)
 
             reloaded_cfg = OverlaySettingsStore(status_path).load()
-            self.assertTrue(reloaded_cfg.show_farm_rate_on_status)
-            self.assertTrue(reloaded_cfg.show_farm_goal_button)
+            self.assertTrue(reloaded_cfg.row2_enabled)
+            self.assertFalse(reloaded_cfg.show_farm_rate_on_status)
+            self.assertFalse(reloaded_cfg.show_farm_goal_button)
 
             overlay._status_settings_changed(reloaded_cfg)
             self.assertFalse(overlay._status_idle_collapsed)
             r_woke = overlay._render_status_model(layout, view)
             self.assertGreaterEqual(len(r_woke.status_rows), 2)
-            overlay._sync_farm_timer_dock(layout, now=now[0])
-            self.assertTrue(overlay._farm_timer_visible)
 
-            # 3) Hide overlay (alt-tab to desktop/Manager for 120s), then return to game -> Row 2 + dock MUST be visible!
+            # 3) Hide overlay (alt-tab to desktop/Manager for 120s), then return to game -> Row 2 MUST be visible!
             overlay._hide()
             self.assertFalse(overlay._status_visible)
             self.assertFalse(overlay._farm_timer_visible)
@@ -726,8 +727,7 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
             self.assertGreaterEqual(len(r_resume.status_rows), 2)
             self.assertFalse(overlay._status_idle_collapsed)
             overlay._status_visible = True
-            overlay._sync_farm_timer_dock(layout, now=now[0])
-            self.assertTrue(overlay._farm_timer_visible)
+            self.assertFalse(overlay._farm_timer_visible)
 
     def test_concise_settings_copy_and_full_15_locale_parity(self) -> None:
         clear_locale_cache()

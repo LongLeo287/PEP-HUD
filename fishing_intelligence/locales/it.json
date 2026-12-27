@@ -1672,7 +1672,7 @@
       "origin": "app_ui"
     },
     "updates_hero_tagline": {
-      "value": "Assistente leggero in sola lettura per Petit Planet · Open source",
+      "value": "Lightweight assistant for Petit Planet · Open-Source",
       "origin": "app_ui"
     },
     "updates_hero_meta": {
@@ -1688,7 +1688,7 @@
       "origin": "app_ui"
     },
     "about_hero_subtitle": {
-      "value": "Autore: LongLeo · Assistente gratuito e open source in sola lettura per Petit Planet",
+      "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
     }
   },
@@ -2531,6 +2531,10 @@
     },
     "confirm_complete_body": {
       "value": "Mark order {code} as completed and move it to History?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Create Order",
       "origin": "app_ui"
     }
   },

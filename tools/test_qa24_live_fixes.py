@@ -400,15 +400,20 @@ class QA24LiveFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             root, app = _make_hidden_manager(Path(td))
             try:
-                # Hover & click all Orders category pills without AttributeError!
-                for pill in app._quick_cat_pills.values():
+                # Hover & click all CozyGatherPill instances without AttributeError!
+                all_pills = list(getattr(app, "_row2_fauna_pills", {}).values()) + list(
+                    getattr(app, "_gather_pills", {}).values()
+                )
+                self.assertTrue(all_pills)
+                for pill in all_pills:
                     self.assertFalse(pill._disabled)
                     pill._set_hover(True)
                     pill._set_hover(False)
                     pill._toggle()
                     pill._toggle()
-                # Quick create + start + pause + resume + reset + cancel
-                app.submit_quick_order(start_now=True)
+                # Create via OrderFormDialog + start + pause + resume + reset + cancel
+                dlg = app.open_add_order_dialog(show=False)
+                self.assertTrue(dlg.submit(start_now=True))
                 self.assertIsNotNone(app.order_manager.active_order)
                 app.order_manager.pause_active_order()
                 app.order_manager.resume_active_order()

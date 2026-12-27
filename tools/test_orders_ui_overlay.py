@@ -1045,6 +1045,9 @@ class TestManagerWindowOrdersTabSmoke(unittest.TestCase):
 
                 # Create batch of 2 orders using OrderFormDialog (All 3 + preset + batch count)
                 dlg = win.open_add_order_dialog(show=False)
+                self.assertFalse(hasattr(dlg, "add_start_btn"))
+                self.assertEqual(dlg.add_queue_btn._variant, "primary")
+                self.assertEqual(dlg.add_queue_btn.cget("text"), i18n_t("orders.btn_create_order", win.language))
                 dlg.toggle_all_three()
                 dlg.apply_quick_target(200)
                 dlg._batch_count_var.set("2")
@@ -1098,11 +1101,15 @@ class TestManagerWindowOrdersTabSmoke(unittest.TestCase):
                 self.assertTrue(win.cancel_active_order_action())
                 self.assertEqual(len(win.order_manager.cancelled_orders), 1)
 
-                # Filter pills & search
+                # Filter pills & search + cozy semantic status tags on History rows
                 win.set_orders_history_filter("completed")
-                self.assertEqual(len(win.orders_history_tree.get_children()), 1)
+                comp_iids = win.orders_history_tree.get_children()
+                self.assertEqual(len(comp_iids), 1)
+                self.assertIn("order_completed", win.orders_history_tree.item(comp_iids[0], "tags"))
                 win.set_orders_history_filter("cancelled")
-                self.assertEqual(len(win.orders_history_tree.get_children()), 1)
+                canc_iids = win.orders_history_tree.get_children()
+                self.assertEqual(len(canc_iids), 1)
+                self.assertIn("order_cancelled", win.orders_history_tree.item(canc_iids[0], "tags"))
                 win.set_orders_history_filter("all")
                 self.assertEqual(len(win.orders_history_tree.get_children()), 2)
 

@@ -1518,6 +1518,41 @@ def _set_win32_redraw(window, enabled: bool) -> bool:
         return False
 
 
+def _lift_all_rounded_cards(root_widget, *, redraw_cards: bool = False) -> None:
+    """Recursively keep every RoundedCard's body strictly above its background Canvas."""
+    if root_widget is None:
+        return
+    try:
+        if not root_widget.winfo_exists():
+            return
+    except Exception:
+        return
+    stack = [root_widget]
+    while stack:
+        w = stack.pop()
+        try:
+            if not w.winfo_exists():
+                continue
+        except Exception:
+            continue
+        bg_canvas = getattr(w, "_bg_canvas", None)
+        body = getattr(w, "body", None)
+        if bg_canvas is not None and body is not None:
+            try:
+                if redraw_cards and callable(getattr(w, "_redraw", None)):
+                    w._redraw(force=True, allow_pil=True)
+                if bg_canvas.winfo_exists():
+                    bg_canvas.lower()
+                if body.winfo_exists():
+                    body.lift()
+            except Exception:
+                pass
+        try:
+            stack.extend(w.winfo_children())
+        except Exception:
+            pass
+
+
 def _redraw_win32_window_tree(window, *, erase: bool = False, include_frame: bool = False) -> bool:
     """Force ONE clean Win32 repaint across the outer frame and all TkChild descendants.
 
@@ -2212,6 +2247,90 @@ def _render_rounded_photo(
         return None
 
 
+def _render_button_lead_icon_photo(widget, kind: str, fg_hex: str, *, size_px: int = 15):
+    """Render a crisp 4x-supersampled antialiased PIL icon for CozyCapsuleButton."""
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+    except Exception:
+        return None
+    s_hex = str(fg_hex or "").strip().lstrip("#")
+    if len(s_hex) == 6:
+        try:
+            r, g, b = int(s_hex[0:2], 16), int(s_hex[2:4], 16), int(s_hex[4:6], 16)
+        except ValueError:
+            r, g, b = (240, 246, 252)
+    else:
+        r, g, b = (240, 246, 252)
+    sz = max(12, int(size_px))
+    s = 4
+    w = h = sz * s
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    col = (r, g, b, 255)
+    clr = (0, 0, 0, 0)
+
+    def _p(nx: float, ny: float) -> tuple[float, float]:
+        return (nx * w, ny * h)
+
+    if kind == "github":
+        # Crisp GitHub Invertocat (circle badge with carved Octocat silhouette)
+        pad = 0.04
+        d.ellipse((_p(pad, pad), _p(1.0 - pad, 1.0 - pad)), fill=col)
+        # Carve classic Octocat head, ears, cheeks, shoulders, and left tentacle
+        # Head dome
+        d.ellipse((_p(0.24, 0.27), _p(0.76, 0.69)), fill=clr)
+        # Left & right cat ears
+        d.polygon([_p(0.29, 0.40), _p(0.27, 0.19), _p(0.43, 0.30)], fill=clr)
+        d.polygon([_p(0.71, 0.40), _p(0.73, 0.19), _p(0.57, 0.30)], fill=clr)
+        # Body / torso reaching bottom edge
+        d.rounded_rectangle((_p(0.36, 0.62), _p(0.64, 1.00)), radius=round(0.10 * w), fill=clr)
+        # Left curling tail/arm cutout
+        d.line(
+            [_p(0.38, 0.78), _p(0.29, 0.78), _p(0.24, 0.72), _p(0.19, 0.69)],
+            fill=clr,
+            width=max(2, round(0.075 * w)),
+            joint="curve",
+        )
+        # Subtle chin bridge so head merges naturally into shoulders
+        d.rectangle((_p(0.38, 0.60), _p(0.62, 0.72)), fill=clr)
+    elif kind == "releases":
+        # Crisp angled release tag icon with circular hole
+        poly = [
+            _p(0.14, 0.14),
+            _p(0.54, 0.14),
+            _p(0.88, 0.48),
+            _p(0.52, 0.86),
+            _p(0.14, 0.48),
+        ]
+        d.polygon(poly, fill=col)
+        d.ellipse((_p(0.26, 0.26), _p(0.41, 0.41)), fill=clr)
+        # Tag outline crispness via soft bottom-right highlight line
+        d.line([_p(0.47, 0.56), _p(0.63, 0.40)], fill=clr, width=max(2, round(0.055 * w)))
+    elif kind == "bug":
+        # Crisp beetle / bug icon (head, body, center seam, antennae, 6 legs)
+        lw = max(2, round(0.068 * w))
+        # Head
+        d.ellipse((_p(0.37, 0.17), _p(0.63, 0.37)), fill=col)
+        # Antennae
+        d.line([_p(0.44, 0.21), _p(0.33, 0.08)], fill=col, width=lw)
+        d.line([_p(0.56, 0.21), _p(0.67, 0.08)], fill=col, width=lw)
+        # Thorax + abdomen
+        d.ellipse((_p(0.28, 0.31), _p(0.72, 0.87)), fill=col)
+        # Subtle wing split line
+        d.line([_p(0.50, 0.42), _p(0.50, 0.84)], fill=clr, width=max(2, round(0.05 * w)))
+        d.line([_p(0.32, 0.41), _p(0.68, 0.41)], fill=clr, width=max(2, round(0.05 * w)))
+        # 6 crisp legs (3 left, 3 right)
+        for y_in, y_out in ((0.44, 0.36), (0.58, 0.58), (0.72, 0.82)):
+            d.line([_p(0.30, y_in), _p(0.11, y_out)], fill=col, width=lw)
+            d.line([_p(0.70, y_in), _p(0.89, y_out)], fill=col, width=lw)
+    else:
+        return None
+
+    resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
+    out = img.resize((sz, sz), resampling)
+    return ImageTk.PhotoImage(out, master=widget)
+
+
 def _draw_canvas_rounded_box(
     canvas,
     x1: float,
@@ -2473,6 +2592,7 @@ def _build_ui_primitives(tk_mod):
             self.body = tk_mod.Frame(self, bg=fill, bd=0, highlightthickness=0)
             self.body.pack(fill="both", expand=True, padx=padx, pady=pady)
             tk_mod.Misc.lower(self._bg_canvas)
+            tk_mod.Misc.lift(self.body)
             self.bind("<Configure>", self._on_resize)
             self.bind("<Destroy>", self._on_destroy)
 
@@ -2550,6 +2670,7 @@ def _build_ui_primitives(tk_mod):
                 )
             try:
                 tk_mod.Misc.lower(self._bg_canvas)
+                tk_mod.Misc.lift(self.body)
             except Exception:
                 pass
 
@@ -2594,6 +2715,8 @@ def _build_ui_primitives(tk_mod):
             self._focused = False
             self._photo = None
             self._photo_cache: dict[tuple[int, int, str, str | None, str], Any] = {}
+            self._lead_icon_photo = None
+            self._lead_icon_cache: dict[tuple[str, str, int], Any] = {}
             bg = parent_bg or palette.card_bg
             w = self._compute_width(master)
             self._last_size: tuple[int, int] = (w, height)
@@ -2628,7 +2751,7 @@ def _build_ui_primitives(tk_mod):
                 self._font_size,
                 bold=self._bold,
             )
-            icon_extra = 28 if self._lead_icon == "play" else (18 if self._lead_icon else 0)
+            icon_extra = 28 if self._lead_icon == "play" else (22 if self._lead_icon in ("github", "releases", "bug") else (18 if self._lead_icon else 0))
             dot_extra = 12 if self._badge_dot else 0
             est = tw + self._padx * 2 + icon_extra + dot_extra + 4
             return max(self._min_width, est)
@@ -2708,6 +2831,34 @@ def _build_ui_primitives(tk_mod):
                 if self._hovered:
                     return (p.danger_hover, p.danger_border, p.danger_fg)
                 return (p.danger_bg, p.danger_border, p.danger_fg)
+            if self._variant == "success":
+                if disabled:
+                    return (p.pill_bg, p.card_border, p.muted)
+                if self._hovered:
+                    return (
+                        "#284532" if p.is_dark else "#D5F1DF",
+                        p.status_green_border,
+                        p.status_green_fg,
+                    )
+                return (p.status_green_bg, p.status_green_border, p.status_green_fg)
+            if self._variant == "github":
+                if disabled:
+                    return (p.pill_bg, p.card_border, p.muted)
+                if self._pressed:
+                    return ("#1B1F23", "#484F58", "#F0F6FC")
+                if self._hovered:
+                    return ("#30363D", "#6E7681", "#FFFFFF")
+                return ("#24292F", "#484F58", "#F0F6FC")
+            if self._variant == "amber":
+                if disabled:
+                    return (p.pill_bg, p.card_border, p.muted)
+                if self._hovered:
+                    return (
+                        "#4B3A21" if p.is_dark else "#FCEAC5",
+                        p.status_amber_border,
+                        p.status_amber_fg,
+                    )
+                return (p.status_amber_bg, p.status_amber_border, p.status_amber_fg)
             # secondary / default
             if disabled:
                 return (p.input_readonly_bg, p.card_border, p.muted)
@@ -2762,6 +2913,25 @@ def _build_ui_primitives(tk_mod):
                 cx = x0 + sq
                 self.create_rectangle(cx - sq, cy - sq, cx + sq, cy + sq, fill=fg, outline="")
                 self.create_text(cx + sq + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
+            elif self._lead_icon in ("github", "releases", "bug"):
+                icon_sz = 15 if self._height >= 32 else 13
+                gap = 7.0
+                icon_key = (str(self._lead_icon), str(fg), icon_sz)
+                icon_photo = self._lead_icon_cache.get(icon_key)
+                if icon_photo is None:
+                    icon_photo = _render_button_lead_icon_photo(self, str(self._lead_icon), str(fg), size_px=icon_sz)
+                    if icon_photo is not None:
+                        if len(self._lead_icon_cache) > 8:
+                            self._lead_icon_cache.clear()
+                        self._lead_icon_cache[icon_key] = icon_photo
+                self._lead_icon_photo = icon_photo
+                if icon_photo is not None:
+                    content_w = icon_sz + gap + tw
+                    x0 = max(10.0, (w - content_w) / 2.0)
+                    self.create_image(x0 + icon_sz / 2.0, cy, anchor="center", image=icon_photo)
+                    self.create_text(x0 + icon_sz + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
+                else:
+                    self.create_text(w / 2.0, cy, text=self._text, anchor="center", fill=fg, font=font_spec)
             else:
                 tx = (w / 2.0) - (4 if self._badge_dot else 0)
                 self.create_text(tx, cy, text=self._text, anchor="center", fill=fg, font=font_spec)
@@ -5832,9 +6002,14 @@ class PepHudManagerWindow:
         except Exception:
             px, py = 200, 200
         dlg.geometry(f"{dw}x{dh}+{px}+{py}")
+        _lift_all_rounded_cards(dlg, redraw_cards=True)
         if not wait:
             return dlg
         dlg.deiconify()
+        dlg.update_idletasks()
+        _lift_all_rounded_cards(dlg, redraw_cards=True)
+        _redraw_win32_window_tree(dlg, erase=True)
+        dlg.after(65, lambda: _lift_all_rounded_cards(dlg, redraw_cards=False))
         try:
             dlg.grab_set()
             dlg.focus_force()
@@ -8514,7 +8689,7 @@ class PepHudManagerWindow:
                     text=self._t("orders.btn_pause"),
                     command=self.pause_active_order_action,
                     palette=p,
-                    variant="secondary",
+                    variant="amber",
                     parent_bg=p.card_bg,
                     height=30,
                     min_width=90,
@@ -8553,7 +8728,7 @@ class PepHudManagerWindow:
                 text=self._t("orders.btn_complete_short"),
                 command=lambda: self.complete_active_order_action(confirm=True),
                 palette=p,
-                variant="secondary",
+                variant="success",
                 parent_bg=p.card_bg,
                 height=30,
                 min_width=102,
@@ -8703,7 +8878,7 @@ class PepHudManagerWindow:
                         text=f"⏸ {self._t('orders.btn_pause')}",
                         command=lambda oid=order.order_id: self.pause_order_action(oid),
                         palette=p,
-                        variant="secondary",
+                        variant="amber",
                         parent_bg=row_bg,
                         height=26,
                         min_width=76,
@@ -8745,7 +8920,7 @@ class PepHudManagerWindow:
                     text=self._t("orders.btn_complete_short"),
                     command=lambda oid=order.order_id: self.complete_order_action(oid, confirm=True),
                     palette=p,
-                    variant="secondary",
+                    variant="success",
                     parent_bg=row_bg,
                     height=26,
                     min_width=86,
@@ -8958,7 +9133,7 @@ class PepHudManagerWindow:
                     text=f"▶ {self._t('orders.btn_start')}",
                     command=lambda oid=order.order_id: self.start_queued_order_action(oid),
                     palette=p,
-                    variant="primary" if not has_active else "secondary",
+                    variant="amber",
                     parent_bg=row_bg,
                     height=26,
                     min_width=68,
@@ -8973,7 +9148,7 @@ class PepHudManagerWindow:
                     text=self._t("orders.btn_complete_short"),
                     command=lambda oid=order.order_id: self.complete_order_action(oid, confirm=True),
                     palette=p,
-                    variant="secondary",
+                    variant="success",
                     parent_bg=row_bg,
                     height=26,
                     min_width=86,
@@ -9087,6 +9262,12 @@ class PepHudManagerWindow:
             self.orders_history_tree.delete(iid)
         for idx, row in enumerate(rows):
             zebra = "even" if idx % 2 == 0 else "odd"
+            st_key = str(row.get("status_key") or "").casefold()
+            row_tags = (
+                ("order_completed", zebra)
+                if st_key == "completed"
+                else (("order_cancelled", zebra) if st_key == "cancelled" else (zebra,))
+            )
             self.orders_history_tree.insert(
                 "",
                 "end",
@@ -9100,7 +9281,7 @@ class PepHudManagerWindow:
                     row["elapsed"],
                     row["status_label"],
                 ),
-                tags=(zebra,),
+                tags=row_tags,
             )
         return rows
 
@@ -12752,12 +12933,12 @@ class PepHudManagerWindow:
         links_row.pack(fill="x")
         self._about_link_buttons: dict[str, Any] = {}
         link_specs = (
-            ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "secondary", "left"),
-            ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary", "left"),
-            ("issues", "report_issue.button", self.open_report_issue_dialog, "secondary", "left"),
-            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary", "right"),
+            ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "github", "left", "github"),
+            ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary", "left", "releases"),
+            ("issues", "report_issue.button", self.open_report_issue_dialog, "secondary", "left", "bug"),
+            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary", "right", None),
         )
-        for key, label_key, cmd, variant, pack_side in link_specs:
+        for key, label_key, cmd, variant, pack_side, lead_icon in link_specs:
             btn = self._ui["CozyCapsuleButton"](
                 links_row,
                 text=self._t(label_key),
@@ -12766,10 +12947,11 @@ class PepHudManagerWindow:
                 variant=variant,
                 parent_bg=p.card_bg,
                 height=34,
-                min_width=88,
+                min_width=94 if lead_icon else 88,
                 padx=14,
+                lead_icon=lead_icon,
                 font_size=9,
-                bold=(variant == "primary"),
+                bold=(variant in ("primary", "github")),
             )
             btn.pack(side=pack_side, padx=(0, 8) if pack_side == "left" else (8, 0))
             self._about_link_buttons[key] = btn
@@ -12910,10 +13092,13 @@ class PepHudManagerWindow:
         self._apply_dialog_chrome_and_icons(dlg, hide_minmax=hide_minmax)
         try:
             dlg.update_idletasks()
+            _lift_all_rounded_cards(dlg, redraw_cards=True)
             dlg.deiconify()
             dlg.update_idletasks()
             self._apply_dialog_chrome_and_icons(dlg, hide_minmax=hide_minmax)
-            _redraw_win32_window_tree(dlg)
+            _lift_all_rounded_cards(dlg, redraw_cards=True)
+            _redraw_win32_window_tree(dlg, erase=True)
+            dlg.after(65, lambda: _lift_all_rounded_cards(dlg, redraw_cards=False))
             dlg.lift()
             if modal:
                 try:
@@ -14388,8 +14573,8 @@ class PepHudManagerWindow:
             getattr(self, "orders_history_tree", None),
         ):
             if tree is not None:
-                tree.tag_configure("even", background=p.tree_bg, foreground=p.fg)
-                tree.tag_configure("odd", background=p.tree_alt, foreground=p.fg)
+                tree.tag_configure("even", background=p.tree_bg, foreground="")
+                tree.tag_configure("odd", background=p.tree_alt, foreground="")
                 try:
                     if getattr(tree, "master", None) is not None:
                         tree.master.configure(bg=p.tree_bg)
@@ -14398,6 +14583,15 @@ class PepHudManagerWindow:
         if hasattr(self, "items_tree"):
             self.items_tree.tag_configure("tier_gold", foreground=p.tier_gold_fg)
             self.items_tree.tag_configure("tier_purple", foreground=p.tier_purple_fg)
+        if hasattr(self, "orders_history_tree"):
+            self.orders_history_tree.tag_configure(
+                "order_completed",
+                foreground="#7BD88F" if p.is_dark else "#1F7A3E",
+            )
+            self.orders_history_tree.tag_configure(
+                "order_cancelled",
+                foreground="#E58B84" if p.is_dark else "#B6423A",
+            )
 
         # Re-theme top-level chrome & custom widgets
         if hasattr(self, "_header_bar"):
@@ -16623,9 +16817,12 @@ class PepHudManagerWindow:
         return text
 
     def copy_error_log(self) -> str:
-        """Copy the 100%-redacted error log text to the clipboard."""
+        """Copy the 100%-redacted Health Snapshot Header + error log text to the clipboard."""
         text = self.refresh_error_log()
-        payload = text if text else self._t("settings.error_log_empty")
+        snap = self.refresh_diagnostics()
+        header = format_diagnostics_text(snap)
+        body = text if text else self._t("settings.error_log_empty")
+        payload = f"{header}\n\n=== Recent Error Logs ===\n{body}"
         try:
             self.window.clipboard_clear()
             self.window.clipboard_append(payload)
@@ -17382,21 +17579,88 @@ class PepHudManagerWindow:
         ).pack(anchor="w", pady=(6, 12))
 
         remember_var = tk.BooleanVar(value=False)
-        remember = tk.Checkbutton(
-            outer,
-            text=self._t("settings.close_confirm_remember"),
-            variable=remember_var,
+        rem_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        rem_row.pack(anchor="w", pady=(0, 14))
+        rem_sz = 18
+        rem_chk = tk.Canvas(
+            rem_row,
+            width=rem_sz,
+            height=rem_sz,
             bg=p.window_bg,
-            fg=p.fg_secondary,
-            activebackground=p.window_bg,
-            activeforeground=p.fg,
-            selectcolor=p.card_bg,
-            font=(p.font_family, 9),
-            anchor="w",
             bd=0,
             highlightthickness=0,
+            takefocus=1,
+            cursor="hand2",
         )
-        remember.pack(anchor="w", pady=(0, 14))
+        rem_chk.pack(side="left", padx=(0, 8))
+        rem_state: dict[str, Any] = {"hovered": False, "photo": None}
+
+        def _rem_rgba(hx: str) -> tuple[int, int, int, int]:
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 6:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), 255)
+            return (245, 196, 81, 255)
+
+        def _redraw_rem(*_args) -> None:
+            if not rem_chk.winfo_exists():
+                return
+            checked = bool(remember_var.get())
+            hov = bool(rem_state["hovered"])
+            fill_hx = (p.accent_gold_hover if hov else p.accent_gold) if checked else (p.card_hover if hov else p.input_bg)
+            bdr_hx = fill_hx if checked else (p.input_focus if hov else p.input_border)
+            rem_chk.delete("all")
+            try:
+                from PIL import Image, ImageDraw, ImageTk
+
+                sc = 4
+                w = h = rem_sz * sc
+                im = Image.new("RGBA", (w, h), _rem_rgba(p.window_bg))
+                dr = ImageDraw.Draw(im)
+                dr.rounded_rectangle(
+                    (sc, sc, w - sc - 1, h - sc - 1),
+                    radius=4 * sc,
+                    fill=_rem_rgba(fill_hx),
+                    outline=_rem_rgba(bdr_hx),
+                    width=max(2, round(1.5 * sc)),
+                )
+                if checked:
+                    dr.line(
+                        [(round(0.24 * w), round(0.52 * h)), (round(0.43 * w), round(0.70 * h)), (round(0.76 * w), round(0.32 * h))],
+                        fill=_rem_rgba(p.accent_gold_fg),
+                        width=max(3, round(2.2 * sc)),
+                        joint="curve",
+                    )
+                resamp = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
+                ph = ImageTk.PhotoImage(im.resize((rem_sz, rem_sz), resamp), master=rem_chk)
+                rem_state["photo"] = ph
+                rem_chk.create_image(0, 0, anchor="nw", image=ph)
+            except Exception:
+                rem_chk.create_rectangle(2, 2, rem_sz - 2, rem_sz - 2, fill=fill_hx, outline=bdr_hx, width=1.5)
+                if checked:
+                    rem_chk.create_line(4, 9, 8, 13, 14, 5, fill=p.accent_gold_fg, width=2.0)
+
+        def _toggle_rem(_e=None):
+            remember_var.set(not bool(remember_var.get()))
+            _redraw_rem()
+            return "break"
+
+        rem_chk.bind("<Button-1>", _toggle_rem)
+        rem_chk.bind("<space>", _toggle_rem)
+        rem_chk.bind("<Return>", _toggle_rem)
+        rem_chk.bind("<Enter>", lambda _e: (rem_state.__setitem__("hovered", True), _redraw_rem()))
+        rem_chk.bind("<Leave>", lambda _e: (rem_state.__setitem__("hovered", False), _redraw_rem()))
+        rem_lbl = tk.Label(
+            rem_row,
+            text=self._t("settings.close_confirm_remember"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+            anchor="w",
+            cursor="hand2",
+        )
+        rem_lbl.pack(side="left")
+        rem_lbl.bind("<Button-1>", _toggle_rem)
+        _redraw_rem()
 
         footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
         footer.pack(fill="x")

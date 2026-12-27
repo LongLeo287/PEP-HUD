@@ -618,6 +618,120 @@ def _probe_sqlite_health_ro(db_path: Path, count_tables: Sequence[str] = ()) -> 
                 pass
 
 
+RUNTIME_HEALTH_FILENAME = "runtime-health.json"
+
+_RUNTIME_HEALTH_ALLOWED_KEYS = frozenset({
+    "game_attached",
+    "game_mode",
+    "game_client_size",
+    "game_elevated",
+    "capture_backend",
+    "capture_total_frames",
+    "capture_black_frames",
+    "last_fault_code",
+    "ocr_status",
+    "uid_detected",
+    "detected_game_language",
+    "updated_at_utc",
+})
+
+
+def _windows_os_version_info() -> tuple[str, int | None]:
+    """Return exact OS display label (distinguishing Win10 vs Win11) and numeric build."""
+    if sys.platform != "win32":
+        return f"{platform.system()} {platform.release()} ({platform.machine()})", None
+    build: int | None = None
+    try:
+        build = int(sys.getwindowsversion().build)
+    except Exception:
+        build = None
+    if build is not None:
+        win_name = "Windows 11" if build >= 22000 else "Windows 10"
+        return f"{win_name} Build {build} ({platform.machine()})", build
+    return f"{platform.system()} {platform.release()} ({platform.machine()})", None
+
+
+def _probe_display_and_elevation() -> tuple[float | None, int | None, bool | None]:
+    """Read-only probe of system DPI scale, monitor count, and current process elevation."""
+    if sys.platform != "win32":
+        return None, None, None
+    dpi_scale: float | None = None
+    monitor_count: int | None = None
+    elevated: bool | None = None
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        get_dpi = getattr(user32, "GetDpiForSystem", None)
+        if get_dpi is not None:
+            get_dpi.argtypes = ()
+            get_dpi.restype = wintypes.UINT
+            dpi = int(get_dpi() or 96)
+            if dpi > 0:
+                dpi_scale = round(dpi / 96.0, 2)
+        user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+        user32.GetSystemMetrics.restype = ctypes.c_int
+        mc = int(user32.GetSystemMetrics(80))  # SM_CMONITORS
+        if mc > 0:
+            monitor_count = mc
+    except Exception:
+        pass
+    try:
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        is_admin = getattr(shell32, "IsUserAnAdmin", None)
+        if is_admin is not None:
+            is_admin.argtypes = ()
+            is_admin.restype = wintypes.BOOL
+            elevated = bool(is_admin())
+    except Exception:
+        pass
+    return dpi_scale, monitor_count, elevated
+
+
+def write_runtime_health_snapshot(data_dir: Path, snapshot: Mapping[str, Any]) -> Path | None:
+    """Atomically write strictly non-PII overlay runtime health metadata to ``logs/runtime-health.json``."""
+    try:
+        logs_dir = Path(data_dir).resolve() / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        clean: dict[str, Any] = {}
+        for k in _RUNTIME_HEALTH_ALLOWED_KEYS:
+            if k not in snapshot:
+                continue
+            v = snapshot[k]
+            if k in ("game_attached", "uid_detected"):
+                clean[k] = bool(v)
+            elif k == "game_elevated":
+                clean[k] = None if v is None else bool(v)
+            elif k in ("capture_total_frames", "capture_black_frames"):
+                clean[k] = max(0, int(v or 0))
+            elif v is None:
+                clean[k] = None
+            else:
+                clean[k] = redact_log_text(str(v))[:64]
+        clean["updated_at_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        target = logs_dir / RUNTIME_HEALTH_FILENAME
+        tmp = logs_dir / f".{RUNTIME_HEALTH_FILENAME}.tmp"
+        tmp.write_text(json.dumps(clean, ensure_ascii=True, indent=2), encoding="utf-8")
+        os.replace(tmp, target)
+        return target
+    except Exception:
+        return None
+
+
+def read_runtime_health_snapshot(data_dir: Path | None) -> dict[str, Any]:
+    """Read-only load of ``logs/runtime-health.json`` (returns empty dict on missing/corrupt)."""
+    if data_dir is None:
+        return {}
+    path = Path(data_dir).resolve() / "logs" / RUNTIME_HEALTH_FILENAME
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        if not isinstance(raw, dict):
+            return {}
+        return {k: raw[k] for k in _RUNTIME_HEALTH_ALLOWED_KEYS if k in raw}
+    except Exception:
+        return {}
+
+
 @dataclass(frozen=True, slots=True)
 class SettingsDiagnosticsSnapshot:
     app_version: str
@@ -643,6 +757,19 @@ class SettingsDiagnosticsSnapshot:
     generated_at_utc: str
     pending_render_outbox_count: int = 0
     pending_uncertain_count: int = 0
+    os_build: int | None = None
+    dpi_scale: float | None = None
+    monitor_count: int | None = None
+    app_elevated: bool | None = None
+    game_mode: str = "unknown"
+    game_client_size: str | None = None
+    game_elevated: bool | None = None
+    capture_backend: str = "none"
+    capture_total_frames: int = 0
+    capture_black_frames: int = 0
+    last_fault_code: str | None = None
+    ocr_status: str = "unknown"
+    uid_detected: bool = False
 
 
 def _own_process_rss_bytes() -> int | None:
@@ -738,18 +865,24 @@ def collect_settings_diagnostics(
             err_count = 0
 
     oauth_ready = bool(resolve_github_oauth_client_id())
+    os_label, os_build = _windows_os_version_info()
+    dpi_scale, monitor_count, app_elevated = _probe_display_and_elevation()
+    rt = read_runtime_health_snapshot(base)
+    det_lang = str(detected_game_language) if detected_game_language else (
+        str(rt["detected_game_language"]) if rt.get("detected_game_language") else None
+    )
     return SettingsDiagnosticsSnapshot(
         app_version=str(app_version),
         edition=str(edition),
-        os_label=f"{platform.system()} {platform.release()} ({platform.machine()})",
+        os_label=os_label,
         python_version=platform.python_version(),
         frozen=bool(getattr(sys, "frozen", False)),
         app_language=str(app_language),
         game_language=str(game_language),
-        detected_game_language=str(detected_game_language) if detected_game_language else None,
+        detected_game_language=det_lang,
         detected_game_language_source=str(detected_game_language_source) if detected_game_language_source else None,
         theme=str(theme),
-        game_running=bool(game_running),
+        game_running=bool(game_running or rt.get("game_attached", False)),
         overlay_running=bool(overlay_running),
         oauth_client_configured=oauth_ready,
         profiles_db_status=str(prof_health["status"]),
@@ -762,29 +895,49 @@ def collect_settings_diagnostics(
         generated_at_utc=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         pending_render_outbox_count=outbox_pending,
         pending_uncertain_count=uncertain_pending,
+        os_build=os_build,
+        dpi_scale=dpi_scale,
+        monitor_count=monitor_count,
+        app_elevated=app_elevated,
+        game_mode=str(rt.get("game_mode") or "unknown"),
+        game_client_size=str(rt["game_client_size"]) if rt.get("game_client_size") else None,
+        game_elevated=rt.get("game_elevated") if isinstance(rt.get("game_elevated"), bool) else None,
+        capture_backend=str(rt.get("capture_backend") or "none"),
+        capture_total_frames=int(rt.get("capture_total_frames") or 0),
+        capture_black_frames=int(rt.get("capture_black_frames") or 0),
+        last_fault_code=str(rt["last_fault_code"]) if rt.get("last_fault_code") else None,
+        ocr_status=str(rt.get("ocr_status") or "unknown"),
+        uid_detected=bool(rt.get("uid_detected", False)),
     )
 
 
 def format_diagnostics_text(snap: SettingsDiagnosticsSnapshot) -> str:
-    """Format a strictly non-PII plain-text diagnostic summary suitable for clipboard copy."""
+    """Format a strictly non-PII Auto Health & Environment Snapshot Header for logs/export."""
     det = snap.detected_game_language or "none"
     if snap.detected_game_language and snap.detected_game_language_source:
         det = f"{snap.detected_game_language} ({snap.detected_game_language_source})"
+    frozen_lbl = "exe" if snap.frozen else "py"
+    dpi_lbl = f"{snap.dpi_scale:.2f}x" if snap.dpi_scale is not None else "unknown"
+    mon_lbl = str(snap.monitor_count) if snap.monitor_count is not None else "unknown"
+    elev_lbl = str(snap.app_elevated) if snap.app_elevated is not None else "unknown"
+    gelev_lbl = str(snap.game_elevated) if snap.game_elevated is not None else "unknown"
     lines = [
-        f"PEP HUD v{snap.app_version} ({snap.edition}) | frozen={snap.frozen}",
-        f"OS: {snap.os_label} | Python: {snap.python_version}",
-        f"Languages: app={snap.app_language}, game={snap.game_language}, detected={det} | theme={snap.theme}",
-        f"Runtime: game_running={snap.game_running}, overlay_running={snap.overlay_running}",
+        "=== PEP HUD Health & Environment Snapshot (Redacted) ===",
+        f"App: v{snap.app_version} | edition={snap.edition} | runtime={frozen_lbl} | python={snap.python_version} | theme={snap.theme}",
+        f"OS: {snap.os_label} | dpi={dpi_lbl} | monitors={mon_lbl} | app_elevated={elev_lbl}",
+        f"Game: attached={snap.game_running} | overlay={snap.overlay_running} | mode={snap.game_mode} | client_size={snap.game_client_size or 'none'} | game_elevated={gelev_lbl}",
+        f"Capture: backend={snap.capture_backend} | frames={snap.capture_total_frames} | black_frames={snap.capture_black_frames} | last_fault={snap.last_fault_code or 'none'}",
+        f"OCR & Lang: ocr={snap.ocr_status} | app_lang={snap.app_language} | game_lang={snap.game_language} | detected={det} | uid_detected={bool(snap.uid_detected)}",
         (
-            f"Databases: catalog={snap.catalog_db_status}, "
-            f"profiles={snap.profiles_db_status} ({snap.profiles_count}), "
-            f"history={snap.history_db_status} ({snap.history_sessions_count} sessions / {snap.history_events_count} events)"
+            f"DB: catalog={snap.catalog_db_status} | "
+            f"profiles={snap.profiles_db_status} ({snap.profiles_count}) | "
+            f"history={snap.history_db_status} ({snap.history_sessions_count}s / {snap.history_events_count}ev)"
         ),
         (
-            f"Queues: pending_render_outbox={snap.pending_render_outbox_count}, "
-            f"pending_uncertain={snap.pending_uncertain_count}"
+            f"Queues: pending_render_outbox={snap.pending_render_outbox_count} | "
+            f"pending_uncertain={snap.pending_uncertain_count} | "
+            f"error_log_lines={snap.error_log_lines} | oauth={snap.oauth_client_configured}"
         ),
-        f"Issue Reporter OAuth client configured: {snap.oauth_client_configured} | Recent error log lines: {snap.error_log_lines}",
         f"Generated UTC: {snap.generated_at_utc}",
     ]
     return redact_log_text("\n".join(lines))
