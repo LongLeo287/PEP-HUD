@@ -12146,10 +12146,12 @@ class PepHudManagerWindow:
         if err == "modifier_only":
             return "break"
         if err is not None or combo is None:
-            if err == "require_modifier":
-                self._hotkey_inline_errors[action] = self._t("hotkeys.err_require_modifier")
-            else:
-                self._hotkey_inline_errors[action] = self._t("hotkeys.err_unsupported_key")
+            err_key_map = {
+                "require_modifier": "hotkeys.err_require_modifier",
+                "altgr_conflict": "hotkeys.err_altgr_conflict",
+                "shift_symbol_conflict": "hotkeys.err_shift_symbol_conflict",
+            }
+            self._hotkey_inline_errors[action] = self._t(err_key_map.get(err, "hotkeys.err_unsupported_key"))
             self._cancel_hotkey_recording()
             return "break"
         self.set_hotkey_binding(action, combo)
@@ -12172,8 +12174,13 @@ class PepHudManagerWindow:
         if clean:
             parsed, err = parse_hotkey_combo(clean)
             if err is not None or parsed is None:
+                err_key_map = {
+                    "require_modifier": "hotkeys.err_require_modifier",
+                    "altgr_conflict": "hotkeys.err_altgr_conflict",
+                    "shift_symbol_conflict": "hotkeys.err_shift_symbol_conflict",
+                }
                 self._hotkey_inline_errors[action] = self._t(
-                    "hotkeys.err_require_modifier" if err == "require_modifier" else "hotkeys.err_unsupported_key"
+                    err_key_map.get(err, "hotkeys.err_unsupported_key")
                 )
                 self._sync_hotkey_ui()
                 return False

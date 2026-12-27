@@ -2985,5 +2985,7 @@
       "value": "Применён пресет HUD: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt конфликтует с клавишей AltGr на международных раскладках. Используйте Ctrl+Shift или Alt+клавиша.",
+  "hotkeys.err_shift_symbol_conflict": "Shift с символами различается в разных раскладках клавиатуры. Используйте Ctrl или Alt."
 }

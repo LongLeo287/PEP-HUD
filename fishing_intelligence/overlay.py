@@ -6846,6 +6846,12 @@ class DesktopOverlay:
         self._record_orders_file_stamp()
         ctrl = getattr(self, "_orders_controller", None)
         if result.order_completed and result.completed_snapshot is not None:
+            hist = getattr(self, "_history", None)
+            if hist is not None and hasattr(hist, "flush"):
+                try:
+                    hist.flush(checkpoint=False)
+                except Exception:
+                    pass
             if ctrl is not None:
                 ctrl.set_completed_banner(result.completed_snapshot)
             self._maybe_play_order_complete_chime(result.completed_snapshot.order_id)
@@ -6895,6 +6901,12 @@ class DesktopOverlay:
         self._record_orders_file_stamp()
         ctrl = getattr(self, "_orders_controller", None)
         if result.order_completed and result.completed_snapshot is not None:
+            hist = getattr(self, "_history", None)
+            if hist is not None and hasattr(hist, "flush"):
+                try:
+                    hist.flush(checkpoint=False)
+                except Exception:
+                    pass
             if ctrl is not None:
                 ctrl.set_completed_banner(result.completed_snapshot)
             self._maybe_play_order_complete_chime(result.completed_snapshot.order_id)
@@ -7911,7 +7923,13 @@ class DesktopOverlay:
                 _LOG.debug("expired session reconcile skipped", exc_info=True)
 
     def _sync_process(self) -> None:
-        if getattr(self, "_history", None) is None or self.target_validator is None:
+        hist = getattr(self, "_history", None)
+        if hist is not None and hasattr(hist, "flush_if_due"):
+            try:
+                hist.flush_if_due()
+            except sqlite3.Error:
+                pass
+        if hist is None or self.target_validator is None:
             return
         session = self._process_session
         if self._process is not None:
@@ -8163,7 +8181,7 @@ class DesktopOverlay:
                     # Atomic UpdateLayeredWindow updates (x, y, w, h) + pixels + alpha
                     # in one Win32 call; avoid Tk geometry()/update_idletasks() flicker.
                     self._commit_status_surface(x, y, target_opacity, upload=True)
-                else:
+                elif not per_pixel:
                     self.status_root.geometry(geometry)
                     _apply_native_window_bounds(hwnd, x, y, width, height)
         elif per_pixel and getattr(self, "_status_visible", False) and getattr(self, "_status_slide_anim", None) is None:
@@ -11795,11 +11813,25 @@ class DesktopOverlay:
         history = getattr(self, "_history", None)
         if history is not None:
             session = self._process_session
-            if session is None or not history.record(
-                session, event,
-                status_session_id=getattr(self, "_status_session_id", None),
-                uid=getattr(self, "_active_uid", None),
-            ):
+            if session is None:
+                return False
+            try:
+                recorded = bool(
+                    history.record(
+                        session, event,
+                        status_session_id=getattr(self, "_status_session_id", None),
+                        uid=getattr(self, "_active_uid", None),
+                    )
+                )
+            except sqlite3.OperationalError as exc:
+                # Two-Phase Commit OCR Gate: transient DB lock/contention must NEVER
+                # mark the event committed in ActivityLedger or slot deduplicators.
+                _LOG.warning(
+                    "transient_sqlite_contention_retryable frame=%s banner=%s err=%s",
+                    event.frame_id, event.banner_id, exc,
+                )
+                return False
+            if not recorded:
                 return False
             if self._lifetime is not None:
                 self._lifetime += 1
@@ -13824,6 +13856,8 @@ class DesktopOverlay:
                 if manual_stop:
                     history.finish(session, now_utc, now_mono, source="manual_stop")
                     _LOG.info("session_manual_stop=%s ended_at=%s", session.session_id, now_utc.isoformat())
+                elif hasattr(history, "flush"):
+                    history.flush(checkpoint=True)
             except sqlite3.ProgrammingError as exc:
                 if "closed database" in str(exc).casefold():
                     _LOG.debug("session finalization on stop skipped: history connection already closed")
@@ -13993,7 +14027,7 @@ def run_overlay(
           overlay_uid_rescan_listener() as uid_rescan_requested,
           overlay_visibility_toggle_listener() as visibility_toggle_requested,
           LocalDatabase(catalog_path, read_only=read_only_catalog) as database,
-          OverlayHistory(history_file) as history, ExitStack() as startup):
+          OverlayHistory(history_file, wal_batch_enabled=True) as history, ExitStack() as startup):
         capture = WindowsWindowCaptureProvider(
             title_contains=title, window_handle=hwnd, frame_namespace=uuid4().hex,
             foreground_only=True, frame_ring_size=24, diagnostic_ring_size=2,

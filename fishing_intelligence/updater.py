@@ -33,6 +33,7 @@ import tempfile
 import time
 from typing import Any, Callable, Mapping, Sequence
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -43,6 +44,10 @@ from .i18n import APP_VERSION, DEFAULT_EDITION, normalize_edition
 GITHUB_OWNER = "LongLeo287"
 GITHUB_REPO = "PEP-HUD"
 GITHUB_LATEST_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
+ALLOWED_DOWNLOAD_URL_PREFIXES: tuple[str, ...] = (
+    f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/",
+    "https://objects.githubusercontent.com/",
+)
 USER_AGENT = f"PEP-HUD/{APP_VERSION}"
 CHECKSUM_ASSET_NAME = "SHA256SUMS.txt"
 
@@ -74,11 +79,78 @@ class ChecksumMismatchError(UpdaterError):
 
 
 class UnsafeArchiveError(UpdaterError):
-    """Raised when a downloaded ZIP attempts path traversal (zip-slip)."""
+    """Raised when a downloaded ZIP attempts path traversal, symlink, or zip-bomb abuse."""
+
+
+class UntrustedDownloadUrlError(UpdaterError):
+    """Raised when a release or checksum download URL violates the HTTPS allowlist."""
+
+
+class DowngradeRejectedError(UpdaterError):
+    """Raised when an auto-update target version is not strictly newer than current."""
 
 
 class UpdateCancelledError(UpdaterError):
     """Raised when an in-progress update download or extraction is cancelled."""
+
+
+def validate_download_url(url: object) -> str:
+    """Enforce OWASP ASVS V15.3.2 strict HTTPS allowlist for release & checksum URLs."""
+    if not isinstance(url, str):
+        raise UntrustedDownloadUrlError(f"invalid download URL type: {url!r}")
+    clean = url.strip()
+    parsed = urlsplit(clean)
+    if parsed.scheme.lower() != "https":
+        raise UntrustedDownloadUrlError(f"refusing non-HTTPS download URL: {clean!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise UntrustedDownloadUrlError(f"refusing URL with embedded credentials: {clean!r}")
+    host = (parsed.hostname or "").lower()
+    if parsed.port not in (None, 443):
+        raise UntrustedDownloadUrlError(f"refusing non-standard HTTPS port in download URL: {clean!r}")
+    path = parsed.path or ""
+    if ".." in path.split("/") or "\\" in path:
+        raise UntrustedDownloadUrlError(f"refusing path traversal in download URL: {clean!r}")
+    expected_gh_prefix = f"/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/"
+    if host == "github.com":
+        if not path.startswith(expected_gh_prefix) or len(path) <= len(expected_gh_prefix):
+            raise UntrustedDownloadUrlError(
+                f"GitHub download URL outside allowed repository releases path: {clean!r}"
+            )
+        return clean
+    if host == "objects.githubusercontent.com":
+        if not path or path == "/":
+            raise UntrustedDownloadUrlError(f"empty path on objects.githubusercontent.com: {clean!r}")
+        return clean
+    raise UntrustedDownloadUrlError(f"untrusted download host {host!r} in URL: {clean!r}")
+
+
+def _is_allowed_download_url(url: object) -> bool:
+    try:
+        validate_download_url(url)
+        return True
+    except UntrustedDownloadUrlError:
+        return False
+
+
+def enforce_no_downgrade(
+    current_version: str,
+    candidate_version: str,
+    *,
+    allow_downgrade: bool = False,
+) -> None:
+    """Reject installing any candidate version ``<= current_version`` unless explicitly forced."""
+    if allow_downgrade:
+        return
+    try:
+        newer = is_newer_version(current_version, candidate_version)
+    except ValueError as exc:
+        raise DowngradeRejectedError(
+            f"invalid SemVer during anti-downgrade check ({current_version!r} -> {candidate_version!r}): {exc}"
+        ) from exc
+    if not newer:
+        raise DowngradeRejectedError(
+            f"refusing update downgrade or same-version reinstall: {candidate_version} <= {current_version}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,7 +300,7 @@ def match_edition_asset(assets: Sequence[Mapping[str, Any]], edition: str = DEFA
                 or lower_name.endswith("-win64-cjk-portable.zip")
             ):
                 continue
-            if lower_name.endswith(suffix) and url.startswith("https://"):
+            if lower_name.endswith(suffix) and _is_allowed_download_url(url):
                 return ReleaseAsset(name=name, download_url=url, size=int(item.get("size") or 0))
     return None
 
@@ -240,7 +312,7 @@ def find_checksum_asset(assets: Sequence[Mapping[str, Any]]) -> ReleaseAsset | N
             continue
         name = str(item.get("name") or "").strip()
         url = str(item.get("browser_download_url") or "").strip()
-        if name.casefold() == CHECKSUM_ASSET_NAME.casefold() and url.startswith("https://"):
+        if name.casefold() == CHECKSUM_ASSET_NAME.casefold() and _is_allowed_download_url(url):
             return ReleaseAsset(name=name, download_url=url, size=int(item.get("size") or 0))
     return None
 
@@ -414,21 +486,33 @@ def download_and_verify_update(
     phase_callback: Callable[[str], None] | None = None,
     cancel_event: Any | None = None,
     chunk_size: int = 65536,
+    allow_downgrade: bool = False,
 ) -> Path:
     """Stream the matched edition ZIP in 64 KB chunks to disk and fail closed unless SHA-256 matches.
 
-    Computes SHA-256 incrementally while streaming so large (100-150 MB) archives
-    never buffer in RAM and never block the Tk UI thread.
+    Enforces strict HTTPS release-host allowlist and SemVer anti-downgrade guard
+    before any network transfer. Computes SHA-256 incrementally while streaming so
+    large archives never buffer in RAM and never block the Tk UI thread.
     """
-    if not result.update_available or result.asset is None or result.checksum_asset is None:
+    if result.asset is None or result.checksum_asset is None:
         raise UpdaterError("no verified downloadable update asset available")
+    if result.latest_version is not None:
+        enforce_no_downgrade(
+            result.current_version,
+            result.latest_version,
+            allow_downgrade=allow_downgrade,
+        )
+    if not result.update_available and not allow_downgrade:
+        raise UpdaterError("no verified downloadable update asset available")
+    checksum_url = validate_download_url(result.checksum_asset.download_url)
+    url = validate_download_url(result.asset.download_url)
     _check_cancelled(cancel_event)
     dest = Path(dest_dir)
     dest.mkdir(parents=True, exist_ok=True)
     if phase_callback is not None:
         phase_callback("downloading")
     sums_raw = _http_get_bytes(
-        result.checksum_asset.download_url,
+        checksum_url,
         accept="text/plain",
         timeout=min(timeout, 30.0),
         opener=opener,
@@ -439,9 +523,6 @@ def download_and_verify_update(
         raise ChecksumMismatchError(f"SHA256SUMS.txt does not contain an entry for {result.asset.name!r}")
     _check_cancelled(cancel_event)
 
-    url = result.asset.download_url
-    if not isinstance(url, str) or not url.startswith("https://"):
-        raise UpdaterError(f"refusing non-HTTPS URL: {url!r}")
     req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/octet-stream"})
     cm = opener(req) if opener is not None else _default_opener(req, timeout)
 
@@ -550,27 +631,26 @@ def extract_zip_safely(
     progress_callback: Callable[[int, int], None] | None = None,
     cancel_event: Any | None = None,
 ) -> Path:
-    """Extract a portable release ZIP into ``staging_dir`` while rejecting path traversal."""
+    """Extract a portable release ZIP into ``staging_dir`` using hardened ``safe_extract_zip``."""
+    from .safe_archive import ArchiveCancelledError, SafeArchiveError, safe_extract_zip
+
     staging = Path(staging_dir).resolve()
     staging.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(zip_path, "r") as archive:
-        infos = archive.infolist()
-        for info in infos:
-            member_path = (staging / info.filename).resolve()
-            if member_path != staging and staging not in member_path.parents:
-                raise UnsafeArchiveError(f"archive member escapes staging directory: {info.filename!r}")
-        total = len(infos)
-        last_report = 0.0
-        if progress_callback is not None:
-            progress_callback(0, total)
-        for idx, info in enumerate(infos, start=1):
-            _check_cancelled(cancel_event)
-            archive.extract(info, staging)
-            if progress_callback is not None:
-                now = time.monotonic()
-                if idx == total or (now - last_report) >= 0.06:
-                    last_report = now
-                    progress_callback(idx, total)
+    try:
+        safe_extract_zip(
+            zip_path,
+            staging,
+            allowed_extensions=None,
+            max_files=10000,
+            max_total_bytes=1024 * 1024 * 1024,
+            max_compression_ratio=120.0,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+        )
+    except ArchiveCancelledError as exc:
+        raise UpdateCancelledError(str(exc)) from exc
+    except SafeArchiveError as exc:
+        raise UnsafeArchiveError(str(exc)) from exc
     # If the archive wraps everything in a single top-level folder (e.g. PEP-HUD-v1.0.1/),
     # unwrap that single root directory cleanly.
     entries = list(staging.iterdir())
@@ -949,12 +1029,21 @@ def stage_portable_update(
     progress_callback: Callable[[int, int], None] | None = None,
     cancel_event: Any | None = None,
     log_file: Path | None = None,
+    target_version: str | None = None,
+    current_version: str = APP_VERSION,
+    allow_downgrade: bool = False,
 ) -> tuple[Path, Path]:
-    """Verify SHA-256, extract into a clean staging folder, and prepare/optionally launch the helper.
+    """Verify SHA-256, anti-downgrade SemVer, safely extract, and prepare/launch the helper.
 
     Returns ``(staging_content_root, helper_script_path)``.
     """
     _check_cancelled(cancel_event)
+    if target_version is not None:
+        enforce_no_downgrade(
+            current_version,
+            target_version,
+            allow_downgrade=allow_downgrade,
+        )
     if not verify_file_sha256(zip_path, expected_sha256):
         raise ChecksumMismatchError(f"SHA-256 mismatch for {zip_path}")
     work_dir = Path(tempfile.mkdtemp(prefix="pep-hud-update-"))
@@ -1009,9 +1098,11 @@ def stage_portable_update(
 
 
 __all__ = [
+    "ALLOWED_DOWNLOAD_URL_PREFIXES",
     "APP_VERSION",
     "CHECKSUM_ASSET_NAME",
     "ChecksumMismatchError",
+    "DowngradeRejectedError",
     "EDITION_ASSET_SUFFIXES",
     "GITHUB_LATEST_RELEASE_URL",
     "GITHUB_OWNER",
@@ -1023,6 +1114,7 @@ __all__ = [
     "UNIFIED_ASSET_SUFFIX",
     "USER_AGENT",
     "UnsafeArchiveError",
+    "UntrustedDownloadUrlError",
     "UpdateCancelledError",
     "UpdateCheckResult",
     "UpdaterError",
@@ -1030,6 +1122,7 @@ __all__ = [
     "check_for_update",
     "compare_semver",
     "download_and_verify_update",
+    "enforce_no_downgrade",
     "extract_zip_safely",
     "find_checksum_asset",
     "is_newer_version",
@@ -1038,6 +1131,7 @@ __all__ = [
     "parse_sha256sums",
     "sha256_file",
     "stage_portable_update",
+    "validate_download_url",
     "verify_file_sha256",
     "write_update_helper_script",
 ]

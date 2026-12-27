@@ -2985,5 +2985,7 @@
       "value": "HUD 프리셋 적용됨: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt는 국제 키보드의 AltGr과 충돌합니다. Ctrl+Shift 또는 Alt+키를 사용하세요.",
+  "hotkeys.err_shift_symbol_conflict": "Shift+기호는 키보드 배열마다 다릅니다. 대신 Ctrl 또는 Alt를 사용하세요."
 }

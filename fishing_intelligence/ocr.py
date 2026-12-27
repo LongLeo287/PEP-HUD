@@ -486,11 +486,60 @@ def _ocr_crop(frame, rect):
     crop = Image.frombytes(
         "RGB", (width, height), memoryview(frame.payload)[y * stride + x * 4:], "raw", "BGRX", stride, 1
     )
+    if getattr(frame, "hdr_active", False):
+        import numpy as np
+        from .display_hdr import tonemap_roi_hdr_bgra
+
+        rgb_arr = np.asarray(crop, dtype=np.uint8)
+        mapped = tonemap_roi_hdr_bgra(
+            rgb_arr,
+            hdr_active=True,
+            sdr_white_nits=float(getattr(frame, "sdr_white_nits", 203.0)),
+        )
+        if mapped is not rgb_arr:
+            crop = Image.fromarray(mapped, mode="RGB")
     squeeze = getattr(frame, "horizontal_scale", 1.)
     if squeeze < 1:
         natural_width = round(width / max(squeeze, .25))
         crop = crop.resize((natural_width, height), Image.Resampling.LANCZOS)
     return crop
+
+
+def soft_edge_chebyshev_filter(
+    image,
+    *,
+    soft_edge: int = 24,
+    target_rgb: tuple[int, int, int] = (255, 255, 255),
+    threshold: int = 72,
+):
+    """Pure-NumPy Soft-Edge Chebyshev (L-inf) contrast filter preserving anti-aliasing.
+
+    Designed strictly as a low-confidence / high-glare banner OCR fallback for PP-OCRv5:
+    instead of harsh binary thresholding (which breaks thin diacritics and strokes),
+    pixels within Chebyshev distance ``threshold`` of ``target_rgb`` map to full ink
+    and transition smoothly across ``[threshold, threshold + soft_edge]`` onto a clean
+    high-contrast canvas.
+    """
+    from PIL import Image
+    import numpy as np
+
+    if isinstance(image, Image.Image):
+        rgb = np.asarray(image.convert("RGB"), dtype=np.int16)
+    else:
+        arr = np.asarray(image)
+        if arr.ndim != 3 or arr.shape[2] < 3:
+            raise ValueError("soft_edge_chebyshev_filter expects an RGB image or HxWx3+ array")
+        rgb = arr[:, :, :3].astype(np.int16)
+
+    t = np.asarray(target_rgb, dtype=np.int16).reshape(1, 1, 3)
+    cheb_dist = np.max(np.abs(rgb - t), axis=2).astype(np.float32)
+    edge = max(1.0, float(soft_edge))
+    low = float(max(0, int(threshold)))
+    # Smooth linear ramp: 1.0 inside [0, low], smooth ramp across [low, low + edge], 0.0 beyond.
+    alpha = np.clip((low + edge - cheb_dist) / edge, 0.0, 1.0)
+    # Render dark anti-aliased ink (20) on clean light paper (245) for PP-OCRv5 accuracy.
+    luma = np.clip(np.round(245.0 - alpha * 225.0), 0, 255).astype(np.uint8)
+    return Image.fromarray(luma, mode="L").convert("RGB")
 
 
 def _neutral_glyph_ink_rgb(rgb):
@@ -609,6 +658,10 @@ def _iter_roi_variants(frame, rect, *, actor=False, single=False, banner=False):
         return
     contrast = ImageOps.autocontrast(scaled.convert("L"), cutoff=1)
     yield "contrast", contrast
+    if banner:
+        # Pure-NumPy Soft-Edge Chebyshev fallback (soft_edge=24) triggered ONLY
+        # after native crop / clean / upscale / contrast fail on high-glare banners.
+        yield "chebyshev_soft", soft_edge_chebyshev_filter(scaled, soft_edge=24)
     # A threshold centered on the stretched gray levels also keeps white
     # lettering on a dark panel available as a separate OCR pass.
     threshold = contrast.point(lambda shade: 255 if shade >= 160 else 0)

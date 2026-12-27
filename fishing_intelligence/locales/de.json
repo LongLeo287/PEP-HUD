@@ -2985,5 +2985,7 @@
       "value": "HUD-Vorlage angewendet: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Strg+Alt kollidiert mit AltGr auf europäischen Tastaturen. Bitte Strg+Umschalt oder Alt+Taste verwenden.",
+  "hotkeys.err_shift_symbol_conflict": "Umschalt mit Satzzeichen variiert je nach Tastaturlayout. Bitte Strg oder Alt verwenden."
 }

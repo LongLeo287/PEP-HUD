@@ -2985,5 +2985,7 @@
       "value": "ใช้พรีเซ็ต HUD แล้ว: {preset}",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt ชนกับปุ่ม AltGr บนแป้นพิมพ์สากล กรุณาใช้ Ctrl+Shift หรือ Alt+ปุ่มอื่นแทน",
+  "hotkeys.err_shift_symbol_conflict": "Shift กับเครื่องหมายวรรคตอนแตกต่างกันตามผังแป้นพิมพ์ กรุณาใช้ Ctrl หรือ Alt แทน"
 }

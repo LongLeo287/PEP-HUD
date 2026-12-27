@@ -2986,5 +2986,7 @@
       "value": "Preset HUD diterapkan: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt bentrok dengan tombol AltGr pada papan ketik internasional. Gunakan Ctrl+Shift atau Alt+tombol.",
+  "hotkeys.err_shift_symbol_conflict": "Shift dengan simbol tanda baca berbeda di tiap tata letak papan ketik. Gunakan Ctrl atau Alt."
 }

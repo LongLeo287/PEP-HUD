@@ -129,7 +129,8 @@ jobs:
             'tools/test_post_harvest_p1_fixes.py',
             'tools/test_row3_motion.py',
             'tools/test_v104_wave2.py',
-            'tools/test_v104_wave3.py'
+            'tools/test_v104_wave3.py',
+            'tools/test_v104_wave4_hardening.py'
           )
           foreach ($testFile in $headlessTests) {
             Write-Output "=== Running $testFile ==="

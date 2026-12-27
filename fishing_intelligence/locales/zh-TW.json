@@ -2985,5 +2985,7 @@
       "value": "已套用 HUD 預設：{preset}。",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt 會與國際鍵盤的 AltGr 鍵衝突，請改用 Ctrl+Shift 或 Alt+按鍵。",
+  "hotkeys.err_shift_symbol_conflict": "Shift 加標點符號在不同鍵盤配置下不一致，請改用 Ctrl 或 Alt。"
 }

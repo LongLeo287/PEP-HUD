@@ -2985,5 +2985,7 @@
       "value": "Preset HUD applicato: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt va in conflitto con AltGr sulle tastiere internazionali. Usa Ctrl+Maiusc o Alt+tasto.",
+  "hotkeys.err_shift_symbol_conflict": "Maiusc con simboli varia in base al layout della tastiera. Usa invece Ctrl o Alt."
 }

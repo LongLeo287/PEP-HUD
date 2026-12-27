@@ -203,8 +203,25 @@ def _normalize_uid(value: str | None) -> str | None:
 class OverlayHistory:
     """Persist only accepted local evidence. The catalog stays read-only."""
 
-    def __init__(self, path: Path | str, *, read_only: bool = False):
+    DEFAULT_WAL_BATCH_INTERVAL_S = 0.5
+    DEFAULT_WAL_BATCH_MAX_EVENTS = 10
+
+    def __init__(
+        self,
+        path: Path | str,
+        *,
+        read_only: bool = False,
+        wal_batch_enabled: bool = False,
+        wal_batch_interval_s: float = DEFAULT_WAL_BATCH_INTERVAL_S,
+        wal_batch_max_events: int = DEFAULT_WAL_BATCH_MAX_EVENTS,
+    ):
         self.path = str(path)
+        self._read_only = bool(read_only)
+        self._wal_batch_enabled = bool(wal_batch_enabled and not read_only and self.path != ":memory:")
+        self._wal_batch_interval_s = max(0.05, float(wal_batch_interval_s))
+        self._wal_batch_max_events = max(1, int(wal_batch_max_events))
+        self._wal_pending_writes = 0
+        self._wal_first_pending_at: float | None = None
         if read_only:
             uri = Path(self.path).resolve().as_uri() + "?mode=ro"
             self.connection = sqlite3.connect(uri, uri=True, timeout=5)
@@ -239,6 +256,13 @@ class OverlayHistory:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(self.path, timeout=5)
         self.connection.row_factory = sqlite3.Row
+        self.connection.execute("PRAGMA busy_timeout=5000")
+        if self.path != ":memory:":
+            try:
+                self.connection.execute("PRAGMA journal_mode=WAL")
+                self.connection.execute("PRAGMA synchronous=NORMAL")
+            except sqlite3.Error:
+                pass
         tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         if tables - {"process_sessions", "accepted_events", "banner_continuity", "session_metrics",
                      "status_sessions", "status_metrics", "uid_profiles", "farm_timer_runs",
@@ -425,11 +449,55 @@ class OverlayHistory:
         self._has_last_heartbeat_at = True
         self._mutation_seq = 0
 
+    @property
+    def pending_batched_writes(self) -> int:
+        return int(self._wal_pending_writes)
+
+    def flush(self, *, checkpoint: bool = False) -> int:
+        """Synchronously commit any pending WAL write batch (0 data loss on close/backup)."""
+        flushed = int(self._wal_pending_writes)
+        if self._read_only:
+            return 0
+        try:
+            if getattr(self.connection, "in_transaction", False):
+                self.connection.commit()
+        finally:
+            self._wal_pending_writes = 0
+            self._wal_first_pending_at = None
+        if checkpoint and self.path != ":memory:":
+            try:
+                self.connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
+            except sqlite3.Error:
+                pass
+        return flushed
+
+    def flush_if_due(self, *, now: float | None = None) -> int:
+        """Commit buffered WAL writes once the batch time window or count threshold is reached."""
+        if not self._wal_batch_enabled or self._wal_pending_writes <= 0:
+            return 0
+        cur = time.monotonic() if now is None else float(now)
+        first = self._wal_first_pending_at
+        if (
+            self._wal_pending_writes >= self._wal_batch_max_events
+            or (first is not None and (cur - first) >= self._wal_batch_interval_s)
+        ):
+            return self.flush(checkpoint=False)
+        return 0
+
+    def close(self) -> None:
+        """Flush any buffered WAL writes and close the SQLite connection cleanly."""
+        if not self._read_only:
+            try:
+                self.flush(checkpoint=True)
+            except sqlite3.Error:
+                pass
+        self.connection.close()
+
     def __enter__(self):
         return self
 
     def __exit__(self, *_):
-        self.connection.close()
+        self.close()
 
     def attach(self, pid: int, created_at: datetime | None, *, observed_at: datetime,
                monotonic: float, process_token: str | None = None) -> ProcessSession:
@@ -685,6 +753,7 @@ class OverlayHistory:
 
     def preserve_session(self, session: ProcessSession, monotonic: float, *, at: datetime | None = None) -> float:
         """Seal an interrupted segment's playtime and keep the session open for same-day Bảo lưu resume."""
+        self.flush(checkpoint=False)
         duration = session.elapsed(monotonic)
         stamp = utc_text(at or utcnow())
         with self.connection:
@@ -697,6 +766,7 @@ class OverlayHistory:
                 "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
                 (duration, duration, float(monotonic), stamp, session.session_id),
             )
+        self.flush(checkpoint=True)
         return duration
 
     def preserve_session_by_id(self, session_id: str, *, at: datetime | None = None) -> None:
@@ -744,6 +814,7 @@ class OverlayHistory:
         elif duration is None and ended_at is not None:
             duration = max(float(session.accumulated_seconds), max(0.0, (ended_at - session.started_at).total_seconds()))
         ended_txt = utc_text(ended_at) if ended_at else None
+        self.flush(checkpoint=False)
         with self.connection:
             self.connection.execute(
                 "UPDATE process_sessions "
@@ -759,6 +830,7 @@ class OverlayHistory:
                     "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
                     (ended_txt, session.session_id),
                 )
+        self.flush(checkpoint=True)
 
     def finish_manual_stop_fallback(
         self,
@@ -1736,11 +1808,13 @@ class OverlayHistory:
     def close_status_session(self, status_session_id: str | None, *, ended_at: datetime) -> None:
         if not status_session_id:
             return
+        self.flush(checkpoint=False)
         with self.connection:
             self.connection.execute(
                 "UPDATE status_sessions SET ended_at=? WHERE status_session_id=? AND ended_at IS NULL",
                 (utc_text(ended_at), status_session_id),
             )
+        self.flush(checkpoint=True)
 
     def status_sessions(self, process_session_id: str | None = None) -> list[dict]:
         if process_session_id is None:
@@ -1956,6 +2030,53 @@ class OverlayHistory:
         payload = {**asdict(event), "banner_id": stored_banner_id, "stamina_spent": event.stamina_cost}
         if effective_uid is not None:
             payload["uid"] = effective_uid
+        if self._wal_batch_enabled:
+            self.connection.execute("SAVEPOINT pep_record_ev")
+            try:
+                cursor = self.connection.execute(
+                    """INSERT OR IGNORE INTO accepted_events
+                       (event_id,session_id,frame_id,banner_id,event_type,category,canonical_id,occurred_at,
+                        payload_json,status_session_id,uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (event_id, session.session_id, event.frame_id, stored_banner_id, event.event_type,
+                     event.category, event.canonical_id, utc_text(event.occurred_at),
+                     json.dumps(payload, default=lambda value: value.isoformat(), ensure_ascii=False),
+                     status_session_id, effective_uid),
+                )
+                if cursor.rowcount:
+                    self.connection.execute(
+                        """INSERT INTO banner_continuity(session_id,active_event_id,active_banners) VALUES (?, ?, ?)
+                           ON CONFLICT(session_id) DO UPDATE SET active_event_id=excluded.active_event_id,
+                           active_banners=excluded.active_banners""", (session.session_id, event_id, json.dumps(sorted(active_banners))),
+                    )
+                    if self._has_render_outbox:
+                        self.connection.execute(
+                            """INSERT OR IGNORE INTO overlay_render_outbox
+                               (event_id, session_id, status_session_id, enqueued_at, rendered_at, render_mode, render_batch_id)
+                               VALUES (?, ?, ?, ?, NULL, NULL, NULL)""",
+                            (event_id, session.session_id, status_session_id, utc_text(utcnow())),
+                        )
+                    if getattr(self, "_has_uncertain_events", False):
+                        self._resolve_adjacent_uncertain_events_locked(
+                            session.session_id,
+                            event,
+                            event_id=event_id,
+                            window_seconds=2.0,
+                            exclude_queue_id=exclude_uncertain_queue_id,
+                        )
+                    self._mutation_seq += 1
+                    self._wal_pending_writes += 1
+                    if self._wal_first_pending_at is None:
+                        self._wal_first_pending_at = time.monotonic()
+                self.connection.execute("RELEASE SAVEPOINT pep_record_ev")
+            except Exception:
+                try:
+                    self.connection.execute("ROLLBACK TO SAVEPOINT pep_record_ev")
+                    self.connection.execute("RELEASE SAVEPOINT pep_record_ev")
+                except sqlite3.Error:
+                    pass
+                raise
+            self.flush_if_due()
+            return cursor.rowcount == 1
         with self.connection:
             cursor = self.connection.execute(
                 """INSERT OR IGNORE INTO accepted_events

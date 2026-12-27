@@ -2985,5 +2985,7 @@
       "value": "Preajuste HUD aplicado: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt entra en conflicto con AltGr en teclados internacionales. Usa Ctrl+Mayús o Alt+tecla.",
+  "hotkeys.err_shift_symbol_conflict": "Mayús con símbolos cambia según la distribución del teclado. Usa Ctrl o Alt en su lugar."
 }

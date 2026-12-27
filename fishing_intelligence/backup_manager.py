@@ -397,6 +397,8 @@ def validate_backup_archive(source_zip: str | Path, *, extract_dir: Path) -> dic
     dest = Path(extract_dir).resolve()
     dest.mkdir(parents=True, exist_ok=True)
 
+    from .safe_archive import BACKUP_ALLOWED_EXTENSIONS, SafeArchiveError, safe_extract_zip
+
     extracted_sqlite: list[str] = []
     extracted_configs: list[str] = []
     manifest: dict[str, Any] | None = None
@@ -409,27 +411,27 @@ def validate_backup_archive(source_zip: str | Path, *, extract_dir: Path) -> dic
             members = zf.infolist()
             if not members:
                 raise BackupValidationError("backup archive is empty")
-            for info in members:
-                if info.is_dir():
-                    continue
-                fname = _sanitize_archive_member(info.filename)
-                if fname == BACKUP_MANIFEST_NAME:
-                    pass
-                elif fname in ALLOWED_SQLITE_NAMES or (fname.endswith(".sqlite3") and not fname.startswith(".")):
-                    extracted_sqlite.append(fname)
-                elif fname in ALLOWED_CONFIG_JSON_NAMES:
-                    extracted_configs.append(fname)
-                else:
-                    raise BackupValidationError(f"disallowed file in backup archive: {fname}")
-
-                target = (dest / fname).resolve()
-                if not target.is_relative_to(dest):
-                    raise BackupValidationError(f"archive member escapes staging dir: {fname}")
-                with zf.open(info, "r") as src_h, target.open("wb") as dst_h:
-                    shutil.copyfileobj(src_h, dst_h, length=65536)
+        extracted_rels = safe_extract_zip(
+            src,
+            dest,
+            allowed_extensions=BACKUP_ALLOWED_EXTENSIONS,
+            max_files=256,
+            max_total_bytes=512 * 1024 * 1024,
+            max_compression_ratio=120.0,
+        )
+        for rel in extracted_rels:
+            fname = _sanitize_archive_member(rel)
+            if fname == BACKUP_MANIFEST_NAME:
+                pass
+            elif fname in ALLOWED_SQLITE_NAMES or (fname.endswith(".sqlite3") and not fname.startswith(".")):
+                extracted_sqlite.append(fname)
+            elif fname in ALLOWED_CONFIG_JSON_NAMES:
+                extracted_configs.append(fname)
+            else:
+                raise BackupValidationError(f"disallowed file in backup archive: {fname}")
     except BackupValidationError:
         raise
-    except (zipfile.BadZipFile, OSError) as exc:
+    except (SafeArchiveError, zipfile.BadZipFile, OSError) as exc:
         raise BackupValidationError(f"failed to read backup archive: {exc}") from exc
 
     manifest_path = dest / BACKUP_MANIFEST_NAME

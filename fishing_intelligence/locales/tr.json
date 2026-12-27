@@ -2985,5 +2985,7 @@
       "value": "HUD ön ayarı uygulandı: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt uluslararası klavyelerde AltGr tuşuyla çakışır. Bunun yerine Ctrl+Shift veya Alt+tuş kullanın.",
+  "hotkeys.err_shift_symbol_conflict": "Shift ile noktalama işaretleri klavye düzenine göre değişir. Bunun yerine Ctrl veya Alt kullanın."
 }

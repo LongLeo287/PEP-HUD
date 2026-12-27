@@ -930,24 +930,29 @@ def _check_cancelled(cancel_event: Any | None) -> None:
 
 
 def _extract_pack_zip_safely(zip_path: Path, dest_dir: Path, *, expected_files: Sequence[Mapping[str, Any]] = ()) -> list[str]:
-    """Safely extract a verified pack ZIP into ``dest_dir``, rejecting zip-slip & forbidden files."""
+    """Safely extract a verified pack ZIP into ``dest_dir`` via hardened ``safe_extract_zip``."""
+    from .safe_archive import LANG_PACK_ALLOWED_EXTENSIONS, SafeArchiveError, safe_extract_zip
+
     dest = Path(dest_dir).resolve()
     dest.mkdir(parents=True, exist_ok=True)
-    extracted_rels: list[str] = []
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            clean_rel = _sanitize_rel_path(info.filename)
-            target = (dest / clean_rel).resolve()
-            if not target.is_relative_to(dest):
-                raise LanguagePackUnsafeArchiveError(f"archive member escapes staging directory: {info.filename!r}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(info, "r") as src_h, target.open("wb") as dst_h:
-                shutil.copyfileobj(src_h, dst_h, length=65536)
-            extracted_rels.append(clean_rel)
+    try:
+        extracted_rels = safe_extract_zip(
+            zip_path,
+            dest,
+            allowed_extensions=LANG_PACK_ALLOWED_EXTENSIONS,
+            max_files=2000,
+            max_total_bytes=512 * 1024 * 1024,
+            max_compression_ratio=120.0,
+        )
+    except SafeArchiveError as exc:
+        raise LanguagePackUnsafeArchiveError(str(exc)) from exc
 
-    # Verify declared inner file hashes if present in manifest
+    # Re-validate every extracted path against pack-specific policy & verify manifest hashes.
+    sanitized_rels: list[str] = []
+    for rel in extracted_rels:
+        clean_rel = _sanitize_rel_path(rel)
+        sanitized_rels.append(clean_rel)
+
     for fentry in expected_files:
         clean_rel = _sanitize_rel_path(str(fentry.get("path") or ""))
         expected_fsha = str(fentry.get("sha256") or "").strip().lower()
@@ -958,7 +963,7 @@ def _extract_pack_zip_safely(zip_path: Path, dest_dir: Path, *, expected_files: 
             actual_fsha = _sha256_file(target)
             if not hmac.compare_digest(actual_fsha, expected_fsha):
                 raise LanguagePackChecksumError(f"inner file SHA-256 mismatch for {clean_rel}")
-    return extracted_rels
+    return sanitized_rels
 
 
 def _is_retryable_download_error(exc: BaseException) -> bool:

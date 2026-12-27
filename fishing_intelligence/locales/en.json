@@ -2964,5 +2964,7 @@
       "value": "Applied HUD preset: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt is reserved for AltGr on international keyboards. Use Ctrl+Shift or Alt+key instead.",
+  "hotkeys.err_shift_symbol_conflict": "Shift with punctuation symbols varies across keyboard layouts. Use Ctrl or Alt instead."
 }

@@ -111,16 +111,34 @@ def _windows_build_number() -> int | None:
         return None
 
 
+def _wgc_supports_force_sdr(wgc_cls: object | None = None) -> bool:
+    """Return True iff the installed ``WindowsCapture`` constructor accepts ``force_sdr``."""
+    if wgc_cls is None:
+        try:
+            from windows_capture import WindowsCapture as _cls
+            wgc_cls = _cls
+        except Exception:
+            return False
+    try:
+        import inspect
+        return "force_sdr" in inspect.signature(wgc_cls.__init__).parameters
+    except Exception:
+        return False
+
+
 def _build_wgc_tier_candidates(
     window_handle: int,
     interval_ms: int | None,
     *,
     windows_build: int | None = None,
+    force_sdr: bool | None = None,
 ) -> tuple[tuple[str, dict[str, object], int | None], ...]:
     """Return Windows Graphics Capture constructor tiers ordered newest -> most compatible.
 
     Filters out flags unsupported by the detected Windows build so Win10 / Win11 < 24H2
-    never passes Win11-only WinRT properties to ``GraphicsCaptureSession``:
+    never passes Win11-only WinRT properties to ``GraphicsCaptureSession``. Standard WGC
+    always requests ``DXGI_FORMAT_B8G8R8A8_UNORM`` (and passes ``force_sdr=True`` whenever
+    supported by the installed ``windows_capture`` backend).
 
     1. Win11 24H2+ (Build >= 26100): cursor_capture=False, draw_border=False, minimum_update_interval
     2. Win11 21H2-23H2 (Build >= 22000): cursor_capture=False, draw_border=False
@@ -131,6 +149,8 @@ def _build_wgc_tier_candidates(
     build = _windows_build_number() if windows_build is None else windows_build
     if build is not None and build < 18362:
         return ()
+    include_force_sdr = _wgc_supports_force_sdr() if force_sdr is None else bool(force_sdr)
+    extra: dict[str, object] = {"force_sdr": True} if include_force_sdr else {}
     tiers: list[tuple[str, dict[str, object], int | None]] = []
     if interval_ms is not None and (build is None or build >= 26100):
         tiers.append((
@@ -140,24 +160,25 @@ def _build_wgc_tier_candidates(
                 "cursor_capture": False,
                 "draw_border": False,
                 "minimum_update_interval": int(interval_ms),
+                **extra,
             },
             int(interval_ms),
         ))
     if build is None or build >= 22000:
         tiers.append((
             "wgc_win11_21h2",
-            {"window_hwnd": window_handle, "cursor_capture": False, "draw_border": False},
+            {"window_hwnd": window_handle, "cursor_capture": False, "draw_border": False, **extra},
             None,
         ))
     if build is None or build >= 19041:
         tiers.append((
             "wgc_win10_2004",
-            {"window_hwnd": window_handle, "cursor_capture": False},
+            {"window_hwnd": window_handle, "cursor_capture": False, **extra},
             None,
         ))
     tiers.append((
         "wgc_win10_1903",
-        {"window_hwnd": window_handle, "cursor_capture": None},
+        {"window_hwnd": window_handle, "cursor_capture": None, **extra},
         None,
     ))
     return tuple(tiers)
@@ -782,98 +803,36 @@ def is_hwnd_owned_by(user32, foreground_hwnd: int | None, target_hwnd: int | Non
 
 @dataclass(frozen=True, slots=True)
 class HdrDisplayStatus:
-    """Read-only Windows HDR display diagnostic for a target window/monitor."""
+    """Read-only Windows HDR/DPI display diagnostic for a target window/monitor."""
 
     hdr_active: bool
     detail: str
     monitor_handle: int | None = None
     sdr_white_nits: float = 203.0
+    dpi_x: int = 96
+    dpi_y: int = 96
+    dpi_scale: float = 1.0
 
 
 def detect_windows_hdr_display(window_handle: int | None = None) -> HdrDisplayStatus:
-    """Detect whether the target monitor has Windows HDR / Advanced Color enabled (read-only).
+    """Detect whether the target monitor has Windows HDR enabled + real SDR white nits & DPI.
 
-    Uses ``QueryDisplayConfig`` + ``DisplayConfigGetDeviceInfo`` without
-    altering any OS display settings.  Fails safe to ``hdr_active=False`` on
-    non-Windows or when the display API is unavailable.
+    Delegates cleanly to :func:`fishing_intelligence.display_hdr.query_display_hdr_dpi`
+    (Win32 CCD type 1/9/11 + ``Shcore.GetDpiForMonitor``). Always fails safe to
+    ``hdr_active=False`` without raising.
     """
-    if sys.platform != "win32":
-        return HdrDisplayStatus(False, "non-windows")
-    try:
-        user32 = _private_win32_dll("user32")
-        monitor_name: str | None = None
-        hmon: int | None = None
-        if window_handle:
-            user32.MonitorFromWindow.argtypes = (wintypes.HWND, wintypes.DWORD)
-            user32.MonitorFromWindow.restype = wintypes.HANDLE
-            raw_hmon = user32.MonitorFromWindow(wintypes.HWND(int(window_handle)), 2)  # MONITOR_DEFAULTTONEAREST
-            hmon = int(raw_hmon) if raw_hmon else None
-            if hmon:
-                info = _MONITORINFOEXW()
-                info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
-                user32.GetMonitorInfoW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
-                user32.GetMonitorInfoW.restype = wintypes.BOOL
-                if user32.GetMonitorInfoW(wintypes.HANDLE(hmon), ctypes.byref(info)):
-                    monitor_name = str(info.szDevice)
+    from .display_hdr import query_display_hdr_dpi
 
-        user32.GetDisplayConfigBufferSizes.argtypes = (
-            wintypes.UINT, ctypes.POINTER(wintypes.UINT), ctypes.POINTER(wintypes.UINT),
-        )
-        user32.GetDisplayConfigBufferSizes.restype = wintypes.LONG
-        user32.QueryDisplayConfig.argtypes = (
-            wintypes.UINT, ctypes.POINTER(wintypes.UINT), ctypes.c_void_p,
-            ctypes.POINTER(wintypes.UINT), ctypes.c_void_p, ctypes.c_void_p,
-        )
-        user32.QueryDisplayConfig.restype = wintypes.LONG
-        user32.DisplayConfigGetDeviceInfo.argtypes = (ctypes.c_void_p,)
-        user32.DisplayConfigGetDeviceInfo.restype = wintypes.LONG
-
-        num_paths = wintypes.UINT(0)
-        num_modes = wintypes.UINT(0)
-        if user32.GetDisplayConfigBufferSizes(
-            _QDC_ONLY_ACTIVE_PATHS, ctypes.byref(num_paths), ctypes.byref(num_modes)
-        ) != 0 or num_paths.value == 0:
-            return HdrDisplayStatus(False, "display-config-unavailable", hmon)
-
-        paths = (_DISPLAYCONFIG_PATH_INFO * num_paths.value)()
-        modes = (ctypes.c_byte * (num_modes.value * 64))()
-        if user32.QueryDisplayConfig(
-            _QDC_ONLY_ACTIVE_PATHS, ctypes.byref(num_paths), paths,
-            ctypes.byref(num_modes), modes, None,
-        ) != 0:
-            return HdrDisplayStatus(False, "display-config-query-failed", hmon)
-
-        any_hdr = False
-        for idx in range(num_paths.value):
-            p = paths[idx]
-            src_name = _DISPLAYCONFIG_SOURCE_DEVICE_NAME()
-            src_name.header.type = _DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME
-            src_name.header.size = ctypes.sizeof(_DISPLAYCONFIG_SOURCE_DEVICE_NAME)
-            src_name.header.adapterId = p.sourceInfo.adapterId
-            src_name.header.id = p.sourceInfo.id
-            matched_monitor = monitor_name is None
-            if user32.DisplayConfigGetDeviceInfo(ctypes.byref(src_name)) == 0 and monitor_name:
-                matched_monitor = (str(src_name.viewGdiDeviceName).casefold() == monitor_name.casefold())
-            if not matched_monitor:
-                continue
-            color_info = _DISPLAYCONFIG_ADVANCED_COLOR_INFO()
-            color_info.header.type = _DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO
-            color_info.header.size = ctypes.sizeof(_DISPLAYCONFIG_ADVANCED_COLOR_INFO)
-            color_info.header.adapterId = p.targetInfo.adapterId
-            color_info.header.id = p.targetInfo.id
-            if user32.DisplayConfigGetDeviceInfo(ctypes.byref(color_info)) == 0:
-                # Bit 1 (0x02) = advancedColorEnabled (HDR active on this monitor)
-                enabled = bool(color_info.value & 0x02)
-                if enabled:
-                    any_hdr = True
-                    return HdrDisplayStatus(
-                        True,
-                        f"hdr-enabled monitor={monitor_name or 'active'} bpc={color_info.bitsPerColorChannel}",
-                        hmon,
-                    )
-        return HdrDisplayStatus(any_hdr, f"sdr monitor={monitor_name or 'active'}", hmon)
-    except Exception as exc:
-        return HdrDisplayStatus(False, f"hdr-probe-skipped:{type(exc).__name__}")
+    info = query_display_hdr_dpi(window_handle)
+    return HdrDisplayStatus(
+        hdr_active=info.hdr_active,
+        detail=info.detail,
+        monitor_handle=info.monitor_handle,
+        sdr_white_nits=info.sdr_white_nits,
+        dpi_x=info.dpi_x,
+        dpi_y=info.dpi_y,
+        dpi_scale=info.dpi_scale,
+    )
 
 
 def detect_hdr_luminance_clipping(frame_or_pixels, *, clip_threshold: int = 250, ratio_threshold: float = 0.35) -> tuple[bool, float]:
@@ -1015,16 +974,37 @@ class _GraphicsWindowCaptureBackend:
         matches = exact or partial
         return matches[0] if matches else None
 
+    def _is_iconic(self, hwnd) -> bool:
+        is_iconic_fn = getattr(self.user32, "IsIconic", None)
+        if is_iconic_fn is None:
+            return False
+        try:
+            return bool(is_iconic_fn(hwnd))
+        except Exception:
+            return False
+
     def _client_crop(self, hwnd, frame_width: int, frame_height: int):
+        # Double-IsIconic ABA guard: reject before AND after geometry queries so a
+        # mid-query minimize race can never return shifted/corrupted client ROIs.
+        if self._is_iconic(hwnd):
+            raise WindowCaptureError("selected window is minimized")
         client = wintypes.RECT()
         origin = wintypes.POINT()
         if not self.user32.GetClientRect(hwnd, ctypes.byref(client)) or not self.user32.ClientToScreen(hwnd, ctypes.byref(origin)):
             raise WindowCaptureError("could not query the selected window's client area")
+        if self._is_iconic(hwnd):
+            raise WindowCaptureError("selected window was minimized during client-area query (ABA guard)")
         width, height = client.right, client.bottom
         if width <= 0 or height <= 0:
             raise WindowCaptureError("selected window has an empty client area")
+
+        def _finalize_crop(cx: int, cy: int, cw: int, ch: int) -> tuple[int, int, int, int]:
+            if self._is_iconic(hwnd):
+                raise WindowCaptureError("selected window was minimized during client-area query (ABA guard)")
+            return cx, cy, cw, ch
+
         if (frame_width, frame_height) == (width, height):
-            return 0, 0, width, height
+            return _finalize_crop(0, 0, width, height)
         if frame_width < width or frame_height < height:
             raise WindowCaptureError(f"cannot map compositor frame {frame_width}x{frame_height} to client {width}x{height}")
 
@@ -1040,7 +1020,7 @@ class _GraphicsWindowCaptureBackend:
             dwm_h = outer.bottom - outer.top
             dx, dy = origin.x - outer.left, origin.y - outer.top
             if (frame_width, frame_height) == (dwm_w, dwm_h) and _valid_crop(dx, dy):
-                return dx, dy, width, height
+                return _finalize_crop(dx, dy, width, height)
             if _valid_crop(dx, dy):
                 dwm_candidate = (dx, dy, dwm_w, dwm_h)
 
@@ -1054,7 +1034,7 @@ class _GraphicsWindowCaptureBackend:
                 win_h = wrect.bottom - wrect.top
                 wx, wy = origin.x - wrect.left, origin.y - wrect.top
                 if (frame_width, frame_height) == (win_w, win_h) and _valid_crop(wx, wy):
-                    return wx, wy, width, height
+                    return _finalize_crop(wx, wy, width, height)
                 if _valid_crop(wx, wy):
                     win_candidate = (wx, wy, win_w, win_h)
 
@@ -1071,11 +1051,11 @@ class _GraphicsWindowCaptureBackend:
                 if best_candidate is None or dist < best_candidate[0]:
                     best_candidate = (dist, cx, cy)
         if best_candidate is not None:
-            return best_candidate[1], best_candidate[2], width, height
+            return _finalize_crop(best_candidate[1], best_candidate[2], width, height)
         if (frame_width - width) <= 48 and (frame_height - height) <= 96:
             side_border = max(0, (frame_width - width) // 2)
             oy = max(0, min(frame_height - height, frame_height - height - side_border))
-            return side_border, oy, width, height
+            return _finalize_crop(side_border, oy, width, height)
 
         raise WindowCaptureError(f"cannot map compositor frame {frame_width}x{frame_height} to client {width}x{height}")
 
@@ -1193,6 +1173,8 @@ class _GraphicsWindowCaptureBackend:
                 print_window.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
                 print_window.restype = wintypes.BOOL
                 if print_window(hwnd, mem_dc, _PW_CLIENTONLY | _PW_RENDERFULLCONTENT):
+                    if self._is_iconic(hwnd):
+                        raise WindowCaptureError("selected window was minimized during GDI capture (ABA guard)")
                     raw = ctypes.string_at(bits_ptr.value, expected_bytes)
                     if not _pixels_all_black(raw, width, height):
                         return width, height, raw, "gdi_printwindow"
@@ -1317,6 +1299,8 @@ class _GraphicsWindowCaptureBackend:
                     wgc_error = WgcFallbackRequired(f"{tier_name} returned an all-black frame")
                     break
                 x, y, width, height = self._client_crop(hwnd, frame_width, frame_height)
+                if self._is_iconic(hwnd):
+                    raise WindowCaptureError("selected window was minimized during capture (ABA guard)")
                 return width, height, data[y:y + height, x:x + width].tobytes()
 
         _LOG.warning(
@@ -1885,7 +1869,7 @@ class _GraphicsCaptureStream:
         self.hdr_tonemapped_frames = 0
         if self.hdr_status.hdr_active:
             _LOG.warning(
-                "Windows HDR display detected (%s); safe CPU tone-mapping armed for clipped frames.",
+                "Windows HDR display detected (%s); ROI-only Reinhard SDR LUT armed (0%% SDR overhead).",
                 self.hdr_status.detail,
             )
             self._hdr_warned = True
@@ -1945,11 +1929,17 @@ class _GraphicsCaptureStream:
         width, height = frame.width, frame.height
         pixels = frame.frame_buffer
         try:
+            if hasattr(backend, "_is_iconic") and backend._is_iconic(self.window_handle):
+                self.skipped += 1
+                return
             if self.client_pixels:
                 # Rank and gate the same client pixels that OCR receives.
                 # A window border must not move the shortcut or ribbon ROI.
                 x, y, width, height = backend._client_crop(self.window_handle, width, height)
                 pixels = pixels[y:y+height, x:x+width]
+            if hasattr(backend, "_is_iconic") and backend._is_iconic(self.window_handle):
+                self.skipped += 1
+                return
             if width <= 0 or height <= 0:
                 raise WindowCaptureError("invalid WGC frame stride")
             if width >= 64 and height >= 64 and _pixels_all_black(pixels, width, height):
@@ -1997,26 +1987,22 @@ class _GraphicsCaptureStream:
                     self._menu_idle = False
                     self._menu_idle_streak = 0
                     self._desired_interval_ms = self.ACTIVE_MIN_UPDATE_INTERVAL_MS
-                    if not hdr_tonemapped:
-                        if self.hdr_status.hdr_active:
-                            clipped, ratio = detect_hdr_luminance_clipping(pixels)
-                            if clipped:
-                                pixels = tonemap_hdr_bgra(pixels, reference_white_nits=self.hdr_status.sdr_white_nits)
-                                self.hdr_tonemapped_frames += 1
-                        elif not self._hdr_warned:
-                            clipped, ratio = detect_hdr_luminance_clipping(pixels, ratio_threshold=0.55)
-                            if clipped:
-                                self._hdr_warned = True
-                                _LOG.warning(
-                                    "High luminance clipping detected on WGC frame (ratio=%.2f); check Windows HDR settings.",
-                                    ratio,
-                                )
+                    if not hdr_tonemapped and not self.hdr_status.hdr_active and not self._hdr_warned:
+                        clipped, ratio = detect_hdr_luminance_clipping(pixels, ratio_threshold=0.55)
+                        if clipped:
+                            self._hdr_warned = True
+                            _LOG.warning(
+                                "High luminance clipping detected on WGC frame (ratio=%.2f); check Windows HDR settings.",
+                                ratio,
+                            )
                     payload = pixels.tobytes()
                     if len(payload) != width * height * 4:
                         raise WindowCaptureError("invalid WGC frame stride")
                     self.frames_copied += 1
                     hint = CaptureFrame("pending", stamp, width, height, payload, "BGRA32",
-                                        width * 4, scene_rect)
+                                        width * 4, scene_rect,
+                                        hdr_active=self.hdr_status.hdr_active,
+                                        sdr_white_nits=self.hdr_status.sdr_white_nits)
                     # Zero-OCR pixel-only dock-tier telemetry (<0.2ms) updated
                     # at live WGC cadence so Status Bar tier transitions never
                     # stall behind neural OCR work.
@@ -2034,26 +2020,22 @@ class _GraphicsCaptureStream:
                         self._stack_digest = stack_digest
                         ranking = _pending_reward_rows(hint)
             else:
-                if not hdr_tonemapped:
-                    if self.hdr_status.hdr_active:
-                        clipped, ratio = detect_hdr_luminance_clipping(pixels)
-                        if clipped:
-                            pixels = tonemap_hdr_bgra(pixels, reference_white_nits=self.hdr_status.sdr_white_nits)
-                            self.hdr_tonemapped_frames += 1
-                    elif not self._hdr_warned:
-                        clipped, ratio = detect_hdr_luminance_clipping(pixels, ratio_threshold=0.55)
-                        if clipped:
-                            self._hdr_warned = True
-                            _LOG.warning(
-                                "High luminance clipping detected on WGC frame (ratio=%.2f); check Windows HDR settings.",
-                                ratio,
-                            )
+                if not hdr_tonemapped and not self.hdr_status.hdr_active and not self._hdr_warned:
+                    clipped, ratio = detect_hdr_luminance_clipping(pixels, ratio_threshold=0.55)
+                    if clipped:
+                        self._hdr_warned = True
+                        _LOG.warning(
+                            "High luminance clipping detected on WGC frame (ratio=%.2f); check Windows HDR settings.",
+                            ratio,
+                        )
                 payload = pixels.tobytes()
                 if len(payload) != width * height * 4:
                     raise WindowCaptureError("invalid WGC frame stride")
                 self.frames_copied += 1
                 hint = CaptureFrame("pending", stamp, width, height, payload, "BGRA32",
-                                    width * 4, scene_rect)
+                                    width * 4, scene_rect,
+                                    hdr_active=self.hdr_status.hdr_active,
+                                    sdr_white_nits=self.hdr_status.sdr_white_nits)
                 self.latest_dock_tier = detect_status_dock_tier(hint, current_tier=self.latest_dock_tier)
                 self.latest_dock_monotonic = now
                 self._sample_fast_stamina(hint)
@@ -3060,6 +3042,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                     )
                     if index < len(gate_evidences) and gate_evidences[index] is not None:
                         self._last_gate_evidences[frame_id] = gate_evidences[index]
+                    stream_hdr = getattr(stream, "hdr_status", None)
                     frames.append(CaptureFrame(
                         frame_id=frame_id,
                         captured_at=captured_at,
@@ -3070,6 +3053,8 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                         stride=width * 4,
                         scene_rect=scene_rect,
                         captured_monotonic=monotonic_arrivals[index] if index < len(monotonic_arrivals) else None,
+                        hdr_active=bool(getattr(stream_hdr, "hdr_active", False)),
+                        sdr_white_nits=float(getattr(stream_hdr, "sdr_white_nits", 203.0)),
                     ))
                 self._last_captured_frames = tuple(frames)
                 self._frame_ring.extend(frames)

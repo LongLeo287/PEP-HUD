@@ -56,6 +56,9 @@ class CaptureFrame:
     # Ratio applied by a provider that packs an ultrawide image into a
     # narrower buffer. Native WGC has no squeeze, even with letterboxing.
     horizontal_scale: float = 1.0
+    # Read-only display HDR telemetry propagated to ROI-only Reinhard SDR LUT.
+    hdr_active: bool = False
+    sdr_white_nits: float = 203.0
 
     def __post_init__(self) -> None:
         if not self.frame_id.strip():

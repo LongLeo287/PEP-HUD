@@ -2935,5 +2935,7 @@
       "value": "Đã áp dụng cấu hình HUD: {preset}.",
       "origin": "app_ui"
     }
-  }
+  },
+  "hotkeys.err_altgr_conflict": "Không dùng Ctrl+Alt (trùng phím AltGr trên bàn phím quốc tế). Hãy chọn Ctrl+Shift hoặc Alt+phím.",
+  "hotkeys.err_shift_symbol_conflict": "Không dùng Shift kèm ký tự dấu câu vì dễ lệch giữa các kiểu bàn phím. Hãy dùng Ctrl hoặc Alt."
 }

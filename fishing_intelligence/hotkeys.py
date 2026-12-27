@@ -125,6 +125,22 @@ _SPECIAL_KEYS: dict[str, tuple[str, int]] = {
     **{f"numpad{d}": (f"Numpad{d}", 0x60 + d) for d in range(10)},
 }
 
+_SYMBOL_KEYS: frozenset[str] = frozenset({
+    "-", "=", "[", "]", ";", "'", ",", ".", "/", "`", "\\",
+})
+
+# Shifted punctuation/symbol keysyms emitted by Tk when pressing Shift+<symbol>
+_SHIFTED_SYMBOL_KEYSYMS: frozenset[str] = frozenset({
+    "question", "underscore", "plus", "braceleft", "braceright",
+    "colon", "quotedbl", "less", "greater", "asciitilde",
+    "exclam", "at", "numbersign", "dollar", "percent",
+    "asciicircum", "ampersand", "asterisk", "parenleft", "parenright",
+    "bar", "backslash",
+    "?", "_", "+", "{", "}", ":", '"', "<", ">", "~",
+    "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "|", "\\",
+    "-", "=", "[", "]", ";", "'", ",", ".", "/", "`",
+})
+
 # Pure modifier keysyms ignored while waiting for the non-modifier trigger key
 _PURE_MODIFIER_KEYSYMS: frozenset[str] = frozenset({
     "control_l", "control_r", "alt_l", "alt_r", "shift_l", "shift_r",
@@ -164,6 +180,8 @@ def parse_hotkey_combo(combo: object) -> tuple[ParsedHotkey | None, str | None]:
     Returns ``(ParsedHotkey, None)`` on success, ``(None, None)`` for empty/unbound,
     or ``(None, error_code)`` on validation failure:
     - ``"require_modifier"``: bare non-function key (protects game controls like WASD/E).
+    - ``"altgr_conflict"``: ``Ctrl+Alt+<key>`` conflicts with Windows ``AltGr`` on European keyboards.
+    - ``"shift_symbol_conflict"``: bare ``Shift+<symbol>`` conflicts across international keyboard layouts.
     - ``"incomplete"``: only modifiers provided, missing trigger key.
     - ``"unsupported_key"``: unrecognized or disallowed key token.
     - ``"multiple_keys"``: more than one non-modifier key in combo.
@@ -182,6 +200,7 @@ def parse_hotkey_combo(combo: object) -> tuple[ParsedHotkey | None, str | None]:
     key_name: str | None = None
     key_vk: int | None = None
     is_function_key = False
+    is_shifted_symbol = False
 
     for tok in tokens:
         low = tok.casefold()
@@ -206,11 +225,25 @@ def parse_hotkey_combo(combo: object) -> tuple[ParsedHotkey | None, str | None]:
             key_vk = ord(upper)
         elif low in _SPECIAL_KEYS:
             key_name, key_vk = _SPECIAL_KEYS[low]
+        elif low in _SHIFTED_SYMBOL_KEYSYMS:
+            key_name = tok
+            key_vk = 0
+            is_shifted_symbol = True
         else:
             return (None, "unsupported_key")
 
     if key_name is None or key_vk is None:
         return (None, "incomplete")
+
+    # International keyboard safety (TanStack/hotkeys rule):
+    # 1. Ctrl+Alt+<key> collides with Windows AltGr on European layouts (DE/FR/ES/IT/PT/TR).
+    if "Ctrl" in mod_set and "Alt" in mod_set:
+        return (None, "altgr_conflict")
+    # 2. Bare Shift+<symbol> shifts unpredictably across keyboard layouts.
+    if mod_set == {"Shift"} and (key_name in _SYMBOL_KEYS or is_shifted_symbol):
+        return (None, "shift_symbol_conflict")
+    if is_shifted_symbol:
+        return (None, "unsupported_key")
 
     # Safety rule: standalone F1-F12 is permitted; all other keys require >= 1 modifier
     if not mod_set and not is_function_key:
@@ -259,6 +292,9 @@ def format_tk_keypress_to_combo(keysym: str, state: int) -> tuple[str | None, st
         mods.append("Alt")
     if state & 0x0001:
         mods.append("Shift")
+
+    if mods == ["Shift"] and low in _SHIFTED_SYMBOL_KEYSYMS:
+        return (None, "shift_symbol_conflict")
 
     candidate = "+".join((*mods, sym))
     parsed, err = parse_hotkey_combo(candidate)
