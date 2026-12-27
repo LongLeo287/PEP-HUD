@@ -236,11 +236,9 @@ class TestOrdersLifecycleAndStrictNoCarryover(unittest.TestCase):
         self.assertEqual(active1.order_id, batch[0].order_id)
         self.assertEqual(active1.counts, {"fish": 0, "bug": 0})
 
-        # Cannot start another order while one is active.
+        # Cannot start_next_order while one is active (manual-next rule).
         with self.assertRaises(OrderStateError):
             self.manager.start_next_order()
-        with self.assertRaises(OrderStateError):
-            self.manager.start_order(batch[1].order_id)
 
         # Complete fish first (2/2), then catch 2 extra fish while bug is still 0/2.
         self.clock.advance(5)
@@ -801,6 +799,57 @@ class TestAtomicPersistenceAndRecovery(unittest.TestCase):
             self.assertEqual(done.completed_snapshot.counts["fish"], 1000)
             self.assertAlmostEqual(done.completed_snapshot.elapsed_seconds, 6600.0, places=2)
             self.assertAlmostEqual(done.completed_snapshot.duration_seconds or 0.0, 6600.0, places=2)
+
+    def test_multi_paused_switching_direct_edit_cancel_complete_and_tab_partition(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clock = _FakeClock(datetime(2026, 12, 27, 3, 0, 0, tzinfo=timezone.utc))
+            mgr = OrderManager(data_dir=td, clock=clock)
+            o_a = mgr.create_order({"fish": 100}, customer_name="OrderA", start_immediately=True)
+            clock.advance(60)
+            mgr.ingest_event(_ledger_event("mp_1", event_type="catch", category="fish", quantity=40))
+            self.assertEqual(mgr.active_order.counts["fish"], 40)
+
+            o_b = mgr.create_order({"bug": 50}, customer_name="OrderB")
+            o_c = mgr.create_order({"shore_creature": 30}, customer_name="OrderC")
+
+            # Starting B from queue auto-pauses A preserving 40/100 and 60s elapsed
+            started_b = mgr.start_order(o_b.order_id)
+            self.assertEqual(started_b.order_id, o_b.order_id)
+            self.assertEqual(mgr.active_order.order_id, o_b.order_id)
+            self.assertEqual(len(mgr.paused_orders), 1)
+            self.assertEqual(mgr.paused_orders[0].order_id, o_a.order_id)
+            self.assertEqual(mgr.paused_orders[0].counts["fish"], 40)
+            self.assertAlmostEqual(mgr.paused_orders[0].elapsed_seconds, 60.0, places=2)
+
+            clock.advance(30)
+            mgr.ingest_event(_ledger_event("mp_2", event_type="insect_catch", category="insect", quantity=12))
+            self.assertEqual(mgr.active_order.counts["bug"], 12)
+
+            # Resuming paused A auto-pauses B (preserving 12/50) and resumes A at 40/100
+            resumed_a = mgr.resume_order(o_a.order_id)
+            self.assertEqual(resumed_a.order_id, o_a.order_id)
+            self.assertEqual(mgr.active_order.counts["fish"], 40)
+            self.assertEqual(mgr.paused_orders[0].order_id, o_b.order_id)
+            self.assertEqual(mgr.paused_orders[0].counts["bug"], 12)
+
+            # Reload from orders.json preserves active + paused + queued seamlessly
+            mgr2 = OrderManager(data_dir=td, clock=clock)
+            self.assertEqual([o.order_id for o in mgr2.in_progress_orders], [o_a.order_id, o_b.order_id])
+            self.assertEqual([o.order_id for o in mgr2.queued_orders], [o_c.order_id])
+            self.assertEqual(len(mgr2.history_orders), 0)
+
+            # Direct edit and cancel on paused non-active order B by order_id
+            mgr2.edit_order(o_b.order_id, targets={"bug": 80}, customer_name="OrderB-Edited")
+            b_now = mgr2.get_order(o_b.order_id)
+            assert b_now is not None
+            self.assertEqual(b_now.targets["bug"], 80)
+            self.assertEqual(b_now.counts["bug"], 12)
+            self.assertEqual(b_now.customer_name, "OrderB-Edited")
+
+            mgr2.cancel_order(o_b.order_id)
+            self.assertEqual([o.order_id for o in mgr2.in_progress_orders], [o_a.order_id])
+            self.assertEqual([o.order_id for o in mgr2.queued_orders], [o_c.order_id])
+            self.assertEqual([o.order_id for o in mgr2.history_orders], [o_b.order_id])
 
     def test_privacy_check_zero_real_uids_or_personal_paths(self) -> None:
         from tools import privacy_audit

@@ -2220,6 +2220,22 @@
     "today_short": {
       "value": "Today: {completed} done",
       "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "In Progress ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "No orders currently in progress.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Finish",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "{count} paused order(s) in In Progress — click to resume.",
+      "origin": "app_ui"
     }
   }
 }

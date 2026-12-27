@@ -1445,7 +1445,7 @@ _SHARE_PROMPT_CANDIDATES = (
             _anchored_roi(f"share_prompt_keycap_{kx}", (kx, 1526, 42, 36), (2560, 1600), "bottom_center"),
             _anchored_roi(f"share_prompt_text_{kx}", (kx + 50, 1526, 128, 36), (2560, 1600), "bottom_center"),
         )
-        for kx in (1180, 1140, 1120, 1100, 1080, 1220)
+        for kx in (1180, 1140, 1120, 1100, 1080, 1220, 1240)
     ),
 )
 
@@ -1940,7 +1940,7 @@ class _GraphicsCaptureStream:
                     # Zero-OCR pixel-only dock-tier telemetry (<0.2ms) updated
                     # at live WGC cadence so Status Bar tier transitions never
                     # stall behind neural OCR work.
-                    self.latest_dock_tier = detect_status_dock_tier(hint)
+                    self.latest_dock_tier = detect_status_dock_tier(hint, current_tier=self.latest_dock_tier)
                     self.latest_dock_monotonic = now
                     self._sample_fast_stamina(hint)
                     # Fast downsampled pixel-diff on the left banner stack ROI:
@@ -1974,7 +1974,7 @@ class _GraphicsCaptureStream:
                 self.frames_copied += 1
                 hint = CaptureFrame("pending", stamp, width, height, payload, "BGRA32",
                                     width * 4, scene_rect)
-                self.latest_dock_tier = detect_status_dock_tier(hint)
+                self.latest_dock_tier = detect_status_dock_tier(hint, current_tier=self.latest_dock_tier)
                 self.latest_dock_monotonic = now
                 self._sample_fast_stamina(hint)
                 stack_roi = (_BANNER_STACK_DIFF_16_10 if _supports_reward_ribbon(hint) else _BANNER_STACK_DIFF_16_9).for_frame(hint)
@@ -2499,13 +2499,13 @@ class _GdiFallbackCaptureStream:
                 else:
                     self._menu_idle = False
                     self.frames_copied += 1
-                    self.latest_dock_tier = detect_status_dock_tier(hint)
+                    self.latest_dock_tier = detect_status_dock_tier(hint, current_tier=self.latest_dock_tier)
                     self.latest_dock_monotonic = now
                     self._sample_fast_stamina(hint)
             else:
                 self.frames_copied += 1
                 hint = CaptureFrame("pending", stamp, width, height, raw, "BGRA32", width * 4, scene_rect)
-                self.latest_dock_tier = detect_status_dock_tier(hint)
+                self.latest_dock_tier = detect_status_dock_tier(hint, current_tier=self.latest_dock_tier)
                 self.latest_dock_monotonic = now
                 self._sample_fast_stamina(hint)
 
@@ -3253,23 +3253,28 @@ class GameplaySurfaceGate:
 
     @staticmethod
     def _precision_farming_landmarks(frame: CaptureFrame) -> bool:
-        """Persistent Precision Farming landmarks that survive watering animations.
+        """Persistent Precision Farming landmarks that survive watering and tool switches.
 
         Never requires ``Tab`` or ``E``, which disappear while watering/using
         farming tools. Requires the top-left title + left tool rail + bottom
-        hotbar + top-right ``Esc`` plus at least one persistent farming badge
-        (``Năng Lực Trồng Trọt``, ``T`` keycap in normal or shifted position,
-        ``Cuộn để đổi``, or optional ``Tab``/``E``).
+        hotbar (7-slot or 4-slot watering toolbar) plus persistent farming
+        badges (top-right ``Esc`` or ``Năng Lực Trồng Trọt`` combined with
+        ``T`` / ``Cuộn để đổi`` / ``Tab`` / ``E``), tolerant of cool blue
+        sky/snow backgrounds behind translucent dark keycaps.
         """
-        if not (FarmHudAdapter.is_surface_present(frame) and _button_caption(frame, _FARM_ESC_KEY)):
+        if not FarmHudAdapter.is_surface_present(frame):
             return False
-        return (
-            _button_caption(frame, _FARM_NANG_LUC)
-            or any(_button_caption(frame, key) for key in _FARM_T_KEYS)
-            or _button_caption(frame, _FARM_SCROLL_HINT)
-            or _button_caption(frame, _FARM_TAB_KEY)
-            or _button_caption(frame, _FARM_EDIT_KEY)
+        has_farm_esc = _farm_keycap_present(frame, _FARM_ESC_KEY)
+        has_nang_luc = _farm_badge_present(frame, _FARM_NANG_LUC)
+        has_secondary = (
+            any(_farm_keycap_present(frame, key) for key in _FARM_T_KEYS)
+            or _farm_keycap_present(frame, _FARM_SCROLL_HINT)
+            or _farm_keycap_present(frame, _FARM_TAB_KEY)
+            or _farm_keycap_present(frame, _FARM_EDIT_KEY)
         )
+        if has_farm_esc:
+            return has_nang_luc or has_secondary
+        return has_nang_luc and has_secondary
 
     @staticmethod
     def _ratios(frame: CaptureFrame, rect: tuple[int, int, int, int]) -> tuple[float, float]:
@@ -3370,13 +3375,45 @@ class GameplaySurfaceGate:
         return evidence.active
 
 
+def _farm_keycap_present(frame: CaptureFrame, roi: RegionOfInterest) -> bool:
+    """Detect a dark Precision Farming keycap even over cool blue sky, snow, or water."""
+    if _button_caption(frame, roi):
+        return True
+    try:
+        b, g, r = _bgr(frame, roi.for_frame(frame)).transpose(2, 0, 1)
+    except ValueError:
+        return False
+    dark = (r < 126) & (g < 126) & (b < 134)
+    bright = (r >= 195) & (g >= 195) & (b >= 180)
+    return bool(dark.mean() >= 0.44 and 0.020 <= bright.mean() <= 0.36)
+
+
+def _farm_badge_present(frame: CaptureFrame, roi: RegionOfInterest) -> bool:
+    """Detect the top-right ``Năng Lực Trồng Trọt`` badge even over bright sky or snow."""
+    if _button_caption(frame, roi):
+        return True
+    try:
+        b, g, r = _bgr(frame, roi.for_frame(frame)).transpose(2, 0, 1)
+    except ValueError:
+        return False
+    dark = (r < 130) & (g < 130) & (b < 136)
+    bright = (r >= 195) & (g >= 195) & (b >= 180)
+    return bool(dark.mean() >= 0.32 and 0.020 <= bright.mean() <= 0.38)
+
+
+def _share_keycap_present(frame: CaptureFrame, roi: RegionOfInterest) -> bool:
+    """Detect a dark bottom-center ``[T]`` keycap even over cool blue snow or water."""
+    return _farm_keycap_present(frame, roi)
+
+
 def share_prompt_present(frame: CaptureFrame) -> bool:
     """Pixel-only check for centered bottom-edge ``[T] Chia Sẻ`` / ``[T] Thoát Chia Sẻ`` prompts.
 
     Requires the normal top-left Esc + main shortcuts, a centered dark keycap
-    capsule across the bottom prompt band (``x ~ 42%..48%``), and crisp white
-    stroke transitions immediately to its right so open brick/snow/grass ground
-    never triggers a false lift.
+    capsule across the bottom prompt band (``x ~ 42%..49%``), and crisp white
+    stroke transitions immediately to its right (including dark-outlined white
+    glyphs over bright snow) so open brick/snow/grass ground or solid white
+    blocks never false-lift.
     """
     if (frame.payload is None or frame.pixel_format != "BGRA32"
             or frame.width < 320 or frame.height < 180):
@@ -3385,7 +3422,7 @@ def share_prompt_present(frame: CaptureFrame) -> bool:
         return False
     import numpy as np
     for keycap_roi, text_roi in _SHARE_PROMPT_CANDIDATES:
-        if not _button_caption(frame, keycap_roi):
+        if not _share_keycap_present(frame, keycap_roi):
             continue
         try:
             rect = text_roi.for_frame(frame)
@@ -3396,82 +3433,142 @@ def share_prompt_present(frame: CaptureFrame) -> bool:
         high = np.maximum(np.maximum(b, g), r)
         white = (low >= 195) & ((high.astype(np.int16) - low.astype(np.int16)) <= 48)
         white_ratio = float(white.mean())
-        if not (0.04 <= white_ratio <= 0.42):
-            continue
         gap = max(1, round(rect[2] / 45))
         if gap >= rect[2]:
             continue
-        transitions = (white[:, :-gap] ^ white[:, gap:]).sum(axis=1)
-        if np.count_nonzero(transitions >= 6) >= max(3, round(rect[3] * 0.20)):
-            return True
+        if 0.04 <= white_ratio <= 0.42:
+            transitions = (white[:, :-gap] ^ white[:, gap:]).sum(axis=1)
+            if np.count_nonzero(transitions >= 6) >= max(3, round(rect[3] * 0.20)):
+                return True
+        elif white_ratio > 0.42:
+            # Bright snow/sky behind white text: require >= 8 true 1px
+            # dark-outline glyph stroke edges across the row (at least 4
+            # distinct strokes; strictly rejects solid white blocks which
+            # have at most 2 outer edges, and pure snow which has 0).
+            dark_outline = high <= 170
+            outline_ratio = float(dark_outline.mean())
+            if 0.02 <= outline_ratio <= 0.35:
+                edges = (dark_outline[:, :-1] ^ dark_outline[:, 1:]).sum(axis=1)
+                if np.count_nonzero(edges >= 8) >= max(3, round(rect[3] * 0.20)):
+                    return True
     return False
 
 
-def detect_status_dock_tier(frame: CaptureFrame) -> str:
+def detect_status_dock_tier(frame: CaptureFrame, *, current_tier: str | None = None) -> str:
     """Classify which of the 3 vertical Status Bar dock tiers a frame requires.
 
     Priority order:
       1. ``above_farming_hotbar`` — Precision Farming (all 3 sub-tools [1]/[2]/[3]).
-      2. ``above_share_prompt`` — Normal HUD with bottom-center ``[T] Chia Sẻ``.
-      3. ``bottom_default`` — Normal HUD with open bottom-center edge.
+      2. Precision Farming lock: when already in ``above_farming_hotbar`` and
+         normal gameplay HUD (top-left ``Esc`` + bottom-left ``Q/C/Enter``) is
+         still absent, stay locked at ``above_farming_hotbar`` so watering
+         animations, Tool 3 4-slot switches, or center toasts never drop the
+         Status Bar onto the farming toolbar.
+      3. ``above_share_prompt`` — Normal HUD with bottom-center ``[T] Chia Sẻ``.
+      4. ``bottom_default`` — Normal HUD with open bottom-center edge.
     """
     if (frame.payload is None or frame.pixel_format != "BGRA32"
             or frame.width < 320 or frame.height < 180):
         return STATUS_DOCK_DEFAULT
     if GameplaySurfaceGate._precision_farming_landmarks(frame):
         return STATUS_DOCK_ABOVE_FARM
+    if current_tier == STATUS_DOCK_ABOVE_FARM and not _main_hud_present(frame):
+        return STATUS_DOCK_ABOVE_FARM
     if share_prompt_present(frame):
         return STATUS_DOCK_ABOVE_SHARE
     return STATUS_DOCK_DEFAULT
 
 
-class StatusDockTierTracker:
-    """Debounced 3-tier vertical dock state machine for flicker-free positioning.
+_STATUS_DOCK_RANK: Mapping[str, int] = {
+    STATUS_DOCK_DEFAULT: 0,
+    STATUS_DOCK_ABOVE_SHARE: 1,
+    STATUS_DOCK_ABOVE_FARM: 2,
+}
 
-    Snaps cleanly on the first observed gameplay frame after startup/reset,
-    then requires ``confirm_frames`` consecutive identical detections before
-    switching tiers so transient noisy pixels never bounce the Status Bar.
+
+class StatusDockTierTracker:
+    """Thread-safe debounced 3-tier vertical dock state machine with asymmetric hysteresis.
+
+    - Snaps cleanly on the first observed gameplay frame after startup/reset.
+    - Lifting UP to a higher tier (to clear ``[T] Chia Sẻ`` or the Precision
+      Farming toolbar) confirms quickly in ``confirm_frames`` distinct frames
+      (~125-250ms at 8 Hz WGC cadence).
+    - Dropping DOWN to a lower tier requires ``confirm_drop_frames`` consecutive
+      distinct frames (defaults to ``confirm_frames`` when omitted for backwards
+      compatibility). When exiting Precision Farming (``above_farming_hotbar``),
+      consecutive non-farming frames settle directly onto the newest normal tier
+      (``above_share_prompt`` or ``bottom_default``) so eating food / closing
+      farming never double-bounces via ``bottom_default`` -> ``above_share_prompt``.
+    - Deduplicates same-or-older frames (``ts <= last_timestamp``) so dual
+      producers (WGC fast path + vision worker) never double-count one frame.
     """
 
-    def __init__(self, *, confirm_frames: int = 2) -> None:
+    def __init__(self, *, confirm_frames: int = 2, confirm_drop_frames: int | None = None) -> None:
         self.confirm_frames = max(1, int(confirm_frames))
+        self.confirm_drop_frames = (
+            self.confirm_frames if confirm_drop_frames is None else max(1, int(confirm_drop_frames))
+        )
+        self._lock = Lock()
         self._tier = STATUS_DOCK_DEFAULT
         self._initialized = False
         self._pending_tier: str | None = None
         self._pending_count = 0
+        self._last_timestamp: float | None = None
 
     @property
     def tier(self) -> str:
-        return self._tier
+        with self._lock:
+            return self._tier
 
     def reset(self) -> None:
-        self._tier = STATUS_DOCK_DEFAULT
-        self._initialized = False
-        self._pending_tier = None
-        self._pending_count = 0
+        with self._lock:
+            self._tier = STATUS_DOCK_DEFAULT
+            self._initialized = False
+            self._pending_tier = None
+            self._pending_count = 0
+            self._last_timestamp = None
 
-    def observe(self, raw_tier: str) -> str:
+    def observe(self, raw_tier: str, *, timestamp: float | None = None) -> str:
         candidate = raw_tier if raw_tier in STATUS_DOCK_TIERS else STATUS_DOCK_DEFAULT
-        if not self._initialized:
-            self._tier = candidate
-            self._initialized = True
-            self._pending_tier = None
-            self._pending_count = 0
+        with self._lock:
+            if timestamp is not None:
+                ts = float(timestamp)
+                if self._last_timestamp is not None and ts <= self._last_timestamp:
+                    return self._tier
+                self._last_timestamp = ts
+            if not self._initialized:
+                self._tier = candidate
+                self._initialized = True
+                self._pending_tier = None
+                self._pending_count = 0
+                return self._tier
+            if candidate == self._tier:
+                self._pending_tier = None
+                self._pending_count = 0
+                return self._tier
+            cur_rank = _STATUS_DOCK_RANK.get(self._tier, 0)
+            cand_rank = _STATUS_DOCK_RANK.get(candidate, 0)
+            if cur_rank == 2 and cand_rank < 2:
+                # Exiting Precision Farming: accumulate consecutive non-farm
+                # frames and land directly on the latest settled normal tier
+                # (avoids bottom_default -> above_share_prompt double-bounce).
+                if self._pending_tier is not None and _STATUS_DOCK_RANK.get(self._pending_tier, 0) < 2:
+                    self._pending_count += 1
+                    self._pending_tier = candidate
+                else:
+                    self._pending_tier = candidate
+                    self._pending_count = 1
+            elif candidate == self._pending_tier:
+                self._pending_count += 1
+            else:
+                self._pending_tier = candidate
+                self._pending_count = 1
+            needed = self.confirm_frames if cand_rank > cur_rank else self.confirm_drop_frames
+            if self._pending_count >= needed:
+                self._tier = candidate
+                self._pending_tier = None
+                self._pending_count = 0
             return self._tier
-        if candidate == self._tier:
-            self._pending_tier = None
-            self._pending_count = 0
-            return self._tier
-        if candidate == self._pending_tier:
-            self._pending_count += 1
-        else:
-            self._pending_tier = candidate
-            self._pending_count = 1
-        if self._pending_count >= self.confirm_frames:
-            self._tier = candidate
-            self._pending_tier = None
-            self._pending_count = 0
-        return self._tier
 
 
 FARM_HUD_REFERENCE_SIZE = (2560, 1600)
@@ -3511,6 +3608,7 @@ class FarmHudAdapter:
     _TITLE = _anchored_roi("farm_title", (40, 20, 700, 150), FARM_HUD_REFERENCE_SIZE, "top_left")
     _TOOL_RAIL = _anchored_roi("farm_tool_rail", (0, 480, 300, 600), FARM_HUD_REFERENCE_SIZE, "center_left")
     _TOOLBAR = _anchored_roi("farm_food_toolbar", (850, 1240, 850, 320), FARM_HUD_REFERENCE_SIZE, "bottom_center")
+    _TOOLBAR_CENTER = _anchored_roi("farm_food_toolbar_center", (1020, 1275, 520, 260), FARM_HUD_REFERENCE_SIZE, "bottom_center")
     _STAMINA = _anchored_roi("farm_stamina_current", (1940, 1190, 180, 180), FARM_HUD_REFERENCE_SIZE, "bottom_right")
     _FOOD_SLOTS = (
         ("food_slot_1", _anchored_roi("farm_food_slot_1", (1160, 1370, 150, 150), FARM_HUD_REFERENCE_SIZE, "bottom_center")),
@@ -3568,15 +3666,17 @@ class FarmHudAdapter:
 
     @classmethod
     def is_surface_present(cls, frame: CaptureFrame) -> bool:
-        """Pixel-only check for the Precision Farming ("Trồng Trọt Chính Xác") HUD."""
+        """Pixel-only check for Precision Farming ("Trồng Trọt Chính Xác") across all 3 tools."""
         # The normal world HUD places Esc and ping in the farm header crop.
         # Its bottom toolbar is a shortcut, not the food-slot panel.
         if frame.payload is not None and frame.pixel_format == "BGRA32" and frame.width >= 320 and _button_caption(frame, _ESC_KEY):
             return False
         title_light, _ = GameplaySurfaceGate._ratios(frame, cls._TITLE.for_frame(frame))
         toolbar_light, _ = GameplaySurfaceGate._ratios(frame, cls._TOOLBAR.for_frame(frame))
+        center_toolbar_light, _ = GameplaySurfaceGate._ratios(frame, cls._TOOLBAR_CENTER.for_frame(frame))
         tool_light, _ = GameplaySurfaceGate._ratios(frame, cls._TOOL_RAIL.for_frame(frame))
-        return title_light >= 0.02 and toolbar_light >= 0.12 and tool_light >= 0.012
+        has_toolbar = toolbar_light >= 0.12 or center_toolbar_light >= 0.09
+        return title_light >= 0.02 and has_toolbar and tool_light >= 0.012
 
     def _surface_present(self, frame: CaptureFrame) -> bool:
         return self.is_surface_present(frame)

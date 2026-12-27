@@ -49,6 +49,69 @@ ORDERS_CATEGORY_ICON_KEYS: dict[str, str] = {
 
 CONFIRMABLE_ACTIONS: frozenset[str] = frozenset({"reset", "cancel"})
 
+# Cozy stage-colored progress bands (Dark, Light) for Orders Overlay & Tab Đơn hàng
+ORDER_PROGRESS_STAGE_COLORS: tuple[tuple[float, str, str], ...] = (
+    (1.00, "#52D689", "#1F9B54"),  # 100%: Complete Emerald
+    (0.75, "#4AC79B", "#259B73"),  # 75%-<100%: Bright Mint Teal
+    (0.50, "#A8CC54", "#7AA82C"),  # 50%-<75%: Fresh Meadow Lime
+    (0.25, "#EBB84F", "#D69A1F"),  # 25%-<50%: Honey Gold
+    (0.00, "#E59A62", "#D97A3A"),  # 0%-<25%: Warm Peach/Caramel
+)
+
+
+def order_progress_milestones(
+    target: int | float,
+    *,
+    include_minor: bool = False,
+) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """Return ``(major_fractions, minor_fractions)`` divider positions in ``(0, 1)``.
+
+    - ``target < 40``: 2 segments (50% tick)
+    - ``40 <= target < 500`` (e.g. 50, 100, 200, 300, 400): 4 segments (25/50/75%)
+    - ``500 <= target < 800`` (e.g. 500): 5 segments (20/40/60/80%)
+    - ``target >= 800`` (e.g. 1000): 5 major segments (20/40/60/80%, steps of 200),
+      plus optional subtle minor half-ticks at 10/30/50/70/90% (steps of 100) when
+      ``include_minor=True`` on wider progress bars.
+    """
+    try:
+        t = int(target)
+    except (TypeError, ValueError):
+        return ((), ())
+    if t <= 1:
+        return ((), ())
+    if t < 40:
+        return ((0.5,), ())
+    if t < 500:
+        return ((0.25, 0.50, 0.75), ())
+    major = (0.20, 0.40, 0.60, 0.80)
+    if t >= 800 and include_minor:
+        minor = (0.10, 0.30, 0.50, 0.70, 0.90)
+        return (major, minor)
+    return (major, ())
+
+
+def order_progress_stage_color(
+    current: int | float,
+    target: int | float,
+    is_dark: bool,
+    *,
+    completed: bool = False,
+) -> str:
+    """Return the cozy stage hex color for an order category's progress percentage."""
+    if completed:
+        ratio = 1.0
+    else:
+        try:
+            t = float(target)
+            c = float(current)
+            ratio = max(0.0, min(1.0, c / t)) if t > 0.0 else 0.0
+        except (TypeError, ValueError):
+            ratio = 0.0
+    for threshold, dark_hex, light_hex in ORDER_PROGRESS_STAGE_COLORS:
+        if ratio >= threshold:
+            return dark_hex if is_dark else light_hex
+    return ORDER_PROGRESS_STAGE_COLORS[-1][1 if is_dark else 2]
+
 
 @dataclass(frozen=True, slots=True)
 class OrdersOverlayViewState:
@@ -1170,9 +1233,10 @@ def render_orders_overlay_image(
     # Category progress lines (1–3 parallel independent categories)
     if not is_idle and cat_list:
         icon_tile_d = max(16, round(19.0 * sc * s))
-        bar_h_s = max(5, round(6.0 * sc * s))
+        bar_h_s = max(7, round(7.5 * sc * s))
         bar_r_s = max(3, bar_h_s // 2)
-        track_col = (24, 19, 15, 190) if is_dark else (218, 203, 180, 225)
+        track_col = (24, 19, 15, 200) if is_dark else (218, 203, 180, 230)
+        tick_col = (34, 27, 22, 220) if is_dark else (250, 245, 236, 225)
         tile_bg = parse_hex_color(tok.icon_tile_bg, 240)
         tile_rim = parse_hex_color(tok.icon_tile_border, 190)
 
@@ -1211,23 +1275,47 @@ def render_orders_overlay_image(
                     (round(ic_cx - sprite.width / 2), round(rcy - sprite.height / 2)),
                 )
 
-            # Slim progress bar between icon and count/target
+            # Milestone-segmented & stage-colored progress bar between icon and count/target
             bar_x1 = round(ic_cx + ic_r + round(7.5 * sc * s))
             bar_x2 = W - pad_x * s - cnt_block_w - round(7.5 * sc * s)
             bar_y1 = round(rcy - bar_h_s / 2.0)
             bar_y2 = bar_y1 + bar_h_s
             if bar_x2 > bar_x1 + 12:
+                bar_span = bar_x2 - bar_x1
                 draw.rounded_rectangle((bar_x1, bar_y1, bar_x2, bar_y2), radius=bar_r_s, fill=track_col)
                 ratio = max(0.0, min(1.0, float(item.get("progress_ratio", 0.0))))
+                cnt_val = item.get("count", 0)
+                tgt_val = item.get("target", 1)
                 done_flag = bool(item.get("completed", False)) or ratio >= 1.0
                 if ratio > 0.0:
-                    fill_w = max(bar_h_s, round((bar_x2 - bar_x1) * ratio))
-                    fill_col = green_rgba if done_flag else accent_rgba
+                    fill_w = max(bar_h_s, round(bar_span * ratio))
+                    stage_hex = order_progress_stage_color(cnt_val, tgt_val, is_dark, completed=done_flag)
+                    fill_col = parse_hex_color(stage_hex, 255)
+                    fx2 = min(bar_x2, bar_x1 + fill_w)
                     draw.rounded_rectangle(
-                        (bar_x1, bar_y1, min(bar_x2, bar_x1 + fill_w), bar_y2),
+                        (bar_x1, bar_y1, fx2, bar_y2),
                         radius=bar_r_s,
                         fill=fill_col,
                     )
+                    # Subtle cozy top sheen strip across the filled portion
+                    sheen_h = max(1, bar_h_s // 3)
+                    if fx2 - bar_x1 > bar_r_s * 2:
+                        draw.rounded_rectangle(
+                            (bar_x1 + 1, bar_y1 + 1, fx2 - 1, min(bar_y2 - 1, bar_y1 + 1 + sheen_h)),
+                            radius=max(1, sheen_h // 2),
+                            fill=(255, 255, 255, 58 if is_dark else 72),
+                        )
+                # Clean milestone divider notches cutting across track & fill
+                major_ticks, _minor_ticks = order_progress_milestones(tgt_val, include_minor=False)
+                tick_w = max(2, round(1.3 * sc * s))
+                half_tw = tick_w // 2
+                for frac in major_ticks:
+                    tx_m = bar_x1 + round(bar_span * frac)
+                    if bar_x1 + bar_r_s < tx_m < bar_x2 - bar_r_s:
+                        draw.rectangle(
+                            (tx_m - half_tw, bar_y1, tx_m - half_tw + tick_w - 1, bar_y2),
+                            fill=tick_col,
+                        )
 
             # Right-aligned count/target + completion checkmark
             ptxt = str(item.get("progress_text") or f"{item.get('count', 0)}/{item.get('target', 1)}")
@@ -1389,6 +1477,9 @@ def render_orders_overlay_image(
 __all__ = [
     "CONFIRMABLE_ACTIONS",
     "CONFIRM_TIMEOUT_SECONDS",
+    "ORDER_PROGRESS_STAGE_COLORS",
+    "order_progress_milestones",
+    "order_progress_stage_color",
     "DEFAULT_ORDERS_ANCHOR_Y_RATIO",
     "DRAG_THRESHOLD_PX",
     "ORDERS_CATEGORY_ICON_KEYS",

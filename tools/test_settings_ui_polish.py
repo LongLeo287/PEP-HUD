@@ -760,6 +760,44 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
                 for jargon in forbidden_jargon:
                     self.assertNotIn(jargon, val, f"Technical jargon {jargon!r} found in {lang}.{key}: {val!r}")
 
+    def test_theme_switch_short_circuits_unchanged_effective_palette_and_uses_curtain(self) -> None:
+        self._require_tk()
+        from unittest import mock
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            app = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                app.root.update()
+                # Force dark, then switch to "system" while system resolves to dark -> 0 retheme sweeps!
+                app._theme_var.set("dark")
+                app._on_appearance_changed()
+                dark_pal = app._palette
+                with mock.patch("fishing_intelligence.manager_window.resolve_manager_palette", return_value=dark_pal), \
+                     mock.patch.object(app, "_apply_theme_recursively", wraps=app._apply_theme_recursively) as spy_rec:
+                    app._theme_var.set("system")
+                    app._on_appearance_changed()
+                    self.assertEqual(spy_rec.call_count, 0)
+
+                # Switch to light -> uses _atomic_redraw(full_frame=False, curtain=True) and recolors cleanly!
+                with mock.patch.object(app, "_atomic_redraw", wraps=app._atomic_redraw) as spy_atomic:
+                    app._theme_var.set("light")
+                    app._on_appearance_changed()
+                    spy_atomic.assert_any_call(full_frame=False, curtain=True)
+                self.assertFalse(app._palette.is_dark)
+                self.assertEqual(str(app.window.cget("bg")).casefold(), app._palette.window_bg.casefold())
+            finally:
+                app.exit_application(stop_running_overlay=False)
+
 
 if __name__ == "__main__":
     unittest.main()

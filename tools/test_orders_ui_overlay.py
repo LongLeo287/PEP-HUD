@@ -1248,15 +1248,119 @@ class TestManagerWindowOrdersTabSmoke(unittest.TestCase):
                 self.assertEqual(win.order_manager.active_order.targets["fish"], 500)
                 self.assertEqual(win.order_manager.active_order.counts["fish"], 1)
 
-                # 5) Orders tab search input accepts text and filters history cleanly
+                # 5) History strictly excludes queued/active/paused; shows completed/cancelled ONLY
+                self.assertNotIn("queued", win._orders_filter_btns)
+                self.assertEqual(set(win._orders_filter_btns.keys()), {"all", "completed", "cancelled"})
+                win.set_orders_history_filter("all")
+                self.assertEqual(len(win.orders_history_tree.get_children()), 0)
+
+                # Complete active order -> appears in History and matches search cleanly
+                self.assertTrue(win.complete_active_order_action())
                 win.orders_search_entry._on_focus_in()
                 win.orders_search_entry.entry.delete(0, "end")
-                win.orders_search_entry.entry.insert(0, "#002")
+                win.orders_search_entry.entry.insert(0, "#001")
                 win.orders_search_entry.sync_to_var()
                 win.set_orders_history_filter("all")
                 self.assertEqual(len(win.orders_history_tree.get_children()), 1)
+
+                # Verify 3 segmented tabs exist and partition orders accurately
+                self.assertTrue(hasattr(win, "orders_tab_in_progress_btn"))
+                self.assertTrue(hasattr(win, "orders_tab_queue_btn"))
+                self.assertTrue(hasattr(win, "orders_tab_history_btn"))
+                self.assertEqual(win.select_orders_subtab("in_progress"), "in_progress")
+                self.assertEqual(win.select_orders_subtab("queue"), "queue")
+                self.assertEqual(win.select_orders_subtab("history"), "history")
             finally:
                 win.exit_application(stop_running_overlay=False)
+
+    def test_order_progress_milestones_and_five_stage_colors(self) -> None:
+        from fishing_intelligence.orders_overlay_render import (
+            order_progress_milestones,
+            order_progress_stage_color,
+        )
+
+        # Smart milestone splits for 20, 50, 100, 200, 500, 1000
+        self.assertEqual(order_progress_milestones(20), ((0.5,), ()))
+        self.assertEqual(order_progress_milestones(50), ((0.25, 0.50, 0.75), ()))
+        self.assertEqual(order_progress_milestones(100), ((0.25, 0.50, 0.75), ()))
+        self.assertEqual(order_progress_milestones(200), ((0.25, 0.50, 0.75), ()))
+        self.assertEqual(order_progress_milestones(500), ((0.20, 0.40, 0.60, 0.80), ()))
+        self.assertEqual(order_progress_milestones(1000, include_minor=False), ((0.20, 0.40, 0.60, 0.80), ()))
+        self.assertEqual(
+            order_progress_milestones(1000, include_minor=True),
+            ((0.20, 0.40, 0.60, 0.80), (0.10, 0.30, 0.50, 0.70, 0.90)),
+        )
+
+        # All 5 cozy stage colors in Dark and Light modes
+        self.assertEqual(order_progress_stage_color(15, 100, True), "#E59A62")
+        self.assertEqual(order_progress_stage_color(15, 100, False), "#D97A3A")
+        self.assertEqual(order_progress_stage_color(40, 100, True), "#EBB84F")
+        self.assertEqual(order_progress_stage_color(40, 100, False), "#D69A1F")
+        self.assertEqual(order_progress_stage_color(65, 100, True), "#A8CC54")
+        self.assertEqual(order_progress_stage_color(65, 100, False), "#7AA82C")
+        self.assertEqual(order_progress_stage_color(95, 100, True), "#4AC79B")
+        self.assertEqual(order_progress_stage_color(95, 100, False), "#259B73")
+        self.assertEqual(order_progress_stage_color(100, 100, True), "#52D689")
+        self.assertEqual(order_progress_stage_color(100, 100, False), "#1F9B54")
+
+    def test_win32_orders_overlay_hides_children_and_routes_alt_hover_and_drag(self) -> None:
+        if sys.platform != "win32":
+            self.skipTest("Win32-only live HWND test")
+        import ctypes
+        import ctypes.wintypes as wt
+        import tkinter as tk
+        from PIL import Image
+        import fishing_intelligence.overlay as ov
+
+        u32 = ctypes.WinDLL("user32")
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            top = tk.Toplevel(root)
+            top.withdraw()
+            top.overrideredirect(True)
+            top.title("Test Orders Live HWND")
+            cv = tk.Canvas(top, width=1, height=1)
+            cv.pack(fill="both", expand=True)
+            surf = ov.Win32LayeredSurface()
+            try:
+                img = Image.new("RGBA", (240, 80), (40, 35, 30, 235))
+                hwnd, _ = ov._show_windows_overlay(
+                    top, u32, None, per_pixel_alpha=True, show_window=False,
+                    clickable=True, install_wndproc=False,
+                )
+                self.assertEqual(int(u32.GetAncestor(hwnd, 2)), hwnd)
+                events: list[tuple] = []
+                ov._install_orders_wndproc(
+                    hwnd, u32,
+                    hit_test_client=lambda x, y: 0 <= x < 240 and 0 <= y < 80,
+                    on_event=lambda *a: events.append(a),
+                )
+                surf.commit(hwnd, img, 120, 120, alpha=1.0, content_key="live_orders_test")
+                ov._reveal_windows_overlay(top, hwnd, u32, clickable=True)
+                hidden_count = ov._hide_layered_child_hwnds(hwnd, u32)
+                self.assertGreaterEqual(hidden_count, 1)
+
+                # Toggle WS_EX_TRANSPARENT on true GA_ROOT HWND
+                self.assertTrue(ov._set_farm_timer_clickthrough(hwnd, clickthrough=False, user32=u32))
+                ex_alt_down = int(u32.GetWindowLongW(hwnd, -20))
+                self.assertEqual(ex_alt_down & 0x20, 0)
+
+                top.update()
+                with mock.patch.object(ov, "_win32_alt_is_down", return_value=True):
+                    hit = int(u32.WindowFromPoint(wt.POINT(170, 150)) or 0)
+                    self.assertEqual(hit, hwnd)
+                    u32.SendMessageW(hwnd, 0x0200, 0, (30 << 16) | 50)
+                self.assertIn("move", [e[0] for e in events])
+
+                self.assertTrue(ov._set_farm_timer_clickthrough(hwnd, clickthrough=True, user32=u32))
+                ex_alt_up = int(u32.GetWindowLongW(hwnd, -20))
+                self.assertNotEqual(ex_alt_up & 0x20, 0)
+            finally:
+                surf.close()
+                ov._remove_noactivate_wndproc(hwnd, u32)
+        finally:
+            root.destroy()
 
 
 class TestOrders15LocaleParity(unittest.TestCase):

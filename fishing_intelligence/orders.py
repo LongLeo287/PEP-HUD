@@ -1074,6 +1074,7 @@ class OrdersState:
     schema_version: int = ORDERS_SCHEMA_VERSION
     next_order_seq: int = 1
     active_order: Order | None = None
+    paused_orders: list[Order] = field(default_factory=list)
     queued_orders: list[Order] = field(default_factory=list)
     completed_history: list[CompletedOrderSnapshot] = field(default_factory=list)
     cancelled_orders: list[Order] = field(default_factory=list)
@@ -1091,6 +1092,7 @@ class OrdersState:
             "next_order_seq": self.next_order_seq,
             "active_order_id": self.active_order.order_id if self.active_order is not None else None,
             "active_order": self.active_order.to_dict() if self.active_order is not None else None,
+            "paused_orders": [order.to_dict() for order in self.paused_orders],
             "queued_orders": [order.to_dict() for order in self.queued_orders],
             "completed_history": [snap.to_dict() for snap in self.completed_history],
             "cancelled_orders": [order.to_dict() for order in self.cancelled_orders],
@@ -1121,6 +1123,14 @@ class OrdersState:
             active_order = Order.from_dict(raw_active)
             if active_order.status not in (OrderStatus.ACTIVE, OrderStatus.PAUSED):
                 raise OrderError(f"active_order has invalid status {active_order.status.value!r}")
+
+        raw_paused = raw.get("paused_orders", [])
+        if not isinstance(raw_paused, list):
+            raise OrderError("paused_orders must be a list")
+        paused_orders = [Order.from_dict(item) for item in raw_paused]
+        for item in paused_orders:
+            if item.status != OrderStatus.PAUSED:
+                raise OrderError(f"paused order {item.order_id!r} has non-paused status {item.status.value!r}")
 
         raw_queued = raw.get("queued_orders", [])
         if not isinstance(raw_queued, list):
@@ -1154,10 +1164,14 @@ class OrdersState:
 
         updated_at = raw.get("updated_at") if isinstance(raw.get("updated_at"), str) else _utc_iso()
 
-        # Verify no duplicate active/queued order IDs.
+        # Verify no duplicate active/paused/queued order IDs.
         live_ids: set[str] = set()
         if active_order is not None:
             live_ids.add(active_order.order_id)
+        for item in paused_orders:
+            if item.order_id in live_ids:
+                raise OrderError(f"duplicate order_id in live state: {item.order_id!r}")
+            live_ids.add(item.order_id)
         for item in queued_orders:
             if item.order_id in live_ids:
                 raise OrderError(f"duplicate order_id in live state: {item.order_id!r}")
@@ -1167,6 +1181,7 @@ class OrdersState:
         all_records: list[Order | CompletedOrderSnapshot] = []
         if active_order is not None:
             all_records.append(active_order)
+        all_records.extend(paused_orders)
         all_records.extend(queued_orders)
         all_records.extend(completed_history)
         all_records.extend(cancelled_orders)
@@ -1185,6 +1200,7 @@ class OrdersState:
             schema_version=version,
             next_order_seq=next_order_seq,
             active_order=active_order,
+            paused_orders=paused_orders,
             queued_orders=queued_orders,
             completed_history=completed_history,
             cancelled_orders=cancelled_orders,
@@ -1441,6 +1457,7 @@ class OrderManager:
         records: list[Order | CompletedOrderSnapshot] = []
         if self._state.active_order is not None:
             records.append(self._state.active_order)
+        records.extend(self._state.paused_orders)
         records.extend(self._state.queued_orders)
         records.extend(reversed(self._state.completed_history))
         records.extend(reversed(self._state.cancelled_orders))
@@ -1476,6 +1493,24 @@ class OrderManager:
         return self._state.active_order
 
     @property
+    def paused_orders(self) -> tuple[Order, ...]:
+        """All paused in-progress orders (most recently paused first)."""
+        items: list[Order] = []
+        if self._state.active_order is not None and self._state.active_order.status == OrderStatus.PAUSED:
+            items.append(self._state.active_order)
+        items.extend(self._state.paused_orders)
+        return tuple(items)
+
+    @property
+    def in_progress_orders(self) -> tuple[Order, ...]:
+        """All in-progress orders (running first, then paused newest-first)."""
+        items: list[Order] = []
+        if self._state.active_order is not None:
+            items.append(self._state.active_order)
+        items.extend(self._state.paused_orders)
+        return tuple(items)
+
+    @property
     def queued_orders(self) -> tuple[Order, ...]:
         return tuple(self._state.queued_orders)
 
@@ -1486,6 +1521,16 @@ class OrderManager:
     @property
     def cancelled_orders(self) -> tuple[Order, ...]:
         return tuple(self._state.cancelled_orders)
+
+    @property
+    def history_orders(self) -> tuple[Order | CompletedOrderSnapshot, ...]:
+        """All finished orders strictly in History (completed + cancelled)."""
+        return tuple(
+            rec for rec in (
+                *reversed(self._state.completed_history),
+                *reversed(self._state.cancelled_orders),
+            )
+        )
 
     @property
     def last_seen_event_id(self) -> str | None:
@@ -1545,6 +1590,9 @@ class OrderManager:
     def get_order(self, order_id: str) -> Order | None:
         if self._state.active_order is not None and self._state.active_order.order_id == order_id:
             return self._state.active_order
+        for item in self._state.paused_orders:
+            if item.order_id == order_id:
+                return item
         for item in self._state.queued_orders:
             if item.order_id == order_id:
                 return item
@@ -1657,7 +1705,7 @@ class OrderManager:
                 if norm == "all":
                     allowed_statuses = None
                     break
-                if norm == "current":
+                if norm in ("current", "in_progress"):
                     allowed_statuses.update((OrderStatus.ACTIVE, OrderStatus.PAUSED))
                 elif norm == "open":
                     allowed_statuses.update((OrderStatus.ACTIVE, OrderStatus.PAUSED, OrderStatus.QUEUED))
@@ -1878,10 +1926,11 @@ class OrderManager:
         """Create a batch of ``order_count`` queued orders with independent targets."""
         canonical_targets = normalize_targets(targets)
         count = _require_positive_int(order_count, "order_count")
+        now_dt = self._now(now)
         if start_immediately and self._state.active_order is not None:
-            raise OrderStateError("cannot start_immediately while another order is active or paused")
+            self._park_active_order_as_paused(now_dt=now_dt)
 
-        stamp = self._now_iso(now)
+        stamp = _utc_iso(now_dt)
         batch_id = self._new_id("batch") if count > 1 else None
         created: list[Order] = []
         for idx in range(1, count + 1):
@@ -1958,6 +2007,21 @@ class OrderManager:
         self._state.active_order = order
         return order
 
+    def _park_active_order_as_paused(self, *, now_dt: datetime) -> Order | None:
+        """Auto-pause any currently running/paused active_order and move it into ``paused_orders``."""
+        cur = self._state.active_order
+        if cur is None:
+            return None
+        stamp = _utc_iso(now_dt)
+        if cur.status == OrderStatus.ACTIVE:
+            self._bank_active_elapsed(cur, now_dt, keep_running=False)
+            cur.status = OrderStatus.PAUSED
+            cur.paused_at = stamp
+            cur.updated_at = stamp
+        self._state.active_order = None
+        self._state.paused_orders.insert(0, cur)
+        return cur
+
     def start_next_order(self, *, now: datetime | None = None) -> Order | None:
         """Explicitly start the next queued order from 0 (manual-next rule)."""
         if self._state.active_order is not None:
@@ -1969,18 +2033,64 @@ class OrderManager:
         return order
 
     def start_order(self, order_id: str, *, now: datetime | None = None) -> Order:
-        """Explicitly start a specific queued order from 0 (manual-next rule)."""
-        if self._state.active_order is not None:
-            raise OrderStateError("an order is already active or paused; finish or cancel it first")
+        """Start a queued order or resume a paused order, auto-pausing any currently running order."""
+        now_dt = self._now(now)
+        # If target is already active/paused in active_order slot:
+        if self._state.active_order is not None and self._state.active_order.order_id == order_id:
+            if self._state.active_order.status == OrderStatus.PAUSED:
+                return self.resume_active_order(now=now_dt)
+            return self._state.active_order
+        # If target is in paused_orders: auto-pause current active_order and resume target
+        for idx, paused in enumerate(self._state.paused_orders):
+            if paused.order_id == order_id:
+                return self.resume_order(order_id, now=now_dt)
+        # If target is in queued_orders: auto-pause current active_order and start target from 0
         for idx, order in enumerate(self._state.queued_orders):
             if order.order_id == order_id:
-                started = self._activate_queued_index(idx, now=now)
-                self._touch_and_maybe_save(now=now)
+                self._park_active_order_as_paused(now_dt=now_dt)
+                started = self._activate_queued_index(idx, now=now_dt)
+                self._touch_and_maybe_save(now=now_dt)
                 return started
         if self.get_order(order_id) is not None or any(
             s.order_id == order_id for s in self._state.completed_history
         ):
-            raise OrderStateError(f"order {order_id!r} is not queued and cannot be started")
+            raise OrderStateError(f"order {order_id!r} cannot be started")
+        raise OrderNotFoundError(order_id)
+
+    def pause_order(self, order_id: str, *, now: datetime | None = None) -> Order:
+        """Pause a specific running order by ``order_id``."""
+        if self._state.active_order is not None and self._state.active_order.order_id == order_id:
+            return self.pause_active_order(now=now)
+        if any(o.order_id == order_id for o in self._state.paused_orders):
+            raise OrderStateError(f"order {order_id!r} is already paused")
+        if self.get_order(order_id) is not None or any(
+            s.order_id == order_id for s in self._state.completed_history
+        ):
+            raise OrderStateError(f"order {order_id!r} is not running and cannot be paused")
+        raise OrderNotFoundError(order_id)
+
+    def resume_order(self, order_id: str, *, now: datetime | None = None) -> Order:
+        """Resume any paused order by ``order_id``, auto-pausing any currently running order."""
+        now_dt = self._now(now)
+        if self._state.active_order is not None and self._state.active_order.order_id == order_id:
+            return self.resume_active_order(now=now_dt)
+        for idx, paused in enumerate(self._state.paused_orders):
+            if paused.order_id == order_id:
+                target = self._state.paused_orders.pop(idx)
+                self._park_active_order_as_paused(now_dt=now_dt)
+                self._settle_pause_duration(target, now_dt)
+                stamp = _utc_iso(now_dt)
+                target.status = OrderStatus.ACTIVE
+                target.active_segment_started_at = stamp
+                target.last_heartbeat_at = stamp
+                target.updated_at = stamp
+                self._state.active_order = target
+                self._touch_and_maybe_save(now=now_dt)
+                return target
+        if self.get_order(order_id) is not None or any(
+            s.order_id == order_id for s in self._state.completed_history
+        ):
+            raise OrderStateError(f"order {order_id!r} is not paused and cannot be resumed")
         raise OrderNotFoundError(order_id)
 
     def _require_active(self) -> Order:
@@ -2063,6 +2173,38 @@ class OrderManager:
         self._touch_and_maybe_save(now=now_dt)
         return snapshot
 
+    def complete_order(
+        self,
+        order_id: str,
+        *,
+        now: datetime | None = None,
+        reason: str = "manual",
+    ) -> CompletedOrderSnapshot:
+        """Manually complete any running or paused order by ``order_id``."""
+        now_dt = self._now(now)
+        if self._state.active_order is not None and self._state.active_order.order_id == order_id:
+            return self.complete_active_order(now=now_dt, reason=reason)
+        for idx, paused in enumerate(self._state.paused_orders):
+            if paused.order_id == order_id:
+                order = self._state.paused_orders.pop(idx)
+                self._settle_pause_duration(order, now_dt)
+                stamp = _utc_iso(now_dt)
+                order.status = OrderStatus.COMPLETED
+                order.completed_at = stamp
+                order.completion_reason = reason
+                order.updated_at = stamp
+                snapshot = CompletedOrderSnapshot.from_order(order)
+                self._state.completed_history.append(snapshot)
+                if len(self._state.completed_history) > self._max_history_items:
+                    del self._state.completed_history[:-self._max_history_items]
+                self._touch_and_maybe_save(now=now_dt)
+                return snapshot
+        if self.get_order(order_id) is not None or any(
+            s.order_id == order_id for s in self._state.completed_history
+        ):
+            raise OrderStateError(f"order {order_id!r} is not in progress and cannot be completed")
+        raise OrderNotFoundError(order_id)
+
     def cancel_order(
         self,
         order_id: str | None = None,
@@ -2070,7 +2212,7 @@ class OrderManager:
         now: datetime | None = None,
         reason: str | None = None,
     ) -> Order:
-        """Cancel the active/paused order (when ``order_id`` is None) or a queued order."""
+        """Cancel the active/paused order (when ``order_id`` is None), any paused order, or a queued order."""
         now_dt = self._now(now)
         stamp = _utc_iso(now_dt)
         clean_reason = _clean_optional_text(reason, field_name="reason", max_length=200)
@@ -2091,6 +2233,18 @@ class OrderManager:
             self._state.cancelled_orders.append(order)
             self._touch_and_maybe_save(now=now_dt)
             return order
+
+        for idx, paused in enumerate(self._state.paused_orders):
+            if paused.order_id == order_id:
+                order = self._state.paused_orders.pop(idx)
+                self._settle_pause_duration(order, now_dt)
+                order.status = OrderStatus.CANCELLED
+                order.cancelled_at = stamp
+                order.cancel_reason = clean_reason
+                order.updated_at = stamp
+                self._state.cancelled_orders.append(order)
+                self._touch_and_maybe_save(now=now_dt)
+                return order
 
         for idx, queued in enumerate(self._state.queued_orders):
             if queued.order_id == order_id:
@@ -2118,6 +2272,7 @@ class OrderManager:
                 return removed
         if (
             (self._state.active_order is not None and self._state.active_order.order_id == order_id)
+            or any(o.order_id == order_id for o in self._state.paused_orders)
             or any(o.order_id == order_id for o in self._state.cancelled_orders)
             or any(s.order_id == order_id for s in self._state.completed_history)
         ):
@@ -2151,10 +2306,15 @@ class OrderManager:
             target_order = self._state.active_order
             is_active_slot = True
         else:
-            for queued in self._state.queued_orders:
-                if queued.order_id == order_id:
-                    target_order = queued
+            for paused in self._state.paused_orders:
+                if paused.order_id == order_id:
+                    target_order = paused
                     break
+            if target_order is None:
+                for queued in self._state.queued_orders:
+                    if queued.order_id == order_id:
+                        target_order = queued
+                        break
         if target_order is None:
             if any(o.order_id == order_id for o in self._state.cancelled_orders) or any(
                 s.order_id == order_id for s in self._state.completed_history
@@ -2328,6 +2488,24 @@ class OrderManager:
         order.updated_at = self._now_iso(now)
         self._touch_and_maybe_save(now=now)
         return order
+
+    def reset_order(self, order_id: str, *, now: datetime | None = None) -> Order:
+        """Reset all category counts on any running or paused order by ``order_id``."""
+        if self._state.active_order is not None and self._state.active_order.order_id == order_id:
+            return self.reset_active_order_counts(now=now)
+        for paused in self._state.paused_orders:
+            if paused.order_id == order_id:
+                for prog in paused.categories.values():
+                    prog.reset()
+                paused.undo_stack.clear()
+                paused.updated_at = self._now_iso(now)
+                self._touch_and_maybe_save(now=now)
+                return paused
+        if self.get_order(order_id) is not None or any(
+            s.order_id == order_id for s in self._state.completed_history
+        ):
+            raise OrderStateError(f"order {order_id!r} is not in progress and cannot be reset")
+        raise OrderNotFoundError(order_id)
 
     def adjust_active_count(
         self,

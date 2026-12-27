@@ -545,7 +545,7 @@ class OverlayLayout:
             central_below = Rect(left, below_top, max(0, right - left), max(0, bar_bottom - below_top))
             beside_right = min(right, panel.x - inset) if panel_overlaps_x else right
             central_beside = Rect(left, top, max(0, beside_right - left), max(0, bar_bottom - top))
-            min_multi_row_h = min(round(135 * scale), max(0, bar_bottom - top))
+            min_multi_row_h = min(round(168 * scale), max(0, bar_bottom - top))
 
             # Prefer full-width lane below the right-hand card when it easily fits
             # all 3 rows (normal gameplay / share prompt). During Precision Farming
@@ -2181,6 +2181,7 @@ class StatusBarRenderer:
         session_goal_target: int = DEFAULT_SESSION_GOAL_TARGET,
         farm_goals: Mapping[str, Mapping[str, Any]] | None = None,
         idle_collapsed: bool = False,
+        row1_only: bool = False,
     ) -> OverlayRender:
         bar = self.layout.status_bar or Rect(0, 0, 0, 0)
         lang = normalize_language(locale)
@@ -2278,8 +2279,10 @@ class StatusBarRenderer:
 
         # Strictly 3 independent functional rows in fixed order; Row 2 and Row 3
         # appear/disappear independently when non-empty and NEVER merge together.
-        # When Auto-Hide Idle collapses the Status Bar, keep strictly Row 1 only.
-        if idle_collapsed:
+        # When Auto-Hide Idle collapses the Status Bar OR Precision Farming
+        # (Tier 2, all 3 tools 1/2/3) is active, keep strictly Row 1 only.
+        collapse_to_row1 = bool(idle_collapsed or row1_only)
+        if collapse_to_row1:
             fauna_row = ()
             gather_row = ()
         rows = tuple(row for row in (tuple(system_row), fauna_row, gather_row) if row)
@@ -2287,7 +2290,7 @@ class StatusBarRenderer:
         summaries = tuple(f"{label} {value}" for _, label, _, value in chips)
         goal_progresses: tuple[SessionGoalProgress, ...] = ()
         goal_progress: SessionGoalProgress | None = None
-        if not idle_collapsed:
+        if not collapse_to_row1:
             multi_goals = compute_farm_goals(farm_goals, counts=counts, locale=lang) if farm_goals else ()
             if multi_goals:
                 goal_progresses = multi_goals
@@ -2693,6 +2696,47 @@ def _tk_alt_is_down(event) -> bool:
     return bool(state & (0x0008 | 0x20000))
 
 
+def _hide_layered_child_hwnds(hwnd: int | None, user32=None) -> int:
+    """Hide unused Tk child HWNDs inside a per-pixel ``UpdateLayeredWindow`` top-level HWND.
+
+    On Windows, Tk's inner wrapper container and Canvas child HWNDs expand to
+    fill 100% of the top-level frame after ``UpdateLayeredWindow`` resizes it,
+    intercepting ``WM_NCHITTEST`` / ``WM_MOUSEMOVE`` / ``WM_LBUTTONDOWN`` before
+    the top-level subclassed WndProc ever sees them. Hiding those unused child
+    HWNDs keeps the 32-bit DIB layered bitmap 100% intact while routing 100% of
+    mouse hit-testing, hover, click, and drag directly to the true ``GA_ROOT``
+    layered HWND.
+    """
+    if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
+        return 0
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        enum_children = getattr(u32, "EnumChildWindows", None)
+        show_window = getattr(u32, "ShowWindow", None)
+        if enum_children is None or show_window is None:
+            return 0
+        enum_cb_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        enum_children.argtypes = (wintypes.HWND, enum_cb_t, wintypes.LPARAM)
+        enum_children.restype = wintypes.BOOL
+        show_window.argtypes = (wintypes.HWND, ctypes.c_int)
+        show_window.restype = wintypes.BOOL
+        children: list[int] = []
+
+        def _collect(ch_hwnd, _lp):
+            h = int(ch_hwnd)
+            if h > 0:
+                children.append(h)
+            return True
+
+        cb = enum_cb_t(_collect)
+        enum_children(wintypes.HWND(hwnd), cb, 0)
+        for ch in children:
+            show_window(wintypes.HWND(ch), 0)
+        return len(children)
+    except Exception:
+        return 0
+
+
 def _set_farm_timer_clickthrough(hwnd: int | None, *, clickthrough: bool, user32=None) -> bool:
     """Toggle ``WS_EX_TRANSPARENT`` on the dock HWND while preserving ``WS_EX_NOACTIVATE``."""
     if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
@@ -2717,6 +2761,15 @@ def _set_farm_timer_clickthrough(hwnd: int | None, *, clickthrough: bool, user32
             target = (current & ~_EX_TRANSPARENT) | base
         if target != current:
             set_long(wintypes.HWND(hwnd), _GWL_EXSTYLE, target)
+            set_pos = getattr(u32, "SetWindowPos", None)
+            if set_pos is not None:
+                try:
+                    set_pos.argtypes = (wintypes.HWND, wintypes.HWND, *([ctypes.c_int] * 4), wintypes.UINT)
+                    set_pos.restype = wintypes.BOOL
+                    # SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED (0x0037)
+                    set_pos(wintypes.HWND(hwnd), None, 0, 0, 0, 0, 0x0037)
+                except Exception:
+                    pass
         verified = int(get_long(wintypes.HWND(hwnd), _GWL_EXSTYLE))
         if (verified & base) != base:
             return False
@@ -3784,12 +3837,39 @@ def _format_coin_total(amount: int, *, locale: str = DEFAULT_LANGUAGE) -> str:
     return f"{int(amount):,} {unit}"
 
 
+def _is_gather_status_row(row) -> bool:
+    """Return True if ``row`` is a non-empty Row 3 gather sub-row."""
+    return bool(row) and all(
+        str(item[0]).startswith("gather_") or str(item[0]).endswith("_harvest")
+        for item in row
+    )
+
+
+def _wrap_gather_row_chips(gather_chips: Sequence[tuple], *, max_per_row: int = 5) -> tuple[tuple, ...]:
+    """Split >5 gather chips into 2 balanced centered sub-rows (max 5/row) to avoid tiny downscaling."""
+    items = tuple(gather_chips)
+    n = len(items)
+    if n == 0:
+        return ()
+    if n <= max_per_row:
+        return (items,)
+    split_at = (n + 1) // 2
+    if split_at > max_per_row:
+        rows: list[tuple] = []
+        for idx in range(0, n, max_per_row):
+            rows.append(items[idx:idx + max_per_row])
+        return tuple(rows)
+    return (items[:split_at], items[split_at:])
+
+
 def _compact_status_rows(rows, *, locale: str = DEFAULT_LANGUAGE):
-    """Build strictly 3 independent functional HUD rows from canonical ``StatusBarRenderer`` rows.
+    """Build strictly 3 independent functional HUD sections from canonical ``StatusBarRenderer`` rows.
 
     - Row 1 (always visible): Time · Playtime · Stamina (lightning + pure int) · Coins
     - Row 2 (fauna only, never merged with Row 3): Fish · Shore · Insect (localized)
-    - Row 3 (gather only, never merged with Row 2): up to 10 gather categories (localized)
+    - Row 3 (gather only, never merged with Row 2): 1-5 gather categories on 1 compact line,
+      or 6-10 categories wrapped cleanly into 2 balanced centered sub-rows (max 5/row) so
+      fonts and icons never downscale tiny or stretch excessively wide.
     """
     lang = normalize_language(locale)
     system_chips = []
@@ -3848,14 +3928,15 @@ def _compact_status_rows(rows, *, locale: str = DEFAULT_LANGUAGE):
             system_row.append(("system", "", "", " · ".join(parts)))
     system_row.extend(telemetry_chips)
 
-    # Strictly 3 separate functional rows — Row 2 and Row 3 NEVER merge.
+    # Strictly 3 separate functional sections — Row 2 and Row 3 NEVER merge.
+    # Row 3 wraps cleanly into 2 balanced sub-rows when >5 gather groups are active.
     result = []
     if system_row:
         result.append(tuple(system_row))
     if fauna_chips:
         result.append(tuple(fauna_chips))
     if gather_chips:
-        result.append(tuple(gather_chips))
+        result.extend(_wrap_gather_row_chips(gather_chips, max_per_row=5))
     return tuple(result)
 
 
@@ -3941,7 +4022,8 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
                  padding: int, gap: int, compact: bool, *, pad_y: int | None = None,
                  outer_pad: int | None = None, sprite_px: int = 0, charm_px: int = 0,
                  row_gap: int | None = None, fauna_gap: int | None = None,
-                 gather_gap: int | None = None, icon_text_gap: int | None = None,
+                 gather_gap: int | None = None, gather_sub_gap: int | None = None,
+                 icon_text_gap: int | None = None,
                  charm_gap: int | None = None, dot_gap: int | None = None,
                  total_tier_gap: int | None = None, gem_gap: int | None = None,
                  tier_gap: int | None = None, require_icons: bool = False):
@@ -3949,6 +4031,7 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
     py = padding if pad_y is None else pad_y
     op = padding if outer_pad is None else outer_pad
     rg = gap if row_gap is None else row_gap
+    gsg = max(2, rg // 2) if gather_sub_gap is None else gather_sub_gap
     budget = lane.width - 2 * op
     if lane.height > lane.width:
         # A tall custom lane can continue a section on the next line.
@@ -3960,7 +4043,13 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
             columns = max(1, (budget + gap) // (longest + 2 * padding + gap))
             wrapped.extend(row[start:start + columns] for start in range(0, len(row), columns))
         rows = wrapped
-    height = 2 * op + rg * max(0, len(rows) - 1)
+    gap_total = 0
+    for r_idx in range(1, len(rows)):
+        if _is_gather_status_row(rows[r_idx - 1]) and _is_gather_status_row(rows[r_idx]):
+            gap_total += gsg
+        else:
+            gap_total += rg
+    height = 2 * op + gap_total
     if height + len(rows) * (line_height + 2 * py) > lane.height:
         return None
     short = {"gather_sap": "Nhựa", "gather_flower": "Hoa", "gather_fruit": "Quả", "gather_crop": "Cây",
@@ -4144,7 +4233,7 @@ class DesktopOverlay:
     _ACTIVITY_SHOW_SLIDE_PX = 14
     _ACTIVITY_UPDATE_SLIDE_PX = 6
     _ACTIVITY_HIDE_SLIDE_PX = 12
-    _STATUS_SLIDE_ANIM_S = 0.16
+    _STATUS_SLIDE_ANIM_S = 0.18
     _STATUS_FADE_ANIM_S = 0.14
     _ROW3_MOTION_ANIM_S = 0.25
     _ROW3_ANIM_TICK_MS = 28
@@ -4391,7 +4480,7 @@ class DesktopOverlay:
         self._capture_server_day = None
         self._farm_toolbar_visible = False
         self._status_dock_tier = STATUS_DOCK_DEFAULT
-        self._status_dock_tier_tracker = StatusDockTierTracker(confirm_frames=2)
+        self._status_dock_tier_tracker = StatusDockTierTracker(confirm_frames=2, confirm_drop_frames=3)
         self._last_fast_dock_monotonic: float | None = None
         self._status_applied_region: tuple[int, int, int] | None = None
         self._gameplay_active = gameplay_gate is None
@@ -6083,9 +6172,24 @@ class DesktopOverlay:
         show_speed = bool(getattr(status_cfg, "show_farm_rate_on_status", False)) if status_cfg is not None else False
         show_goal = bool(getattr(status_cfg, "show_farm_goal_button", False)) if status_cfg is not None else False
         idle_collapsed = bool(getattr(self, "_status_idle_collapsed", False))
+        dock_tier = (
+            layout.status_dock_tier
+            if layout is not None
+            else getattr(self, "_status_dock_tier", STATUS_DOCK_DEFAULT)
+        )
+        precision_farming_mode = (
+            dock_tier == STATUS_DOCK_ABOVE_FARM
+            or bool(getattr(self, "_farm_toolbar_visible", False))
+        )
         status_rect = getattr(self, "_status_native_rect", None)
         status_visible = bool(getattr(self, "_status_visible", False))
-        if (not show_speed and not show_goal) or idle_collapsed or not status_visible or status_rect is None:
+        if (
+            (not show_speed and not show_goal)
+            or idle_collapsed
+            or precision_farming_mode
+            or not status_visible
+            or status_rect is None
+        ):
             self._speed_menu_open = False
             self._goal_menu_open = False
             self._cancel_farm_timer_menu_auto_collapse()
@@ -6206,6 +6310,7 @@ class DesktopOverlay:
                 if surface is not None:
                     surface.commit(hwnd, img, int(dx), int(dy), alpha=master_alpha, content_key=cache_key)
                 _reveal_windows_overlay(ft_root, hwnd, user32, clickable=not want_ct)
+                _hide_layered_child_hwnds(hwnd, user32)
                 self._farm_timer_alt_clickthrough_state = want_ct
                 self._farm_timer_visible = True
             else:
@@ -6688,10 +6793,12 @@ class DesktopOverlay:
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._orders_native_hwnd, clickthrough=want_ct, user32=user32)
             self._orders_alt_clickthrough_state = want_ct
-            if ctrl is not None:
-                if not want_ct and alt_down and not ctrl.alt_hover:
-                    pos = _win32_cursor_pos(user32)
-                    if pos is not None and self._orders_pointer_in_expanded_rect(pos):
+        if ctrl is not None:
+            if not want_ct and alt_down and not dragging:
+                pos = _win32_cursor_pos(user32)
+                if pos is not None:
+                    inside = self._orders_pointer_in_expanded_rect(pos)
+                    if inside:
                         rect = getattr(self, "_orders_native_rect", None) or (0, 0, 0, 0)
                         self._handle_orders_event(
                             "move",
@@ -6701,12 +6808,14 @@ class DesktopOverlay:
                             pos[1],
                             alt_down=True,
                         )
-                elif want_ct and not dragging and ctrl.alt_hover:
-                    if ctrl.on_hover_leave(self._now_monotonic()):
-                        self._cancel_after("_orders_leave_after_id")
-                        self._cancel_after("_orders_confirm_after_id")
-                        self._orders_hover_anchor = None
-                        self._sync_orders_overlay()
+                    elif ctrl.alt_hover and ctrl.leave_pending_until is None:
+                        self._handle_orders_event("leave", 0, 0, pos[0], pos[1], alt_down=True)
+            elif want_ct and not dragging and ctrl.alt_hover:
+                if ctrl.on_hover_leave(self._now_monotonic()):
+                    self._cancel_after("_orders_leave_after_id")
+                    self._cancel_after("_orders_confirm_after_id")
+                    self._orders_hover_anchor = None
+                    self._sync_orders_overlay()
         return want_ct
 
     def _process_orders_events(self) -> None:
@@ -6976,6 +7085,7 @@ class DesktopOverlay:
                 if surface is not None:
                     surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
                 _reveal_windows_overlay(orders_root, hwnd, user32, clickable=True)
+                _hide_layered_child_hwnds(hwnd, user32)
                 _set_farm_timer_clickthrough(hwnd, clickthrough=want_ct, user32=user32)
                 self._orders_alt_clickthrough_state = want_ct
                 self._orders_visible = True
@@ -8282,13 +8392,15 @@ class DesktopOverlay:
             counts=self._view_all_counts(view),
             now_mono=now_mono,
         )
+        precision_farming_mode = bool(layout.status_dock_tier == STATUS_DOCK_ABOVE_FARM)
+        row1_only = bool(idle_collapsed or precision_farming_mode)
         gather_counts = self._view_gather_counts(view)
         show_gather = self._effective_show_gather_row(
             status_cfg,
             gather_counts=gather_counts,
             now_mono=now_mono,
         )
-        has_gather_chips = (not idle_collapsed) and self._has_enabled_gather_counts(status_cfg, gather_counts)
+        has_gather_chips = (not row1_only) and self._has_enabled_gather_counts(status_cfg, gather_counts)
         if update_row3_anim:
             if not has_gather_chips:
                 self._cancel_row3_anim()
@@ -8310,7 +8422,7 @@ class DesktopOverlay:
                     self._row3_target_progress = target_p
                     self._row3_motion_initialized = bool(getattr(self, "_status_visible", False))
         r3_progress = float(getattr(self, "_row3_anim_progress", 1.0 if show_gather else 0.0))
-        render_gather = bool((show_gather or r3_progress > 0.0) and not idle_collapsed)
+        render_gather = bool((show_gather or r3_progress > 0.0) and not row1_only)
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
         farm_goals = getattr(status_cfg, "farm_goals", None) if status_cfg is not None else None
         goal_enabled = bool(getattr(status_cfg, "session_goal_enabled", False)) if status_cfg is not None else False
@@ -8327,6 +8439,7 @@ class DesktopOverlay:
             session_goal_target=goal_target,
             farm_goals=farm_goals,
             idle_collapsed=idle_collapsed,
+            row1_only=precision_farming_mode,
         )
 
     def _draw_status(self, render: OverlayRender, *, row3_progress: float | None = None) -> None:
@@ -8353,11 +8466,7 @@ class DesktopOverlay:
         r3_p = max(0.0, min(1.0, r3_p))
         has_gather_in_rows = bool(
             len(bar_rows) >= 2
-            and bar_rows[-1]
-            and all(
-                str(item[0]).startswith("gather_") or str(item[0]).endswith("_harvest")
-                for item in bar_rows[-1]
-            )
+            and _is_gather_status_row(bar_rows[-1])
         )
         r3_p_key = (round(r3_p, 3) if r3_p < 1.0 else 1.0) if has_gather_in_rows else None
         cache_key = (
@@ -8469,6 +8578,7 @@ class DesktopOverlay:
             icon_text_gap = max(3, round(5.0 * scale)) if not attempt else max(2, round(3.0 * scale))
             fauna_gap = max(8, round(15.0 * scale)) if not attempt else max(4, round(7.0 * scale))
             gather_gap = max(6, round(13.0 * scale)) if not attempt else max(4, round(5.5 * scale))
+            gather_sub_gap = max(3, round(5.5 * scale)) if not attempt else max(2, round(4.0 * scale))
             reserved_goal_h = (
                 (max(3, round(4.0 * scale)) + max(14, round(17.0 * scale)))
                 if goal_items
@@ -8484,7 +8594,8 @@ class DesktopOverlay:
                 bar_rows, plan_lane, *self._status_metrics[fonts],
                 bar_pad_x, gap, compact, pad_y=pad_y, outer_pad=outer_pad,
                 sprite_px=sprite_px, charm_px=charm_px, row_gap=row_gap,
-                fauna_gap=fauna_gap, gather_gap=gather_gap, icon_text_gap=icon_text_gap,
+                fauna_gap=fauna_gap, gather_gap=gather_gap, gather_sub_gap=gather_sub_gap,
+                icon_text_gap=icon_text_gap,
                 charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
                 gem_gap=gem_gap, tier_gap=tier_gap,
                 require_icons=(not compact and density >= 0.74),
@@ -8494,7 +8605,8 @@ class DesktopOverlay:
                     bar_rows, lane, *self._status_metrics[fonts],
                     bar_pad_x, gap, compact, pad_y=pad_y, outer_pad=outer_pad,
                     sprite_px=sprite_px, charm_px=charm_px, row_gap=row_gap,
-                    fauna_gap=fauna_gap, gather_gap=gather_gap, icon_text_gap=icon_text_gap,
+                    fauna_gap=fauna_gap, gather_gap=gather_gap, gather_sub_gap=gather_sub_gap,
+                    icon_text_gap=icon_text_gap,
                     charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
                     gem_gap=gem_gap, tier_gap=tier_gap,
                     require_icons=False,
@@ -8503,7 +8615,7 @@ class DesktopOverlay:
                 continue
             selected = (
                 scale, text_px, text_font, icon_font, padding, bar_pad_x, pad_y, outer_pad,
-                gap, row_gap, bar_plan, sprite_px, charm_px, compact, fonts,
+                gap, row_gap, gather_sub_gap, bar_plan, sprite_px, charm_px, compact, fonts,
                 charm_gap, dot_gap, gem_px, gem_gap, tier_gap, total_tier_gap,
                 icon_text_gap, fauna_gap, gather_gap,
             )
@@ -8514,52 +8626,48 @@ class DesktopOverlay:
             return
 
         (scale, text_px, text_font, icon_font, padding, bar_pad_x, pad_y, outer_pad,
-         gap, row_gap, bar_plan, sprite_px, charm_px, compact, sel_fonts,
+         gap, row_gap, gather_sub_gap, bar_plan, sprite_px, charm_px, compact, sel_fonts,
          charm_gap, dot_gap, gem_px, gem_gap, tier_gap, total_tier_gap,
          icon_text_gap, fauna_gap, gather_gap) = selected
         measure_text = self._status_metrics[sel_fonts][0]
 
         width, height, bar_planned = bar_plan
-        last_row_is_gather = (
-            len(bar_planned) >= 2
-            and bool(bar_planned[-1][0])
-            and all(
-                str(k).startswith("gather_") or str(k).endswith("_harvest")
-                for k, *_ in bar_planned[-1][0]
-            )
-        )
+        gather_row_start_idx: int | None = None
+        for r_idx in range(len(bar_planned) - 1, 0, -1):
+            if _is_gather_status_row(bar_planned[r_idx][0]):
+                gather_row_start_idx = r_idx
+            else:
+                break
+        last_row_is_gather = gather_row_start_idx is not None
         animating_row3 = bool(last_row_is_gather and (0.0 < r3_p < 1.0))
         row3_alpha = 1.0 if last_row_is_gather else 0.0
         row3_slide_dy = 0
         row3_clip_bottom: int | None = None
-        if last_row_is_gather and r3_p <= 0.0:
-            # Fully collapsed sentinel: drop Row 3 cleanly to steady-state base size.
-            r3_items_drop, r3_h_drop = bar_planned[-1]
-            bar_planned = bar_planned[:-1]
-            height = max(outer_pad * 2 + 12, height - (r3_h_drop + row_gap))
+        if last_row_is_gather and gather_row_start_idx is not None:
+            r3_rows = bar_planned[gather_row_start_idx:]
+            r3_block_h = sum(rh for _items, rh in r3_rows) + gather_sub_gap * max(0, len(r3_rows) - 1)
+            base_rows = bar_planned[:gather_row_start_idx]
             non_r3_widths = []
-            for n_items, _nh in bar_planned:
-                rk = {k for k, *_ in n_items}
-                ig = fauna_gap if (rk and rk <= {"fish", "shellfish", "insect"}) else gap
-                non_r3_widths.append(sum(slot for _, _, _, slot, _ in n_items) + ig * max(0, len(n_items) - 1))
-            if non_r3_widths:
-                width = min(lane.width, max(non_r3_widths) + 2 * outer_pad)
-            last_row_is_gather = False
-            row3_alpha = 0.0
-        elif animating_row3:
-            _r3_items, r3_row_h = bar_planned[-1]
-            base_h = max(outer_pad * 2 + 12, height - (r3_row_h + row_gap))
-            non_r3_widths = []
-            for n_items, _nh in bar_planned[:-1]:
+            for n_items, _nh in base_rows:
                 rk = {k for k, *_ in n_items}
                 ig = fauna_gap if (rk and rk <= {"fish", "shellfish", "insect"}) else gap
                 non_r3_widths.append(sum(slot for _, _, _, slot, _ in n_items) + ig * max(0, len(n_items) - 1))
             base_w = min(lane.width, max(non_r3_widths) + 2 * outer_pad) if non_r3_widths else width
-            height = max(base_h, round(base_h + (height - base_h) * r3_p))
-            width = max(min(base_w, width), round(base_w + (width - base_w) * r3_p))
-            row3_alpha = max(0.0, min(1.0, (r3_p - 0.10) / 0.90))
-            row3_slide_dy = round((1.0 - r3_p) * min(r3_row_h * 0.35, 8.0 * scale))
-            row3_clip_bottom = max(outer_pad + 1, height - outer_pad)
+            base_h = max(outer_pad * 2 + 12, height - (r3_block_h + row_gap))
+            if r3_p <= 0.0:
+                # Fully collapsed sentinel: drop all Row 3 gather sub-rows cleanly to steady-state base size.
+                bar_planned = base_rows
+                height = base_h
+                width = base_w
+                gather_row_start_idx = None
+                last_row_is_gather = False
+                row3_alpha = 0.0
+            elif animating_row3:
+                height = max(base_h, round(base_h + (height - base_h) * r3_p))
+                width = max(min(base_w, width), round(base_w + (width - base_w) * r3_p))
+                row3_alpha = max(0.0, min(1.0, (r3_p - 0.10) / 0.90))
+                row3_slide_dy = round((1.0 - r3_p) * min(r3_block_h * 0.35, 8.0 * scale))
+                row3_clip_bottom = max(outer_pad + 1, height - outer_pad)
         self._status_row3_last_alpha = row3_alpha
         goal_bar_specs: list[StatusGoalBarSpec] = []
         if goal_items:
@@ -8690,11 +8798,13 @@ class DesktopOverlay:
                                  tuple[int, int, int, int] | None,
                                  list[tuple[str, int, str]]]] = []
 
-        # Strictly 3 independent functional rows, each centered horizontally
+        # Strictly 3 independent functional sections (Row 3 may wrap cleanly into 2 balanced sub-rows)
         top_cursor = outer_pad
         for row_idx, (items, row_height) in enumerate(bar_planned):
-            is_anim_r3_row = bool(animating_row3 and row_idx == len(bar_planned) - 1)
-            if row_idx > 0:
+            is_gather_subrow = bool(gather_row_start_idx is not None and row_idx >= gather_row_start_idx)
+            is_anim_r3_row = bool(animating_row3 and is_gather_subrow)
+            is_r3_continuation = bool(gather_row_start_idx is not None and row_idx > gather_row_start_idx)
+            if row_idx > 0 and not is_r3_continuation:
                 div_pos = top_cursor - row_gap // 2
                 if is_anim_r3_row:
                     row3_divider_y = div_pos
@@ -8793,7 +8903,12 @@ class DesktopOverlay:
                         sprite_box, text_runs,
                     ))
                 left_cursor += slot + item_gap
-            top_cursor += row_height + row_gap
+            next_is_r3_cont = bool(
+                gather_row_start_idx is not None
+                and row_idx >= gather_row_start_idx
+                and (row_idx + 1) < len(bar_planned)
+            )
+            top_cursor += row_height + (gather_sub_gap if next_is_r3_cont else row_gap)
 
         previous = getattr(self, "_status_tag", "status_b")
         tag = "status_a" if previous == "status_b" else "status_b"
@@ -9498,10 +9613,19 @@ class DesktopOverlay:
             self._last_gameplay_reason = "no captured frame"
             self._last_tool_kind = "unknown"
             self._hud_metrics = None
-            self._farm_toolbar_visible = False
-            self._status_dock_tier = STATUS_DOCK_DEFAULT
-            if getattr(self, "_status_dock_tier_tracker", None) is not None:
-                self._status_dock_tier_tracker.reset()
+            if not focus_valid:
+                self._farm_toolbar_visible = False
+                self._status_dock_tier = STATUS_DOCK_DEFAULT
+                if getattr(self, "_status_dock_tier_tracker", None) is not None:
+                    self._status_dock_tier_tracker.reset()
+            else:
+                non_gp_since = getattr(self, "_non_gameplay_since", None)
+                non_gp_elapsed = (self._clock() - non_gp_since) if non_gp_since is not None else 0.0
+                if non_gp_elapsed >= 0.6:
+                    self._farm_toolbar_visible = False
+                    self._status_dock_tier = STATUS_DOCK_DEFAULT
+                    if getattr(self, "_status_dock_tier_tracker", None) is not None:
+                        self._status_dock_tier_tracker.reset()
             return observation, (), None
         day = None
         if profile and profile.configured:
@@ -9565,10 +9689,19 @@ class DesktopOverlay:
                     self._uid_absent_non_gameplay_frames = 0
                 if frame.payload is not None and not _uid_watermark_present(frame):
                     self._uid_absent_non_gameplay_frames = getattr(self, "_uid_absent_non_gameplay_frames", 0) + 1
-            self._farm_toolbar_visible = False
-            self._status_dock_tier = STATUS_DOCK_DEFAULT
-            if getattr(self, "_status_dock_tier_tracker", None) is not None:
-                self._status_dock_tier_tracker.reset()
+            if not focus_valid:
+                self._farm_toolbar_visible = False
+                self._status_dock_tier = STATUS_DOCK_DEFAULT
+                if getattr(self, "_status_dock_tier_tracker", None) is not None:
+                    self._status_dock_tier_tracker.reset()
+            else:
+                non_gp_since = getattr(self, "_non_gameplay_since", None)
+                non_gp_elapsed = (self._clock() - non_gp_since) if non_gp_since is not None else 0.0
+                if non_gp_elapsed >= 0.6:
+                    self._farm_toolbar_visible = False
+                    self._status_dock_tier = STATUS_DOCK_DEFAULT
+                    if getattr(self, "_status_dock_tier_tracker", None) is not None:
+                        self._status_dock_tier_tracker.reset()
             # Release full-resolution frame buffers immediately while idle on
             # menus or backgrounded so RAM drops cleanly to baseline.
             self.observer.last_frame = None
@@ -9755,17 +9888,19 @@ class DesktopOverlay:
                     self._last_backlog_hud_obs_at = now_hud
                 hud_frames = replay[-1:] if (backlog_pressure or len(replay) > 1) else replay
                 self._hud_metrics = hud_metrics_adapter.observe_batch(hud_frames, reward=result_mode)
-        farm_adapter = getattr(hud_metrics_adapter, "farm", None)
-        farm_visible = gate_open and bool(
-            farm_adapter is not None
-            and callable(getattr(farm_adapter, "surface_present", None))
-            and farm_adapter.surface_present(frame)
-        )
-        raw_tier = STATUS_DOCK_ABOVE_FARM if farm_visible else detect_status_dock_tier(frame)
         tracker = getattr(self, "_status_dock_tier_tracker", None)
-        dock_tier = tracker.observe(raw_tier) if tracker is not None else raw_tier
+        cur_tier = tracker.tier if tracker is not None else getattr(self, "_status_dock_tier", STATUS_DOCK_DEFAULT)
+        raw_tier = detect_status_dock_tier(frame, current_tier=cur_tier)
+        frame_ts = getattr(frame, "captured_monotonic", None)
+        dock_tier = (
+            tracker.observe(raw_tier, timestamp=frame_ts)
+            if tracker is not None
+            else raw_tier
+        )
         self._status_dock_tier = dock_tier
         self._farm_toolbar_visible = (dock_tier == STATUS_DOCK_ABOVE_FARM)
+        if not self._farm_toolbar_visible and getattr(getattr(self, "_hud_metrics", None), "farm", None) is not None:
+            self._hud_metrics = None
         if result_mode:
             _LOG.debug("banner_fast_path frame=%s panels=%d", frame.frame_id, len(panels))
             return observation, panels, None
@@ -11752,12 +11887,14 @@ class DesktopOverlay:
             return False
         self._last_fast_dock_monotonic = float(stamp)
         tracker = getattr(self, "_status_dock_tier_tracker", None)
-        new_tier = tracker.observe(raw_tier) if tracker is not None else raw_tier
+        new_tier = tracker.observe(raw_tier, timestamp=float(stamp)) if tracker is not None else raw_tier
         prev_tier = getattr(self, "_status_dock_tier", STATUS_DOCK_DEFAULT)
         if new_tier == prev_tier:
             return False
         self._status_dock_tier = new_tier
         self._farm_toolbar_visible = new_tier == STATUS_DOCK_ABOVE_FARM
+        if not self._farm_toolbar_visible and getattr(getattr(self, "_hud_metrics", None), "farm", None) is not None:
+            self._hud_metrics = None
         last_view = getattr(self, "_last_view", None)
         if last_view is not None:
             old_layout, view = last_view
@@ -11781,8 +11918,10 @@ class DesktopOverlay:
                     scene_rect=old_layout.scene_rect,
                 )
             self._last_view = (new_layout, view)
+            farm_mode_toggled = (new_tier == STATUS_DOCK_ABOVE_FARM) != (prev_tier == STATUS_DOCK_ABOVE_FARM)
             need_redraw = (
-                new_layout.scale != old_layout.scale
+                farm_mode_toggled
+                or new_layout.scale != old_layout.scale
                 or (
                     new_layout.status_bar is not None
                     and old_layout.status_bar is not None
@@ -11792,6 +11931,26 @@ class DesktopOverlay:
             if need_redraw and hasattr(self, "_draw_status"):
                 self._draw_status(self._render_status_model(new_layout, view))
             self._position_status_bar(new_layout)
+            if hasattr(self, "_sync_farm_timer_dock"):
+                self._sync_farm_timer_dock(new_layout)
+            if hasattr(self, "_sync_status_watermark"):
+                self._sync_status_watermark(new_layout)
+            if hasattr(self, "_sync_orders_overlay"):
+                self._sync_orders_overlay(new_layout)
+            if sys.platform == "win32" and hasattr(self, "_target_handle") and self._target_handle():
+                actual = (
+                    None,
+                    getattr(self, "_status_rect", None) if getattr(self, "_status_visible", False) else None,
+                    new_layout.status_dock_tier,
+                )
+                if actual != getattr(self, "_logged_layout", None):
+                    _LOG.info(
+                        "layout target=0x%X scale=%.3f tier=%s panel=%s bar=%s reserved_overlap=%s/%s",
+                        self._target_handle(), new_layout.scale, new_layout.status_dock_tier,
+                        actual[0], actual[1], False,
+                        bool(actual[1] and any(actual[1].intersects(region) for region in new_layout.reserved.values())),
+                    )
+                    self._logged_layout = actual
         return True
 
     def _poll_fast_stamina(self) -> bool:
@@ -12051,6 +12210,21 @@ class DesktopOverlay:
                 or getattr(self, "_discard", False)):
             return
         self._poll_fast_dock_tier()
+        if (
+            sys.platform == "win32"
+            and getattr(self, "_status_visible", False)
+            and getattr(self, "_status_idle_collapsed", False)
+        ):
+            status_cfg_alt = getattr(self, "status_settings", None)
+            if status_cfg_alt is not None and (
+                getattr(status_cfg_alt, "show_farm_rate_on_status", False)
+                or getattr(status_cfg_alt, "show_farm_goal_button", False)
+            ):
+                try:
+                    if _win32_alt_is_down(_private_win32_dll("user32")):
+                        self._wake_status_idle()
+                except Exception:
+                    pass
         stamina_changed = self._poll_fast_stamina()
         status_reconciled = self.reconcile_status_from_ledger()
         last = getattr(self, "_last_view", None)

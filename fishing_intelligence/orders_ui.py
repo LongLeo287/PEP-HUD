@@ -22,7 +22,12 @@ from .orders import (
     OrderStatus,
     format_order_display,
 )
-from .orders_overlay_render import format_elapsed_hms
+from .orders_overlay_render import (
+    ORDER_PROGRESS_STAGE_COLORS,
+    format_elapsed_hms,
+    order_progress_milestones,
+    order_progress_stage_color,
+)
 from .overlay_history import os_local_time
 from .ui_theme import ManagerPalette
 
@@ -112,10 +117,11 @@ def build_orders_tab_state_signatures(
 ) -> dict[str, Any]:
     """Compute lightweight structural/content signatures for zero-flicker OrdersTab diffing."""
     active = manager.active_order
+    in_progress = manager.in_progress_orders
     queued = manager.queued_orders
     if active is None:
-        active_struct: tuple[Any, ...] = ("idle", bool(queued), locale)
-        active_values: tuple[Any, ...] = ("idle", len(queued))
+        active_struct: tuple[Any, ...] = ("idle", bool(queued), len(in_progress), locale)
+        active_values: tuple[Any, ...] = ("idle", len(queued), len(in_progress))
     else:
         batch_key = (active.batch_index, active.batch_total) if active.batch_total > 1 else None
         active_struct = (
@@ -140,6 +146,27 @@ def build_orders_tab_state_signatures(
                 for k, prog in active.categories.items()
             ),
         )
+
+    in_progress_sig = (
+        ("empty", locale)
+        if not in_progress
+        else (
+            bool(streamer_mode),
+            locale,
+            tuple(
+                (
+                    o.order_id,
+                    o.order_code,
+                    o.status.value,
+                    o.customer_name,
+                    o.customer_uid,
+                    tuple((k, prog.count, prog.target, prog.completed) for k, prog in o.categories.items()),
+                    int(o.elapsed_seconds),
+                )
+                for o in in_progress
+            ),
+        )
+    )
 
     queue_sig = (
         ("empty", locale)
@@ -191,6 +218,7 @@ def build_orders_tab_state_signatures(
     return {
         "active_struct": active_struct,
         "active_values": active_values,
+        "in_progress_sig": in_progress_sig,
         "queue_sig": queue_sig,
         "history_sig": history_sig,
         "history_rows": history_rows,
@@ -205,11 +233,12 @@ def build_orders_history_rows(
     streamer_mode: bool = False,
     locale: str = DEFAULT_LANGUAGE,
 ) -> list[dict[str, Any]]:
-    """Build Streamer-Mode-safe table rows for the Orders History table."""
+    """Build Streamer-Mode-safe table rows strictly for finished History (completed + cancelled)."""
     filt = str(status_filter or "all").strip().casefold()
-    if filt not in ("queued", "completed", "cancelled", "all"):
+    if filt not in ("completed", "cancelled", "all"):
         filt = "all"
-    records = manager.filter_orders(status=filt, query=query or None)
+    effective_status = "history" if filt == "all" else filt
+    records = manager.filter_orders(status=effective_status, query=query or None)
     rows: list[dict[str, Any]] = []
     for rec in records:
         disp = format_order_display(

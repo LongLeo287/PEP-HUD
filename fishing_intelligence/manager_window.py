@@ -203,6 +203,8 @@ from .orders_ui import (
     format_order_items_detail,
     localize_order_category,
     localize_order_status,
+    order_progress_milestones,
+    order_progress_stage_color,
 )
 from .overlay_settings import (
     DEFAULT_FARM_GOAL_TARGET,
@@ -1168,6 +1170,267 @@ def _move_win32_window_nosize(window, x: int, y: int) -> bool:
         return False
 
 
+class _Win32SnapshotCurtain:
+    """Ephemeral opaque Win32 layered snapshot over a window during theme swaps.
+
+    Captures the window's pre-switch pixels via ``GetWindowDC`` + ``BitBlt`` into
+    a 32-bit DIB and displays an owned ``WS_POPUP | WS_EX_LAYERED | WS_EX_NOACTIVATE
+    | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW`` curtain via ``UpdateLayeredWindow(..., ULW_OPAQUE)``
+    at the exact screen rect. While all ~150 Tk child HWNDs repaint behind the
+    curtain, the user sees 100% steady pre-switch pixels; after ``RedrawWindow``
+    and ``DwmFlush()``, destroying the curtain reveals the finished new theme in
+    a single vsync frame (0 split-palette frames, 0 focus steal, 0 desktop flash).
+    """
+
+    def __init__(self, frame_hwnd: int) -> None:
+        self._frame_hwnd = int(frame_hwnd)
+        self._hwnd: int = 0
+
+    def show(self) -> bool:
+        if sys.platform != "win32" or self._frame_hwnd <= 0:
+            return False
+        u32 = ctypes.WinDLL("user32", use_last_error=True)
+        g32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        rc = wintypes.RECT()
+        u32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+        u32.GetWindowRect.restype = wintypes.BOOL
+        if not u32.GetWindowRect(wintypes.HWND(self._frame_hwnd), ctypes.byref(rc)):
+            return False
+        x, y = int(rc.left), int(rc.top)
+        w, h = int(rc.right - rc.left), int(rc.bottom - rc.top)
+        if w <= 0 or h <= 0:
+            return False
+
+        class _BMIH(ctypes.Structure):
+            _fields_ = [
+                ("biSize", wintypes.DWORD),
+                ("biWidth", wintypes.LONG),
+                ("biHeight", wintypes.LONG),
+                ("biPlanes", wintypes.WORD),
+                ("biBitCount", wintypes.WORD),
+                ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD),
+                ("biXPelsPerMeter", wintypes.LONG),
+                ("biYPelsPerMeter", wintypes.LONG),
+                ("biClrUsed", wintypes.DWORD),
+                ("biClrImportant", wintypes.DWORD),
+            ]
+
+        class _PT(ctypes.Structure):
+            _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+        class _SZ(ctypes.Structure):
+            _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+        src_dc = mem_dc = dib = old_bmp = None
+        try:
+            u32.GetWindowDC.argtypes = (wintypes.HWND,)
+            u32.GetWindowDC.restype = wintypes.HDC
+            u32.ReleaseDC.argtypes = (wintypes.HWND, wintypes.HDC)
+            u32.ReleaseDC.restype = ctypes.c_int
+            g32.CreateCompatibleDC.argtypes = (wintypes.HDC,)
+            g32.CreateCompatibleDC.restype = wintypes.HDC
+            g32.DeleteDC.argtypes = (wintypes.HDC,)
+            g32.DeleteDC.restype = wintypes.BOOL
+            g32.CreateDIBSection.argtypes = (
+                wintypes.HDC, ctypes.c_void_p, wintypes.UINT,
+                ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD,
+            )
+            g32.CreateDIBSection.restype = wintypes.HBITMAP
+            g32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
+            g32.SelectObject.restype = wintypes.HGDIOBJ
+            g32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+            g32.DeleteObject.restype = wintypes.BOOL
+            g32.BitBlt.argtypes = (
+                wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD,
+            )
+            g32.BitBlt.restype = wintypes.BOOL
+
+            src_dc = u32.GetWindowDC(wintypes.HWND(self._frame_hwnd))
+            if not src_dc:
+                return False
+            mem_dc = g32.CreateCompatibleDC(src_dc)
+            if not mem_dc:
+                return False
+            bmi = _BMIH()
+            bmi.biSize = ctypes.sizeof(_BMIH)
+            bmi.biWidth = w
+            bmi.biHeight = -h
+            bmi.biPlanes = 1
+            bmi.biBitCount = 32
+            bits = ctypes.c_void_p()
+            dib = g32.CreateDIBSection(mem_dc, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
+            if not dib:
+                return False
+            old_bmp = g32.SelectObject(mem_dc, dib)
+            if not g32.BitBlt(mem_dc, 0, 0, w, h, src_dc, 0, 0, 0x00CC0020):  # SRCCOPY
+                return False
+
+            k32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
+            k32.GetModuleHandleW.restype = wintypes.HMODULE
+            hinst = k32.GetModuleHandleW(None)
+            u32.CreateWindowExW.argtypes = (
+                wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+            )
+            u32.CreateWindowExW.restype = wintypes.HWND
+            ex_style = 0x080800A0  # WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT
+            u32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+            u32.GetWindowLongW.restype = wintypes.LONG
+            if int(u32.GetWindowLongW(wintypes.HWND(self._frame_hwnd), -20)) & 0x00000008:
+                ex_style |= 0x00000008  # Match WS_EX_TOPMOST when owner is topmost
+            style = 0x80000000     # WS_POPUP
+            ch = u32.CreateWindowExW(
+                ex_style, "STATIC", "", style, x, y, w, h,
+                wintypes.HWND(self._frame_hwnd), None, hinst, None,
+            )
+            if not ch:
+                return False
+            self._hwnd = int(ch)
+            u32.UpdateLayeredWindow.argtypes = (
+                wintypes.HWND, wintypes.HDC, ctypes.c_void_p, ctypes.c_void_p,
+                wintypes.HDC, ctypes.c_void_p, wintypes.COLORREF, ctypes.c_void_p, wintypes.DWORD,
+            )
+            u32.UpdateLayeredWindow.restype = wintypes.BOOL
+            pt_dst = _PT(x, y)
+            sz = _SZ(w, h)
+            pt_src = _PT(0, 0)
+            ok = bool(u32.UpdateLayeredWindow(
+                wintypes.HWND(self._hwnd), None, ctypes.byref(pt_dst), ctypes.byref(sz),
+                mem_dc, ctypes.byref(pt_src), 0, None, 0x00000004,  # ULW_OPAQUE
+            ))
+            if not ok:
+                self.close()
+                return False
+            u32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+            u32.ShowWindow.restype = wintypes.BOOL
+            u32.ShowWindow(wintypes.HWND(self._hwnd), 4)  # SW_SHOWNOACTIVATE
+            return True
+        except Exception:
+            self.close()
+            return False
+        finally:
+            if mem_dc and old_bmp:
+                try:
+                    g32.SelectObject(mem_dc, old_bmp)
+                except Exception:
+                    pass
+            if dib:
+                try:
+                    g32.DeleteObject(dib)
+                except Exception:
+                    pass
+            if mem_dc:
+                try:
+                    g32.DeleteDC(mem_dc)
+                except Exception:
+                    pass
+            if src_dc:
+                try:
+                    u32.ReleaseDC(wintypes.HWND(self._frame_hwnd), src_dc)
+                except Exception:
+                    pass
+
+    def close(self) -> None:
+        hwnd, self._hwnd = self._hwnd, 0
+        if not hwnd or sys.platform != "win32":
+            return
+        try:
+            u32 = ctypes.WinDLL("user32", use_last_error=True)
+            u32.DestroyWindow.argtypes = (wintypes.HWND,)
+            u32.DestroyWindow.restype = wintypes.BOOL
+            u32.DestroyWindow(wintypes.HWND(hwnd))
+        except Exception:
+            pass
+
+
+def _dwm_flush() -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+        fn = getattr(dwmapi, "DwmFlush", None)
+        if fn is not None:
+            fn.argtypes = ()
+            fn.restype = ctypes.c_long
+            fn()
+    except Exception:
+        pass
+
+
+def _freeze_win32_child_redraw(window) -> list[int]:
+    """Freeze Win32 redraw on all currently-visible child HWNDs without hiding the top-level frame.
+
+    Sending ``WM_SETREDRAW(FALSE)`` to the top-level ``TkTopLevel`` HWND strips
+    ``WS_VISIBLE`` from the DWM frame (causing a frame blink) while leaving Tk
+    child HWNDs (``Label``, ``Frame``, ``Canvas``, ``Treeview``) free to paint
+    half-recolored frames mid-switch. Freezing ONLY currently-visible
+    descendant child HWNDs via ``EnumChildWindows`` keeps the top-level DWM
+    surface intact on screen, blocks every child from painting premature pixels,
+    and never unhides unmapped/hidden tab frames when restored.
+    """
+    if sys.platform != "win32":
+        return []
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        frame_hwnd = _resolve_win32_frame_hwnd(window, user32)
+        if frame_hwnd <= 0:
+            return []
+        user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.SendMessageW.restype = ctypes.c_ssize_t
+        enum_cb_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumChildWindows.argtypes = (wintypes.HWND, enum_cb_type, wintypes.LPARAM)
+        user32.EnumChildWindows.restype = wintypes.BOOL
+
+        visible_children: list[int] = []
+
+        def _collect(ch_hwnd, _lparam):
+            h = int(ch_hwnd)
+            if h > 0 and user32.IsWindowVisible(wintypes.HWND(h)):
+                visible_children.append(h)
+            return True
+
+        cb = enum_cb_type(_collect)
+        user32.EnumChildWindows(wintypes.HWND(frame_hwnd), cb, 0)
+        if not visible_children:
+            try:
+                client_hwnd = int(window.winfo_id())
+                if client_hwnd > 0 and user32.IsWindowVisible(wintypes.HWND(client_hwnd)):
+                    visible_children.append(client_hwnd)
+            except Exception:
+                pass
+        for h in visible_children:
+            user32.SendMessageW(wintypes.HWND(h), _WM_SETREDRAW, 0, 0)
+        return visible_children
+    except Exception:
+        return []
+
+
+def _thaw_win32_child_redraw(hwnds: Sequence[int]) -> bool:
+    """Restore Win32 ``WM_SETREDRAW(TRUE)`` on the exact child HWNDs frozen earlier."""
+    if sys.platform != "win32" or not hwnds:
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.IsWindow.argtypes = (wintypes.HWND,)
+        user32.IsWindow.restype = wintypes.BOOL
+        user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.SendMessageW.restype = ctypes.c_ssize_t
+        # Thaw deepest descendants before parent containers so the container
+        # never exposes unfrozen/frozen mismatches.
+        for h in reversed(hwnds):
+            if h > 0 and user32.IsWindow(wintypes.HWND(h)):
+                user32.SendMessageW(wintypes.HWND(h), _WM_SETREDRAW, 1, 0)
+        return True
+    except Exception:
+        return False
+
+
 def _set_win32_redraw(window, enabled: bool) -> bool:
     """Toggle Win32 ``WM_SETREDRAW`` on ``window`` for flicker-free atomic swaps."""
     if sys.platform != "win32":
@@ -1345,6 +1608,7 @@ def _apply_win32_dark_titlebar(
     *,
     caption_hex: str | None = None,
     text_hex: str | None = None,
+    flush: bool = True,
 ) -> None:
     """Sync Win11 DWM chrome (dark mode, rounded corners, border, caption & text color).
 
@@ -1356,7 +1620,8 @@ def _apply_win32_dark_titlebar(
     if sys.platform != "win32":
         return
     try:
-        window.update_idletasks()
+        if flush:
+            window.update_idletasks()
         hwnd = _resolve_win32_frame_hwnd(window)
         if not hwnd:
             return
@@ -4323,9 +4588,12 @@ class PepHudManagerWindow:
         self._orders_file_stamp: tuple[int, int] | None = None
         self._orders_icon_refs: list[Any] = []
         self._orders_history_filter: str = "all"
-        self._orders_active_subtab: str = "queue"
+        self._orders_active_subtab: str = "in_progress"
         self._orders_active_struct_sig: tuple[Any, ...] | None = None
         self._orders_active_values_sig: tuple[Any, ...] | None = None
+        self._orders_in_progress_sig: tuple[Any, ...] | None = None
+        self._orders_in_progress_struct_sig: tuple[Any, ...] | None = None
+        self._orders_in_progress_widgets: dict[str, dict[str, Any]] = {}
         self._orders_queue_sig: tuple[Any, ...] | None = None
         self._orders_history_sig: tuple[Any, ...] | None = None
         self._orders_daily_sig: tuple[Any, ...] | None = None
@@ -4830,6 +5098,9 @@ class PepHudManagerWindow:
         self._kpi_empty_lbl = None
         self._orders_active_struct_sig = None
         self._orders_active_values_sig = None
+        self._orders_in_progress_sig = None
+        self._orders_in_progress_struct_sig = None
+        self._orders_in_progress_widgets = {}
         self._orders_queue_sig = None
         self._orders_history_sig = None
         self._orders_daily_sig = None
@@ -5853,19 +6124,37 @@ class PepHudManagerWindow:
         seg_box = tk.Frame(board_hdr, bg=p.card_bg, bd=0, highlightthickness=0)
         seg_box.pack(side="left")
 
-        is_queue_tab = self._orders_active_subtab != "history"
+        cur_subtab = self._orders_active_subtab if self._orders_active_subtab in ("in_progress", "queue", "history") else "in_progress"
+        self._orders_active_subtab = cur_subtab
+
+        self.orders_tab_in_progress_btn = self._ui["CozyCapsuleButton"](
+            seg_box,
+            text=self._t("orders.tab_in_progress_fmt", count=0),
+            command=lambda: self.select_orders_subtab("in_progress"),
+            palette=p,
+            variant="primary" if cur_subtab == "in_progress" else "secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=112,
+            padx=12,
+            font_size=9,
+            bold=(cur_subtab == "in_progress"),
+        )
+        self.orders_tab_in_progress_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(self.orders_tab_in_progress_btn)
+
         self.orders_tab_queue_btn = self._ui["CozyCapsuleButton"](
             seg_box,
             text=self._t("orders.tab_queue_fmt", count=0),
             command=lambda: self.select_orders_subtab("queue"),
             palette=p,
-            variant="primary" if is_queue_tab else "secondary",
+            variant="primary" if cur_subtab == "queue" else "secondary",
             parent_bg=p.card_bg,
             height=30,
             min_width=108,
             padx=12,
             font_size=9,
-            bold=is_queue_tab,
+            bold=(cur_subtab == "queue"),
         )
         self.orders_tab_queue_btn.pack(side="left", padx=(0, 6))
         self._themed_controls.append(self.orders_tab_queue_btn)
@@ -5875,13 +6164,13 @@ class PepHudManagerWindow:
             text=self._t("orders.tab_history_fmt", count=0),
             command=lambda: self.select_orders_subtab("history"),
             palette=p,
-            variant="primary" if not is_queue_tab else "secondary",
+            variant="primary" if cur_subtab == "history" else "secondary",
             parent_bg=p.card_bg,
             height=30,
             min_width=102,
             padx=12,
             font_size=9,
-            bold=not is_queue_tab,
+            bold=(cur_subtab == "history"),
         )
         self.orders_tab_history_btn.pack(side="left")
         self._themed_controls.append(self.orders_tab_history_btn)
@@ -5900,27 +6189,36 @@ class PepHudManagerWindow:
         self._orders_subtab_host = tk.Frame(self._orders_board_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         self._orders_subtab_host.pack(fill="both", expand=True)
 
-        # ---- Sub-pane A: Queue Pane ----
+        # ---- Sub-pane 1: In-Progress Pane (running + all paused orders) ----
+        self._orders_in_progress_pane = tk.Frame(self._orders_subtab_host, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._orders_in_progress_rows_host = tk.Frame(
+            self._orders_in_progress_pane, bg=p.card_bg, bd=0, highlightthickness=0, height=196,
+        )
+        self._orders_in_progress_rows_host.pack(fill="both", expand=True)
+        tk.Frame(self._orders_in_progress_pane, bg=p.card_bg, height=110, bd=0, highlightthickness=0).pack(fill="x")
+
+        # ---- Sub-pane 2: Queue Pane (pending orders ONLY) ----
         self._orders_queue_pane = tk.Frame(self._orders_subtab_host, bg=p.card_bg, bd=0, highlightthickness=0)
         self._orders_queue_rows_host = tk.Frame(
             self._orders_queue_pane, bg=p.card_bg, bd=0, highlightthickness=0, height=196,
         )
         self._orders_queue_rows_host.pack(fill="both", expand=True)
         # Keep minimum comfortable height so tab rhythm is balanced & scrollable
-        tk.Frame(self._orders_queue_pane, bg=p.card_bg, height=130, bd=0, highlightthickness=0).pack(fill="x")
+        tk.Frame(self._orders_queue_pane, bg=p.card_bg, height=110, bd=0, highlightthickness=0).pack(fill="x")
 
-        # ---- Sub-pane B: History Pane (ZERO CSV/Excel) ----
+        # ---- Sub-pane 3: History Pane (completed + cancelled ONLY; ZERO queued/running/paused) ----
         self._orders_history_pane = tk.Frame(self._orders_subtab_host, bg=p.card_bg, bd=0, highlightthickness=0)
 
         f_bar = tk.Frame(self._orders_history_pane, bg=p.card_bg, bd=0, highlightthickness=0)
         f_bar.pack(fill="x", pady=(0, 8))
 
+        if self._orders_history_filter not in ("all", "completed", "cancelled"):
+            self._orders_history_filter = "all"
         self._orders_filter_btns: dict[str, Any] = {}
         for fkey, i18n_key in (
             ("all", "orders.filter_all"),
             ("completed", "orders.filter_completed"),
             ("cancelled", "orders.filter_cancelled"),
-            ("queued", "orders.filter_queued"),
         ):
             btn = self._ui["CozyCapsuleButton"](
                 f_bar,
@@ -5958,14 +6256,14 @@ class PepHudManagerWindow:
             h_wrap, columns=hcols, show="headings", height=7, style="PEP.Treeview",
         )
         col_specs = (
-            ("code", 62, 54, "center", False),
-            ("completed_at", 118, 108, "center", False),
-            ("customer", 104, 78, "w", True),
-            ("uid", 92, 78, "center", False),
-            ("items", 196, 124, "w", True),
-            ("actual_target", 116, 104, "center", False),
-            ("elapsed", 100, 88, "center", False),
-            ("status", 86, 74, "center", False),
+            ("code", 64, 56, "center", False),
+            ("completed_at", 128, 114, "center", False),
+            ("customer", 96, 72, "w", True),
+            ("uid", 88, 70, "center", False),
+            ("items", 220, 140, "w", True),
+            ("actual_target", 116, 102, "center", False),
+            ("elapsed", 104, 92, "center", False),
+            ("status", 92, 82, "center", False),
         )
         for col_id, col_w, min_w, anchor, stretch in col_specs:
             self.orders_history_tree.heading(col_id, text=self._t(f"orders.col_{col_id}"))
@@ -6139,7 +6437,6 @@ class PepHudManagerWindow:
         self.orders_quick_uid_entry.pack(side="left", padx=(0, 10))
         self._themed_controls.append(self.orders_quick_uid_entry)
 
-        has_active = self.order_manager.active_order is not None
         self.orders_quick_start_btn = self._ui["CozyCapsuleButton"](
             meta_row,
             text=self._t("orders.btn_create_start_short"),
@@ -6152,7 +6449,6 @@ class PepHudManagerWindow:
             padx=12,
             font_size=8,
             bold=True,
-            state="disabled" if has_active else "normal",
         )
         self.orders_quick_start_btn.pack(side="right", padx=(6, 0))
         self._themed_controls.append(self.orders_quick_start_btn)
@@ -6162,13 +6458,12 @@ class PepHudManagerWindow:
             text=self._t("orders.btn_queue_short"),
             command=lambda: self.submit_quick_order(start_now=False),
             palette=p,
-            variant="primary" if has_active else "secondary",
+            variant="secondary",
             parent_bg=p.card_bg,
             height=30,
             min_width=92,
             padx=10,
             font_size=8,
-            bold=has_active,
         )
         self.orders_quick_queue_btn.pack(side="right")
         self._themed_controls.append(self.orders_quick_queue_btn)
@@ -6282,7 +6577,7 @@ class PepHudManagerWindow:
         raw_name = self._quick_customer_var.get().strip() or None
         raw_uid = self._quick_uid_var.get().strip() or None
         self._sync_orders_from_disk_if_changed()
-        effective_start = bool(start_now and self.order_manager.active_order is None)
+        effective_start = bool(start_now)
         try:
             self.order_manager.create_order_batch(
                 targets,
@@ -6308,33 +6603,39 @@ class PepHudManagerWindow:
         return True
 
     def _apply_orders_subtab_visibility(self) -> None:
-        is_queue = self._orders_active_subtab != "history"
+        tab = self._orders_active_subtab
+        if tab not in ("in_progress", "queue", "history"):
+            tab = "in_progress"
+            self._orders_active_subtab = tab
+        ip_pane = getattr(self, "_orders_in_progress_pane", None)
         q_pane = getattr(self, "_orders_queue_pane", None)
         h_pane = getattr(self, "_orders_history_pane", None)
-        if q_pane is None or h_pane is None:
+        if ip_pane is None or q_pane is None or h_pane is None:
             return
-        if is_queue:
-            h_pane.pack_forget()
-            if not q_pane.winfo_manager():
-                q_pane.pack(fill="both", expand=True)
-        else:
-            q_pane.pack_forget()
-            if not h_pane.winfo_manager():
-                h_pane.pack(fill="both", expand=True)
-        if hasattr(self, "orders_tab_queue_btn"):
-            self.orders_tab_queue_btn.configure(
-                variant="primary" if is_queue else "secondary",
-                bold=is_queue,
-            )
-        if hasattr(self, "orders_tab_history_btn"):
-            self.orders_tab_history_btn.configure(
-                variant="primary" if not is_queue else "secondary",
-                bold=not is_queue,
-            )
+        panes = {"in_progress": ip_pane, "queue": q_pane, "history": h_pane}
+        for key, pane in panes.items():
+            if key != tab:
+                pane.pack_forget()
+        target_pane = panes[tab]
+        if not target_pane.winfo_manager():
+            target_pane.pack(fill="both", expand=True)
+        for key, attr in (
+            ("in_progress", "orders_tab_in_progress_btn"),
+            ("queue", "orders_tab_queue_btn"),
+            ("history", "orders_tab_history_btn"),
+        ):
+            btn = getattr(self, attr, None)
+            if btn is not None:
+                active = key == tab
+                btn.configure(
+                    variant="primary" if active else "secondary",
+                    bold=active,
+                )
 
     def select_orders_subtab(self, subtab: str) -> str:
-        """Switch between the segmented Queue and History views cleanly without flicker."""
-        target = "history" if str(subtab or "").strip().casefold() == "history" else "queue"
+        """Switch between the 3 segmented Orders tabs (In Progress / Queue / History) without flicker."""
+        norm = str(subtab or "").strip().casefold()
+        target = norm if norm in ("in_progress", "queue", "history") else "in_progress"
         if target == self._orders_active_subtab:
             return target
         self._orders_active_subtab = target
@@ -6396,7 +6697,7 @@ class PepHudManagerWindow:
 
     def set_orders_history_filter(self, status_key: str) -> None:
         filt = str(status_key or "all").strip().casefold()
-        if filt not in ("queued", "completed", "cancelled", "all"):
+        if filt not in ("completed", "cancelled", "all"):
             filt = "all"
         self._orders_history_filter = filt
         for key, btn in getattr(self, "_orders_filter_btns", {}).items():
@@ -6578,6 +6879,54 @@ class PepHudManagerWindow:
         self._on_orders_mutated("cancel")
         return True
 
+    def pause_order_action(self, order_id: str) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.pause_order(order_id)
+        except (OrderError, KeyError) as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("pause")
+        return True
+
+    def resume_order_action(self, order_id: str) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.resume_order(order_id)
+        except (OrderError, KeyError) as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("resume")
+        return True
+
+    def complete_order_action(self, order_id: str) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        try:
+            self.order_manager.complete_order(order_id, reason="manual_early")
+        except (OrderError, KeyError) as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("complete")
+        return True
+
+    def cancel_order_action(self, order_id: str) -> bool:
+        self._sync_orders_from_disk_if_changed()
+        target = self.order_manager.get_order(order_id)
+        if target is None:
+            return False
+        if not self._confirm_orders_action(
+            self._t("orders.confirm_cancel_title"),
+            self._t("orders.confirm_cancel_body", code=target.order_code),
+        ):
+            return False
+        try:
+            self.order_manager.cancel_order(order_id)
+        except (OrderError, KeyError) as exc:
+            self._status_bar_var.set(str(exc))
+            return False
+        self._on_orders_mutated("cancel")
+        return True
+
     def delete_queued_order_action(self, order_id: str) -> bool:
         self._sync_orders_from_disk_if_changed()
         try:
@@ -6609,9 +6958,14 @@ class PepHudManagerWindow:
             is_dark=self._palette.is_dark,
         )
 
-        # Update segmented tab badges & quick-create button availability in-place
+        # Update 3 segmented tab badges in-place
+        ip_count = len(self.order_manager.in_progress_orders)
         q_count = len(self.order_manager.queued_orders)
         h_count = len(self.order_manager.completed_history) + len(self.order_manager.cancelled_orders)
+        if hasattr(self, "orders_tab_in_progress_btn"):
+            ip_lbl = self._t("orders.tab_in_progress_fmt", count=ip_count)
+            if self.orders_tab_in_progress_btn.cget("text") != ip_lbl:
+                self.orders_tab_in_progress_btn.configure(text=ip_lbl)
         if hasattr(self, "orders_tab_queue_btn"):
             q_lbl = self._t("orders.tab_queue_fmt", count=q_count)
             if self.orders_tab_queue_btn.cget("text") != q_lbl:
@@ -6620,45 +6974,80 @@ class PepHudManagerWindow:
             h_lbl = self._t("orders.tab_history_fmt", count=h_count)
             if self.orders_tab_history_btn.cget("text") != h_lbl:
                 self.orders_tab_history_btn.configure(text=h_lbl)
-        has_active = self.order_manager.active_order is not None
         if hasattr(self, "orders_quick_start_btn"):
-            want_state = "disabled" if has_active else "normal"
-            if self.orders_quick_start_btn.cget("state") != want_state:
-                self.orders_quick_start_btn.configure(state=want_state)
-        if hasattr(self, "orders_quick_queue_btn"):
-            want_var = "primary" if has_active else "secondary"
-            if getattr(self.orders_quick_queue_btn, "_variant", "") != want_var:
-                self.orders_quick_queue_btn.configure(variant=want_var, bold=has_active)
+            if self.orders_quick_start_btn.cget("state") != "normal":
+                self.orders_quick_start_btn.configure(state="normal")
 
         active_rebuilt = self._render_orders_active_card(
             struct_sig=sigs["active_struct"],
             values_sig=sigs["active_values"],
         )
+        ip_rebuilt = self._render_orders_in_progress_rows(in_progress_sig=sigs["in_progress_sig"])
         queue_rebuilt = self._render_orders_queue_rows(queue_sig=sigs["queue_sig"])
         self._render_orders_daily_strip()
         self._refresh_orders_history_table(
             precomputed_rows=sigs["history_rows"],
             history_sig=sigs["history_sig"],
         )
-        if active_rebuilt or queue_rebuilt:
+        if active_rebuilt or ip_rebuilt or queue_rebuilt:
             self._refresh_orders_scrollregion(reset_top=False)
 
-    def _draw_orders_progress_bar(self, canvas: Any, ratio: float, done: bool, *, width: int | None = None) -> None:
+    def _draw_orders_progress_bar(
+        self,
+        canvas: Any,
+        ratio: float,
+        done: bool,
+        *,
+        width: int | None = None,
+        target: int = 100,
+        count: int | None = None,
+    ) -> None:
         p = self._palette
         w = max(48, int(width or canvas.winfo_width() or 220))
-        h = 14
+        h = 16
         canvas.delete("all")
         _draw_canvas_rounded_box(
-            canvas, 0, 1, w, h - 1, 6, fill=p.input_bg, outline=p.card_border, width=1,
+            canvas, 0, 1, w, h - 1, 7, fill=p.input_bg, outline=p.card_border, width=1,
         )
-        if ratio > 0:
-            fw = max(12, round(w * min(1.0, ratio)))
-            fill_col = p.status_green_dot if done else p.accent_gold
-            _draw_canvas_rounded_box(canvas, 1, 2, min(w - 1, fw), h - 2, 5, fill=fill_col)
+        clamped_ratio = max(0.0, min(1.0, float(ratio)))
+        eff_target = max(1, int(target or 100))
+        eff_count = int(count) if count is not None else round(clamped_ratio * eff_target)
+        if clamped_ratio > 0:
+            fw = max(12, round((w - 2) * clamped_ratio))
+            fill_col = order_progress_stage_color(eff_count, eff_target, p.is_dark, completed=done)
+            fx2 = min(w - 1, 1 + fw)
+            _draw_canvas_rounded_box(canvas, 1, 2, fx2, h - 2, 6, fill=fill_col)
+            if fx2 - 4 > 8:
+                # Subtle cozy top highlight sheen inside the filled bar
+                sheen_hex = "#FFFFFF" if not p.is_dark else "#F6EFE2"
+                canvas.create_line(
+                    5, 4, max(6, fx2 - 4), 4,
+                    fill=sheen_hex, width=1, stipple="gray25",
+                )
+        major_ticks, minor_ticks = order_progress_milestones(eff_target, include_minor=True)
+        major_col = p.card_bg if p.is_dark else "#FAF5EC"
+        minor_col = p.card_border
+        span = w - 2
+        for frac in minor_ticks:
+            tx = 1 + round(span * frac)
+            if 6 < tx < w - 6:
+                canvas.create_line(tx, h - 6, tx, h - 2, fill=minor_col, width=1)
+        for frac in major_ticks:
+            tx = 1 + round(span * frac)
+            if 6 < tx < w - 6:
+                canvas.create_line(tx, 2, tx, h - 2, fill=major_col, width=2)
 
-    def _retheme_orders_in_place(self, _old_p: ManagerPalette, new_p: ManagerPalette) -> None:
+    def _retheme_orders_in_place(
+        self,
+        _old_p: ManagerPalette,
+        new_p: ManagerPalette,
+        *,
+        already_themed: set[Any] | None = None,
+    ) -> None:
         """Update dynamic Orders cards/buttons/progress canvases in-place on theme switch."""
         for ctrl in list(getattr(self, "_orders_dynamic_controls", ())):
+            if already_themed is not None and ctrl in already_themed:
+                continue
             try:
                 if ctrl.winfo_exists():
                     ctrl.apply_theme(new_p)
@@ -6670,7 +7059,10 @@ class PepHudManagerWindow:
                 bar = entry["bar"]
                 if bar.winfo_exists():
                     bar.configure(bg=new_p.card_bg)
-                    self._draw_orders_progress_bar(bar, entry["ratio"], entry["done"])
+                    self._draw_orders_progress_bar(
+                        bar, entry["ratio"], entry["done"],
+                        target=entry.get("target", 100), count=entry.get("count"),
+                    )
             except Exception:
                 pass
 
@@ -6744,9 +7136,14 @@ class PepHudManagerWindow:
                 done = bool(item["completed"])
                 entry["ratio"] = ratio
                 entry["done"] = done
+                entry["target"] = int(item.get("target", 100))
+                entry["count"] = int(item.get("count", 0))
                 bar = entry["bar"]
                 if bar.winfo_exists():
-                    self._draw_orders_progress_bar(bar, ratio, done)
+                    self._draw_orders_progress_bar(
+                        bar, ratio, done,
+                        target=entry["target"], count=entry["count"],
+                    )
                 cnt_txt = f"{item['count']}/{item['target']}"
                 if int(item.get("overflow", 0)) > 0:
                     cnt_txt += f" (+{item['overflow']})"
@@ -6944,19 +7341,25 @@ class PepHudManagerWindow:
                     anchor="w",
                 ).pack(side="left")
 
-                bar = tk.Canvas(row, height=14, bg=p.card_bg, bd=0, highlightthickness=0)
+                bar = tk.Canvas(row, height=16, bg=p.card_bg, bd=0, highlightthickness=0)
                 bar.pack(side="left", fill="x", expand=True, padx=(4, 10))
                 ratio = max(0.0, min(1.0, float(item["progress_ratio"])))
                 done = bool(item["completed"])
+                tgt_i = int(item.get("target", 100))
+                cnt_i = int(item.get("count", 0))
 
-                entry_ref: dict[str, Any] = {"bar": bar, "ratio": ratio, "done": done}
+                entry_ref: dict[str, Any] = {
+                    "bar": bar, "ratio": ratio, "done": done, "target": tgt_i, "count": cnt_i,
+                }
                 bar.bind(
                     "<Configure>",
                     lambda ev, er=entry_ref: self._draw_orders_progress_bar(
-                        er["bar"], er["ratio"], er["done"], width=getattr(ev, "width", None),
+                        er["bar"], er["ratio"], er["done"],
+                        width=getattr(ev, "width", None),
+                        target=er["target"], count=er["count"],
                     ),
                 )
-                self._draw_orders_progress_bar(bar, ratio, done)
+                self._draw_orders_progress_bar(bar, ratio, done, target=tgt_i, count=cnt_i)
 
                 pct_lbl = tk.Label(
                     row,
@@ -7084,6 +7487,280 @@ class PepHudManagerWindow:
                 self._orders_dynamic_controls.append(b)
         return True
 
+    def _render_orders_in_progress_rows(self, *, in_progress_sig: tuple[Any, ...] | None = None) -> bool:
+        """Render In-Progress (running + paused) rows with zero-destroy live updates."""
+        if in_progress_sig is not None and in_progress_sig == self._orders_in_progress_sig:
+            return False
+        tk = self._tk
+        p = self._palette
+        host = getattr(self, "_orders_in_progress_rows_host", None)
+        if host is None:
+            return False
+        orders_list = self.order_manager.in_progress_orders
+        streamer = bool(self._streamer_mode_var.get())
+        struct_sig = (
+            self.language,
+            tuple((o.order_id, o.status.value) for o in orders_list),
+        )
+        # Fast path: same order IDs & statuses -> mutate labels strictly IN-PLACE (0 widget destructions!)
+        if (
+            orders_list
+            and struct_sig == getattr(self, "_orders_in_progress_struct_sig", None)
+            and getattr(self, "_orders_in_progress_widgets", None)
+        ):
+            self._orders_in_progress_sig = in_progress_sig
+            ip_map = self._orders_in_progress_widgets
+            for order in orders_list:
+                refs = ip_map.get(order.order_id)
+                if not refs:
+                    continue
+                disp = format_order_display(
+                    order,
+                    streamer_mode=streamer,
+                    mask_customer_name_in_streamer_mode=True,
+                )
+                items_txt = format_order_items_detail(disp["categories"], locale=self.language)
+                stage_fg = order_progress_stage_color(
+                    disp["total_count"], max(1, disp["total_target"]), p.is_dark,
+                    completed=bool(disp["total_count"] >= disp["total_target"] and disp["total_target"] > 0),
+                )
+                for key, val, fg in (
+                    ("customer", disp["customer_name"] or "—", None),
+                    ("uid", disp["customer_uid"] or "—", None),
+                    ("items", items_txt, stage_fg if disp["total_count"] > 0 else p.fg_secondary),
+                    ("elapsed", format_elapsed_hms(disp.get("elapsed_seconds", 0.0)), None),
+                ):
+                    lbl = refs.get(key)
+                    if lbl is not None and lbl.winfo_exists():
+                        if fg is not None:
+                            lbl.configure(text=val, fg=fg)
+                        else:
+                            lbl.configure(text=val)
+            return False
+
+        self._orders_in_progress_sig = in_progress_sig
+        self._orders_in_progress_struct_sig = struct_sig
+        self._orders_in_progress_widgets = {}
+        self._orders_dynamic_controls = [
+            c for c in self._orders_dynamic_controls
+            if getattr(c, "_orders_scope", "") != "in_progress"
+        ]
+        with self._atomic_redraw():
+            for child in list(host.winfo_children()):
+                child.destroy()
+
+            if not orders_list:
+                tk.Label(
+                    host,
+                    text=self._t("orders.in_progress_empty"),
+                    bg=p.card_bg,
+                    fg=p.muted,
+                    font=(p.font_family, 9),
+                    anchor="w",
+                    pady=8,
+                ).pack(fill="x")
+                return True
+
+            hdr = tk.Frame(host, bg=p.card_alt, bd=0, highlightthickness=0, padx=8, pady=5)
+            hdr.pack(fill="x", pady=(0, 4))
+            # Pack fixed right-hand columns FIRST so headers & row actions never clip on 3-category orders
+            for text, width, anchor in (
+                (self._t("orders.col_actions"), 31, "e"),
+                (self._t("orders.col_status"), 10, "center"),
+                (self._t("orders.col_elapsed"), 12, "center"),
+            ):
+                tk.Label(
+                    hdr, text=text, bg=p.card_alt, fg=p.muted,
+                    font=(p.font_family, 8, "bold"), anchor=anchor, width=width,
+                ).pack(side="right", padx=2)
+            for text, width, anchor, expand in (
+                (self._t("orders.col_code"), 6, "w", False),
+                (self._t("orders.col_customer"), 10, "w", False),
+                (self._t("orders.col_uid"), 9, "w", False),
+                (self._t("orders.col_items"), 0, "w", True),
+            ):
+                lbl = tk.Label(
+                    hdr,
+                    text=text,
+                    bg=p.card_alt,
+                    fg=p.muted,
+                    font=(p.font_family, 8, "bold"),
+                    anchor=anchor,
+                    **({"width": width} if width else {}),
+                )
+                lbl.pack(side="left", fill="x" if expand else "none", expand=expand, padx=2)
+
+            for idx, order in enumerate(orders_list):
+                disp = format_order_display(
+                    order,
+                    streamer_mode=streamer,
+                    mask_customer_name_in_streamer_mode=True,
+                )
+                is_running = order.status == OrderStatus.ACTIVE
+                row_bg = p.card_bg if idx % 2 == 0 else p.card_alt
+                row = tk.Frame(host, bg=row_bg, bd=0, highlightthickness=0, padx=8, pady=6)
+                row.pack(fill="x", pady=1)
+
+                # Pack right-side action buttons, status badge, and elapsed time FIRST so they NEVER clip
+                btns = tk.Frame(row, bg=row_bg, bd=0, highlightthickness=0)
+                btns.pack(side="right", padx=(4, 0))
+
+                if is_running:
+                    toggle_b = self._ui["CozyCapsuleButton"](
+                        btns,
+                        text=f"⏸ {self._t('orders.btn_pause')}",
+                        command=lambda oid=order.order_id: self.pause_order_action(oid),
+                        palette=p,
+                        variant="secondary",
+                        parent_bg=row_bg,
+                        height=26,
+                        min_width=76,
+                        padx=8,
+                        font_size=8,
+                    )
+                else:
+                    toggle_b = self._ui["CozyCapsuleButton"](
+                        btns,
+                        text=f"▶ {self._t('orders.btn_resume')}",
+                        command=lambda oid=order.order_id: self.resume_order_action(oid),
+                        palette=p,
+                        variant="primary",
+                        parent_bg=row_bg,
+                        height=26,
+                        min_width=76,
+                        padx=8,
+                        font_size=8,
+                        bold=True,
+                    )
+                toggle_b.pack(side="left", padx=(0, 4))
+
+                edit_b = self._ui["CozyCapsuleButton"](
+                    btns,
+                    text=self._t("orders.btn_edit"),
+                    command=lambda oid=order.order_id: self.open_edit_order_dialog(oid),
+                    palette=p,
+                    variant="secondary",
+                    parent_bg=row_bg,
+                    height=26,
+                    min_width=44,
+                    padx=7,
+                    font_size=8,
+                )
+                edit_b.pack(side="left", padx=(0, 4))
+
+                done_b = self._ui["CozyCapsuleButton"](
+                    btns,
+                    text=self._t("orders.btn_finish_short"),
+                    command=lambda oid=order.order_id: self.complete_order_action(oid),
+                    palette=p,
+                    variant="secondary",
+                    parent_bg=row_bg,
+                    height=26,
+                    min_width=46,
+                    padx=7,
+                    font_size=8,
+                )
+                done_b.pack(side="left", padx=(0, 4))
+
+                cancel_b = self._ui["CozyCapsuleButton"](
+                    btns,
+                    text=self._t("orders.btn_cancel"),
+                    command=lambda oid=order.order_id: self.cancel_order_action(oid),
+                    palette=p,
+                    variant="danger",
+                    parent_bg=row_bg,
+                    height=26,
+                    min_width=44,
+                    padx=7,
+                    font_size=8,
+                )
+                cancel_b.pack(side="left")
+
+                st_bg = p.status_green_bg if is_running else p.status_amber_bg
+                st_fg = p.status_green_fg if is_running else p.status_amber_fg
+                tk.Label(
+                    row,
+                    text=localize_order_status(order.status, self.language),
+                    bg=st_bg,
+                    fg=st_fg,
+                    font=(p.font_family, 8, "bold"),
+                    width=10,
+                    anchor="center",
+                    pady=1,
+                ).pack(side="right", padx=3)
+
+                elapsed_lbl = tk.Label(
+                    row,
+                    text=format_elapsed_hms(disp.get("elapsed_seconds", 0.0)),
+                    bg=row_bg,
+                    fg=p.muted,
+                    font=(p.font_family, 8),
+                    width=9,
+                    anchor="center",
+                )
+                elapsed_lbl.pack(side="right", padx=3)
+
+                tk.Label(
+                    row,
+                    text=disp["order_code"],
+                    bg=row_bg,
+                    fg=p.accent_gold,
+                    font=(p.font_family, 9, "bold"),
+                    width=6,
+                    anchor="w",
+                ).pack(side="left", padx=2)
+
+                cust_lbl = tk.Label(
+                    row,
+                    text=disp["customer_name"] or "—",
+                    bg=row_bg,
+                    fg=p.fg,
+                    font=(p.font_family, 9),
+                    width=10,
+                    anchor="w",
+                )
+                cust_lbl.pack(side="left", padx=2)
+
+                uid_lbl = tk.Label(
+                    row,
+                    text=disp["customer_uid"] or "—",
+                    bg=row_bg,
+                    fg=p.muted,
+                    font=(p.font_family, 8),
+                    width=9,
+                    anchor="w",
+                )
+                uid_lbl.pack(side="left", padx=2)
+
+                items_txt = format_order_items_detail(disp["categories"], locale=self.language)
+                stage_fg = order_progress_stage_color(
+                    disp["total_count"], max(1, disp["total_target"]), p.is_dark,
+                    completed=bool(disp["total_count"] >= disp["total_target"] and disp["total_target"] > 0),
+                )
+                items_lbl = tk.Label(
+                    row,
+                    text=items_txt,
+                    bg=row_bg,
+                    fg=stage_fg if disp["total_count"] > 0 else p.fg_secondary,
+                    font=(p.font_family, 8, "bold" if is_running else "normal"),
+                    anchor="w",
+                    justify="left",
+                    wraplength=260,
+                )
+                items_lbl.pack(side="left", fill="x", expand=True, padx=2)
+
+                self._orders_in_progress_widgets[order.order_id] = {
+                    "customer": cust_lbl,
+                    "uid": uid_lbl,
+                    "items": items_lbl,
+                    "elapsed": elapsed_lbl,
+                }
+
+                for b in (toggle_b, edit_b, done_b, cancel_b):
+                    b._orders_scope = "in_progress"
+                    self._orders_dynamic_controls.append(b)
+        return True
+
     def _render_orders_queue_rows(self, *, queue_sig: tuple[Any, ...] | None = None) -> bool:
         """Render Queue rows only when queue state signature changes (0 destructions when unchanged)."""
         if queue_sig is not None and queue_sig == self._orders_queue_sig:
@@ -7190,7 +7867,6 @@ class PepHudManagerWindow:
                     padx=8,
                     font_size=8,
                     bold=not has_active,
-                    state="disabled" if has_active else "normal",
                 )
                 start_b.pack(side="left", padx=(0, 4))
 
@@ -11355,36 +12031,55 @@ class PepHudManagerWindow:
     # ------------------------------------------------------------------
 
     @contextmanager
-    def _atomic_redraw(self, *, full_frame: bool = False):
+    def _atomic_redraw(self, *, full_frame: bool = False, curtain: bool = False):
         """Freeze Win32 painting for bulk swaps, then flush ONE crisp atomic frame."""
         if self._closed or self._hidden_to_tray or not hasattr(self, "window"):
             yield
             return
         self._redraw_freeze_depth = getattr(self, "_redraw_freeze_depth", 0) + 1
-        froze = False
+        frozen_children: list[int] = []
+        snap_curtain: _Win32SnapshotCurtain | None = None
         if self._redraw_freeze_depth == 1:
             try:
                 if self.window.winfo_exists() and self.window.winfo_ismapped():
-                    froze = _set_win32_redraw(self.window, False)
+                    if curtain and sys.platform == "win32":
+                        frame_hwnd = _resolve_win32_frame_hwnd(self.window)
+                        if frame_hwnd > 0:
+                            c_obj = _Win32SnapshotCurtain(frame_hwnd)
+                            if c_obj.show():
+                                snap_curtain = c_obj
+                    if snap_curtain is None:
+                        frozen_children = _freeze_win32_child_redraw(self.window)
             except Exception:
-                froze = False
+                frozen_children = []
         try:
             yield
         finally:
             self._redraw_freeze_depth = max(0, getattr(self, "_redraw_freeze_depth", 1) - 1)
-            if self._redraw_freeze_depth == 0 and froze:
+            if self._redraw_freeze_depth == 0:
                 try:
                     if not self._closed and self.window.winfo_exists():
-                        self.window.update_idletasks()
-                        _set_win32_redraw(self.window, True)
-                        _redraw_win32_window_tree(
-                            self.window, erase=False, include_frame=full_frame,
-                        )
+                        if frozen_children:
+                            _thaw_win32_child_redraw(frozen_children)
+                        if snap_curtain is not None or frozen_children:
+                            # Execute ALL deferred Tk Label/Frame/Canvas idle repaints
+                            # while the snapshot curtain covers the window so zero
+                            # half-recolored frames can ever reach the screen.
+                            self.window.update_idletasks()
+                            _redraw_win32_window_tree(
+                                self.window, erase=False, include_frame=full_frame,
+                            )
+                    if snap_curtain is not None:
+                        _dwm_flush()
                 except Exception:
                     try:
-                        _set_win32_redraw(self.window, True)
+                        if frozen_children:
+                            _thaw_win32_child_redraw(frozen_children)
                     except Exception:
                         pass
+                finally:
+                    if snap_curtain is not None:
+                        snap_curtain.close()
 
     def _build_palette_color_maps(
         self,
@@ -11440,10 +12135,11 @@ class PepHudManagerWindow:
         root_widget: Any,
         old_p: ManagerPalette,
         new_p: ManagerPalette,
-    ) -> None:
+    ) -> set[Any]:
         """Walk EVERY widget top-down (mapped & unmapped tabs) and retheme in-place with 0 destructions."""
+        themed_custom: set[Any] = set()
         if root_widget is None:
-            return
+            return themed_custom
         bg_map, fg_map = self._build_palette_color_maps(old_p, new_p)
         ui_map = getattr(self, "_ui", {})
         rounded_card_cls = ui_map.get("RoundedCard")
@@ -11499,6 +12195,7 @@ class PepHudManagerWindow:
                 pbg = _live_parent_bg(w, new_p.window_bg)
                 try:
                     w.apply_theme(new_p, parent_bg=pbg)
+                    themed_custom.add(w)
                 except Exception:
                     pass
                 body = getattr(w, "body", None)
@@ -11514,6 +12211,7 @@ class PepHudManagerWindow:
                 pbg = _live_parent_bg(w, new_p.window_bg)
                 try:
                     w.apply_theme(new_p, parent_bg=pbg)
+                    themed_custom.add(w)
                 except Exception:
                     pass
                 seen_tabs: set[Any] = set()
@@ -11544,6 +12242,7 @@ class PepHudManagerWindow:
                 pbg = _live_parent_bg(w, fallback_bg)
                 try:
                     w.apply_theme(new_p, parent_bg=pbg)
+                    themed_custom.add(w)
                 except Exception:
                     pass
                 return
@@ -11582,20 +12281,21 @@ class PepHudManagerWindow:
                 pass
 
         _walk(root_widget)
+        return themed_custom
 
     def _apply_theme_in_place(self, old_p: ManagerPalette, new_p: ManagerPalette) -> None:
-        """Switch Dark/Light/System theme completely in-place with ZERO widget destructions."""
+        """Switch Dark/Light/System theme completely in-place with ZERO widget destructions or split-frame flash."""
         if old_p == new_p:
             return
-        with self._atomic_redraw(full_frame=True):
+        with self._atomic_redraw(full_frame=False, curtain=True):
             self._palette = new_p
             self._last_account_pill_sig = None
             self._last_overlay_toggle_state = None
-            self._apply_theme_recursively(self.window, old_p, new_p)
-            self._apply_theme_styles(reapply_primitives=False)
+            themed_custom = self._apply_theme_recursively(self.window, old_p, new_p)
+            self._apply_theme_styles(reapply_primitives=False, flush_dwm=False)
             if hasattr(self, "_retheme_orders_in_place"):
                 try:
-                    self._retheme_orders_in_place(old_p, new_p)
+                    self._retheme_orders_in_place(old_p, new_p, already_themed=themed_custom)
                 except Exception:
                     pass
             self._refresh_status_indicators()
@@ -11608,12 +12308,18 @@ class PepHudManagerWindow:
                     except Exception:
                         pass
 
-    def _apply_theme_styles(self, *, reapply_primitives: bool = True) -> None:
+    def _apply_theme_styles(self, *, reapply_primitives: bool = True, flush_dwm: bool = True) -> None:
         p = self._palette = resolve_manager_palette(self.theme)
         s = self._style
         dwm_sig = (p.is_dark, p.window_border, p.header_bg)
         if dwm_sig != getattr(self, "_last_dwm_palette_sig", None):
-            _apply_win32_dark_titlebar(self.window, p.is_dark, p.window_border, caption_hex=p.header_bg)
+            _apply_win32_dark_titlebar(
+                self.window,
+                p.is_dark,
+                p.window_border,
+                caption_hex=p.header_bg,
+                flush=flush_dwm,
+            )
             self._last_dwm_palette_sig = dwm_sig
         self.window.configure(bg=p.window_bg)
 

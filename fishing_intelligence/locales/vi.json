@@ -2170,6 +2170,22 @@
     "today_short": {
       "value": "Hôm nay: {completed} xong",
       "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "Đang làm ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "Chưa có đơn hàng nào đang làm.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Xong",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "Có {count} đơn đang tạm dừng trong tab Đang làm — bấm để tiếp tục.",
+      "origin": "app_ui"
     }
   }
 }
