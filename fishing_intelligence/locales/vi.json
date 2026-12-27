@@ -2514,6 +2514,38 @@
     "btn_create_order": {
       "value": "Tạo đơn mới",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Âm báo khi hoàn thành Đơn hàng",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Phát âm báo nhẹ nhàng đúng 1 lần khi Đơn hàng đang làm chạm mốc 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Kiểu chuông",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Chuông mật ong",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Hợp âm ấm",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Nhịp nhẹ",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Âm lượng",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Nghe thử",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2855,6 +2887,52 @@
     },
     "error": {
       "value": "Không thể xử lý sao lưu: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Cấu hình HUD nhanh",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Tùy chỉnh",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Đầy đủ",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Thanh trạng thái 3 hàng, Thông báo 4 giây và Đơn hàng đầy đủ.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Tối giản",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Thanh trạng thái gọn 2 hàng, ẩn Hàng 3 và ẩn Đơn hàng.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Cày đơn",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Tập trung Đơn hàng đầy đủ kèm âm báo hoàn thành và HUD gọn.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Bật Chế độ Streamer che UID, ẩn cửa sổ khỏi OBS cùng HUD gọn.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Đã áp dụng cấu hình HUD: {preset}.",
       "origin": "app_ui"
     }
   }

@@ -148,6 +148,23 @@ from .hotkeys import (
     normalize_hotkey_bindings,
     parse_hotkey_combo,
 )
+from .hud_presets import (
+    HUD_PRESETS,
+    HUD_PRESET_CUSTOM,
+    HUD_PRESET_KEYS,
+    apply_hud_preset,
+    detect_active_hud_preset,
+)
+from .sound import (
+    DEFAULT_ORDER_SOUND_ENABLED,
+    DEFAULT_ORDER_SOUND_TONE,
+    DEFAULT_ORDER_SOUND_VOLUME,
+    ORDER_SOUND_TONES,
+    ORDER_SOUND_VOLUMES,
+    normalize_order_sound_tone,
+    normalize_order_sound_volume,
+    play_order_complete_chime,
+)
 from .launcher_profiles import (
     LauncherProfile,
     ProfileReadOnlyError,
@@ -5922,6 +5939,19 @@ class PepHudManagerWindow:
         self._show_orders_overlay_var = tk.BooleanVar(
             value=bool(getattr(self.status_settings, "show_orders_overlay", True)),
         )
+        self._order_chime_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "order_complete_sound_enabled", DEFAULT_ORDER_SOUND_ENABLED)),
+        )
+        self._order_chime_tone_code: str = normalize_order_sound_tone(
+            getattr(self.status_settings, "order_complete_sound_tone", DEFAULT_ORDER_SOUND_TONE)
+        )
+        self._order_chime_volume_val: int = normalize_order_sound_volume(
+            getattr(self.status_settings, "order_complete_sound_volume", DEFAULT_ORDER_SOUND_VOLUME)
+        )
+        self._order_chime_tone_var = tk.StringVar(value="")
+        self._order_chime_volume_var = tk.StringVar(value=f"{self._order_chime_volume_val}%")
+        self._hud_preset_btns: dict[str, Any] = {}
+        self._hud_preset_custom_badge: Any = None
         self._orders_search_var = tk.StringVar(value="")
         self._orders_search_var.trace_add("write", lambda *_a: self._refresh_orders_history_table())
         self._farm_timer_side_code: str = normalize_farm_timer_side(
@@ -10685,10 +10715,69 @@ class PepHudManagerWindow:
         self._hud_mode_pill_groups: dict[str, tuple[Any, Any]] = {}
         self._hud_transition_btns: dict[int, Any] = {}
 
-        # Top 3-tab horizontal pill bar PINNED above the scrollable area for HUD & Overlay
+        # Top pinned HUD & Overlay header: 1-Click 4-Preset Bar + 3-tab horizontal pill bar
         pinned_parent = getattr(self, "_settings_pinned_bar_host", panel)
         tab_bar = tk.Frame(pinned_parent, bg=p.window_bg, bd=0, highlightthickness=0)
         self._hud_pinned_tab_bar = tab_bar
+
+        preset_card = self._ui["RoundedCard"](tab_bar, palette=p, parent_bg=p.window_bg, radius=12, padx=12, pady=8)
+        preset_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(preset_card)
+
+        preset_top = tk.Frame(preset_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        preset_top.pack(fill="x", pady=(0, 6))
+        tk.Label(
+            preset_top,
+            text=self._t("presets.bar_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+        ).pack(side="left")
+        self._hud_preset_custom_badge = tk.Label(
+            preset_top,
+            text=self._t("presets.custom_badge"),
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=8,
+            pady=2,
+        )
+        preset_btn_row = tk.Frame(preset_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        preset_btn_row.pack(fill="x")
+        self._hud_preset_btns = {}
+        active_preset = detect_active_hud_preset(self.overlay_settings)
+        for pkey in HUD_PRESET_KEYS:
+            spec = HUD_PRESETS[pkey]
+            is_p_act = active_preset == pkey
+            pbtn = self._ui["CozyCapsuleButton"](
+                preset_btn_row,
+                text=self._t(spec.label_key),
+                command=lambda k=pkey: self.apply_hud_preset_from_ui(k),
+                palette=p,
+                variant="primary" if is_p_act else "secondary",
+                parent_bg=p.card_bg,
+                height=28,
+                min_width=98,
+                padx=12,
+                font_size=8,
+                bold=is_p_act,
+            )
+            pbtn.pack(side="left", padx=(0, 6))
+            self._hud_preset_btns[pkey] = pbtn
+            self._themed_controls.append(pbtn)
+        self._sync_hud_preset_bar()
+        self._register_settings_row(
+            "hud_overlay",
+            "hud_presets",
+            preset_card,
+            ("presets.bar_title", "presets.full", "presets.minimal", "presets.orders_grind", "presets.livestream"),
+            ("preset", "presets", "livestream", "minimal", "full", "orders", "cau hinh nhanh"),
+            inner_tab="status_bar",
+        )
+
+        subtab_pills_row = tk.Frame(tab_bar, bg=p.window_bg, bd=0, highlightthickness=0)
+        subtab_pills_row.pack(fill="x")
         cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("status_bar", "noti_orders", "hotkeys") else "status_bar"
         self._active_hud_subtab = cur_tab
         self._hud_subtab_btns: dict[str, Any] = {}
@@ -10699,7 +10788,7 @@ class PepHudManagerWindow:
         ):
             is_act = cur_tab == tkey
             btn = self._ui["CozyCapsuleButton"](
-                tab_bar,
+                subtab_pills_row,
                 text=self._t(i18n_key),
                 command=lambda k=tkey: self.select_hud_subtab(k),
                 palette=p,
@@ -11611,6 +11700,153 @@ class PepHudManagerWindow:
             ord_card,
             ("settings.orders_overlay_card_title", "settings.mode_full", "settings.mode_compact", "settings.per_item_auto_hide"),
             ("orders", "order", "overlay", "compact", "full", "auto-hide"),
+            inner_tab="noti_orders",
+        )
+
+        # Card 3: Order Complete Chime (gentle synthesized cozy notification on 100% order completion)
+        chime_card = self._ui["RoundedCard"](pane_noti, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        chime_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(chime_card)
+
+        chime_hdr = tk.Frame(chime_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        chime_hdr.pack(fill="x")
+        self.order_chime_toggle = self._ui["CozyToggleSwitch"](
+            chime_hdr,
+            variable=self._order_chime_enabled_var,
+            command=self._on_order_chime_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.order_chime_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.order_chime_toggle)
+        tk.Label(
+            chime_hdr,
+            text=self._t("orders.chime_section_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(side="left", anchor="center", padx=(0, 12))
+
+        tk.Label(
+            chime_card.body,
+            text=self._t("orders.chime_section_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=520,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", pady=(4, 0))
+
+        tk.Frame(chime_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+
+        chime_ctrl_row = tk.Frame(chime_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        chime_ctrl_row.pack(fill="x")
+
+        self._order_chime_tone_disp_to_code: dict[str, str] = {}
+        self._order_chime_tone_code_to_disp: dict[str, str] = {}
+        for tcode in ORDER_SOUND_TONES:
+            tdisp = self._t(f"orders.chime_tone_{tcode}")
+            self._order_chime_tone_disp_to_code[tdisp] = tcode
+            self._order_chime_tone_code_to_disp[tcode] = tdisp
+
+        self._order_chime_vol_disp_to_val: dict[str, int] = {}
+        self._order_chime_vol_val_to_disp: dict[int, str] = {}
+        for vol in ORDER_SOUND_VOLUMES:
+            vdisp = f"{vol}%"
+            self._order_chime_vol_disp_to_val[vdisp] = vol
+            self._order_chime_vol_val_to_disp[vol] = vdisp
+
+        self._suppress_settings_events = True
+        try:
+            self._order_chime_tone_var.set(
+                self._order_chime_tone_code_to_disp.get(
+                    self._order_chime_tone_code,
+                    self._order_chime_tone_code_to_disp[DEFAULT_ORDER_SOUND_TONE],
+                )
+            )
+            self._order_chime_volume_var.set(
+                self._order_chime_vol_val_to_disp.get(
+                    self._order_chime_volume_val,
+                    f"{self._order_chime_volume_val}%",
+                )
+            )
+        finally:
+            self._suppress_settings_events = False
+
+        tk.Label(
+            chime_ctrl_row,
+            text=self._t("orders.chime_tone_label"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+        ).pack(side="left", padx=(0, 8), anchor="center")
+
+        self.order_chime_tone_combo = self._ui["CozyDropdown"](
+            chime_ctrl_row,
+            textvariable=self._order_chime_tone_var,
+            values=tuple(self._order_chime_tone_disp_to_code.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=148,
+            height=30,
+            on_select=self._on_order_chime_tone_selected,
+        )
+        self.order_chime_tone_combo.pack(side="left", padx=(0, 12), anchor="center")
+        self._themed_controls.append(self.order_chime_tone_combo)
+
+        tk.Label(
+            chime_ctrl_row,
+            text=self._t("orders.chime_volume_label"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+        ).pack(side="left", padx=(0, 8), anchor="center")
+
+        self.order_chime_volume_combo = self._ui["CozyDropdown"](
+            chime_ctrl_row,
+            textvariable=self._order_chime_volume_var,
+            values=tuple(self._order_chime_vol_disp_to_val.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=82,
+            height=30,
+            on_select=self._on_order_chime_volume_selected,
+        )
+        self.order_chime_volume_combo.pack(side="left", padx=(0, 10), anchor="center")
+        self._themed_controls.append(self.order_chime_volume_combo)
+
+        self.order_chime_preview_btn = self._ui["CozyCapsuleButton"](
+            chime_ctrl_row,
+            text=self._t("orders.chime_preview_btn"),
+            command=self.preview_order_complete_chime,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=86,
+            padx=12,
+            font_size=8,
+            bold=True,
+        )
+        self.order_chime_preview_btn.pack(side="right", anchor="center")
+        self._themed_controls.append(self.order_chime_preview_btn)
+        self._sync_order_chime_controls()
+
+        self._register_settings_row(
+            "hud_overlay",
+            "order_complete_chime",
+            chime_card,
+            (
+                "orders.chime_section_title",
+                "orders.chime_section_hint",
+                "orders.chime_tone_label",
+                "orders.chime_volume_label",
+                "orders.chime_preview_btn",
+            ),
+            ("chime", "sound", "audio", "bell", "volume", "am bao", "chuong", "am luong"),
             inner_tab="noti_orders",
         )
 
@@ -17392,6 +17628,9 @@ class PepHudManagerWindow:
             orders_auto_hide_seconds=orders_auto_hide_seconds,
             orders_overlay_rel_x=orders_rel_x,
             orders_overlay_rel_y=orders_rel_y,
+            order_complete_sound_enabled=bool(self._order_chime_enabled_var.get()),
+            order_complete_sound_tone=normalize_order_sound_tone(self._order_chime_tone_code),
+            order_complete_sound_volume=normalize_order_sound_volume(self._order_chime_volume_val),
             hotkeys_enabled=bool(self._hotkeys_enabled_var.get()),
             hotkey_bindings=dict(self._hotkey_bindings),
         )
@@ -17403,9 +17642,135 @@ class PepHudManagerWindow:
         self.status_settings = self._status_store.save(
             replace(self.status_settings, **shared_fields)
         )
+        self._sync_hud_preset_bar()
         if self.tray is not None:
             self.tray.update_status(locale=self.language)
         self._status_bar_var.set(self._t("settings.saved_live"))
+
+    def _sync_hud_preset_bar(self) -> None:
+        btns = getattr(self, "_hud_preset_btns", None)
+        if not btns:
+            return
+        active_key = detect_active_hud_preset(self.overlay_settings)
+        for pkey, btn in btns.items():
+            is_act = active_key == pkey
+            try:
+                if btn.winfo_exists():
+                    btn.configure(variant="primary" if is_act else "secondary", bold=is_act)
+            except Exception:
+                pass
+        badge = getattr(self, "_hud_preset_custom_badge", None)
+        if badge is not None:
+            try:
+                if badge.winfo_exists():
+                    if active_key == HUD_PRESET_CUSTOM:
+                        if not badge.winfo_manager():
+                            badge.pack(side="right")
+                    elif badge.winfo_manager():
+                        badge.pack_forget()
+            except Exception:
+                pass
+
+    def _sync_hud_mode_pills_from_vars(self) -> None:
+        groups = getattr(self, "_hud_mode_pill_groups", {})
+        var_map = {
+            "row1": self._row1_compact_var,
+            "row2": self._row2_compact_var,
+            "row3": self._row3_compact_var,
+            "orders": self._orders_overlay_compact_var,
+        }
+        for key, pair in groups.items():
+            var = var_map.get(key)
+            if var is None or not isinstance(pair, tuple) or len(pair) != 2:
+                continue
+            compact_flag = bool(var.get())
+            full_btn, comp_btn = pair
+            try:
+                if full_btn.winfo_exists():
+                    full_btn.configure(variant="secondary" if compact_flag else "primary", bold=(not compact_flag))
+                if comp_btn.winfo_exists():
+                    comp_btn.configure(variant="primary" if compact_flag else "secondary", bold=compact_flag)
+            except Exception:
+                pass
+
+    def apply_hud_preset_from_ui(self, preset_key: str) -> str:
+        """Atomically apply one of the 4 HUD Presets, sync all Settings widgets & running Overlay."""
+        new_ov = apply_hud_preset(self.overlay_settings, preset_key)
+        new_st = apply_hud_preset(self.status_settings, preset_key)
+        self._suppress_settings_events = True
+        try:
+            self._row1_compact_var.set(bool(new_st.row1_compact))
+            self._row2_enabled_var.set(bool(new_st.row2_enabled))
+            self._row2_compact_var.set(bool(new_st.row2_compact))
+            self._show_row3_var.set(bool(new_st.show_status_gather_row))
+            self._row3_compact_var.set(bool(new_st.row3_compact))
+            self._activity_overlay_enabled_var.set(bool(new_ov.activity_overlay_enabled and new_ov.visible))
+            self._activity_auto_hide_enabled_var.set(bool(new_st.activity_auto_hide_enabled))
+            self._activity_auto_hide_seconds = normalize_activity_auto_hide_seconds(new_st.activity_auto_hide_seconds)
+            act_disp = getattr(self, "_activity_auto_hide_val_to_display", {}).get(self._activity_auto_hide_seconds)
+            if act_disp:
+                self._activity_auto_hide_var.set(act_disp)
+            self._show_orders_overlay_var.set(bool(new_st.show_orders_overlay))
+            self._orders_overlay_compact_var.set(bool(new_st.orders_overlay_compact))
+            self._order_chime_enabled_var.set(bool(new_st.order_complete_sound_enabled))
+            self._streamer_mode_var.set(bool(new_ov.streamer_mode))
+            self._exclude_capture_var.set(bool(new_ov.streamer_mode))
+        finally:
+            self._suppress_settings_events = False
+
+        self._sync_hud_mode_pills_from_vars()
+        self._sync_order_chime_controls()
+        self._apply_manager_display_affinity()
+        self._persist_overlay_and_status_settings()
+        self.refresh_profiles()
+        self.refresh_history()
+        self.refresh_orders()
+        spec = HUD_PRESETS[preset_key]
+        self._status_bar_var.set(self._t("presets.applied_toast", preset=self._t(spec.label_key)))
+        return detect_active_hud_preset(self.overlay_settings)
+
+    def _sync_order_chime_controls(self) -> None:
+        enabled = bool(self._order_chime_enabled_var.get())
+        for attr in ("order_chime_tone_combo", "order_chime_volume_combo"):
+            widget = getattr(self, attr, None)
+            if widget is not None:
+                try:
+                    widget.set_disabled(not enabled)
+                except Exception:
+                    pass
+
+    def _on_order_chime_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        self._sync_order_chime_controls()
+        self._persist_overlay_and_status_settings()
+
+    def _on_order_chime_tone_selected(self) -> None:
+        if self._suppress_settings_events:
+            return
+        code = getattr(self, "_order_chime_tone_disp_to_code", {}).get(self._order_chime_tone_var.get())
+        if not code:
+            return
+        self._order_chime_tone_code = normalize_order_sound_tone(code)
+        self._persist_overlay_and_status_settings()
+
+    def _on_order_chime_volume_selected(self) -> None:
+        if self._suppress_settings_events:
+            return
+        val = getattr(self, "_order_chime_vol_disp_to_val", {}).get(self._order_chime_volume_var.get())
+        if val is None:
+            return
+        self._order_chime_volume_val = normalize_order_sound_volume(val)
+        self._persist_overlay_and_status_settings()
+
+    def preview_order_complete_chime(self, *, play_fn=None) -> bool:
+        """Play a non-blocking preview of the selected Order Complete Chime tone & volume."""
+        return play_order_complete_chime(
+            tone=self._order_chime_tone_code,
+            volume=self._order_chime_volume_val,
+            enabled=True,
+            play_fn=play_fn,
+        )
 
     def _rebuild_preserving_state(self) -> None:
         selected_tab = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
@@ -17761,6 +18126,15 @@ class PepHudManagerWindow:
             self._show_farm_rate_var.set(bool(st.show_farm_rate_on_status))
             self._show_farm_goal_btn_var.set(bool(st.show_farm_goal_button))
             self._show_orders_overlay_var.set(bool(getattr(st, "show_orders_overlay", True)))
+            self._order_chime_enabled_var.set(
+                bool(getattr(st, "order_complete_sound_enabled", DEFAULT_ORDER_SOUND_ENABLED))
+            )
+            self._order_chime_tone_code = normalize_order_sound_tone(
+                getattr(st, "order_complete_sound_tone", DEFAULT_ORDER_SOUND_TONE)
+            )
+            self._order_chime_volume_val = normalize_order_sound_volume(
+                getattr(st, "order_complete_sound_volume", DEFAULT_ORDER_SOUND_VOLUME)
+            )
             goals = normalize_farm_goals(st.farm_goals)
             for cat in FARM_GOAL_CATEGORIES:
                 self._farm_goal_enabled_vars[cat].set(bool(goals[cat]["enabled"]))

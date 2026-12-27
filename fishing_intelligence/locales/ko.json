@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "주문 완료 알림음",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "진행 중인 주문이 100%에 도달하면 부드러운 알림음을 1회 재생합니다.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "알림음",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "부드러운 종소리",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "따뜻한 차임",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "가벼운 팝",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "볼륨",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "미리 듣기",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "백업 작업 실패: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "원클릭 HUD 프리셋",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "사용자 지정",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "전체",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3줄 상태 표시줄, 4초 활동 알림 및 전체 주문 오버레이.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "미니멀",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "간소화 2줄 상태 표시줄, 3행 및 주문 오버레이 숨김.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "주문 집중",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "전체 주문 오버레이 + 완료 알림음과 간소화 HUD.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "방송 모드",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "스트리머 모드 켜기(OBS 제외 + UID 가림) 및 간소화 HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD 프리셋 적용됨: {preset}.",
       "origin": "app_ui"
     }
   }

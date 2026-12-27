@@ -4771,6 +4771,7 @@ class DesktopOverlay:
         self._detected_game_language: str | None = None
         self._detected_game_language_source: str | None = None
         self._hotkey_overlay_hidden: bool = False
+        self._chime_played_order_ids: set[str] = set()
         self._hud_lang_last_probe_mono: float = -999.0
         self._hud_lang_reprobe_needed: bool = True
         self._sampled_hud_lang: tuple[str, tuple[str, ...]] | None = None
@@ -6844,11 +6845,37 @@ class DesktopOverlay:
             return
         self._record_orders_file_stamp()
         ctrl = getattr(self, "_orders_controller", None)
-        if result.order_completed and result.completed_snapshot is not None and ctrl is not None:
-            ctrl.set_completed_banner(result.completed_snapshot)
+        if result.order_completed and result.completed_snapshot is not None:
+            if ctrl is not None:
+                ctrl.set_completed_banner(result.completed_snapshot)
+            self._maybe_play_order_complete_chime(result.completed_snapshot.order_id)
         if result.applied or result.order_completed:
             self._orders_layered_key = None
             self._sync_orders_overlay()
+
+    def _maybe_play_order_complete_chime(self, order_id: str, *, play_fn=None) -> bool:
+        """Play the gentle Order Complete Chime exactly once per completed order."""
+        oid = str(order_id or "").strip()
+        played_ids = getattr(self, "_chime_played_order_ids", None)
+        if played_ids is None:
+            played_ids = set()
+            self._chime_played_order_ids = played_ids
+        if oid and oid in played_ids:
+            return False
+        cfg = getattr(self, "status_settings", None) or getattr(self, "settings", None)
+        enabled = True if cfg is None else bool(getattr(cfg, "order_complete_sound_enabled", True))
+        if not enabled:
+            return False
+        tone = str(getattr(cfg, "order_complete_sound_tone", "soft_bell") if cfg is not None else "soft_bell")
+        volume = int(getattr(cfg, "order_complete_sound_volume", 60) if cfg is not None else 60)
+        if oid:
+            played_ids.add(oid)
+        try:
+            from .sound import play_order_complete_chime
+
+            return bool(play_order_complete_chime(tone=tone, volume=volume, enabled=True, play_fn=play_fn))
+        except Exception:
+            return False
 
     def _reconcile_refined_order_event(self, prev_event: ActivityEvent, refined: ActivityEvent) -> None:
         """Reconcile Orders when an accepted event is refined in place (e.g. crop -> fish)."""
@@ -6867,8 +6894,10 @@ class DesktopOverlay:
             return
         self._record_orders_file_stamp()
         ctrl = getattr(self, "_orders_controller", None)
-        if result.order_completed and result.completed_snapshot is not None and ctrl is not None:
-            ctrl.set_completed_banner(result.completed_snapshot)
+        if result.order_completed and result.completed_snapshot is not None:
+            if ctrl is not None:
+                ctrl.set_completed_banner(result.completed_snapshot)
+            self._maybe_play_order_complete_chime(result.completed_snapshot.order_id)
         if result.applied or result.order_completed:
             self._orders_layered_key = None
             self._sync_orders_overlay()

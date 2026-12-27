@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Звук завершения заказа",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Мягко проигрывает сигнал один раз при достижении 100% активного заказа.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Сигнал",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Мягкий колокольчик",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Тёплый аккорд",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Лёгкий щелчок",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Громкость",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Прослушать",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "Ошибка резервного копирования: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Быстрые пресеты HUD",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Свой",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Полный",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3 строки статуса, активность (4 с) и полный оверлей заказов.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Минимальный",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Компактные 2 строки статуса, без 3-й строки и заказов.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Фарм заказов",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Полный оверлей заказов со звуком завершения и компактный HUD.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Стрим",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Режим стримера ВКЛ (защита OBS + маска UID) и компактный HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Применён пресет HUD: {preset}.",
       "origin": "app_ui"
     }
   }

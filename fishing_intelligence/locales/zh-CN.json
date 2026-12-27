@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "订单完成提示音",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "当前订单达到 100% 时轻柔播报一次提示音。",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "铃声",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "轻柔风铃",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "温暖和弦",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "轻快木音",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "音量",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "试听",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "备份操作失败：{error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "一键 HUD 预设",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "自定义",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "完整",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "三行状态栏、4 秒动态卡片与完整订单悬浮窗。",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "极简",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "精简两行状态栏，隐藏第三行与订单悬浮窗。",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "刷单模式",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "完整订单悬浮窗 + 订单完成提示音与精简状态栏。",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "直播模式",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "开启主播模式（防捕获 + UID 遮挡）并采用精简 HUD。",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "已应用 HUD 预设：{preset}。",
       "origin": "app_ui"
     }
   }

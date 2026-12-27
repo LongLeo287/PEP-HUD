@@ -28,6 +28,13 @@ from .hotkeys import (
     default_hotkey_bindings,
     normalize_hotkey_bindings,
 )
+from .sound import (
+    DEFAULT_ORDER_SOUND_ENABLED,
+    DEFAULT_ORDER_SOUND_TONE,
+    DEFAULT_ORDER_SOUND_VOLUME,
+    normalize_order_sound_tone,
+    normalize_order_sound_volume,
+)
 from .i18n import (
     DEFAULT_EDITION,
     DEFAULT_GAME_LANGUAGE,
@@ -601,6 +608,9 @@ class OverlaySettings:
     orders_auto_hide_seconds: int = DEFAULT_ORDERS_AUTO_HIDE_SECONDS
     orders_overlay_rel_x: float | None = None
     orders_overlay_rel_y: float | None = None
+    order_complete_sound_enabled: bool = DEFAULT_ORDER_SOUND_ENABLED
+    order_complete_sound_tone: str = DEFAULT_ORDER_SOUND_TONE
+    order_complete_sound_volume: int = DEFAULT_ORDER_SOUND_VOLUME
     hotkeys_enabled: bool = DEFAULT_HOTKEYS_ENABLED
     hotkey_bindings: dict[str, str] = field(default_factory=default_hotkey_bindings)
 
@@ -707,6 +717,9 @@ class OverlaySettings:
             orders_auto_hide_seconds=normalize_orders_auto_hide_seconds(self.orders_auto_hide_seconds),
             orders_overlay_rel_x=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_x),
             orders_overlay_rel_y=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_y),
+            order_complete_sound_enabled=bool(self.order_complete_sound_enabled),
+            order_complete_sound_tone=normalize_order_sound_tone(self.order_complete_sound_tone),
+            order_complete_sound_volume=normalize_order_sound_volume(self.order_complete_sound_volume),
             hotkeys_enabled=bool(self.hotkeys_enabled),
             hotkey_bindings=normalize_hotkey_bindings(self.hotkey_bindings),
         )
@@ -795,6 +808,22 @@ class OverlaySettings:
         else:
             hk_enabled = value.get("hotkeys_enabled", default.hotkeys_enabled) is not False
             hk_bindings = normalize_hotkey_bindings(value.get("hotkey_bindings"))
+        raw_orders_cfg = value.get("orders")
+        if isinstance(raw_orders_cfg, dict):
+            ord_snd_enabled = raw_orders_cfg.get(
+                "complete_sound_enabled",
+                value.get("order_complete_sound_enabled", default.order_complete_sound_enabled),
+            ) is not False
+            ord_snd_tone = normalize_order_sound_tone(
+                raw_orders_cfg.get("complete_sound_tone", value.get("order_complete_sound_tone", default.order_complete_sound_tone))
+            )
+            ord_snd_vol = normalize_order_sound_volume(
+                raw_orders_cfg.get("complete_sound_volume", value.get("order_complete_sound_volume", default.order_complete_sound_volume))
+            )
+        else:
+            ord_snd_enabled = value.get("order_complete_sound_enabled", default.order_complete_sound_enabled) is not False
+            ord_snd_tone = normalize_order_sound_tone(value.get("order_complete_sound_tone", default.order_complete_sound_tone))
+            ord_snd_vol = normalize_order_sound_volume(value.get("order_complete_sound_volume", default.order_complete_sound_volume))
         settings = cls(
             x=_int_value(value.get("x"), default.x),
             y=_int_value(value.get("y"), default.y),
@@ -864,6 +893,9 @@ class OverlaySettings:
             ),
             orders_overlay_rel_x=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_x")),
             orders_overlay_rel_y=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_y")),
+            order_complete_sound_enabled=ord_snd_enabled,
+            order_complete_sound_tone=ord_snd_tone,
+            order_complete_sound_volume=ord_snd_vol,
             hotkeys_enabled=hk_enabled,
             hotkey_bindings=hk_bindings,
         )
@@ -946,6 +978,11 @@ class OverlaySettings:
             "orders_overlay_rel_y": (
                 None if settings.orders_overlay_rel_y is None else round(settings.orders_overlay_rel_y, 4)
             ),
+            "orders": {
+                "complete_sound_enabled": bool(settings.order_complete_sound_enabled),
+                "complete_sound_tone": str(settings.order_complete_sound_tone),
+                "complete_sound_volume": int(settings.order_complete_sound_volume),
+            },
             "hotkeys": {
                 "enabled": bool(settings.hotkeys_enabled),
                 "bindings": dict(settings.hotkey_bindings),

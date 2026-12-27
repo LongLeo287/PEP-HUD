@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Sonido al completar Pedido",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Reproduce un tono suave una vez cuando el pedido activo llega al 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Tono",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Campana suave",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Acorde cálido",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Toque ligero",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Volumen",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Probar",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "Error en la copia de seguridad: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Preajustes rápidos del HUD",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Personalizado",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Completo",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Barra de 3 filas, Actividad (4 s) y Pedidos completos.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimalista",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Barra compacta de 2 filas, sin Fila 3 ni Overlay de Pedidos.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Pedidos",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Pedidos completos con sonido al terminar y barra compacta.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Directo",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Modo Streamer activado (protección OBS y máscara UID) con HUD compacto.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Preajuste HUD aplicado: {preset}.",
       "origin": "app_ui"
     }
   }

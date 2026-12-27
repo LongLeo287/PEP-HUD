@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Sipariş Tamamlanma Sesi",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Aktif sipariş %100'e ulaştığında bir kez yumuşak bildirim sesi çalar.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Ton",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Yumuşak Zil",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Sıcak Akor",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Hafif Tık",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Ses",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Dinle",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "Yedekleme işlemi başarısız: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Tek Tıkla HUD Ön Ayarları",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Özel",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Tam",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3 satırlı Durum Çubuğu, 4 sn Etkinlik ve tam Sipariş arayüzü.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Kompakt 2 satırlı Durum Çubuğu, 3. Satır ve Siparişler kapalı.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Sipariş Odaklı",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Tam Sipariş arayüzü + tamamlanma sesi ve kompakt durum çubuğu.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Yayın",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Yayıncı Modu açık (OBS gizleme + UID maskesi) ve kompakt HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD ön ayarı uygulandı: {preset}.",
       "origin": "app_ui"
     }
   }

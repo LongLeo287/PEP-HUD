@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "注文完了チャイム",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "進行中の注文が 100% に達したとき、やさしい音を 1 回鳴らします。",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "音色",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "ソフトベル",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "コージーチャイム",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "ジェントルポップ",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "音量",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "試聴",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "バックアップ処理に失敗しました: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "ワンクリック HUD プリセット",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "カスタム",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "フル",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3行ステータスバー・4秒通知・フル注文オーバーレイを表示します。",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "ミニマル",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "コンパクト2行ステータスバー、3行目と注文表示をオフにします。",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "注文集中",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "フル注文オーバーレイ＋完了チャイムとコンパクトHUD。",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "配信モード",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "配信者モードON（OBS除外＋UIDマスク）とコンパクトHUD。",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD プリセットを適用しました: {preset}",
       "origin": "app_ui"
     }
   }

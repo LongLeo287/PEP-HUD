@@ -2565,6 +2565,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Bunyi Selesai Pesanan",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Memutar nada lembut satu kali saat pesanan aktif mencapai 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Nada",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Lonceng Lembut",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Harmoni Hangat",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Ketukan Halus",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Volume",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Coba",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2906,6 +2938,52 @@
     },
     "error": {
       "value": "Operasi cadangan gagal: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Preset HUD 1-Klik",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Kustom",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Lengkap",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Bilah Status 3 baris, Aktivitas 4 dtk, dan Overlay Pesanan lengkap.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Bilah Status ringkas 2 baris, Baris 3 & Pesanan disembunyikan.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Fokus Pesanan",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Overlay Pesanan lengkap + lonceng selesai dan HUD ringkas.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Mode Streamer aktif (proteksi OBS + samarkan UID) dan HUD ringkas.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Preset HUD diterapkan: {preset}.",
       "origin": "app_ui"
     }
   }

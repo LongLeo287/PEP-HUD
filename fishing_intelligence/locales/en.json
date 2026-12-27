@@ -2543,6 +2543,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Order Complete Chime",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Plays a gentle tone once when your active order reaches 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Tone",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Soft Bell",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Cozy Chime",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Gentle Pop",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Volume",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Test Sound",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2884,6 +2916,52 @@
     },
     "error": {
       "value": "Backup operation failed: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "1-Click HUD Presets",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Custom",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Full",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3-row Status Bar, 4s Activity Overlay, and full Orders Overlay.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Compact 2-row Status Bar, Row 3 hidden, Orders Overlay off.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Orders Grind",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Full Orders Overlay + Order Complete Chime with compact HUD.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Streamer Mode ON (OBS capture exclusion + UID mask) with compact HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Applied HUD preset: {preset}.",
       "origin": "app_ui"
     }
   }

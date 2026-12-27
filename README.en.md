@@ -125,6 +125,9 @@ Get-Content .\SHA256SUMS.txt
 - 💾 **Auto-Backup `data/` & 1-Click Backup/Restore — NEW in v1.0.4**:
   - Lock-safe atomic SQLite snapshots via **`sqlite3.Connection.backup()`** run automatically before updates and database schema migrations, keeping the **3 newest auto-backups** in `./data/backups/`.
   - **Backup Now** (local `.zip` of SQLite DBs + settings/orders JSON, excluding logs/cache) and **Restore Backup** (validates ZIP + `PRAGMA integrity_check`, creates a safety auto-backup first, then restores and refreshes live UI) in **Settings → Data & System**.
+- 🎛️ **1-Click HUD Presets & Order Complete Chime — NEW in v1.0.4**:
+  - **4 HUD Presets** at the top of **Settings → HUD & Overlay** (**`Full`** · **`Minimal`** · **`Orders Grind`** · **`Livestream`**) with an automatic **`Custom`** indicator whenever settings diverge, hot-applying live across Settings and Overlay with zero restart.
+  - **Order Complete Chime**: Pure-Python synthesized cozy notification (zero external audio dependencies) played once when an active order hits 100%, with 3 gentle tones (**Soft Bell**, **Cozy Chime**, **Gentle Pop**), volume scaling (`25%`–`100%`), and a **Test Sound** preview button under **Settings → HUD & Overlay → Noti & Orders**.
 
 - 📊 **3-Row Adaptive Status Bar**:
   - **Row 1**: Live clock, pure session playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.

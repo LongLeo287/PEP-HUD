@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Son de fin de Commande",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Joue un son doux une seule fois lorsque la commande active atteint 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Sonnerie",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Cloche douce",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Carillon chaleureux",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Touche légère",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Volume",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Écouter",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "Échec de la sauvegarde : {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Préréglages HUD rapides",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Personnalisé",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Complet",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Barre 3 lignes, Activité (4 s) et Commandes complètes.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Barre compacte 2 lignes, Ligne 3 et Commandes masquées.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Focus Commandes",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Commandes complètes avec carillon de fin et barre compacte.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Mode Streamer activé (exclusion OBS + masque UID) et HUD compact.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Préréglage HUD appliqué : {preset}.",
       "origin": "app_ui"
     }
   }

@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "เสียงแจ้งเตือนเมื่อครบคำสั่งซื้อ",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "เล่นเสียงเบาๆ 1 ครั้งเมื่อคำสั่งซื้อที่กำลังทำครบ 100%",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "เสียงเตือน",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "ระฆังนุ่มนวล",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "คอร์ดอบอุ่น",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "จังหวะเบาๆ",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "ระดับเสียง",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "ฟังตัวอย่าง",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "ดำเนินการสำรองข้อมูลไม่สำเร็จ: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "พรีเซ็ต HUD คลิกเดียว",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "กำหนดเอง",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "เต็มรูปแบบ",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "แถบสถานะ 3 แถว กิจกรรม 4 วินาที และโอเวอร์เลย์คำสั่งซื้อเต็มรูปแบบ",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "มินิมอล",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "แถบสถานะแบบกะทัดรัด 2 แถว ซ่อนแถว 3 และปิดคำสั่งซื้อ",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "เน้นฟาร์มคำสั่งซื้อ",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "โอเวอร์เลย์คำสั่งซื้อเต็มรูปแบบ + เสียงแจ้งเตือนครบ 100% กับ HUD กะทัดรัด",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "ไลฟ์สตรีม",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "เปิดโหมดสตรีมเมอร์ (ซ่อนจาก OBS + บัง UID) พร้อม HUD กะทัดรัด",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "ใช้พรีเซ็ต HUD แล้ว: {preset}",
       "origin": "app_ui"
     }
   }

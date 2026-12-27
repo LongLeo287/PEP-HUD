@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "訂單完成提示音",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "目前訂單達到 100% 時輕柔播放一次提示音。",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "鈴聲",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "輕柔風鈴",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "溫暖和弦",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "輕快木音",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "音量",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "試聽",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "備份作業失敗：{error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "一鍵 HUD 預設",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "自訂",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "完整",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "三列狀態列、4 秒活動卡片與完整訂單懸浮窗。",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "極簡",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "精簡兩列狀態列，隱藏第三列與訂單懸浮窗。",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "刷單模式",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "完整訂單懸浮窗 + 訂單完成提示音與精簡狀態列。",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "實況模式",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "開啟實況主模式（擷取保護 + UID 遮蔽）並採用精簡 HUD。",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "已套用 HUD 預設：{preset}。",
       "origin": "app_ui"
     }
   }

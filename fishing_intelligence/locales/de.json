@@ -2564,6 +2564,38 @@
     "btn_create_order": {
       "value": "Create Order",
       "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Abschlussklang für Aufträge",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Spielt einmalig einen sanften Ton ab, wenn der aktive Auftrag 100 % erreicht.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Klang",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Sanfte Glocke",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Warmer Akkord",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Leichtes Klopfen",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Lautstärke",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Testen",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2905,6 +2937,52 @@
     },
     "error": {
       "value": "Sicherung fehlgeschlagen: {error}",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "HUD-Schnellvorlagen",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Benutzerdefiniert",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Vollständig",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3-zeilige Statusleiste, Aktivität (4 s) und Aufträge vollständig.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Kompakte 2-zeilige Statusleiste, Zeile 3 und Aufträge aus.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Auftrags-Fokus",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Vollständige Aufträge mit Abschlussklang und kompakter Leiste.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Streamer-Modus EIN (OBS-Schutz + UID-Maske) und kompaktes HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD-Vorlage angewendet: {preset}.",
       "origin": "app_ui"
     }
   }

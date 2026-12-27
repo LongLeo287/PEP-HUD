@@ -125,6 +125,9 @@ Get-Content .\SHA256SUMS.txt
 - 💾 **Sao lưu tự động `data/` & Sao lưu/Khôi phục 1-Click — MỚI ở v1.0.4**:
   - Tự động sao lưu an toàn bằng **`sqlite3.Connection.backup()`** trước khi cập nhật ứng dụng hoặc nâng cấp lược đồ dữ liệu (giữ **3 bản mới nhất** trong `./data/backups/`).
   - Nút **Sao lưu ngay** (`.zip` cục bộ gồm SQLite phiên, hồ sơ, đơn hàng và cài đặt — không gồm log/cache) và **Khôi phục sao lưu** (kiểm tra `PRAGMA integrity_check` & tự tạo bản sao lưu an toàn trước khi khôi phục) ngay trong **Cài đặt → Hệ thống & Dữ liệu**.
+- 🎛️ **Cấu hình HUD nhanh 1-Click & Âm báo hoàn thành Đơn hàng — MỚI ở v1.0.4**:
+  - **4 Preset HUD 1-Click** ngay đầu **Cài đặt → HUD & Overlay** (**`Đầy đủ`** · **`Tối giản`** · **`Cày đơn`** · **`Livestream`**) kèm nhãn **`Tùy chỉnh`** tự nhận diện khi bạn chỉnh tay từng mục; áp dụng nóng lập tức không cần khởi động lại.
+  - **Âm báo nhẹ khi Đơn hàng đạt 100%** (tổng hợp thuần Python, không tệp âm thanh bản quyền) với 3 kiểu chuông êm tai (**Chuông mật ong**, **Hợp âm ấm**, **Nhịp nhẹ**), chỉnh âm lượng (`25%`–`100%`) và nút **Nghe thử** trong **Cài đặt → HUD & Overlay → Noti & Đơn hàng**.
 
 - 📊 **Thanh trạng thái 3 hàng linh hoạt (Status Bar)**:
   - **Hàng 1**: Đồng hồ thời gian thực, thời gian chơi thuần của phiên, thể lực hiện tại & tổng thể lực đã dùng trong ngày (`<1ms`), tổng xu kiếm được.
