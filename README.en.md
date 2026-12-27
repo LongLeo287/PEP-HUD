@@ -28,7 +28,7 @@ Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when 
 
 <br />
 
-<img src="assets/previews/pep-hud-demo.gif" alt="PEP HUD — Live Overlay, Orders Tracker & Manager Demo for Petit Planet" width="840" />
+<img src="assets/previews/pep-hud-demo-en.gif" alt="PEP HUD — Live Overlay, Orders Tracker & Manager Demo for Petit Planet" width="840" />
 
 *Rendered directly from PEP HUD's real Overlay engine & native Manager window using sample data (zero real UIDs).*
 
