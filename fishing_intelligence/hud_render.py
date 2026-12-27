@@ -843,6 +843,11 @@ def render_status_bar_image(
     locale: str | None = None,
     goal_bar: StatusGoalBarSpec | None = None,
     goal_bars: Sequence[StatusGoalBarSpec] = (),
+    row3_pills: Sequence[StatusPillSpec] = (),
+    row3_text_runs: Sequence[StatusTextRun] = (),
+    row3_divider_y: int | None = None,
+    row3_alpha: float = 1.0,
+    row3_clip_bottom: int | None = None,
 ):
     """Render 2x-supersampled Petit Planet cozy Status Bar chrome as a PIL RGBA image.
 
@@ -851,6 +856,8 @@ def render_status_bar_image(
     as tiny inline badges on Row 2 fauna chips when supplied in ``pill.tier_gems``.
     When ``text_runs`` is provided with ``transparent_outer=True``, renders the
     complete 32-bit RGBA surface ready for ``UpdateLayeredWindow(ULW_ALPHA)``.
+    Optional ``row3_*`` arguments composite Row 3 onto an isolated clipped/faded
+    layer during smooth reveal/collapse transitions with zero Row 1/Row 2 jitter.
     """
     if not pil_available() or width <= 0 or height <= 0:
         return None
@@ -873,16 +880,18 @@ def render_status_bar_image(
     )
 
     bar_pills = list(pills)
+    r3_pills_list = list(row3_pills)
+    r3_alpha_clamped = max(0.0, min(1.0, float(row3_alpha)))
 
     # Steady Status Bar capsule (anchored at bottom)
     if bar_capsule is not None:
         bx, by, bw, bh, br = bar_capsule
     else:
         bx, by, bw, bh = 0, 0, width, height
-        single_pill = len(bar_pills) == 1
+        single_pill = (len(bar_pills) + len(r3_pills_list)) == 1
         br = (bh // 2) if single_pill else min(round(14 * scale), bh // 2)
 
-    single_bar_pill = len(bar_pills) == 1
+    single_bar_pill = (len(bar_pills) == 1) and not r3_pills_list
 
     if bw > 0 and bh > 0:
         BX, BY, BW, BH, BR = bx * s, by * s, bw * s, bh * s, min(br * s, (bh * s) // 2, (bw * s) // 2)
@@ -912,14 +921,23 @@ def render_status_bar_image(
         # Soft gold horizontal hairline dividers strictly separating Row 1 / Row 2 / Row 3
         # Drawn onto rim_layer BEFORE alpha_composite so they blend cleanly over
         # the translucent glass surface without punching a lower-alpha hole!
+        div_inset = max(round(14 * scale * s), min(BW // 10, round(20 * scale * s)))
+        div_col = (244, 206, 106, 72) if is_dark else (188, 148, 78, 115)
+        div_w = max(1, round(0.75 * scale * s))
         if row_dividers:
-            div_inset = max(round(14 * scale * s), min(BW // 10, round(20 * scale * s)))
-            div_col = (244, 206, 106, 72) if is_dark else (188, 148, 78, 115)
-            div_w = max(1, round(0.75 * scale * s))
             for div_y in row_dividers:
                 dy = round(div_y * s) - BY
                 if 4 < dy < BH - 4 and div_inset < BW - div_inset:
                     rim_draw.line((div_inset, dy, BW - div_inset, dy), fill=div_col, width=div_w)
+        if row3_divider_y is not None and r3_alpha_clamped > 0.01:
+            r3_dy = round(row3_divider_y * s) - BY
+            if 4 < r3_dy < BH - 4 and div_inset < BW - div_inset:
+                r3_div_a = max(1, round(div_col[3] * r3_alpha_clamped))
+                rim_draw.line(
+                    (div_inset, r3_dy, BW - div_inset, r3_dy),
+                    fill=(div_col[0], div_col[1], div_col[2], r3_div_a),
+                    width=div_w,
+                )
         canvas.alpha_composite(rim_layer, (BX, BY))
         # Delicate Starsea 4-point warm sparkles subtly tucked in the capsule shoulders
         spark_main = (248, 222, 136, 190) if is_dark else (214, 158, 52, 195)
@@ -935,87 +953,120 @@ def render_status_bar_image(
         elif bw >= round(72 * scale) and bh >= round(20 * scale):
             _draw_sparkle(draw, BX + BW - round(9 * scale * s), BY + round(8 * scale * s), 2.4 * scale * s, spark_main)
 
-    for pill in bar_pills:
-        x1 = max(2, pill.left * s)
-        y1 = max(2, pill.top * s)
-        x2 = min(W - 3, (pill.left + pill.width) * s)
-        y2 = min(H - 3, (pill.top + pill.height) * s)
-        pw, ph = x2 - x1, y2 - y1
-        if not single_bar_pill and pill.key != "system" and pw > 4 and ph > 4:
-            pr = min(ph // 2, pw // 2)
-            if pill.key in {"fish", "insect", "shellfish"}:
-                base_hex = tokens.chip_tint_fauna
-            elif pill.key.startswith("gather_"):
-                base_hex = tokens.chip_tint_gather
-            else:
-                base_hex = tokens.surface_alt
-            if is_purple_hex(base_hex):
-                base_hex = tokens.surface_alt
-            surf_rgba = parse_hex_color(tokens.surface, body_alpha)
-            chip_alpha = min(218, body_alpha + 10) if transparent_outer else 255
-            fill_rgba = blend_rgba(surf_rgba, parse_hex_color(base_hex, chip_alpha), 0.72 if is_dark else 0.82)
-            draw.rounded_rectangle(
-                (x1, y1, x2 - 1, y2 - 1),
-                radius=pr,
-                fill=fill_rgba,
-                outline=parse_hex_color(tokens.pill_border, 95 if is_dark else 140),
-                width=max(1, round(0.75 * scale * s)),
-            )
-        # Cute circular warm-cream medallion holding colorful Petit Planet category sprite
-        if pill.sprite_box is not None:
-            sx1, sy1, sx2, sy2 = (v * s for v in pill.sprite_box)
-            sw_box, sh_box = sx2 - sx1, sy2 - sy1
-            if sw_box > 6 and sh_box > 6:
-                diam = min(sw_box, sh_box)
-                scx, scy = (sx1 + sx2) / 2.0, (sy1 + sy2) / 2.0
-                mx1, my1 = round(scx - diam / 2.0), round(scy - diam / 2.0)
-                med_fill = parse_hex_color(tokens.icon_tile_bg, 248 if is_dark else 255)
-                med_rim = parse_hex_color(tokens.pill_border, 155 if is_dark else 190)
-                draw.ellipse(
-                    (mx1, my1, mx1 + diam - 1, my1 + diam - 1),
-                    fill=med_fill,
-                    outline=med_rim,
+    def _draw_pills_onto(target_canvas, target_draw, pills_seq: Sequence[StatusPillSpec]) -> None:
+        for pill in pills_seq:
+            x1 = max(2, pill.left * s)
+            y1 = max(2, pill.top * s)
+            x2 = min(W - 3, (pill.left + pill.width) * s)
+            y2 = min(H - 3, (pill.top + pill.height) * s)
+            pw, ph = x2 - x1, y2 - y1
+            if not single_bar_pill and pill.key != "system" and pw > 4 and ph > 4:
+                pr = min(ph // 2, pw // 2)
+                if pill.key in {"fish", "insect", "shellfish"}:
+                    base_hex = tokens.chip_tint_fauna
+                elif pill.key.startswith("gather_"):
+                    base_hex = tokens.chip_tint_gather
+                else:
+                    base_hex = tokens.surface_alt
+                if is_purple_hex(base_hex):
+                    base_hex = tokens.surface_alt
+                surf_rgba = parse_hex_color(tokens.surface, body_alpha)
+                chip_alpha = min(218, body_alpha + 10) if transparent_outer else 255
+                fill_rgba = blend_rgba(surf_rgba, parse_hex_color(base_hex, chip_alpha), 0.72 if is_dark else 0.82)
+                target_draw.rounded_rectangle(
+                    (x1, y1, x2 - 1, y2 - 1),
+                    radius=pr,
+                    fill=fill_rgba,
+                    outline=parse_hex_color(tokens.pill_border, 95 if is_dark else 140),
                     width=max(1, round(0.75 * scale * s)),
                 )
+            # Cute circular warm-cream medallion holding colorful Petit Planet category sprite
+            if pill.sprite_box is not None:
+                sx1, sy1, sx2, sy2 = (v * s for v in pill.sprite_box)
+                sw_box, sh_box = sx2 - sx1, sy2 - sy1
+                if sw_box > 6 and sh_box > 6:
+                    diam = min(sw_box, sh_box)
+                    scx, scy = (sx1 + sx2) / 2.0, (sy1 + sy2) / 2.0
+                    mx1, my1 = round(scx - diam / 2.0), round(scy - diam / 2.0)
+                    med_fill = parse_hex_color(tokens.icon_tile_bg, 248 if is_dark else 255)
+                    med_rim = parse_hex_color(tokens.pill_border, 155 if is_dark else 190)
+                    target_draw.ellipse(
+                        (mx1, my1, mx1 + diam - 1, my1 + diam - 1),
+                        fill=med_fill,
+                        outline=med_rim,
+                        width=max(1, round(0.75 * scale * s)),
+                    )
+                    _draw_cozy_sprite(
+                        target_canvas, target_draw, pill.key, scx, scy, diam * 0.88,
+                        is_dark=is_dark, asset_root=asset_root,
+                    )
+            # Cozy inline mini charms on Row 1 (clock, stamina lightning, golden coin, warm dots)
+            for charm_kind, ccx, ccy, csize in pill.inline_charms:
                 _draw_cozy_sprite(
-                    canvas, draw, pill.key, scx, scy, diam * 0.88,
+                    target_canvas, target_draw, charm_kind, ccx * s, ccy * s, csize * s,
                     is_dark=is_dark, asset_root=asset_root,
                 )
-        # Cozy inline mini charms on Row 1 (clock, stamina lightning, golden coin, warm dots)
-        for charm_kind, ccx, ccy, csize in pill.inline_charms:
-            _draw_cozy_sprite(
-                canvas, draw, charm_kind, ccx * s, ccy * s, csize * s,
-                is_dark=is_dark, asset_root=asset_root,
-            )
-        # Miniature colored Purple/Gold tier gem icons on Row 2 fauna chips
-        for tier_kind, gcx, gcy, gsize in pill.tier_gems:
-            _draw_tier_gem_icon(
-                draw, tier_kind, gcx * s, gcy * s, gsize * s, is_dark=is_dark,
-            )
+            # Miniature colored Purple/Gold tier gem icons on Row 2 fauna chips
+            for tier_kind, gcx, gcy, gsize in pill.tier_gems:
+                _draw_tier_gem_icon(
+                    target_draw, tier_kind, gcx * s, gcy * s, gsize * s, is_dark=is_dark,
+                )
+
+    _draw_pills_onto(canvas, draw, bar_pills)
 
     # Crisp 2x-supersampled regular-weight bundled SIL OFL typography (tabular fixed digit width)
-    if text_runs:
-        pil_font = _load_pil_font(round(text_px * s), asset_root=asset_root, bold=False, locale=locale)
-        if pil_font is not None:
-            role_colors = {
-                "foreground": parse_hex_color(tokens.foreground, 255),
-                "muted": parse_hex_color(tokens.muted, 245),
-                "stamina": (249, 206, 118, 255) if is_dark else (154, 87, 18, 255),
-                "coins": (248, 222, 122, 255) if is_dark else (143, 94, 12, 255),
-                "tier_purple": (232, 208, 255, 255) if is_dark else (109, 52, 184, 255),
-                "tier_gold": (255, 226, 122, 255) if is_dark else (158, 102, 8, 255),
-            }
-            digit_cell_w = max(
-                float(draw.textlength(d, font=pil_font)) if hasattr(draw, "textlength")
-                else float(draw.textbbox((0, 0), d, font=pil_font, stroke_width=0)[2])
-                for d in "0123456789"
+    pil_font = (
+        _load_pil_font(round(text_px * s), asset_root=asset_root, bold=False, locale=locale)
+        if (text_runs or row3_text_runs)
+        else None
+    )
+    role_colors = {
+        "foreground": parse_hex_color(tokens.foreground, 255),
+        "muted": parse_hex_color(tokens.muted, 245),
+        "stamina": (249, 206, 118, 255) if is_dark else (154, 87, 18, 255),
+        "coins": (248, 222, 122, 255) if is_dark else (143, 94, 12, 255),
+        "tier_purple": (232, 208, 255, 255) if is_dark else (109, 52, 184, 255),
+        "tier_gold": (255, 226, 122, 255) if is_dark else (158, 102, 8, 255),
+    }
+    digit_cell_w = (
+        max(
+            float(draw.textlength(d, font=pil_font)) if hasattr(draw, "textlength")
+            else float(draw.textbbox((0, 0), d, font=pil_font, stroke_width=0)[2])
+            for d in "0123456789"
+        )
+        if pil_font is not None
+        else 0.0
+    )
+
+    if text_runs and pil_font is not None:
+        for run in text_runs:
+            col = role_colors.get(run.color_role, role_colors["foreground"])
+            _draw_tabular_text(
+                draw, run.x * s, run.cy * s, run.text, pil_font, col,
+                digit_cell_w=digit_cell_w, tabular=run.tabular_digits,
             )
-            for run in text_runs:
+
+    # Optional animated Row 3 layer (smooth alpha + bottom-clipped so it never bleeds past capsule rim)
+    if (r3_pills_list or row3_text_runs) and r3_alpha_clamped > 0.01:
+        r3_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        r3_draw = ImageDraw.Draw(r3_layer)
+        _draw_pills_onto(r3_layer, r3_draw, r3_pills_list)
+        if row3_text_runs and pil_font is not None:
+            for run in row3_text_runs:
                 col = role_colors.get(run.color_role, role_colors["foreground"])
                 _draw_tabular_text(
-                    draw, run.x * s, run.cy * s, run.text, pil_font, col,
+                    r3_draw, run.x * s, run.cy * s, run.text, pil_font, col,
                     digit_cell_w=digit_cell_w, tabular=run.tabular_digits,
                 )
+        if row3_clip_bottom is not None:
+            clip_y = max(0, min(H, round(row3_clip_bottom * s)))
+            if clip_y < H:
+                r3_draw.rectangle((0, clip_y, W - 1, H - 1), fill=(0, 0, 0, 0))
+        if r3_alpha_clamped < 0.999:
+            r_c, g_c, b_c, a_c = r3_layer.split()
+            a_c = a_c.point(lambda v: round(v * r3_alpha_clamped))
+            r3_layer = Image.merge("RGBA", (r_c, g_c, b_c, a_c))
+        canvas.alpha_composite(r3_layer)
 
     # Optional slim rounded Session Goal progress bar(s) at bottom inner edge of capsule
     active_goal_bars: list[StatusGoalBarSpec] = list(goal_bars) if goal_bars else ([goal_bar] if goal_bar is not None else [])

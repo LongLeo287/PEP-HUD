@@ -36,6 +36,7 @@ from .ui_theme import ThemeTokens, resolve_theme
 
 CONFIRM_TIMEOUT_SECONDS: float = 3.0
 HOVER_LEAVE_DEBOUNCE_SECONDS: float = 0.20
+DRAG_THRESHOLD_PX: int = 4
 DEFAULT_ORDERS_ANCHOR_Y_RATIO: float = 0.16
 DEFAULT_TOP_RIGHT_MENU_RATIO: float = 0.13
 _SUPERSAMPLE: int = 2
@@ -74,6 +75,31 @@ class OrdersOverlayRenderResult:
     header_rect: tuple[int, int, int, int]
     button_rects: dict[str, tuple[int, int, int, int]]
     buttons: tuple[tuple[str, str], ...]
+    footer_text: str = ""
+    footer_rect: tuple[int, int, int, int] | None = None
+
+
+def format_orders_footer_text(
+    mode: str,
+    queued_count: int,
+    *,
+    locale: str = DEFAULT_LANGUAGE,
+) -> str:
+    """Build a crisp, legible remaining-orders footer string (no locales JSON edits required).
+
+    - ``queued_count > 0``: ``"Còn N đơn chờ"`` (VI) / ``"N queued order(s)"`` (EN)
+    - ``queued_count == 0`` & active/paused/completed: ``"Chưa có đơn chờ"`` (VI) / ``"No queued orders"`` (EN)
+    - ``queued_count == 0`` & idle (no active and no queued): ``"Chưa có đơn nào"`` (VI) / ``"No orders yet"`` (EN)
+    """
+    lang = normalize_language(locale)
+    q = max(0, int(queued_count or 0))
+    if q > 0:
+        if lang == "vi":
+            return f"Còn {q} đơn chờ"
+        return f"{q} queued order" if q == 1 else f"{q} queued orders"
+    if mode == "idle":
+        return "Chưa có đơn nào" if lang == "vi" else "No orders yet"
+    return "Chưa có đơn chờ" if lang == "vi" else "No queued orders"
 
 
 def format_elapsed_hms(seconds: float | None) -> str:
@@ -337,6 +363,41 @@ def plan_orders_overlay_rect(
     return (int(x), int(y), int(cw), int(ch))
 
 
+def clamp_orders_overlay_pos(
+    screen_x: int,
+    screen_y: int,
+    *,
+    client_origin: tuple[int, int],
+    client_width: int,
+    client_height: int,
+    card_width: int,
+    card_height: int,
+    scale: float = 1.0,
+    scene_rect: tuple[int, int, int, int] | None = None,
+    work_rect: tuple[int, int, int, int] | None = None,
+) -> tuple[int, int]:
+    """Clamp raw screen coordinates ``(x, y)`` strictly inside the visible game/monitor rect."""
+    sc = max(0.60, min(3.50, float(scale)))
+    cw = max(1, int(card_width))
+    ch = max(1, int(card_height))
+    vis_x, vis_y, vis_w, vis_h = _visible_scene_bounds(
+        client_origin=client_origin,
+        client_width=client_width,
+        client_height=client_height,
+        scene_rect=scene_rect,
+        work_rect=work_rect,
+    )
+    pad = max(4, round(4.0 * sc))
+    min_x = vis_x + pad
+    max_x = max(min_x, vis_x + vis_w - cw - pad)
+    min_y = vis_y + pad
+    max_y = max(min_y, vis_y + vis_h - ch - pad)
+    return (
+        int(max(min_x, min(max_x, int(screen_x)))),
+        int(max(min_y, min(max_y, int(screen_y)))),
+    )
+
+
 def screen_pos_to_orders_rel(
     screen_x: int,
     screen_y: int,
@@ -389,17 +450,23 @@ class OrdersOverlayController:
         *,
         confirm_timeout_s: float = CONFIRM_TIMEOUT_SECONDS,
         hover_leave_debounce_s: float = HOVER_LEAVE_DEBOUNCE_SECONDS,
+        drag_threshold_px: int = DRAG_THRESHOLD_PX,
     ) -> None:
         self.confirm_timeout_s = max(0.5, float(confirm_timeout_s))
         self.hover_leave_debounce_s = max(0.0, float(hover_leave_debounce_s))
+        self.drag_threshold_px = max(1, int(drag_threshold_px))
         self.alt_hover: bool = False
         self.hovered_button: str | None = None
         self.confirm_action: str | None = None
         self.confirm_until: float = 0.0
         self.leave_pending_until: float | None = None
         self.dragging: bool = False
+        self.drag_moved: bool = False
         self._drag_offset: tuple[int, int] = (0, 0)
         self.drag_preview_pos: tuple[int, int] | None = None
+        self._press_origin_screen: tuple[int, int] | None = None
+        self._press_win_origin: tuple[int, int] | None = None
+        self._pressed_button: str | None = None
         self.completed_banner: CompletedOrderSnapshot | None = None
 
     def set_completed_banner(self, snapshot: CompletedOrderSnapshot | None) -> None:
@@ -506,6 +573,9 @@ class OrdersOverlayController:
         self.leave_pending_until = None
         if self.dragging:
             return changed
+        self._pressed_button = None
+        self._press_origin_screen = None
+        self._press_win_origin = None
         if self.alt_hover or self.hovered_button is not None or self.confirm_action is not None:
             self.alt_hover = False
             self.hovered_button = None
@@ -526,22 +596,66 @@ class OrdersOverlayController:
         button_rects: Mapping[str, tuple[int, int, int, int]],
         alt_down: bool,
         now: float,
+        card_rect: tuple[int, int, int, int] | None = None,
     ) -> str | None:
-        """Begin Alt+Drag when pressing on the header (outside action buttons)."""
+        """Begin Alt+Drag on the header or anywhere on the card outside an action button.
+
+        When pressing directly on an action button, records press origin so small
+        clicks (< 4px) activate the button cleanly while drags (>= 4px) seamlessly
+        promote to dragging the overlay without misfiring the button.
+        """
         self.expire_confirm(now)
+        self._pressed_button = None
+        self._press_origin_screen = None
+        self._press_win_origin = None
+        self.drag_moved = False
         if not alt_down:
             return None
-        # Do not start drag if pressing directly on an action button.
-        for rect in button_rects.values():
+        for action_id, rect in button_rects.items():
             if _point_in_rect(cx, cy, rect):
+                self._pressed_button = action_id
+                self._press_origin_screen = (int(sx), int(sy))
+                self._press_win_origin = (int(win_x), int(win_y))
                 return None
-        if _point_in_rect(cx, cy, header_rect):
+        drag_zone = card_rect if card_rect is not None else header_rect
+        if _point_in_rect(cx, cy, drag_zone) or _point_in_rect(cx, cy, header_rect):
             self.dragging = True
+            self.drag_moved = False
+            self.leave_pending_until = None
+            self._press_origin_screen = (int(sx), int(sy))
+            self._press_win_origin = (int(win_x), int(win_y))
             self._drag_offset = (int(sx) - int(win_x), int(sy) - int(win_y))
             self.drag_preview_pos = (int(win_x), int(win_y))
             self.clear_confirm()
             return "drag_start"
         return None
+
+    def maybe_promote_button_drag(self, sx: int, sy: int, *, alt_down: bool) -> tuple[int, int] | None:
+        """Promote a held button press into a drag once movement reaches ``drag_threshold_px``."""
+        if self.dragging:
+            return self.on_drag_move(sx, sy, alt_down=alt_down)
+        if self._pressed_button is None or self._press_origin_screen is None or self._press_win_origin is None:
+            return None
+        if not alt_down:
+            self._pressed_button = None
+            self._press_origin_screen = None
+            self._press_win_origin = None
+            return None
+        ox, oy = self._press_origin_screen
+        if math.hypot(int(sx) - ox, int(sy) - oy) < float(self.drag_threshold_px):
+            return None
+        wx0, wy0 = self._press_win_origin
+        self._pressed_button = None
+        self.hovered_button = None
+        self.dragging = True
+        self.drag_moved = True
+        self.leave_pending_until = None
+        self._drag_offset = (ox - wx0, oy - wy0)
+        self.clear_confirm()
+        nx = int(sx) - self._drag_offset[0]
+        ny = int(sy) - self._drag_offset[1]
+        self.drag_preview_pos = (nx, ny)
+        return (nx, ny)
 
     def on_drag_move(self, sx: int, sy: int, *, alt_down: bool) -> tuple[int, int] | None:
         """Return proposed ``(win_x, win_y)`` during an active Alt+Drag."""
@@ -550,15 +664,26 @@ class OrdersOverlayController:
         if not alt_down:
             self.dragging = False
             return None
+        if self._press_origin_screen is not None:
+            ox, oy = self._press_origin_screen
+            if math.hypot(int(sx) - ox, int(sy) - oy) >= float(self.drag_threshold_px):
+                self.drag_moved = True
+        else:
+            self.drag_moved = True
         nx = int(sx) - self._drag_offset[0]
         ny = int(sy) - self._drag_offset[1]
         self.drag_preview_pos = (nx, ny)
         return (nx, ny)
 
     def cancel_drag(self) -> bool:
+        self._pressed_button = None
+        self._press_origin_screen = None
+        self._press_win_origin = None
         if not self.dragging:
+            self.drag_moved = False
             return False
         self.dragging = False
+        self.drag_moved = False
         self.drag_preview_pos = None
         return True
 
@@ -570,6 +695,8 @@ class OrdersOverlayController:
         button_rects: Mapping[str, tuple[int, int, int, int]],
         alt_down: bool,
         now: float,
+        sx: int | None = None,
+        sy: int | None = None,
     ) -> tuple[str, str | None]:
         """Finish Alt+Drag or evaluate Alt+Click button action / 3s inline confirm.
 
@@ -577,11 +704,19 @@ class OrdersOverlayController:
         ``"drag_end"``, ``"armed"``, ``"execute"``, ``"ignored"``, ``"noop"``.
         """
         self.expire_confirm(now)
+        press_origin = self._press_origin_screen
+        pressed_btn = self._pressed_button
+        self._pressed_button = None
+        self._press_origin_screen = None
+        self._press_win_origin = None
         if self.dragging:
             self.dragging = False
             return ("drag_end", None)
         if not alt_down:
             return ("ignored", None)
+        if press_origin is not None and sx is not None and sy is not None:
+            if math.hypot(int(sx) - press_origin[0], int(sy) - press_origin[1]) >= float(self.drag_threshold_px):
+                return ("noop", None)
 
         hit_action: str | None = None
         for action_id, rect in button_rects.items():
@@ -590,6 +725,8 @@ class OrdersOverlayController:
                 break
         if hit_action is None:
             self.clear_confirm()
+            return ("noop", None)
+        if pressed_btn is not None and hit_action != pressed_btn:
             return ("noop", None)
 
         if hit_action in CONFIRMABLE_ACTIONS:
@@ -746,26 +883,54 @@ def render_orders_overlay_image(
     sec_h = max(15, round(17.0 * sc))
     btn_h = max(22, round(25.0 * sc))
     btn_gap = max(5, round(6.5 * sc))
+    footer_h = max(14, round(16.0 * sc))
+    footer_gap = max(4, round(5.0 * sc))
+    footer_text = format_orders_footer_text(state.mode, state.queued_count, locale=lang)
+    show_footer = bool(alt_hover or (is_idle and state.queued_count == 0))
 
     # Fallback pure-geometry calculation when Pillow is absent
     if not pil_available():
         logical_w = round((220 if is_idle else 264) * sc)
+        btn_rects: dict[str, tuple[int, int, int, int]] = {}
+        footer_rect: tuple[int, int, int, int] | None = None
         if is_idle:
-            logical_h = pad_y * 2 + header_h + ((sec_h + btn_h + 10) if alt_hover else 0)
+            y_cur = pad_y + header_h
+            if alt_hover:
+                y_cur += 10 + sec_h
+                if buttons:
+                    y_cur += 6
+                    bw = max(40, (logical_w - pad_x * 2 - btn_gap * max(0, len(buttons) - 1)) // len(buttons))
+                    bx = pad_x
+                    for aid, _lbl in buttons:
+                        btn_rects[aid] = (bx, y_cur, bx + bw, y_cur + btn_h)
+                        bx += bw + btn_gap
+                    y_cur += btn_h
+                y_cur += footer_gap
+                footer_rect = (pad_x, y_cur, logical_w - pad_x, y_cur + footer_h)
+                y_cur += footer_h
+            elif show_footer:
+                y_cur += footer_gap
+                footer_rect = (pad_x, y_cur, logical_w - pad_x, y_cur + footer_h)
+                y_cur += footer_h
+            logical_h = y_cur + pad_y
         else:
             n_rows = max(1, len(state.categories))
-            logical_h = pad_y * 2 + header_h + 6 + n_rows * row_h + max(0, n_rows - 1) * row_gap
+            y_cur = pad_y + header_h + 6 + n_rows * row_h + max(0, n_rows - 1) * row_gap
             if alt_hover:
-                logical_h += 8 + sec_h + (8 + btn_h if buttons else 0)
+                y_cur += 8 + sec_h
+                if buttons:
+                    y_cur += 6
+                    bw = max(40, (logical_w - pad_x * 2 - btn_gap * max(0, len(buttons) - 1)) // len(buttons))
+                    bx = pad_x
+                    for aid, _lbl in buttons:
+                        btn_rects[aid] = (bx, y_cur, bx + bw, y_cur + btn_h)
+                        bx += bw + btn_gap
+                    y_cur += btn_h
+                y_cur += footer_gap
+                footer_rect = (pad_x, y_cur, logical_w - pad_x, y_cur + footer_h)
+                y_cur += footer_h
+            logical_h = y_cur + pad_y
         header_rect = (0, 0, logical_w, pad_y + header_h + 4)
-        btn_rects: dict[str, tuple[int, int, int, int]] = {}
-        if buttons:
-            bw = max(40, (logical_w - pad_x * 2 - btn_gap * max(0, len(buttons) - 1)) // len(buttons))
-            by1 = logical_h - pad_y - btn_h
-            bx = pad_x
-            for aid, _lbl in buttons:
-                btn_rects[aid] = (bx, by1, bx + bw, by1 + btn_h)
-                bx += bw + btn_gap
         return OrdersOverlayRenderResult(
             image=None,
             width=int(logical_w),
@@ -773,6 +938,8 @@ def render_orders_overlay_image(
             header_rect=header_rect,
             button_rects=btn_rects,
             buttons=buttons,
+            footer_text=footer_text if show_footer else "",
+            footer_rect=footer_rect,
         )
 
     from PIL import Image, ImageDraw
@@ -811,7 +978,7 @@ def render_orders_overlay_image(
         if state.queued_count > 0:
             header_title = i18n_t("orders.overlay_idle_queued", lang, count=state.queued_count)
         else:
-            header_title = i18n_t("orders.overlay_idle_empty", lang)
+            header_title = i18n_t("tabs.orders", lang)
         header_code = ""
         header_suffix = ""
     else:
@@ -827,11 +994,10 @@ def render_orders_overlay_image(
     }.get(state.mode, "orders.status_idle")
     status_label = i18n_t(status_key, lang)
     elapsed_str = format_elapsed_hms(state.elapsed_seconds)
-    queue_str = i18n_t("orders.overlay_queue_short", lang, count=state.queued_count)
     if is_idle:
-        secondary_line = queue_str if state.queued_count > 0 else i18n_t("orders.overlay_idle_hint", lang)
+        secondary_line = i18n_t("orders.overlay_idle_hint", lang)
     else:
-        secondary_line = f"{status_label} · {elapsed_str} · {queue_str}"
+        secondary_line = f"{status_label} · {elapsed_str}"
 
     # Measure minimal completed hint when completed & not hovering
     completed_hint_text = (
@@ -840,10 +1006,15 @@ def render_orders_overlay_image(
         else ""
     )
 
+    _, _, fw_s, _ = _measure_text(pdraw, footer_text, font_meta)
+    footer_needed_w = pad_x * 2 + round(12 * sc) + math.ceil(fw_s / s) + 6
+
     # Compute logical card width cleanly
     if is_idle:
         _, _, hw_s, _ = _measure_text(pdraw, header_title, font_hdr)
         base_w = pad_x * 2 + round(16 * sc) + math.ceil(hw_s / s) + round(18 * sc)
+        if show_footer:
+            base_w = max(base_w, footer_needed_w)
         if alt_hover:
             _, _, sw_s, _ = _measure_text(pdraw, secondary_line, font_meta)
             base_w = max(base_w, pad_x * 2 + math.ceil(sw_s / s) + 8, pad_x * 2 + total_btn_w)
@@ -860,7 +1031,7 @@ def render_orders_overlay_image(
         needed_w = max(min_active_w, pad_x * 2 + round(18 * sc) + math.ceil(hw_s / s) + round(22 * sc))
         if alt_hover:
             _, _, sw_s, _ = _measure_text(pdraw, secondary_line, font_meta)
-            needed_w = max(needed_w, pad_x * 2 + math.ceil(sw_s / s) + 6, pad_x * 2 + total_btn_w)
+            needed_w = max(needed_w, pad_x * 2 + math.ceil(sw_s / s) + 6, pad_x * 2 + total_btn_w, footer_needed_w)
         elif completed_hint_text:
             _, _, cw_s, _ = _measure_text(pdraw, completed_hint_text, font_meta)
             needed_w = max(needed_w, pad_x * 2 + math.ceil(cw_s / s) + 6)
@@ -879,6 +1050,7 @@ def render_orders_overlay_image(
     divider_y: int | None = None
     sec_top: int | None = None
     btn_top: int | None = None
+    footer_top: int | None = None
     if alt_hover:
         divider_y = y_cursor + max(5, round(6.0 * sc))
         sec_top = divider_y + max(4, round(5.0 * sc))
@@ -886,6 +1058,12 @@ def render_orders_overlay_image(
         if measured_btn_widths:
             btn_top = y_cursor + max(5, round(6.5 * sc))
             y_cursor = btn_top + btn_h
+        footer_top = y_cursor + footer_gap
+        y_cursor = footer_top + footer_h
+    elif show_footer:
+        # Idle empty card (no active order & no queued orders): always show clear empty state
+        footer_top = y_cursor + footer_gap
+        y_cursor = footer_top + footer_h
 
     logical_h = y_cursor + pad_y
 
@@ -1172,6 +1350,29 @@ def render_orders_overlay_image(
                     fill=bfg,
                 )
 
+    # Clear compact remaining-orders / empty-state footer strictly below action buttons
+    footer_rect: tuple[int, int, int, int] | None = None
+    if show_footer and footer_top is not None:
+        footer_rect = (int(pad_x), int(footer_top), int(logical_w - pad_x), int(footer_top + footer_h))
+        f_cy = (footer_top + footer_h / 2.0) * s
+        f_dot_r = max(2.2, round(2.5 * sc * s))
+        f_dot_cx = pad_x * s + f_dot_r
+        f_dot_col = accent_rgba if state.queued_count > 0 else parse_hex_color(muted_hex, 165)
+        draw.ellipse(
+            (f_dot_cx - f_dot_r, f_cy - f_dot_r, f_dot_cx + f_dot_r, f_cy + f_dot_r),
+            fill=f_dot_col,
+        )
+        f_tx = int(f_dot_cx + f_dot_r + round(5.5 * sc * s))
+        elided_footer = _elide_pil_text(draw, footer_text, font_meta, max(20, W - pad_x * s - f_tx))
+        fx0, fy0, _ftw, fth = _measure_text(draw, elided_footer, font_meta)
+        f_text_col = accent_rgba if state.queued_count > 0 else muted_rgba
+        draw.text(
+            (f_tx - fx0, round(f_cy - fth / 2.0) - fy0),
+            elided_footer,
+            font=font_meta,
+            fill=f_text_col,
+        )
+
     final_img = canvas.resize((logical_w, logical_h), Image.Resampling.LANCZOS)
     return OrdersOverlayRenderResult(
         image=final_img,
@@ -1180,6 +1381,8 @@ def render_orders_overlay_image(
         header_rect=header_rect,
         button_rects=button_rects,
         buttons=buttons,
+        footer_text=footer_text if show_footer else "",
+        footer_rect=footer_rect,
     )
 
 
@@ -1187,12 +1390,15 @@ __all__ = [
     "CONFIRMABLE_ACTIONS",
     "CONFIRM_TIMEOUT_SECONDS",
     "DEFAULT_ORDERS_ANCHOR_Y_RATIO",
+    "DRAG_THRESHOLD_PX",
     "ORDERS_CATEGORY_ICON_KEYS",
     "OrdersOverlayController",
     "OrdersOverlayRenderResult",
     "OrdersOverlayViewState",
     "build_orders_overlay_view_state",
+    "clamp_orders_overlay_pos",
     "format_elapsed_hms",
+    "format_orders_footer_text",
     "plan_orders_overlay_rect",
     "render_orders_overlay_image",
     "resolve_overlay_buttons",
