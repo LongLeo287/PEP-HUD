@@ -6489,6 +6489,7 @@ class PepHudManagerWindow:
         self._orders_dynamic_controls = []
         self._settings_nav_rows: dict[str, tuple[Any, Any, Any, Any]] = {}
         self._settings_nav_labels: dict[str, str] = {}
+        self._hovered_settings_nav_key: str | None = None
         self._settings_nav_group_headers: dict[str, Any] = {}
         self._settings_search_corpus: dict[str, str] = {}
         self._settings_visible_sections: list[str] = []
@@ -9924,7 +9925,15 @@ class PepHudManagerWindow:
         nav_card.configure(width=238)
         nav_card.pack_propagate(False)
         self._themed_cards.append(nav_card)
+        self._settings_nav_card = nav_card
         self._settings_nav_body = nav_card.body
+        nav_card.bind("<Leave>", lambda _e: self._maybe_clear_settings_nav_hover_on_leave())
+        if not getattr(self, "_settings_nav_deactivate_bound", False):
+            try:
+                self.window.bind("<Deactivate>", lambda _e: self._clear_settings_nav_hover(), add="+")
+                self._settings_nav_deactivate_bound = True
+            except Exception:
+                pass
 
         self._settings_search_corpus = build_section_search_corpus(self._t)
         self._settings_visible_sections = [spec.key for spec in SETTINGS_SECTIONS]
@@ -10007,10 +10016,11 @@ class PepHudManagerWindow:
         self._settings_right_view = right_view
 
         self._settings_pinned_bar_host = tk.Frame(right_view, bg=p.window_bg, bd=0, highlightthickness=0)
-        self._settings_pinned_bar_host.pack(side="top", fill="x")
+        # Keep _settings_pinned_bar_host unpacked when inactive so Tcl/Tk never retains stale height.
 
         right_scroll_row = tk.Frame(right_view, bg=p.window_bg, bd=0, highlightthickness=0)
         right_scroll_row.pack(side="top", fill="both", expand=True)
+        self._settings_right_scroll_row = right_scroll_row
 
         self._settings_right_canvas = tk.Canvas(
             right_scroll_row, bg=p.window_bg, bd=0, highlightthickness=0,
@@ -16146,14 +16156,24 @@ class PepHudManagerWindow:
                         panel.pack(fill="x", anchor="n")
                     else:
                         panel.pack_forget()
+            pinned_host = getattr(self, "_settings_pinned_bar_host", None)
             pinned_bar = getattr(self, "_hud_pinned_tab_bar", None)
+            scroll_row = getattr(self, "_settings_right_scroll_row", None)
             if pinned_bar is not None:
                 try:
                     if section == "hud_overlay":
+                        if pinned_host is not None and not pinned_host.winfo_manager():
+                            if scroll_row is not None and scroll_row.winfo_manager():
+                                pinned_host.pack(side="top", fill="x", before=scroll_row)
+                            else:
+                                pinned_host.pack(side="top", fill="x")
                         if not pinned_bar.winfo_manager():
                             pinned_bar.pack(fill="x", pady=(0, 10))
                     else:
-                        pinned_bar.pack_forget()
+                        if pinned_bar.winfo_manager():
+                            pinned_bar.pack_forget()
+                        if pinned_host is not None and pinned_host.winfo_manager():
+                            pinned_host.pack_forget()
                 except Exception:
                     pass
             if section == "hud_overlay":
@@ -16172,16 +16192,88 @@ class PepHudManagerWindow:
             self._refresh_settings_nav_styles()
             self._apply_settings_search_highlights(scroll_to_first=True)
 
-    def _on_settings_nav_hover(self, key: str, entering: bool) -> None:
-        if key == self._active_settings_section or key not in self._settings_nav_rows:
+    def _apply_settings_nav_row_style(self, key: str, *, hovered: bool = False) -> None:
+        if key not in self._settings_nav_rows:
             return
         p = self._palette
         row, bar, lbl, dot = self._settings_nav_rows[key]
-        bg = p.card_hover if entering else p.card_bg
-        row.configure(bg=bg)
-        bar.configure(bg=bg)
-        lbl.configure(bg=bg, fg=p.fg if entering else p.fg_secondary)
-        dot.configure(bg=bg)
+        active = key == self._active_settings_section
+        if active:
+            bg = p.card_alt
+            bar_bg = p.accent_gold
+            fg = p.accent_gold if p.is_dark else p.fg
+        elif hovered:
+            bg = p.card_hover
+            bar_bg = bg
+            fg = p.fg
+        else:
+            bg = p.card_bg
+            bar_bg = bg
+            fg = p.fg_secondary
+        try:
+            row.configure(bg=bg)
+            bar.configure(bg=bar_bg)
+            lbl.configure(bg=bg, fg=fg)
+            dot.configure(bg=bg)
+        except Exception:
+            pass
+
+    def _clear_settings_nav_hover(self) -> None:
+        prev = getattr(self, "_hovered_settings_nav_key", None)
+        self._hovered_settings_nav_key = None
+        if prev and prev in self._settings_nav_rows:
+            self._apply_settings_nav_row_style(prev, hovered=False)
+        for key in list(self._settings_nav_rows.keys()):
+            if key != self._active_settings_section:
+                self._apply_settings_nav_row_style(key, hovered=False)
+
+    def _maybe_clear_settings_nav_hover_on_leave(self) -> None:
+        nav_card = getattr(self, "_settings_nav_card", None)
+        if nav_card is None:
+            self._clear_settings_nav_hover()
+            return
+        try:
+            px = self.window.winfo_pointerx()
+            py = self.window.winfo_pointery()
+            under = self.window.winfo_containing(px, py)
+            cur = under
+            while cur is not None:
+                if cur == nav_card:
+                    return
+                cur = getattr(cur, "master", None)
+        except Exception:
+            pass
+        self._clear_settings_nav_hover()
+
+    def _on_settings_nav_hover(self, key: str, entering: bool) -> None:
+        if key not in self._settings_nav_rows:
+            return
+        prev = getattr(self, "_hovered_settings_nav_key", None)
+        if entering:
+            if prev and prev != key:
+                self._apply_settings_nav_row_style(prev, hovered=False)
+            if key == self._active_settings_section:
+                self._hovered_settings_nav_key = None
+                return
+            self._hovered_settings_nav_key = key
+            self._apply_settings_nav_row_style(key, hovered=True)
+            return
+
+        # Leaving one widget inside the nav row: keep hover only if pointer stays inside the same row
+        row, bar, lbl, dot = self._settings_nav_rows[key]
+        row_widgets = {row, bar, lbl, dot}
+        try:
+            under = self.window.winfo_containing(
+                self.window.winfo_pointerx(),
+                self.window.winfo_pointery(),
+            )
+            if under in row_widgets:
+                return
+        except Exception:
+            pass
+        if prev == key:
+            self._hovered_settings_nav_key = None
+        self._apply_settings_nav_row_style(key, hovered=False)
 
     def _on_settings_nav_focus(self, key: str, focused: bool) -> None:
         if key not in self._settings_nav_rows:
@@ -16413,6 +16505,7 @@ class PepHudManagerWindow:
 
     def _refresh_settings_nav_styles(self) -> None:
         p = self._palette
+        self._hovered_settings_nav_key = None
         has_upd = self._has_newer_version(self._last_update_result)
         for hdr in getattr(self, "_settings_nav_group_headers", {}).values():
             try:
@@ -16425,14 +16518,8 @@ class PepHudManagerWindow:
                 empty_lbl.configure(bg=p.card_bg, fg=p.muted)
             except Exception:
                 pass
-        for key, (row, bar, lbl, dot) in self._settings_nav_rows.items():
-            active = key == self._active_settings_section
-            bg = p.card_alt if active else p.card_bg
-            fg = p.accent_gold if (active and p.is_dark) else (p.fg if active else p.fg_secondary)
-            row.configure(bg=bg)
-            bar.configure(bg=p.accent_gold if active else bg)
-            lbl.configure(bg=bg, fg=fg)
-            dot.configure(bg=bg)
+        for key, (_row, _bar, _lbl, dot) in self._settings_nav_rows.items():
+            self._apply_settings_nav_row_style(key, hovered=False)
             dot.delete("all")
             if key == "updates" and has_upd:
                 dot.create_oval(2, 2, 8, 8, fill=p.status_red_dot, outline="")
