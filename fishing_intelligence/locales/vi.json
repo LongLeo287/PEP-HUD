@@ -1522,7 +1522,7 @@
       "origin": "app_ui"
     },
     "master_auto_hide_hint": {
-      "value": "Khi bật, sẽ tự ẩn đồng bộ Hàng 2, Hàng 3, Noti, Đơn hàng và dock phụ khi không có hoạt động.",
+      "value": "Tự ẩn đồng bộ Hàng 2, Hàng 3, Noti và Đơn hàng khi rảnh.",
       "origin": "app_ui"
     },
     "master_auto_hide_override_note": {
@@ -1622,11 +1622,11 @@
       "origin": "app_ui"
     },
     "updates_hero_tagline": {
-      "value": "Trợ lý đọc-only siêu nhẹ cho Petit Planet · Mã nguồn mở",
+      "value": "Trợ lý chỉ đọc siêu nhẹ cho Petit Planet · Mã nguồn mở",
       "origin": "app_ui"
     },
     "updates_hero_meta": {
-      "value": "Windows x64 · Bản {edition}",
+      "value": "Windows x64 · {edition}",
       "origin": "app_ui"
     },
     "updates_homepage_btn": {
@@ -1635,6 +1635,10 @@
     },
     "updates_changelog_btn": {
       "value": "Nhật ký cập nhật",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Tác giả: LongLeo · Trợ lý chỉ đọc miễn phí & mã nguồn mở cho Petit Planet",
       "origin": "app_ui"
     }
   },
@@ -1965,6 +1969,14 @@
     },
     "finish_btn": {
       "value": "Bắt đầu",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Tự động bật khi mở game",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Tự động bật Overlay ngay khi phát hiện Petit Planet khởi chạy.",
       "origin": "app_ui"
     }
   },
@@ -2449,6 +2461,26 @@
     },
     "footer_empty": {
       "value": "Chưa có đơn nào",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Người nhận",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Nhận: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Hoàn thành",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "Hoàn thành đơn {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "Đánh dấu đơn {code} là đã hoàn thành và chuyển sang Lịch sử?",
       "origin": "app_ui"
     }
   },

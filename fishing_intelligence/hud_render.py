@@ -954,19 +954,27 @@ def render_status_bar_image(
                     width=div_w,
                 )
         canvas.alpha_composite(rim_layer, (BX, BY))
-        # Delicate Starsea 4-point warm sparkles subtly tucked in the capsule shoulders
-        spark_main = (248, 222, 136, 190) if is_dark else (214, 158, 52, 195)
-        spark_soft = (255, 245, 206, 150) if is_dark else (232, 184, 84, 160)
+        # Delicate Starsea 4-point warm sparkles subtly tucked in the outer capsule corners,
+        # strictly clear of Row 1 text runs (so e.g. '127 Dough' never collides with a sparkle).
+        spark_main = (248, 222, 136, 175) if is_dark else (214, 158, 52, 180)
+        left_text_edge = min((r.x for r in text_runs), default=bx + bw) if text_runs else (bx + bw)
+        right_text_clear = (bx + bw) - round(12.5 * scale)
+        row1_right_busy = any(
+            (r.cy <= by + round(26 * scale)) and (r.x >= right_text_clear - round(40 * scale))
+            for r in text_runs
+        ) if text_runs else False
         if not single_bar_pill and bw >= round(160 * scale) and bh >= round(36 * scale):
-            _draw_sparkle(draw, BX + round(13 * scale * s), BY + round(12 * scale * s), 3.8 * scale * s, spark_main)
-            _draw_sparkle(draw, BX + round(21 * scale * s), BY + round(18 * scale * s), 2.0 * scale * s, spark_soft)
-            _draw_sparkle(draw, BX + BW - round(13 * scale * s), BY + round(12 * scale * s), 3.8 * scale * s, spark_main)
-            _draw_sparkle(draw, BX + BW - round(21 * scale * s), BY + round(18 * scale * s), 2.0 * scale * s, spark_soft)
+            if left_text_edge >= bx + round(12 * scale):
+                _draw_sparkle(draw, BX + round(8.5 * scale * s), BY + round(8.5 * scale * s), 2.6 * scale * s, spark_main)
+            if not row1_right_busy:
+                _draw_sparkle(draw, BX + BW - round(8.5 * scale * s), BY + round(8.5 * scale * s), 2.6 * scale * s, spark_main)
         elif single_bar_pill and bw >= round(96 * scale) and bh >= round(20 * scale):
-            _draw_sparkle(draw, BX + round(9.5 * scale * s), BY + round(9.5 * scale * s), 2.6 * scale * s, spark_main)
-            _draw_sparkle(draw, BX + BW - round(9.5 * scale * s), BY + round(9.5 * scale * s), 2.6 * scale * s, spark_main)
-        elif bw >= round(72 * scale) and bh >= round(20 * scale):
-            _draw_sparkle(draw, BX + BW - round(9 * scale * s), BY + round(8 * scale * s), 2.4 * scale * s, spark_main)
+            if left_text_edge >= bx + round(11 * scale):
+                _draw_sparkle(draw, BX + round(8.0 * scale * s), BY + round(8.0 * scale * s), 2.2 * scale * s, spark_main)
+            if not row1_right_busy:
+                _draw_sparkle(draw, BX + BW - round(8.0 * scale * s), BY + round(8.0 * scale * s), 2.2 * scale * s, spark_main)
+        elif bw >= round(72 * scale) and bh >= round(20 * scale) and not row1_right_busy:
+            _draw_sparkle(draw, BX + BW - round(8.0 * scale * s), BY + round(7.5 * scale * s), 2.1 * scale * s, spark_main)
 
     def _draw_pills_onto(target_canvas, target_draw, pills_seq: Sequence[StatusPillSpec]) -> None:
         for pill in pills_seq:
@@ -2813,6 +2821,181 @@ def render_activity_layered_image(
     return final_img, pad
 
 
+def _five_point_star(cx: float, cy: float, r_outer: float, r_inner: float) -> list[tuple[float, float]]:
+    pts: list[tuple[float, float]] = []
+    for i in range(10):
+        ang = math.radians(-90.0 + i * 36.0)
+        rad = r_outer if (i % 2 == 0) else r_inner
+        pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+    return pts
+
+
+def render_language_flag_icon(
+    code: str,
+    *,
+    width: int = 20,
+    height: int = 14,
+    is_dark: bool = True,
+):
+    """Render a crisp 4x-supersampled rounded-corner PIL flag icon for all 15 locales + ``auto``.
+
+    Avoids monochrome Windows Tk emoji rendering by drawing clean vector flags
+    with a subtle 1px border so light flags (JP/KO/ID/RU) pop on both Dark & Light themes.
+    """
+    if not pil_available():
+        return None
+    w = max(14, int(width))
+    h = max(10, int(height))
+    s = 4
+    W, H = w * s, h * s
+    norm = str(code or "").strip()
+    low = norm.casefold()
+    if low in {"zh-cn", "zh_cn"}:
+        key = "zh-CN"
+    elif low in {"zh-tw", "zh_tw"}:
+        key = "zh-TW"
+    else:
+        key = low
+
+    flag = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(flag)
+
+    if key == "auto":
+        # Cute honey-gold globe/sparkle badge for Auto-Detect
+        bg_top = (70, 52, 30, 255) if is_dark else (255, 245, 218, 255)
+        gold = (242, 198, 92, 255) if is_dark else (196, 134, 24, 255)
+        spark = (255, 242, 196, 255) if is_dark else (228, 168, 42, 255)
+        d.rectangle((0, 0, W, H), fill=bg_top)
+        gx, gy = W * 0.44, H * 0.50
+        gr = H * 0.36
+        lw = max(2, round(1.1 * s))
+        d.ellipse((gx - gr, gy - gr, gx + gr, gy + gr), outline=gold, width=lw)
+        d.ellipse((gx - gr * 0.48, gy - gr, gx + gr * 0.48, gy + gr), outline=gold, width=max(1, lw - 1))
+        d.line((gx - gr, gy, gx + gr, gy), fill=gold, width=max(1, lw - 1))
+        _draw_sparkle(d, W * 0.79, H * 0.30, H * 0.19, spark)
+    elif key == "vi":
+        d.rectangle((0, 0, W, H), fill=(218, 37, 29, 255))
+        d.polygon(_five_point_star(W * 0.50, H * 0.52, H * 0.31, H * 0.12), fill=(255, 205, 0, 255))
+    elif key == "en":
+        # Crisp UK Union Jack (iconic and sharp at 20x14px)
+        d.rectangle((0, 0, W, H), fill=(1, 33, 105, 255))
+        d.line((0, 0, W, H), fill=(255, 255, 255, 255), width=max(4, round(H * 0.22)))
+        d.line((W, 0, 0, H), fill=(255, 255, 255, 255), width=max(4, round(H * 0.22)))
+        d.line((0, 0, W, H), fill=(200, 16, 46, 255), width=max(2, round(H * 0.10)))
+        d.line((W, 0, 0, H), fill=(200, 16, 46, 255), width=max(2, round(H * 0.10)))
+        cw_w = round(W * 0.24)
+        ch_w = round(H * 0.34)
+        d.rectangle(((W - cw_w) // 2, 0, (W + cw_w) // 2, H), fill=(255, 255, 255, 255))
+        d.rectangle((0, (H - ch_w) // 2, W, (H + ch_w) // 2), fill=(255, 255, 255, 255))
+        cw_r = round(W * 0.14)
+        ch_r = round(H * 0.20)
+        d.rectangle(((W - cw_r) // 2, 0, (W + cw_r) // 2, H), fill=(200, 16, 46, 255))
+        d.rectangle((0, (H - ch_r) // 2, W, (H + ch_r) // 2), fill=(200, 16, 46, 255))
+    elif key == "es":
+        d.rectangle((0, 0, W, H), fill=(170, 21, 27, 255))
+        d.rectangle((0, round(H * 0.25), W, round(H * 0.75)), fill=(241, 191, 0, 255))
+        cx, cy, rr = round(W * 0.30), round(H * 0.50), max(2, round(H * 0.12))
+        d.rounded_rectangle((cx - rr, cy - rr, cx + rr, cy + rr), radius=max(1, rr // 2), fill=(170, 21, 27, 255))
+    elif key == "id":
+        d.rectangle((0, 0, W, H // 2), fill=(206, 17, 38, 255))
+        d.rectangle((0, H // 2, W, H), fill=(255, 255, 255, 255))
+    elif key == "fr":
+        t1, t2 = W // 3, (2 * W) // 3
+        d.rectangle((0, 0, t1, H), fill=(0, 35, 149, 255))
+        d.rectangle((t1, 0, t2, H), fill=(255, 255, 255, 255))
+        d.rectangle((t2, 0, W, H), fill=(237, 41, 57, 255))
+    elif key == "de":
+        t1, t2 = H // 3, (2 * H) // 3
+        d.rectangle((0, 0, W, t1), fill=(24, 24, 24, 255))
+        d.rectangle((0, t1, W, t2), fill=(221, 0, 0, 255))
+        d.rectangle((0, t2, W, H), fill=(255, 206, 0, 255))
+    elif key == "pt":
+        split = round(W * 0.40)
+        d.rectangle((0, 0, split, H), fill=(0, 102, 0, 255))
+        d.rectangle((split, 0, W, H), fill=(218, 24, 24, 255))
+        rr = round(H * 0.21)
+        d.ellipse((split - rr, H // 2 - rr, split + rr, H // 2 + rr), fill=(255, 204, 0, 255))
+        ri = max(2, round(rr * 0.52))
+        d.ellipse((split - ri, H // 2 - ri, split + ri, H // 2 + ri), fill=(218, 24, 24, 255))
+    elif key == "tr":
+        d.rectangle((0, 0, W, H), fill=(227, 10, 23, 255))
+        cx, cy = W * 0.41, H * 0.50
+        r1 = H * 0.28
+        r2 = H * 0.22
+        d.ellipse((cx - r1, cy - r1, cx + r1, cy + r1), fill=(255, 255, 255, 255))
+        d.ellipse((cx + H * 0.08 - r2, cy - r2, cx + H * 0.08 + r2, cy + r2), fill=(227, 10, 23, 255))
+        d.polygon(_five_point_star(W * 0.64, H * 0.50, H * 0.14, H * 0.055), fill=(255, 255, 255, 255))
+    elif key == "it":
+        t1, t2 = W // 3, (2 * W) // 3
+        d.rectangle((0, 0, t1, H), fill=(0, 146, 70, 255))
+        d.rectangle((t1, 0, t2, H), fill=(255, 255, 255, 255))
+        d.rectangle((t2, 0, W, H), fill=(206, 43, 55, 255))
+    elif key == "zh-CN":
+        d.rectangle((0, 0, W, H), fill=(222, 41, 16, 255))
+        d.polygon(_five_point_star(W * 0.22, H * 0.34, H * 0.20, H * 0.08), fill=(255, 222, 0, 255))
+        for fx, fy in ((0.39, 0.17), (0.45, 0.29), (0.45, 0.45), (0.39, 0.57)):
+            d.polygon(_five_point_star(W * fx, H * fy, H * 0.068, H * 0.028), fill=(255, 222, 0, 255))
+    elif key == "zh-TW":
+        d.rectangle((0, 0, W, H), fill=(254, 0, 0, 255))
+        d.rectangle((0, 0, W // 2, H // 2), fill=(0, 0, 149, 255))
+        sx, sy = W * 0.25, H * 0.25
+        ro, ri = H * 0.16, H * 0.09
+        sun_pts = []
+        for i in range(24):
+            ang = math.radians(i * 15.0)
+            rad = ro if (i % 2 == 0) else ri
+            sun_pts.append((sx + rad * math.cos(ang), sy + rad * math.sin(ang)))
+        d.polygon(sun_pts, fill=(255, 255, 255, 255))
+    elif key == "ja":
+        d.rectangle((0, 0, W, H), fill=(255, 255, 255, 255))
+        rr = H * 0.29
+        d.ellipse((W * 0.5 - rr, H * 0.5 - rr, W * 0.5 + rr, H * 0.5 + rr), fill=(188, 0, 45, 255))
+    elif key == "ko":
+        d.rectangle((0, 0, W, H), fill=(255, 255, 255, 255))
+        cx, cy = W * 0.50, H * 0.50
+        rr = H * 0.26
+        d.pieslice((cx - rr, cy - rr, cx + rr, cy + rr), 180, 360, fill=(205, 46, 58, 255))
+        d.pieslice((cx - rr, cy - rr, cx + rr, cy + rr), 0, 180, fill=(0, 71, 160, 255))
+        rh = rr * 0.50
+        d.ellipse((cx - rr, cy - rh, cx, cy + rh), fill=(205, 46, 58, 255))
+        d.ellipse((cx, cy - rh, cx + rr, cy + rh), fill=(0, 71, 160, 255))
+        bw_t = max(2, round(1.5 * s))
+        for (x1, y1, x2, y2) in (
+            (0.16, 0.28, 0.28, 0.14),
+            (0.72, 0.14, 0.84, 0.28),
+            (0.16, 0.72, 0.28, 0.86),
+            (0.72, 0.86, 0.84, 0.72),
+        ):
+            d.line((W * x1, H * y1, W * x2, H * y2), fill=(28, 28, 28, 255), width=bw_t)
+    elif key == "ru":
+        t1, t2 = H // 3, (2 * H) // 3
+        d.rectangle((0, 0, W, t1), fill=(255, 255, 255, 255))
+        d.rectangle((0, t1, W, t2), fill=(0, 57, 166, 255))
+        d.rectangle((0, t2, W, H), fill=(213, 43, 30, 255))
+    elif key == "th":
+        s1 = round(H / 6.0)
+        s2 = round(H * 2.0 / 6.0)
+        s4 = round(H * 4.0 / 6.0)
+        s5 = round(H * 5.0 / 6.0)
+        d.rectangle((0, 0, W, s1), fill=(165, 25, 49, 255))
+        d.rectangle((0, s1, W, s2), fill=(244, 245, 248, 255))
+        d.rectangle((0, s2, W, s4), fill=(45, 42, 74, 255))
+        d.rectangle((0, s4, W, s5), fill=(244, 245, 248, 255))
+        d.rectangle((0, s5, W, H), fill=(165, 25, 49, 255))
+    else:
+        d.rectangle((0, 0, W, H), fill=(120, 120, 130, 255))
+
+    # Rounded corner mask + crisp subtle 1px border
+    r4 = max(4, round(2.4 * s))
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), radius=r4, fill=255)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.paste(flag, (0, 0), mask)
+    rim_col = (255, 255, 255, 70) if is_dark else (0, 0, 0, 58)
+    ImageDraw.Draw(out).rounded_rectangle((0, 0, W - 1, H - 1), radius=r4, outline=rim_col, width=s)
+    return out.resize((w, h), Image.Resampling.LANCZOS)
+
+
 def is_tk_widget(obj) -> bool:
     """Return True only for a real Tkinter widget, never for a MagicMock or None."""
     return obj is not None and isinstance(getattr(obj, "_w", None), str)
@@ -2872,6 +3055,7 @@ __all__ = [
     "render_activity_layered_image",
     "render_farm_timer_buttons_image",
     "render_hud_dock_image",
+    "render_language_flag_icon",
     "render_status_bar_image",
     "render_status_watermark_image",
     "render_uid_mask_image",

@@ -732,6 +732,492 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
         self.assertTrue(captured_kwargs["uipi"])
         self.assertEqual(captured_kwargs["rect"], (0, 0, 2560, 1600))
 
+    # ------------------------------------------------------------------
+    # (j) Final 4 Polishes: 1-shot Backpack ROI lang, Orders hover+flicker,
+    #     Updates hero copy & Dough spacing, Chung & Giao dien zero-scroll
+    # ------------------------------------------------------------------
+    def test_flow_j_polish_1_2_3_4_final_fixes(self) -> None:
+        import re
+        import sys
+        import tkinter as tk
+        from fishing_intelligence.i18n import SUPPORTED_LANGUAGES, clear_locale_cache, t as i18n_t
+        from fishing_intelligence.live import (
+            _HUD_LANGUAGE_BACKPACK_ROI,
+            _HUD_LANGUAGE_TOP_RIGHT,
+            detect_game_language_from_hud_frame,
+        )
+        from fishing_intelligence.observer import CaptureFrame, OcrResult
+        from fishing_intelligence.orders_overlay_render import OrdersOverlayController
+
+        # --- POLISH 1A: 1-shot narrow [E] Backpack ROI first, fallback ONLY if empty/unmatched ---
+        bgra = bytes(2560 * 1600 * 4)
+        frame = CaptureFrame(
+            frame_id="polish1-hud-1",
+            captured_at=datetime(2026, 12, 27, 8, 45, tzinfo=timezone.utc),
+            width=2560,
+            height=1600,
+            pixel_format="BGRA32",
+            stride=2560 * 4,
+            payload=bgra,
+            captured_monotonic=10.0,
+        )
+        seen_rects: list[tuple[int, int, int, int]] = []
+
+        class _BackpackOcr:
+            def __init__(self, bp_lines, fb_lines=()):
+                self._bp = bp_lines
+                self._fb = fb_lines
+                self.calls = 0
+
+            def read(self, _frame, vision):
+                self.calls += 1
+                rect = vision.regions["hud_lang"]
+                seen_rects.append(rect)
+                lines = self._bp if rect == bp_rect else self._fb
+                text = " ".join(t for t, _ in lines)
+                return OcrResult(
+                    texts={"hud_lang": text} if text else {},
+                    confidence=0.99 if lines else 0.0,
+                    field_confidence={"hud_lang": 0.99} if lines else {},
+                    lines={"hud_lang": tuple(lines)},
+                )
+
+        bp_rect = _HUD_LANGUAGE_BACKPACK_ROI.for_frame(frame)
+        fb_rect = _HUD_LANGUAGE_TOP_RIGHT.for_frame(frame)
+        self.assertLess(bp_rect[2] * bp_rect[3], (fb_rect[2] * fb_rect[3]) // 4)
+
+        vi_ocr = _BackpackOcr((("Ba Lô", 0.99),))
+        lang, hits = detect_game_language_from_hud_frame(frame, vi_ocr)
+        self.assertEqual(lang, "vi")
+        self.assertEqual(vi_ocr.calls, 1, "Single Backpack ROI hit must NOT trigger fallback OCR")
+        self.assertEqual(seen_rects[-1], bp_rect)
+
+        en_ocr = _BackpackOcr((("Backpack", 0.98),))
+        lang_en, _ = detect_game_language_from_hud_frame(frame, en_ocr)
+        self.assertEqual(lang_en, "en")
+        self.assertEqual(en_ocr.calls, 1)
+
+        # Fallback triggers ONCE on same attempt ONLY when Backpack ROI returns empty/tied
+        seen_rects.clear()
+        tie_ocr = _BackpackOcr((("Mochila", 0.99),), (("Huellas", 0.99), ("Mochila", 0.99)))
+        lang_es, _ = detect_game_language_from_hud_frame(frame, tie_ocr)
+        self.assertEqual(lang_es, "es")
+        self.assertEqual(tie_ocr.calls, 2)
+        self.assertEqual(seen_rects, [bp_rect, fb_rect])
+
+        # --- POLISH 1B: 1-shot lifecycle in _sample -> 0 periodic calls over 120s+ locked gameplay ---
+        now = [10.0]
+        ov_lang = DesktopOverlay.__new__(DesktopOverlay)
+        ov_lang._clock = lambda: now[0]
+        ov_lang._POST_MENU_BANNER_GRACE_SECONDS = 0.0
+        ov_lang._menu_closed_pending_grace = False
+        ov_lang._post_menu_banner_grace_until = 0.0
+        ov_lang._post_menu_grace_logged = False
+        ov_lang._non_gameplay_since = None
+        ov_lang._uid_absent_non_gameplay_frames = 0
+        ov_lang._sample_crossed_scene = False
+        ov_lang._gameplay_active = True
+        ov_lang._last_tool_kind = "fishing_rod"
+        ov_lang._last_logged_gate_state = (True, "main gameplay shortcuts present", "fishing_rod")
+        ov_lang._discard = False
+        ov_lang._focus_cutoff = None
+        ov_lang.stamina_profile = None
+        ov_lang.uid_adapter = None
+        ov_lang.hud_metrics_adapter = None
+        ov_lang.current_fish_adapter = None
+        ov_lang.catch_panel_recognizer = None
+        ov_lang.settings = OverlaySettings(game_language="auto")
+        ov_lang.status_settings = ov_lang.settings
+        ov_lang._detected_game_language = None
+        ov_lang._hud_lang_last_probe_mono = -999.0
+        ov_lang._hud_lang_reprobe_needed = True
+        ov_lang._sampled_hud_lang = None
+        ov_lang._gather_queue = BannerStackQueueTracker()
+        ov_lang._fauna_queue = BannerStackQueueTracker()
+        ov_lang._reset_vision_evidence = lambda: None
+        ov_lang._capture_target_valid = lambda _e=None: True
+        ov_lang._scene_expired = lambda _f=None: False
+        ov_lang._update_gameplay_gate = lambda ev: bool(ev.active)
+        ov_lang._is_gameplay = lambda ev: bool(ev.active)
+        ov_lang._target_handle = lambda: 12345
+
+        probe_ocr = _BackpackOcr((("Ba Lô", 0.99),))
+        ov_lang.catch_panel_adapter = SimpleNamespace(ocr=probe_ocr)
+        ov_lang.gameplay_gate = SimpleNamespace(
+            inspect=lambda _f: GameplaySurfaceEvidence(True, 0.0, 0.0, 3, "main gameplay shortcuts present", tool_kind="fishing_rod")
+        )
+        fake_capture = SimpleNamespace(has_pending_reward=False, last_captured_frames=(frame,))
+        ov_lang.observer = SimpleNamespace(
+            last_frame=frame,
+            _capture=fake_capture,
+            observe=lambda: SimpleNamespace(frame_id="polish1-hud-1", captured_at=frame.captured_at),
+        )
+
+        # Initial 1-shot lock
+        ov_lang._sample(12345)
+        self.assertEqual(probe_ocr.calls, 1)
+        self.assertEqual(ov_lang._sampled_hud_lang[0], "vi")
+        ov_lang._detected_game_language = "vi"
+        ov_lang._sampled_hud_lang = None
+
+        # Advance 150 seconds across multiple samples: ZERO periodic HUD OCR calls!
+        for t_step in (15.0, 30.0, 75.0, 140.0, 210.0):
+            now[0] = t_step
+            ov_lang._sample(12345)
+        self.assertEqual(probe_ocr.calls, 1, "Locked gameplay must run 0 periodic HUD language OCR calls!")
+
+        # Reprobe armed after menu close defers when has_pending_reward=True, then runs ONCE
+        ov_lang._hud_lang_reprobe_needed = True
+        fake_capture.has_pending_reward = True
+        now[0] = 215.0
+        ov_lang._sample(12345)
+        self.assertEqual(probe_ocr.calls, 1, "Must defer reprobe while has_pending_reward is True")
+        self.assertTrue(ov_lang._hud_lang_reprobe_needed)
+
+        fake_capture.has_pending_reward = False
+        now[0] = 216.0
+        ov_lang._sample(12345)
+        self.assertEqual(probe_ocr.calls, 2, "Reprobe runs ONCE when reward backlog clears")
+        now[0] = 350.0
+        ov_lang._sample(12345)
+        self.assertEqual(probe_ocr.calls, 2, "Stops immediately again after 1-shot reprobe")
+
+        # Polish 7A: Manual fixed game_language != "auto" -> 0 HUD language OCR calls even on reprobe!
+        ov_lang.settings = OverlaySettings(game_language="en")
+        ov_lang._detected_game_language = None
+        ov_lang._hud_lang_reprobe_needed = True
+        now[0] = 400.0
+        ov_lang._sample(12345)
+        self.assertEqual(probe_ocr.calls, 2, "Fixed manual game_language MUST run 0 HUD language OCR calls!")
+
+        # --- POLISH 2: Status Bar hover does NOT expand Orders; Orders hover DOES expand & zero flicker ---
+        mono2 = [100.0]
+        ov2 = DesktopOverlay.__new__(DesktopOverlay)
+        ov2._stopped = False
+        ov2._now_monotonic = lambda: mono2[0]
+        ov2._clock = lambda: mono2[0]
+        ov2._orders_visible = True
+        ov2._orders_native_hwnd = 0x5555
+        ov2._orders_native_rect = (2200, 260, 340, 110)  # Top-right Orders card
+        ov2._orders_controller = OrdersOverlayController()
+        ov2._orders_alt_clickthrough_state = True
+        ov2._orders_alt_last_true_mono = -999.0
+        ov2._orders_last_hover_pos = None
+        ov2._orders_hover_anchor = None
+        ov2._orders_header_rect = (0, 0, 340, 28)
+        ov2._orders_button_rects = {}
+        ov2._orders_leave_after_id = None
+        ov2._orders_confirm_after_id = None
+        ov2._cancel_after = lambda _name: None
+        ov2._schedule_orders_leave_debounce = lambda: None
+        ov2._uipi_cursor_fallback_needed = lambda: True
+        sync_calls = []
+        ov2._sync_orders_overlay = lambda **_kw: sync_calls.append(ov2._orders_controller.alt_hover)
+        raw_alt_flag = [True]
+        ov2._is_hud_alt_active = lambda _u=None: raw_alt_flag[0]
+        cursor_pt = [(1280, 1520)]  # Directly over Status Bar at bottom-center!
+
+        ct_flips: list[bool] = []
+        with patch.object(sys, "platform", "win32"), \
+             patch("fishing_intelligence.overlay._win32_cursor_pos", side_effect=lambda _u=None: cursor_pt[0]), \
+             patch("fishing_intelligence.overlay._set_farm_timer_clickthrough", side_effect=lambda _h, *, clickthrough, user32=None: ct_flips.append(clickthrough)):
+            # Hovering Status Bar while holding Alt MUST NOT expand Orders Overlay
+            ov2._sync_orders_alt_state()
+            self.assertFalse(ov2._orders_controller.alt_hover, "Hovering Status Bar must NEVER expand Orders Overlay!")
+
+            # Moving cursor inside Orders Overlay rect while Alt is held DOES expand Orders Overlay
+            cursor_pt[0] = (2300, 300)
+            ov2._sync_orders_alt_state()
+            self.assertTrue(ov2._orders_controller.alt_hover, "Alt+Hover inside Orders Overlay must expand it")
+            flips_after_expand = len(ct_flips)
+            syncs_after_expand = len(sync_calls)
+
+            # Transient 1-tick (30ms) UIPI dip to raw_alt=False must NOT flip clickthrough or collapse!
+            mono2[0] += 0.03
+            raw_alt_flag[0] = False
+            ov2._sync_orders_alt_state()
+            self.assertTrue(ov2._orders_controller.alt_hover, "1-tick UIPI dip must NOT collapse Orders Overlay!")
+            self.assertEqual(len(ct_flips), flips_after_expand, "1-tick UIPI dip must NOT flip WS_EX_TRANSPARENT!")
+            self.assertEqual(len(sync_calls), syncs_after_expand, "Zero redundant redraws during steady hover!")
+
+            # Cursor recovers on next tick + slight 8px border jitter outside expanded rect stays expanded (12px pad)
+            mono2[0] += 0.03
+            raw_alt_flag[0] = True
+            cursor_pt[0] = (2192, 300)  # 8px left of rect, inside 12px outer pad
+            ov2._sync_orders_alt_state()
+            self.assertTrue(ov2._orders_controller.alt_hover)
+
+            # Genuine Alt release sustained >= 0.25s cleanly collapses Orders Overlay
+            raw_alt_flag[0] = False
+            mono2[0] += 0.25
+            ov2._sync_orders_alt_state()
+            self.assertFalse(ov2._orders_controller.alt_hover)
+            self.assertTrue(ov2._orders_alt_clickthrough_state)
+
+        # --- POLISH 3 & 4A: Locale copy checks across all 15 locales ---
+        clear_locale_cache()
+        self.assertEqual(validate_all_locale_packs(), {})
+        vi_tagline = i18n_t("settings.updates_hero_tagline", "vi")
+        self.assertNotIn("đọc-only", vi_tagline)
+        self.assertEqual(vi_tagline, "Trợ lý chỉ đọc siêu nhẹ cho Petit Planet · Mã nguồn mở")
+        self.assertEqual(i18n_t("status_bar.coins", "en"), "Dough")
+        self.assertNotIn("Dought", i18n_t("status_bar.coins", "en"))
+
+        for loc in SUPPORTED_LANGUAGES:
+            for ed_key in ("app.edition_latin", "app.edition_cjk"):
+                ed_name = i18n_t(ed_key, loc)
+                meta = i18n_t("settings.updates_hero_meta", loc, edition=ed_name)
+                self.assertIsNone(
+                    re.search(r"\b(\w+)\s+\1\b", meta, flags=re.IGNORECASE),
+                    f"Duplicated word in {loc} updates_hero_meta: {meta!r}",
+                )
+            hint = i18n_t("settings.master_auto_hide_hint", loc)
+            self.assertNotIn("dock phụ", hint.lower(), f"Retired dock phụ still in {loc}")
+            self.assertNotIn("side dock", hint.lower(), f"Retired side dock still in {loc}")
+
+        # --- POLISH 4B: Chung & Giao dien tab fits inside default ManagerWindow viewport with 0 scroll ---
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            root = tk.Tk()
+            root.withdraw()
+            root.geometry("+20000+20000")
+            app = None
+            try:
+                app = PepHudManagerWindow(
+                    data_dir=pathlib.Path(td),
+                    master=root,
+                    enable_tray=False,
+                    auto_check_on_startup=False,
+                    run_onboarding=False,
+                )
+                app.window.withdraw()
+                app.window.geometry(f"{app._init_w}x{app._init_h}+20000+20000")
+                app.notebook.select(app.tab_settings)
+                app.select_settings_section("general")
+                app.window.update_idletasks()
+                pane_req_h = app._settings_panels["general"].winfo_reqheight()
+                self.assertLessEqual(
+                    pane_req_h,
+                    480,
+                    f"Chung & Giao dien pane_req_h={pane_req_h}px exceeds comfortable zero-scroll budget!",
+                )
+                # Polish 5: About hero banner renders cleanly in Dark & Light with zero flicker
+                app.select_settings_section("about")
+                app.window.update_idletasks()
+                self.assertTrue(hasattr(app, "_about_hero_canvas"))
+                self.assertIn("LongLeo", app._about_watermark_lbl.cget("text"))
+                app.toggle_theme()
+                app.window.update_idletasks()
+                app.toggle_theme()
+                app.window.update_idletasks()
+
+                # Polish 6: PIL flag icons across all 15 locales + auto, zero (vi)/(en) codes in dropdowns
+                from fishing_intelligence.hud_render import render_language_flag_icon
+                for code in (*SUPPORTED_LANGUAGES, "auto"):
+                    flag_img = render_language_flag_icon(code, width=20, height=14, is_dark=True)
+                    self.assertIsNotNone(flag_img, f"Flag icon failed for {code}")
+                    self.assertEqual(flag_img.size, (20, 14))
+                for val in app.language_combo.cget("values"):
+                    self.assertNotRegex(val, r"\([a-z]{2}(-[A-Z]{2})?\)$", f"Code suffix still in {val!r}")
+                for val in app.game_language_combo.cget("values"):
+                    self.assertNotRegex(val, r"\([a-z]{2}(-[A-Z]{2})?\)$", f"Code suffix still in {val!r}")
+
+                # Polish 7B & 8: Orders tab decluttered + 1-click Complete on queued + Assignee
+                self.assertFalse(hasattr(app, "_orders_quick_card"))
+                app.notebook.select(app.tab_orders)
+                q_ord = app.order_manager.create_order(
+                    {"fish": 20},
+                    customer_name="KhachDemo",
+                    assignee="CTV_An",
+                    start_immediately=False,
+                )
+                app.refresh_orders()
+                app.select_orders_subtab("in_progress")
+                app.select_orders_subtab("queue")
+                app.window.update_idletasks()
+                self.assertTrue(app.complete_order_action(q_ord.order_id, confirm=False))
+                app.select_orders_subtab("history")
+                app.window.update_idletasks()
+                self.assertEqual(len(app.order_manager.history_orders), 1)
+                self.assertEqual(app.order_manager.history_orders[0].assignee, "CTV_An")
+                dlg = app.open_add_order_dialog(show=False)
+                self.assertIsNotNone(dlg)
+                self.assertTrue(hasattr(dlg, "_assignee_var"))
+                dlg.close()
+            finally:
+                if app is not None:
+                    try:
+                        app.window.destroy()
+                    except Exception:
+                        pass
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
+
+    def test_flow_k_windowed_1024x768_client_crop_bright_snow_and_background_uid_rescan(self):
+        """URGENT v1.0.2 real-user fix: Windowed 1024x768 client crop, bright-snow UID, unfocused Rescan."""
+        import ctypes
+        from ctypes import wintypes
+        import numpy as np
+        from PIL import Image, ImageDraw
+        from fishing_intelligence.live import (
+            LiveUidAdapter,
+            _GraphicsWindowCaptureBackend,
+            default_uid_roi,
+            parse_uid_text,
+        )
+        from fishing_intelligence.observer import CaptureFrame, OcrResult
+        from fishing_intelligence.ocr import OnnxOcrProvider
+        from fishing_intelligence.overlay import DesktopOverlay, WindowIdentity
+
+        # 1. Synthetic Windowed 1024x768 frame with 31px titlebar + 8px borders (and 150% DPI 45px+11px)
+        def _fake_backend(client_w, client_h, origin_x, origin_y, win_rect, dwm_rect):
+            b = _GraphicsWindowCaptureBackend.__new__(_GraphicsWindowCaptureBackend)
+
+            class _FakeUser32:
+                def GetClientRect(self, _hwnd, rect_ptr):
+                    r = ctypes.cast(rect_ptr, ctypes.POINTER(wintypes.RECT)).contents
+                    r.left, r.top, r.right, r.bottom = 0, 0, client_w, client_h
+                    return True
+
+                def ClientToScreen(self, _hwnd, pt_ptr):
+                    p = ctypes.cast(pt_ptr, ctypes.POINTER(wintypes.POINT)).contents
+                    p.x, p.y = origin_x, origin_y
+                    return True
+
+                def GetWindowRect(self, _hwnd, rect_ptr):
+                    r = ctypes.cast(rect_ptr, ctypes.POINTER(wintypes.RECT)).contents
+                    r.left, r.top, r.right, r.bottom = win_rect
+                    return True
+
+            class _FakeDwm:
+                def DwmGetWindowAttribute(self, _hwnd, _attr, rect_ptr, _sz):
+                    if dwm_rect is None:
+                        return 1
+                    r = ctypes.cast(rect_ptr, ctypes.POINTER(wintypes.RECT)).contents
+                    r.left, r.top, r.right, r.bottom = dwm_rect
+                    return 0
+
+            b.user32 = _FakeUser32()
+            b.dwmapi = _FakeDwm()
+            return b
+
+        # 100% DPI: 1024x768 client inside 1040x807 outer (8px side/bottom border, 31px titlebar)
+        b100 = _fake_backend(1024, 768, 108, 131, (100, 100, 1140, 907), (101, 100, 1139, 900))
+        self.assertEqual(b100._client_crop(1, 1040, 807), (8, 31, 1024, 768))
+        self.assertEqual(b100._client_crop(1, 1038, 800), (7, 31, 1024, 768))
+        # 150% DPI fallback (no DWM/WinRect): 45px titlebar + 11px borders = 1046x824
+        b150 = _fake_backend(1024, 768, 1468, 452, (0, 0, 0, 0), None)
+        self.assertEqual(b150._client_crop(1, 1046, 824), (11, 45, 1024, 768))
+
+        # 2. Small 1024x768 UID fallback ROI activates when primary 14px ROI misses
+        f1024 = CaptureFrame(
+            frame_id="win-1024",
+            captured_at=datetime.now(timezone.utc),
+            width=1024,
+            height=768,
+            payload=bytes(1024 * 768 * 4),
+            pixel_format="BGRA32",
+            stride=1024 * 4,
+            captured_monotonic=1.0,
+        )
+        primary_rect = default_uid_roi().for_frame(f1024)
+        self.assertEqual(primary_rect, (900, 754, 124, 14))
+        fb_rect = LiveUidAdapter._fallback_uid_rect(f1024, primary_rect)
+        self.assertIsNotNone(fb_rect)
+        self.assertGreater(fb_rect[2], primary_rect[2])
+        self.assertGreater(fb_rect[3], primary_rect[3])
+
+        seen_rects: list[tuple[int, int, int, int]] = []
+
+        class _FallbackUidOcr:
+            def read_uid(self, _frame, rect):
+                seen_rects.append(rect)
+                if rect == primary_rect:
+                    return OcrResult({}, 0.0)
+                return OcrResult({"uid": "UID: 100000001"}, 0.99, {"uid": 0.99})
+
+        ad = LiveUidAdapter(_FallbackUidOcr(), confirm_frames=1, unlocked_poll_seconds=0.0)
+        obs = ad.observe(f1024)
+        self.assertTrue(obs.locked)
+        self.assertEqual(obs.uid, "100000001")
+        self.assertEqual(seen_rects, [primary_rect, fb_rect])
+
+        # 3. Bright-snow dark-shadow pass in OnnxOcrProvider.read_uid activates on snow (>= 150 median luma)
+        fake_onnx = OnnxOcrProvider.__new__(OnnxOcrProvider)
+        fake_onnx.diagnostic = "fake-snow-onnx"
+        wide_box = np.array([[40, 20], [320, 20], [320, 56], [40, 56]], dtype=np.float32)
+        snow_calls = [0]
+
+        def _snow_detect(_img):
+            snow_calls[0] += 1
+            if snow_calls[0] <= 2:
+                return SimpleNamespace(txts=[], scores=[], boxes=[])
+            return SimpleNamespace(txts=["UID: 100000001"], scores=[0.98], boxes=[wide_box])
+
+        fake_onnx._detect_lines = _snow_detect
+        snow_img = Image.new("RGB", (1024, 768), (236, 240, 245))
+        snow_draw = ImageDraw.Draw(snow_img)
+        snow_draw.rectangle((930, 756, 1005, 765), fill=(120, 128, 138))
+        srgb = np.asarray(snow_img, dtype=np.uint8)
+        sbgra = np.empty((768, 1024, 4), dtype=np.uint8)
+        sbgra[:, :, 0], sbgra[:, :, 1], sbgra[:, :, 2], sbgra[:, :, 3] = srgb[:, :, 2], srgb[:, :, 1], srgb[:, :, 0], 255
+        snow_frame = CaptureFrame("snow-1024", datetime.now(timezone.utc), 1024, 768, sbgra.tobytes(), "BGRA32", 1024 * 4)
+        snow_res = fake_onnx.read_uid(snow_frame, primary_rect)
+        self.assertEqual(parse_uid_text(snow_res.get("uid")), "100000001")
+        self.assertEqual(snow_calls[0], 3, "Bright-snow dark-shadow pass must run as 3rd variant when snow skips white-ink!")
+
+        # 4. Unfocused side-by-side Windowed PetitPlanet.exe: Quét lại UID locks immediately without foreground!
+        bg_captures = [0]
+
+        class _BgUidOcr:
+            def read_uid(self, _frame, _rect):
+                return OcrResult({"uid": "UID: 100000001"}, 0.99, {"uid": 0.99})
+
+        ov_bg = DesktopOverlay.__new__(DesktopOverlay)
+        ov_bg._stopped = False
+        ov_bg._visible = False
+        ov_bg._validated_target = None
+        ov_bg._executor = None
+        ov_bg._pending = None
+        ov_bg._pending_bg_uid = None
+        ov_bg._active_uid = None
+        ov_bg._active_player_name = None
+        ov_bg._background_uid_rescan_pending = False
+        ov_bg._last_background_uid_probe_mono = -999.0
+        ov_bg._clock = lambda: 100.0
+        ov_bg._history = None
+        ov_bg._process_session = None
+        ov_bg.settings = OverlaySettings()
+        ov_bg.uid_adapter = LiveUidAdapter(_BgUidOcr(), confirm_frames=3, unlocked_poll_seconds=0.0)
+        ov_bg.target_validator = SimpleNamespace(
+            validate=lambda: None,  # ManagerWindow has focus, game NOT foreground!
+            discover=lambda: WindowIdentity(0x4242, 7777, "PetitPlanet.exe", "PetitPlanet", alive=True, visible=True),
+        )
+
+        def _cap_bg(_hwnd):
+            bg_captures[0] += 1
+            return f1024
+
+        ov_bg.observer = SimpleNamespace(_capture=SimpleNamespace(capture_background_frame=_cap_bg))
+        applied_uids: list[str] = []
+        ov_bg._apply_detected_uid = lambda obs, _name, *, observed_at=None: (
+            applied_uids.append(obs.uid),
+            setattr(ov_bg, "_active_uid", obs.uid),
+        )
+
+        # Simulate user clicking "Quét lại UID" in ManagerWindow while game is visible side-by-side
+        ov_bg.trigger_uid_rescan(allow_prefix_switch=True)
+        self.assertTrue(ov_bg._maybe_run_background_uid_probe(executor=None))
+        self.assertEqual(applied_uids, ["100000001"])
+        self.assertEqual(ov_bg._active_uid, "100000001")
+        self.assertFalse(ov_bg._visible, "Background UID probe must NEVER display overlay windows!")
+        self.assertEqual(bg_captures[0], 3)
+
+        # Once locked, subsequent background ticks perform 0 captures!
+        self.assertFalse(ov_bg._maybe_run_background_uid_probe(executor=None))
+        self.assertEqual(bg_captures[0], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

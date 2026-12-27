@@ -55,6 +55,7 @@ class OnboardingState:
     shortcut_created: bool = False
     shortcut_path: str | None = None
     shortcut_error: str | None = None
+    auto_start_overlay_with_game: bool = False
 
     def to_mapping(self) -> dict[str, Any]:
         return {
@@ -66,6 +67,7 @@ class OnboardingState:
             "shortcut_created": bool(self.shortcut_created),
             "shortcut_path": self.shortcut_path,
             "shortcut_error": redact_log_text(self.shortcut_error) if self.shortcut_error else None,
+            "auto_start_overlay_with_game": bool(self.auto_start_overlay_with_game),
         }
 
     @classmethod
@@ -89,6 +91,7 @@ class OnboardingState:
             shortcut_created=raw.get("shortcut_created") is True,
             shortcut_path=str(shortcut_path) if isinstance(shortcut_path, str) and shortcut_path.strip() else None,
             shortcut_error=redact_log_text(str(shortcut_err)) if isinstance(shortcut_err, str) and shortcut_err.strip() else None,
+            auto_start_overlay_with_game=raw.get("auto_start_overlay_with_game") is True,
         )
 
 
@@ -156,6 +159,7 @@ def complete_onboarding(
     shortcut_created: bool = False,
     shortcut_path: str | None = None,
     shortcut_error: str | None = None,
+    auto_start_overlay_with_game: bool = False,
 ) -> OnboardingState:
     """Persist onboarding completion atomically in the active portable data directory."""
     normalized_lang = normalize_language(language, default=DEFAULT_LANGUAGE)
@@ -170,6 +174,7 @@ def complete_onboarding(
         shortcut_created=bool(shortcut_created),
         shortcut_path=str(shortcut_path) if shortcut_path else None,
         shortcut_error=safe_error,
+        auto_start_overlay_with_game=bool(auto_start_overlay_with_game),
     )
     return save_onboarding_state(data_dir, state)
 
@@ -311,6 +316,7 @@ class OnboardingWizardDialog:
         ico_path: Path | None = None,
         logo_path: Path | None = None,
         on_shortcut_error: Callable[[str, str], None] | None = None,
+        initial_auto_start_with_game: bool = True,
     ) -> None:
         import tkinter as tk
         from tkinter import font as tkfont, messagebox
@@ -370,18 +376,21 @@ class OnboardingWizardDialog:
 
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
+        self._lang_display_to_code: dict[str, str] = {}
         selectable = list(list_selectable_locales(edition=self._edition_filter))
         if self._edition_filter is None and not any(item.code == self._language for item in selectable):
             selectable.insert(0, get_locale_info(self._language))
         for info in selectable:
-            disp = f"{info.native_name} ({info.code})"
+            disp = info.native_name
             self._lang_display_to_info[disp] = info
             self._lang_code_to_display[info.code] = disp
+            self._lang_display_to_code[disp] = info.code
 
         self._lang_var = tk.StringVar(
             value=self._lang_code_to_display.get(self._language, next(iter(self._lang_display_to_info))),
         )
         self._shortcut_var = tk.BooleanVar(value=True)
+        self._auto_start_game_var = tk.BooleanVar(value=bool(initial_auto_start_with_game))
         self._status_var = tk.StringVar(value="")
 
         self._build()
@@ -484,10 +493,10 @@ class OnboardingWizardDialog:
         )
         self._subtitle_lbl.pack(anchor="w", pady=(3, 0))
 
-        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, radius=14, padx=20, pady=18)
-        card.pack(fill="x", pady=(0, 16))
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, radius=14, padx=18, pady=15)
+        card.pack(fill="x", pady=(0, 14))
 
-        # Step 1: App Language
+        # Step 1: App Language (with crisp PIL country flag icons, no (vi)/(en) codes)
         self._lang_lbl = tk.Label(
             card.body,
             text=self._t("onboarding.language_label"),
@@ -507,21 +516,22 @@ class OnboardingWizardDialog:
             justify="left",
             anchor="w",
         )
-        self._lang_hint_lbl.pack(anchor="w", pady=(3, 10))
+        self._lang_hint_lbl.pack(anchor="w", pady=(2, 8))
 
         self.language_combo = self._ui["CozyDropdown"](
             card.body,
             textvariable=self._lang_var,
             values=tuple(self._lang_display_to_info.keys()),
+            option_icon_codes=self._lang_display_to_code,
             palette=p,
             parent_bg=p.card_bg,
             width=404,
-            height=36,
+            height=34,
             on_select=self._on_language_selected,
         )
-        self.language_combo.pack(fill="x", pady=(0, 16))
+        self.language_combo.pack(fill="x", pady=(0, 12))
 
-        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(0, 14))
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(0, 11))
 
         # Step 2: Optional non-admin shortcut
         sc_row = tk.Frame(card.body, bg=p.card_bg)
@@ -547,7 +557,7 @@ class OnboardingWizardDialog:
             justify="left",
             anchor="w",
         )
-        self._sc_hint_lbl.pack(anchor="w", pady=(3, 0))
+        self._sc_hint_lbl.pack(anchor="w", pady=(2, 0))
 
         self.shortcut_toggle = self._ui["CozyToggleSwitch"](
             sc_row,
@@ -559,6 +569,45 @@ class OnboardingWizardDialog:
             off_text=self._t("settings.toggle_off"),
         )
         self.shortcut_toggle.pack(side="right", anchor="center")
+
+        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=11)
+
+        # Step 3: Auto-start Overlay when game launches (syncs 1:1 with Settings)
+        as_row = tk.Frame(card.body, bg=p.card_bg)
+        as_row.pack(fill="x")
+        as_left = tk.Frame(as_row, bg=p.card_bg)
+        as_left.pack(side="left", fill="x", expand=True, padx=(0, 16))
+        self._auto_start_lbl = tk.Label(
+            as_left,
+            text=self._t("onboarding.auto_start_game_label"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=self._semibold_font(10),
+            anchor="w",
+        )
+        self._auto_start_lbl.pack(anchor="w")
+        self._auto_start_hint_lbl = tk.Label(
+            as_left,
+            text=self._t("onboarding.auto_start_game_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=316,
+            justify="left",
+            anchor="w",
+        )
+        self._auto_start_hint_lbl.pack(anchor="w", pady=(2, 0))
+
+        self.auto_start_game_toggle = self._ui["CozyToggleSwitch"](
+            as_row,
+            variable=self._auto_start_game_var,
+            command=lambda: None,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.auto_start_game_toggle.pack(side="right", anchor="center")
 
         self._status_lbl = tk.Label(
             outer,
@@ -631,13 +680,16 @@ class OnboardingWizardDialog:
         self._lang_hint_lbl.configure(text=self._t("onboarding.language_hint"))
         self._sc_lbl.configure(text=self._t("onboarding.shortcut_label"))
         self._sc_hint_lbl.configure(text=self._t("onboarding.shortcut_hint"))
+        self._auto_start_lbl.configure(text=self._t("onboarding.auto_start_game_label"))
+        self._auto_start_hint_lbl.configure(text=self._t("onboarding.auto_start_game_hint"))
         self._note_lbl.configure(text=self._t("onboarding.portable_note"))
-        try:
-            self.shortcut_toggle._on_text = self._t("settings.toggle_on")
-            self.shortcut_toggle._off_text = self._t("settings.toggle_off")
-            self.shortcut_toggle._safe_redraw()
-        except Exception:
-            pass
+        for tog in (self.shortcut_toggle, self.auto_start_game_toggle):
+            try:
+                tog._on_text = self._t("settings.toggle_on")
+                tog._off_text = self._t("settings.toggle_off")
+                tog._safe_redraw()
+            except Exception:
+                pass
         try:
             self.finish_btn.configure(text=self._t("onboarding.finish_btn"))
         except Exception:
@@ -688,6 +740,7 @@ class OnboardingWizardDialog:
             shortcut_created=shortcut_created,
             shortcut_path=shortcut_path,
             shortcut_error=shortcut_error,
+            auto_start_overlay_with_game=bool(self._auto_start_game_var.get()),
         )
         self._destroy()
 
@@ -705,6 +758,7 @@ class OnboardingWizardDialog:
             shortcut_created=False,
             shortcut_path=None,
             shortcut_error=None,
+            auto_start_overlay_with_game=bool(self._auto_start_game_var.get()),
         )
         self._destroy()
 

@@ -139,6 +139,7 @@ def build_orders_tab_state_signatures(
             bool(streamer_mode),
             active.customer_name,
             active.customer_uid,
+            active.assignee,
             active.note,
             len(queued),
             tuple(
@@ -160,6 +161,7 @@ def build_orders_tab_state_signatures(
                     o.status.value,
                     o.customer_name,
                     o.customer_uid,
+                    o.assignee,
                     tuple((k, prog.count, prog.target, prog.completed) for k, prog in o.categories.items()),
                     int(o.elapsed_seconds),
                 )
@@ -181,6 +183,7 @@ def build_orders_tab_state_signatures(
                     o.order_code,
                     o.customer_name,
                     o.customer_uid,
+                    o.assignee,
                     o.status.value,
                     tuple((k, prog.target) for k, prog in o.categories.items()),
                 )
@@ -254,12 +257,20 @@ def build_orders_history_rows(
         )
         total_actual = int(disp.get("total_actual_count", disp.get("total_count", 0)))
         total_target = int(disp.get("total_target", 0))
+        cust_base = disp.get("customer_name") or "—"
+        assignee_val = disp.get("assignee") or ""
+        cust_display = (
+            f"{cust_base} · {i18n_t('orders.assignee_chip_fmt', locale, assignee=assignee_val)}"
+            if assignee_val
+            else cust_base
+        )
         rows.append(
             {
                 "order_id": disp["order_id"],
                 "order_code": disp["order_code"],
                 "completed_at": format_order_timestamp(ts_raw),
-                "customer": disp.get("customer_name") or "—",
+                "customer": cust_display,
+                "assignee": assignee_val,
                 "uid": disp.get("customer_uid") or "—",
                 "items_detail": format_order_items_detail(
                     disp["categories"], locale=locale, include_actual_overflow=True,
@@ -367,6 +378,9 @@ class OrderFormDialog:
         )
         self._customer_uid_var = tk.StringVar(
             value=(edit_order.customer_uid or "") if edit_order is not None else ""
+        )
+        self._assignee_var = tk.StringVar(
+            value=(edit_order.assignee or "") if edit_order is not None else ""
         )
         self._note_var = tk.StringVar(
             value=(edit_order.note or "") if edit_order is not None else ""
@@ -678,6 +692,12 @@ class OrderFormDialog:
             hint=self._t("orders.form_customer_uid_hint"),
             pixel_width=236,
         )
+        self.assignee_entry = _add_field(
+            self._t("orders.form_assignee"),
+            self._assignee_var,
+            placeholder=self._t("orders.form_optional"),
+            pixel_width=236,
+        )
         self.note_entry = _add_field(
             self._t("orders.form_note"),
             self._note_var,
@@ -865,6 +885,7 @@ class OrderFormDialog:
             getattr(self, "batch_entry", None),
             getattr(self, "name_entry", None),
             getattr(self, "uid_entry", None),
+            getattr(self, "assignee_entry", None),
             getattr(self, "note_entry", None),
         ):
             if ent is not None and hasattr(ent, "sync_to_var"):
@@ -903,6 +924,7 @@ class OrderFormDialog:
 
         raw_name = self._customer_name_var.get().strip() or None
         raw_uid = self._customer_uid_var.get().strip() or None
+        raw_assignee = self._assignee_var.get().strip() or None
         raw_note = self._note_var.get().strip() or None
 
         try:
@@ -912,6 +934,7 @@ class OrderFormDialog:
                     targets=targets,
                     customer_name=raw_name,
                     customer_uid=raw_uid,
+                    assignee=raw_assignee,
                     note=raw_note,
                 )
                 self.result_orders = [edited]
@@ -930,6 +953,7 @@ class OrderFormDialog:
                     order_count=batch_count,
                     customer_name=raw_name,
                     customer_uid=raw_uid,
+                    assignee=raw_assignee,
                     note=raw_note,
                     start_immediately=bool(start_now),
                 )

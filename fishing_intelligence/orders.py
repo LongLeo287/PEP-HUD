@@ -449,6 +449,7 @@ class Order:
     order_code: str = "#001"
     customer_name: str | None = None
     customer_uid: str | None = None
+    assignee: str | None = None
     note: str | None = None
     batch_id: str | None = None
     batch_index: int = 1
@@ -491,6 +492,7 @@ class Order:
         self.status = OrderStatus(self.status)
         self.customer_name = _clean_optional_text(self.customer_name, field_name="customer_name", max_length=120)
         self.customer_uid = _clean_optional_uid(self.customer_uid)
+        self.assignee = _clean_optional_text(self.assignee, field_name="assignee", max_length=120)
         self.note = _clean_optional_text(self.note, field_name="note", max_length=500)
         self.batch_id = _clean_optional_text(self.batch_id, field_name="batch_id", max_length=64)
         self.batch_index = _require_positive_int(self.batch_index, "batch_index")
@@ -575,6 +577,7 @@ class Order:
             order_code=self.order_code,
             customer_name=self.customer_name,
             customer_uid=self.customer_uid,
+            assignee=self.assignee,
             note=self.note,
             batch_id=self.batch_id,
             batch_index=self.batch_index,
@@ -603,6 +606,7 @@ class Order:
             "categories": {key: prog.to_dict() for key, prog in self.categories.items()},
             "customer_name": self.customer_name,
             "customer_uid": self.customer_uid,
+            "assignee": self.assignee,
             "note": self.note,
             "batch_id": self.batch_id,
             "batch_index": self.batch_index,
@@ -654,6 +658,7 @@ class Order:
             order_code=order_code,
             customer_name=raw.get("customer_name"),
             customer_uid=raw.get("customer_uid"),
+            assignee=raw.get("assignee"),
             note=raw.get("note"),
             batch_id=raw.get("batch_id"),
             batch_index=raw.get("batch_index", 1),
@@ -704,6 +709,7 @@ class CompletedOrderSnapshot:
     duration_seconds: float | None
     elapsed_seconds: float = 0.0
     change_log: tuple[dict[str, Any], ...] = ()
+    assignee: str | None = None
 
     @property
     def status(self) -> OrderStatus:
@@ -766,6 +772,7 @@ class CompletedOrderSnapshot:
             categories=tuple(order.categories[key].copy() for key in FAUNA_CATEGORY_KEYS if key in order.categories),
             customer_name=order.customer_name,
             customer_uid=order.customer_uid,
+            assignee=order.assignee,
             note=order.note,
             batch_id=order.batch_id,
             batch_index=order.batch_index,
@@ -788,6 +795,7 @@ class CompletedOrderSnapshot:
             "categories": {prog.category: prog.to_dict() for prog in self.categories},
             "customer_name": self.customer_name,
             "customer_uid": self.customer_uid,
+            "assignee": self.assignee,
             "note": self.note,
             "batch_id": self.batch_id,
             "batch_index": self.batch_index,
@@ -849,6 +857,7 @@ class CompletedOrderSnapshot:
             categories=tuple(parsed[key] for key in FAUNA_CATEGORY_KEYS if key in parsed),
             customer_name=_clean_optional_text(raw.get("customer_name"), field_name="customer_name", max_length=120),
             customer_uid=_clean_optional_uid(raw.get("customer_uid")),
+            assignee=_clean_optional_text(raw.get("assignee"), field_name="assignee", max_length=120),
             note=_clean_optional_text(raw.get("note"), field_name="note", max_length=500),
             batch_id=_clean_optional_text(raw.get("batch_id"), field_name="batch_id", max_length=64),
             batch_index=batch_index,
@@ -885,6 +894,9 @@ def format_order_display(
     safe_note = order.note or ""
     if streamer_mode and order.customer_uid and safe_note:
         safe_note = safe_note.replace(order.customer_uid, safe_uid)
+    safe_assignee = order.assignee or ""
+    if streamer_mode and order.customer_uid and safe_assignee:
+        safe_assignee = safe_assignee.replace(order.customer_uid, safe_uid)
 
     if safe_name and safe_uid:
         customer_label = f"{safe_name} ({safe_uid})"
@@ -933,6 +945,7 @@ def format_order_display(
         "customer_name": safe_name or None,
         "customer_uid": safe_uid or None,
         "customer_label": customer_label,
+        "assignee": safe_assignee or None,
         "note": safe_note or None,
         "batch_id": order.batch_id,
         "batch_index": order.batch_index,
@@ -1742,6 +1755,7 @@ class OrderManager:
                         rec.order_id,
                         rec.customer_name or "",
                         rec.customer_uid or "",
+                        rec.assignee or "",
                         rec.batch_id or "",
                         rec.note or "",
                     )
@@ -1919,6 +1933,7 @@ class OrderManager:
         order_count: int = 1,
         customer_name: str | None = None,
         customer_uid: str | None = None,
+        assignee: str | None = None,
         note: str | None = None,
         start_immediately: bool = False,
         now: datetime | None = None,
@@ -1945,6 +1960,7 @@ class OrderManager:
                 status=OrderStatus.QUEUED,
                 customer_name=customer_name,
                 customer_uid=customer_uid,
+                assignee=assignee,
                 note=note,
                 batch_id=batch_id,
                 batch_index=idx,
@@ -1968,6 +1984,7 @@ class OrderManager:
         *,
         customer_name: str | None = None,
         customer_uid: str | None = None,
+        assignee: str | None = None,
         note: str | None = None,
         start_immediately: bool = False,
         now: datetime | None = None,
@@ -1978,6 +1995,7 @@ class OrderManager:
             order_count=1,
             customer_name=customer_name,
             customer_uid=customer_uid,
+            assignee=assignee,
             note=note,
             start_immediately=start_immediately,
             now=now,
@@ -2180,7 +2198,7 @@ class OrderManager:
         now: datetime | None = None,
         reason: str = "manual",
     ) -> CompletedOrderSnapshot:
-        """Manually complete any running or paused order by ``order_id``."""
+        """Manually complete any non-terminal order (active, paused, OR queued) by ``order_id``."""
         now_dt = self._now(now)
         if self._state.active_order is not None and self._state.active_order.order_id == order_id:
             return self.complete_active_order(now=now_dt, reason=reason)
@@ -2199,10 +2217,24 @@ class OrderManager:
                     del self._state.completed_history[:-self._max_history_items]
                 self._touch_and_maybe_save(now=now_dt)
                 return snapshot
+        for idx, queued in enumerate(self._state.queued_orders):
+            if queued.order_id == order_id:
+                order = self._state.queued_orders.pop(idx)
+                stamp = _utc_iso(now_dt)
+                order.status = OrderStatus.COMPLETED
+                order.completed_at = stamp
+                order.completion_reason = reason
+                order.updated_at = stamp
+                snapshot = CompletedOrderSnapshot.from_order(order)
+                self._state.completed_history.append(snapshot)
+                if len(self._state.completed_history) > self._max_history_items:
+                    del self._state.completed_history[:-self._max_history_items]
+                self._touch_and_maybe_save(now=now_dt)
+                return snapshot
         if self.get_order(order_id) is not None or any(
             s.order_id == order_id for s in self._state.completed_history
         ):
-            raise OrderStateError(f"order {order_id!r} is not in progress and cannot be completed")
+            raise OrderStateError(f"order {order_id!r} is already finished and cannot be completed")
         raise OrderNotFoundError(order_id)
 
     def cancel_order(
@@ -2286,6 +2318,7 @@ class OrderManager:
         targets: Mapping[str, int] | object = _UNSET,
         customer_name: str | None | object = _UNSET,
         customer_uid: str | None | object = _UNSET,
+        assignee: str | None | object = _UNSET,
         note: str | None | object = _UNSET,
         change_note: str | None = None,
         auto_complete_if_reached: bool = True,
@@ -2385,6 +2418,10 @@ class OrderManager:
             )
         if customer_uid is not _UNSET:
             target_order.customer_uid = _clean_optional_uid(customer_uid)
+        if assignee is not _UNSET:
+            target_order.assignee = _clean_optional_text(
+                assignee, field_name="assignee", max_length=120
+            )
         if note is not _UNSET:
             target_order.note = _clean_optional_text(note, field_name="note", max_length=500)
 
@@ -2418,6 +2455,7 @@ class OrderManager:
         targets: Mapping[str, int] | object = _UNSET,
         customer_name: str | None | object = _UNSET,
         customer_uid: str | None | object = _UNSET,
+        assignee: str | None | object = _UNSET,
         note: str | None | object = _UNSET,
         change_note: str | None = None,
         now: datetime | None = None,
@@ -2436,6 +2474,7 @@ class OrderManager:
             targets=targets,
             customer_name=customer_name,
             customer_uid=customer_uid,
+            assignee=assignee,
             note=note,
             change_note=change_note,
             now=now,

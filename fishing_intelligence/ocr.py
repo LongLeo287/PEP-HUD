@@ -1524,7 +1524,7 @@ class OnnxOcrProvider(_RoiOcrProvider):
         Pass 1 confidence is below ``0.96`` or clipped.
         """
         import re
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageFilter, ImageOps
         import numpy as np
 
         crop = _ocr_crop(frame, rect)
@@ -1570,9 +1570,10 @@ class OnnxOcrProvider(_RoiOcrProvider):
                     best_t, best_uid, best_s, best_clipped = text, uid_digits, score, clipped
             return best_t, best_uid, best_s, best_clipped
 
-        # Pass 1: crisp 2x-3x upscale + 12px uniform padding so small bottom-right
-        # glyphs sit solidly inside DBNet's sweet spot with zero edge clipping.
-        scale = min(3.0, max(2.0, 72.0 / max(1, crop.height)))
+        # Pass 1: crisp 2x-4x upscale + 12px uniform padding so even tiny
+        # 1024x768 bottom-right glyphs (~14px crop) sit solidly inside DBNet's
+        # sweet spot with zero edge clipping.
+        scale = min(4.0, max(2.0, 76.0 / max(1, crop.height)))
         upscaled = crop.resize(
             (max(1, round(crop.width * scale)), max(1, round(crop.height * scale))),
             Image.Resampling.LANCZOS,
@@ -1604,6 +1605,26 @@ class OnnxOcrProvider(_RoiOcrProvider):
             iso_text, iso_uid, iso_score, iso_clipped = pick(self._detect_lines(isolated), isolated, dark_ink=True)
             if iso_text and iso_uid:
                 candidates.append((iso_text, iso_uid, iso_score, iso_clipped))
+        elif float(np.median(rgb.mean(axis=2))) >= 150.0:
+            # Bright snow / white background: white-ink isolation skips because
+            # the background itself is white, so isolate the UID's dark
+            # drop-shadow / outline strokes against a local bright background.
+            gray_up = upscaled.convert("L")
+            blur_radius = max(3, round(upscaled.height * 0.14))
+            bg_est = np.asarray(gray_up.filter(ImageFilter.GaussianBlur(radius=blur_radius)), dtype=np.float32)
+            gray_arr = np.asarray(gray_up, dtype=np.float32)
+            shadow_depth = np.clip(bg_est - gray_arr, 0.0, 255.0)
+            if float(shadow_depth.max()) >= 8.0:
+                p99 = max(12.0, float(np.percentile(shadow_depth, 99.0)))
+                shadow_canvas = np.clip(255.0 - (shadow_depth / p99) * 235.0, 0.0, 255.0).astype(np.uint8)
+                shadow_img = ImageOps.expand(
+                    Image.fromarray(shadow_canvas, mode="L").convert("RGB"),
+                    border=pad,
+                    fill=(250, 250, 250),
+                )
+                sh_text, sh_uid, sh_score, sh_clipped = pick(self._detect_lines(shadow_img), shadow_img, dark_ink=True)
+                if sh_text and sh_uid:
+                    candidates.append((sh_text, sh_uid, sh_score, sh_clipped))
 
         valid = [item for item in candidates if not item[3]]
         if not valid:

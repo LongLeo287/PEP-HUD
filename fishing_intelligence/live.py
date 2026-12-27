@@ -1031,17 +1031,24 @@ class _GraphicsWindowCaptureBackend:
                 if _valid_crop(wx, wy):
                     win_candidate = (wx, wy, win_w, win_h)
 
-        # 3. Resilient small-border tolerance for Win10/Win11 DWM rounding differences (<= 32px).
-        if dwm_candidate is not None:
-            dx, dy, dwm_w, dwm_h = dwm_candidate
-            if abs(frame_width - dwm_w) <= 32 and abs(frame_height - dwm_h) <= 32:
-                return dx, dy, width, height
-        if win_candidate is not None:
-            wx, wy, win_w, win_h = win_candidate
-            if abs(frame_width - win_w) <= 32 and abs(frame_height - win_h) <= 32:
-                return wx, wy, width, height
-        if (frame_width - width) <= 32 and (frame_height - height) <= 48:
-            return (frame_width - width) // 2, frame_height - height, width, height
+        # 3. Resilient small-border tolerance for Win10/Win11 DWM & high-DPI
+        #    titlebar/border differences (prefer whichever valid candidate is
+        #    closest to the delivered compositor dimensions).
+        best_candidate: tuple[int, int, int] | None = None
+        for cand in (dwm_candidate, win_candidate):
+            if cand is None:
+                continue
+            cx, cy, cw, ch = cand
+            if abs(frame_width - cw) <= 32 and abs(frame_height - ch) <= 32:
+                dist = abs(frame_width - cw) + abs(frame_height - ch)
+                if best_candidate is None or dist < best_candidate[0]:
+                    best_candidate = (dist, cx, cy)
+        if best_candidate is not None:
+            return best_candidate[1], best_candidate[2], width, height
+        if (frame_width - width) <= 48 and (frame_height - height) <= 96:
+            side_border = max(0, (frame_width - width) // 2)
+            oy = max(0, min(frame_height - height, frame_height - height - side_border))
+            return side_border, oy, width, height
 
         raise WindowCaptureError(f"cannot map compositor frame {frame_width}x{frame_height} to client {width}x{height}")
 
@@ -1414,6 +1421,7 @@ _GAMEPLAY_KEYS = tuple(
                        ("key_enter", (272, 1521, 89, 32)))
 )
 _ESC_KEY = _anchored_roi("key_esc", (46, 12, 60, 36), (2560, 1600), "top_left")
+_HUD_LANGUAGE_BACKPACK_ROI = _anchored_roi("hud_lang_backpack", (2280, 100, 280, 120), (2560, 1600), "top_right")
 _HUD_LANGUAGE_TOP_RIGHT = _anchored_roi("hud_lang_top_right", (1485, 100, 1075, 165), (2560, 1600), "top_right")
 _FARM_ESC_KEY = _anchored_roi("farm_esc", (2332, 44, 58, 30), (2560, 1600), "top_right")
 _FARM_TAB_KEY = _anchored_roi("farm_tab", (2394, 1352, 72, 34), (2560, 1600), "bottom_right")
@@ -1518,12 +1526,15 @@ def detect_game_language_from_hud_frame(
     *,
     allowed_languages: Sequence[str] | None = None,
 ) -> tuple[str | None, tuple[str, ...]]:
-    """Read-only probe of Petit Planet's top-right gameplay HUD bar for language detection.
+    """Read-only 1-shot probe of Petit Planet's top-right `[E]` Backpack caption.
 
-    Reads the anchored ``top_right`` HUD shortcut captions (e.g. ``Season of Snowfall``,
-    ``Event Center``, ``Starsea Call``, ``Backpack`` vs ``Ba Lô``, ``Sự Kiện``, etc.)
-    and resolves an unambiguous official locale through ``detect_hud_game_language``.
-    Returns ``(None, ())`` fail-closed on missing frame/OCR or ambiguous text.
+    Reads ONLY the single tiny anchored ``top_right`` `[E]` Backpack icon label crop
+    first (``Ba Lô`` in VI, ``Backpack`` in EN, and the verified official Backpack
+    label across all 15 game languages). Falls back ONCE on the same single attempt
+    to the broader top-right HUD strip ONLY if the Backpack crop returns empty,
+    unmatched, or tied across locales sharing one word (e.g. ``Mochila`` in ES/PT
+    or ``背包`` in zh-CN/zh-TW). Returns ``(None, ())`` fail-closed on missing
+    frame/OCR or ambiguous text.
     """
     if (
         ocr is None
@@ -1535,26 +1546,32 @@ def detect_game_language_from_hud_frame(
         return None, ()
     from .i18n import detect_hud_game_language
 
-    rect = _HUD_LANGUAGE_TOP_RIGHT.for_frame(frame)
-    vision = VisionResult(ui_visible=True, confidence=1.0, regions={"hud_lang": rect})
-    try:
-        result = ocr.read(frame, vision)
-    except Exception:
-        return None, ()
-    raw_lines = result.lines.get("hud_lang", ()) if result is not None else ()
-    confident_texts = [
-        str(text).strip()
-        for text, score in raw_lines
-        if isinstance(text, str) and text.strip() and float(score or 0.0) >= 0.70
-    ]
-    if not confident_texts and result is not None:
-        fallback_text = result.get("hud_lang")
-        fallback_score = float(result.field_confidence.get("hud_lang", result.confidence) or 0.0)
-        if isinstance(fallback_text, str) and fallback_text.strip() and fallback_score >= 0.70:
-            confident_texts = [fallback_text.strip()]
-    if not confident_texts:
-        return None, ()
-    return detect_hud_game_language(confident_texts, allowed_languages=allowed_languages)
+    def _probe_roi(roi_obj: RegionOfInterest) -> tuple[str | None, tuple[str, ...]]:
+        rect = roi_obj.for_frame(frame)
+        vision = VisionResult(ui_visible=True, confidence=1.0, regions={"hud_lang": rect})
+        try:
+            result = ocr.read(frame, vision)
+        except Exception:
+            return None, ()
+        raw_lines = result.lines.get("hud_lang", ()) if result is not None else ()
+        confident_texts = [
+            str(text).strip()
+            for text, score in raw_lines
+            if isinstance(text, str) and text.strip() and float(score or 0.0) >= 0.70
+        ]
+        if not confident_texts and result is not None:
+            fallback_text = result.get("hud_lang")
+            fallback_score = float(result.field_confidence.get("hud_lang", result.confidence) or 0.0)
+            if isinstance(fallback_text, str) and fallback_text.strip() and fallback_score >= 0.70:
+                confident_texts = [fallback_text.strip()]
+        if not confident_texts:
+            return None, ()
+        return detect_hud_game_language(confident_texts, allowed_languages=allowed_languages)
+
+    det_lang, det_hits = _probe_roi(_HUD_LANGUAGE_BACKPACK_ROI)
+    if det_lang is not None:
+        return det_lang, det_hits
+    return _probe_roi(_HUD_LANGUAGE_TOP_RIGHT)
 
 
 def _button_caption(frame: CaptureFrame, roi: RegionOfInterest) -> bool:
@@ -2810,6 +2827,34 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._stream_handle = handle
         self._starts += 1
         return self._stream
+
+    def capture_background_frame(self, window_handle: int) -> CaptureFrame | None:
+        """Strictly read-only one-shot client-area capture for an unfocused visible window.
+
+        Used only for background UID discovery / explicit ``Quét lại UID``
+        while the user has ManagerWindow focused side-by-side with Windowed
+        ``PetitPlanet.exe``. Never activates the window or alters stream state.
+        """
+        handle = int(window_handle)
+        if handle <= 0:
+            return None
+        width, height, payload = self._backend.capture(handle)
+        if width <= 0 or height <= 0 or not payload:
+            return None
+        self._sequence += 1
+        captured_at = datetime.now(timezone.utc)
+        captured_mono = self._monotonic()
+        return CaptureFrame(
+            frame_id=f"bg-uid-{self._sequence}",
+            captured_at=captured_at,
+            width=width,
+            height=height,
+            payload=payload,
+            pixel_format="BGRA32",
+            stride=width * 4,
+            scene_rect=_scene_rect(width, height, payload),
+            captured_monotonic=captured_mono,
+        )
 
     def capture(self) -> CaptureFrame:
         started = time.perf_counter()
@@ -4247,6 +4292,35 @@ class LiveUidAdapter:
         """Re-arm UID verification without dropping the existing lock."""
         self.trigger_uid_rescan(clear_lock=False)
 
+    @staticmethod
+    def _fallback_uid_rect(
+        frame: CaptureFrame,
+        primary_rect: tuple[int, int, int, int],
+    ) -> tuple[int, int, int, int] | None:
+        """Return a slightly wider bottom-right UID crop for small or 4:3 windowed frames."""
+        if frame.width < 320 or frame.height < 180:
+            return None
+        if frame.height > 820 and (frame.width / max(1, frame.height)) >= 1.55:
+            return None
+        fb_w = max(primary_rect[2], min(frame.width, round(frame.width * 0.28)))
+        fb_h = max(primary_rect[3], min(frame.height, max(32, round(frame.height * 0.055))))
+        fb_rect = (frame.width - fb_w, frame.height - fb_h, fb_w, fb_h)
+        return fb_rect if fb_rect != primary_rect else None
+
+    def _extract_uid_from_result(self, result: OcrResult) -> tuple[str | None, str | None, float]:
+        raw_text = result.get("uid") or result.get(self.uid_roi.name)
+        score = float(result.field_confidence.get("uid", result.field_confidence.get(self.uid_roi.name, result.confidence)))
+        parsed = parse_uid_text(raw_text)
+        if not parsed and result.lines:
+            for candidate_lines in result.lines.values():
+                for line_text, line_score in candidate_lines:
+                    candidate_uid = parse_uid_text(line_text)
+                    if candidate_uid and float(line_score) >= score:
+                        parsed = candidate_uid
+                        raw_text = line_text
+                        score = float(line_score)
+        return parsed, raw_text, score
+
     def _read_uid_ocr(self, frame: CaptureFrame, rect: tuple[int, int, int, int]) -> OcrResult:
         read_uid = getattr(self.ocr, "read_uid", None)
         if callable(read_uid):
@@ -4324,17 +4398,21 @@ class LiveUidAdapter:
                 diagnostic=f"uid OCR unavailable: {exc}",
             )
 
-        raw_text = result.get("uid") or result.get(self.uid_roi.name)
-        score = float(result.field_confidence.get("uid", result.field_confidence.get(self.uid_roi.name, result.confidence)))
-        parsed = parse_uid_text(raw_text)
-        if not parsed and result.lines:
-            for candidate_lines in result.lines.values():
-                for line_text, line_score in candidate_lines:
-                    candidate_uid = parse_uid_text(line_text)
-                    if candidate_uid and float(line_score) >= score:
-                        parsed = candidate_uid
-                        raw_text = line_text
-                        score = float(line_score)
+        parsed, raw_text, score = self._extract_uid_from_result(result)
+        if (not parsed or not (self.min_confidence <= score <= 1.0)) and frame.payload is not None:
+            fb_rect = self._fallback_uid_rect(frame, rect)
+            if fb_rect is not None:
+                try:
+                    fb_result = self._read_uid_ocr(frame, fb_rect)
+                    fb_parsed, fb_raw, fb_score = self._extract_uid_from_result(fb_result)
+                    if fb_parsed and (
+                        not parsed
+                        or (fb_score > score and fb_score >= self.min_confidence)
+                        or (score < self.min_confidence and fb_score > score)
+                    ):
+                        parsed, raw_text, score, rect = fb_parsed, fb_raw, fb_score, fb_rect
+                except Exception:
+                    pass
         if not parsed or not (self.min_confidence <= score <= 1.0):
             self._pending_uid = None
             self._pending_count = 0
@@ -7065,6 +7143,34 @@ def _configure_console_output() -> None:
 
 class _OneShotGameplayCapture(WindowsWindowCaptureProvider):
     """Apply the desktop's foreground and surface guards to every CLI mode."""
+
+    def capture_background_frame(self, window_handle: int) -> CaptureFrame | None:
+        """Strictly read-only one-shot client-area capture for an unfocused visible window.
+
+        Used only for background UID discovery / explicit ``Quét lại UID``
+        while the user has ManagerWindow focused side-by-side with Windowed
+        ``PetitPlanet.exe``. Never activates the window or alters stream state.
+        """
+        handle = int(window_handle)
+        if handle <= 0:
+            return None
+        width, height, payload = self._backend.capture(handle)
+        if width <= 0 or height <= 0 or not payload:
+            return None
+        self._sequence += 1
+        captured_at = datetime.now(timezone.utc)
+        captured_mono = self._monotonic()
+        return CaptureFrame(
+            frame_id=f"bg-uid-{self._sequence}",
+            captured_at=captured_at,
+            width=width,
+            height=height,
+            payload=payload,
+            pixel_format="BGRA32",
+            stride=width * 4,
+            scene_rect=_scene_rect(width, height, payload),
+            captured_monotonic=captured_mono,
+        )
 
     def capture(self) -> CaptureFrame:
         from .overlay import ForegroundTargetValidator

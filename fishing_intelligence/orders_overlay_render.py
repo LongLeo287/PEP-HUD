@@ -35,7 +35,7 @@ from .ui_theme import ThemeTokens, resolve_theme
 
 
 CONFIRM_TIMEOUT_SECONDS: float = 3.0
-HOVER_LEAVE_DEBOUNCE_SECONDS: float = 0.20
+HOVER_LEAVE_DEBOUNCE_SECONDS: float = 0.22
 DRAG_THRESHOLD_PX: int = 4
 DEFAULT_ORDERS_ANCHOR_Y_RATIO: float = 0.195
 DEFAULT_TOP_RIGHT_MENU_RATIO: float = 0.155
@@ -590,16 +590,22 @@ class OrdersOverlayController:
             changed = True
         return changed
 
+    @property
+    def is_pressed_or_dragging(self) -> bool:
+        """Return True while dragging or holding a mouse button press inside Orders Overlay."""
+        return bool(self.dragging or self._pressed_button is not None)
+
     def cancel_hover_leave(self) -> None:
-        """Cancel any armed 200ms hover-collapse debounce timer."""
+        """Cancel any armed 220ms hover-collapse debounce timer."""
         self.leave_pending_until = None
 
     def schedule_hover_leave(self, now: float, *, alt_down: bool) -> bool:
-        """Arm a 200ms collapse debounce on WM_MOUSELEAVE while Alt stays held.
+        """Arm a 220ms collapse debounce on WM_MOUSELEAVE while Alt stays held.
 
-        If Alt is already released, collapses immediately and returns True.
+        If Alt is already released (and no drag/button press is active),
+        collapses immediately and returns True.
         """
-        if self.dragging:
+        if self.is_pressed_or_dragging:
             self.leave_pending_until = None
             return False
         if not alt_down or self.hover_leave_debounce_s <= 0.0:
@@ -613,7 +619,7 @@ class OrdersOverlayController:
 
     def poll_hover_leave(self, now: float, *, pointer_inside: bool, alt_down: bool) -> bool:
         """Finalize or cancel a pending hover-leave debounce against the expanded rect."""
-        if self.dragging:
+        if self.is_pressed_or_dragging:
             self.leave_pending_until = None
             return False
         if not alt_down:

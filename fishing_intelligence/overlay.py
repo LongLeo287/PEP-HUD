@@ -4561,6 +4561,8 @@ class DesktopOverlay:
     _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 4.0
     _UID_RESCAN_AFTER_NON_GAMEPLAY_S = 15.0
     _POST_MENU_BANNER_GRACE_SECONDS = 3.0
+    _ORDERS_ALT_GRACE_SECONDS = 0.22
+    _ORDERS_EXPANDED_HOVER_PAD_PX = 12
     _FARM_DOCK_MENU_COLLAPSE_MS = 7000
     _FARM_DOCK_HINT_SECONDS = 7.0
     # Once a local activity is accepted, keep its card until a newer activity
@@ -4696,6 +4698,8 @@ class DesktopOverlay:
         self._orders_visible = False
         self._orders_per_pixel_active = False
         self._orders_alt_clickthrough_state: bool | None = None
+        self._orders_alt_last_true_mono: float = -999.0
+        self._orders_last_hover_pos: tuple[int, int] | None = None
         self._orders_hover_anchor: tuple[str, int, int] | None = None
         self._orders_header_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._orders_button_rects: dict[str, tuple[int, int, int, int]] = {}
@@ -4799,6 +4803,9 @@ class DesktopOverlay:
         self._uid_absent_non_gameplay_frames: int = 0
         self._sampled_uid_obs = None
         self._sampled_player_name: str | None = None
+        self._background_uid_rescan_pending: bool = False
+        self._last_background_uid_probe_mono: float = -999.0
+        self._pending_bg_uid = None
         self._hud_metrics = None
         self._capture_server_day = None
         self._farm_toolbar_visible = False
@@ -5905,12 +5912,16 @@ class DesktopOverlay:
                     hwnd = getattr(target, "hwnd", None)
                     if isinstance(hwnd, int) and hwnd > 0:
                         try:
-                            u32 = user32 or _private_win32_dll("user32")
-                            wr = wintypes.RECT()
-                            u32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
-                            u32.GetWindowRect.restype = wintypes.BOOL
-                            if u32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(wr)):
-                                target_rect = (int(wr.left), int(wr.top), int(wr.right - wr.left), int(wr.bottom - wr.top))
+                            bounds = window_client_bounds(hwnd)
+                            if bounds is not None:
+                                target_rect = bounds
+                            else:
+                                u32 = user32 or _private_win32_dll("user32")
+                                wr = wintypes.RECT()
+                                u32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+                                u32.GetWindowRect.restype = wintypes.BOOL
+                                if u32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(wr)):
+                                    target_rect = (int(wr.left), int(wr.top), int(wr.right - wr.left), int(wr.bottom - wr.top))
                         except Exception:
                             pass
         return _win32_hud_interact_active(
@@ -6365,13 +6376,19 @@ class DesktopOverlay:
                 pass
         self._wake_status_idle()
 
-    def _note_status_activity(self, *, now_mono: float | None = None) -> bool:
+    def _note_status_activity(
+        self,
+        *,
+        now_mono: float | None = None,
+        wake_orders: bool = True,
+    ) -> bool:
         """Record fresh gameplay or user interaction activity and wake Auto-Hide Idle if collapsed."""
         clock_fn = getattr(self, "_clock", None)
         now = float(now_mono) if now_mono is not None else float(clock_fn() if callable(clock_fn) else time.monotonic())
         self._status_idle_last_activity_at = now
-        self._orders_last_activity_at = now
-        self._orders_idle_hidden = False
+        if wake_orders:
+            self._orders_last_activity_at = now
+            self._orders_idle_hidden = False
         was_collapsed = bool(getattr(self, "_status_idle_collapsed", False))
         if was_collapsed:
             self._status_idle_collapsed = False
@@ -6379,8 +6396,8 @@ class DesktopOverlay:
         return was_collapsed
 
     def _wake_status_idle(self, *, now_mono: float | None = None) -> bool:
-        """Expand the Status Bar and side dock smoothly after idle collapse."""
-        woke = self._note_status_activity(now_mono=now_mono)
+        """Expand the Status Bar after idle collapse without waking/expanding Orders Overlay."""
+        woke = self._note_status_activity(now_mono=now_mono, wake_orders=False)
         if woke:
             self._rerender_visible_surfaces_for_settings()
         return woke
@@ -6830,17 +6847,70 @@ class DesktopOverlay:
             return False
         return 0 <= int(cx) < int(rect[2]) and 0 <= int(cy) < int(rect[3])
 
-    def _orders_pointer_in_expanded_rect(self, pos: tuple[int, int] | None = None) -> bool:
-        """Check whether the screen cursor is currently inside the active (expanded) Orders rect."""
+    def _effective_orders_alt_active(self, user32=None, *, now: float | None = None) -> bool:
+        """Return Alt/HUD-interact state for Orders Overlay with 220ms UIPI anti-flicker grace.
+
+        Under Windows UIPI (elevated PetitPlanet.exe), ``GetClipCursor`` /
+        ``GetCursorInfo`` can dip False for a single tick during cursor swaps or
+        layered-window updates. Holding the unlocked state for ~220ms (and locking
+        it while dragging or holding a mouse button press inside Orders Overlay)
+        prevents rapid clickthrough / expanded <-> collapsed flicker.
+        """
+        now_mono = self._now_monotonic() if now is None else float(now)
+        ctrl = getattr(self, "_orders_controller", None)
+        pressed_or_dragging = bool(
+            ctrl is not None and (ctrl.dragging or getattr(ctrl, "_pressed_button", None) is not None)
+        )
+        raw_alt = self._is_hud_alt_active(user32)
+        if raw_alt:
+            self._orders_alt_last_true_mono = now_mono
+            return True
+        if pressed_or_dragging:
+            uipi_blocked = self._uipi_cursor_fallback_needed()
+            if uipi_blocked or _win32_lbutton_is_down(user32):
+                return True
+        was_unlocked = bool(
+            (ctrl is not None and ctrl.alt_hover)
+            or getattr(self, "_orders_alt_clickthrough_state", None) is False
+        )
+        if was_unlocked:
+            last_true = float(getattr(self, "_orders_alt_last_true_mono", -999.0))
+            grace_s = float(getattr(self, "_ORDERS_ALT_GRACE_SECONDS", 0.22))
+            if (now_mono - last_true) < grace_s:
+                return True
+        return False
+
+    def _orders_pointer_in_expanded_rect(
+        self,
+        pos: tuple[int, int] | None = None,
+        *,
+        pad_px: int | None = None,
+    ) -> bool:
+        """Check whether the screen cursor is strictly inside Orders Overlay.
+
+        When collapsed (``alt_hover=False``), requires cursor strictly inside the
+        Orders rect (0px padding) so hovering Status Bar or outside never expands
+        Orders. When already expanded (``alt_hover=True``), applies 12px outer
+        padding so edge jitter never bounces expanded <-> collapsed.
+        """
         rect = getattr(self, "_orders_native_rect", None)
         if rect is None or int(rect[2]) <= 0 or int(rect[3]) <= 0:
             return False
         pt = pos if pos is not None else (_win32_cursor_pos() if sys.platform == "win32" else None)
         if pt is None:
             return False
+        ctrl = getattr(self, "_orders_controller", None)
+        if pad_px is None:
+            pad = (
+                int(getattr(self, "_ORDERS_EXPANDED_HOVER_PAD_PX", 12))
+                if (ctrl is not None and ctrl.alt_hover)
+                else 0
+            )
+        else:
+            pad = max(0, int(pad_px))
         px, py = int(pt[0]), int(pt[1])
         rx, ry, rw, rh = int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3])
-        return rx <= px < (rx + rw) and ry <= py < (ry + rh)
+        return (rx - pad) <= px < (rx + rw + pad) and (ry - pad) <= py < (ry + rh + pad)
 
     def _enqueue_orders_event(self, kind: str, cx: int, cy: int, sx: int, sy: int) -> None:
         events = getattr(self, "_pending_orders_events", None)
@@ -6859,7 +6929,7 @@ class DesktopOverlay:
         root = getattr(self, "root", None)
         if root is not None and hasattr(root, "after") and not getattr(self, "_stopped", False):
             try:
-                self._orders_leave_after_id = root.after(205, self._on_orders_leave_debounce)
+                self._orders_leave_after_id = root.after(225, self._on_orders_leave_debounce)
             except Exception:
                 self._orders_leave_after_id = None
 
@@ -6868,12 +6938,14 @@ class DesktopOverlay:
         if getattr(self, "_stopped", False):
             return
         ctrl = getattr(self, "_orders_controller", None)
-        if ctrl is None or not ctrl.alt_hover or ctrl.dragging:
+        if ctrl is None or not ctrl.alt_hover or ctrl.is_pressed_or_dragging:
             return
-        is_alt = self._is_hud_alt_active() if sys.platform == "win32" else True
+        is_alt = self._effective_orders_alt_active() if sys.platform == "win32" else True
         inside = self._orders_pointer_in_expanded_rect()
         if ctrl.poll_hover_leave(self._now_monotonic(), pointer_inside=inside, alt_down=is_alt):
             self._cancel_after("_orders_confirm_after_id")
+            self._orders_hover_anchor = None
+            self._orders_last_hover_pos = None
             self._sync_orders_overlay()
 
     def _schedule_orders_confirm_timeout(self) -> None:
@@ -7014,7 +7086,7 @@ class DesktopOverlay:
         if ctrl is None or getattr(self, "_stopped", False):
             return None
         now_mono = self._now_monotonic() if now is None else float(now)
-        is_alt = self._is_hud_alt_active() if alt_down is None else bool(alt_down)
+        is_alt = self._effective_orders_alt_active(now=now_mono) if alt_down is None else bool(alt_down)
         rect = getattr(self, "_orders_native_rect", None) or (0, 0, 240, 80)
 
         if kind == "move":
@@ -7030,6 +7102,9 @@ class DesktopOverlay:
             if promoted is not None:
                 self._sync_orders_overlay(now=now_mono)
                 return "drag_move"
+            # Strictly require cursor inside the Orders Overlay rect before expanding.
+            if is_alt and not ctrl.alt_hover and not (0 <= int(cx) < int(rect[2]) and 0 <= int(cy) < int(rect[3])):
+                return None
             self._cancel_after("_orders_leave_after_id")
             was_hover = bool(ctrl.alt_hover)
             if ctrl.on_alt_hover_move(
@@ -7043,16 +7118,17 @@ class DesktopOverlay:
                     self._capture_orders_hover_anchor()
                 elif not ctrl.alt_hover:
                     self._orders_hover_anchor = None
+                    self._orders_last_hover_pos = None
                 self._sync_orders_overlay(now=now_mono)
                 return "hover"
             return None
 
         if kind == "leave":
-            if ctrl.dragging:
+            if ctrl.is_pressed_or_dragging:
                 return None
             # Spurious WM_MOUSELEAVE can fire when UpdateLayeredWindow resizes
             # the card from minimal -> expanded. If Alt is still held and the
-            # cursor is inside the expanded rect, absorb it without flicker.
+            # cursor is inside the expanded rect (+12px pad), absorb it without flicker.
             if is_alt and self._orders_pointer_in_expanded_rect():
                 ctrl.cancel_hover_leave()
                 self._cancel_after("_orders_leave_after_id")
@@ -7061,6 +7137,7 @@ class DesktopOverlay:
                 self._cancel_after("_orders_leave_after_id")
                 self._cancel_after("_orders_confirm_after_id")
                 self._orders_hover_anchor = None
+                self._orders_last_hover_pos = None
                 self._sync_orders_overlay(now=now_mono)
                 return "leave"
             if ctrl.leave_pending_until is not None:
@@ -7166,11 +7243,10 @@ class DesktopOverlay:
     def _sync_orders_alt_state(self, user32=None) -> bool | None:
         """Toggle ``WS_EX_TRANSPARENT`` on Orders Overlay strictly on Alt transitions.
 
-        When Alt is released (and not dragging), enables true cross-process
-        click-through to Petit Planet. When Alt is held, clears ``WS_EX_TRANSPARENT``
-        so ``_orders_wndproc`` receives ``WM_NCHITTEST``, ``WM_MOUSEMOVE``, and
-        ``WM_LBUTTONDOWN`` cleanly without stealing focus, and expands immediately if
-        the pointer is already resting over the card.
+        Uses 220ms UIPI unlock hysteresis so transient 1-tick cursor/clip glitches
+        never bounce ``WS_EX_TRANSPARENT`` or collapse/re-expand Orders Overlay.
+        Strictly requires the cursor inside the Orders Overlay rect (never Status Bar)
+        to expand ``alt_hover``.
         """
         if (
             sys.platform != "win32"
@@ -7179,10 +7255,12 @@ class DesktopOverlay:
             or self._orders_native_hwnd <= 0
         ):
             return None
-        alt_down = self._is_hud_alt_active(user32)
+        now_mono = self._now_monotonic()
+        alt_down = self._effective_orders_alt_active(user32, now=now_mono)
         ctrl = getattr(self, "_orders_controller", None)
         dragging = bool(ctrl is not None and ctrl.dragging)
-        want_ct = not (alt_down or dragging)
+        pressed_or_dragging = bool(ctrl is not None and ctrl.is_pressed_or_dragging)
+        want_ct = not (alt_down or pressed_or_dragging)
         prev_ct = getattr(self, "_orders_alt_clickthrough_state", None)
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._orders_native_hwnd, clickthrough=want_ct, user32=user32)
@@ -7194,23 +7272,36 @@ class DesktopOverlay:
                 if pos is not None:
                     inside = self._orders_pointer_in_expanded_rect(pos)
                     if inside:
-                        rect = getattr(self, "_orders_native_rect", None) or (0, 0, 0, 0)
-                        self._handle_orders_event(
-                            "move",
-                            pos[0] - int(rect[0]),
-                            pos[1] - int(rect[1]),
-                            pos[0],
-                            pos[1],
-                            alt_down=True,
-                        )
-                    elif ctrl.alt_hover and ctrl.leave_pending_until is None:
-                        self._handle_orders_event("leave", 0, 0, pos[0], pos[1], alt_down=True)
-            elif want_ct and not dragging and ctrl.alt_hover:
-                if ctrl.on_hover_leave(self._now_monotonic()):
+                        ctrl.cancel_hover_leave()
+                        self._cancel_after("_orders_leave_after_id")
+                        if (not ctrl.alt_hover) or (pos != getattr(self, "_orders_last_hover_pos", None)):
+                            self._orders_last_hover_pos = pos
+                            rect = getattr(self, "_orders_native_rect", None) or (0, 0, 0, 0)
+                            self._handle_orders_event(
+                                "move",
+                                pos[0] - int(rect[0]),
+                                pos[1] - int(rect[1]),
+                                pos[0],
+                                pos[1],
+                                alt_down=True,
+                                now=now_mono,
+                            )
+                    elif ctrl.alt_hover and not pressed_or_dragging:
+                        if ctrl.leave_pending_until is None:
+                            self._handle_orders_event("leave", 0, 0, pos[0], pos[1], alt_down=True, now=now_mono)
+                        elif ctrl.poll_hover_leave(now_mono, pointer_inside=False, alt_down=True):
+                            self._cancel_after("_orders_leave_after_id")
+                            self._cancel_after("_orders_confirm_after_id")
+                            self._orders_hover_anchor = None
+                            self._orders_last_hover_pos = None
+                            self._sync_orders_overlay(now=now_mono)
+            elif want_ct and not pressed_or_dragging and ctrl.alt_hover:
+                if ctrl.on_hover_leave(now_mono):
                     self._cancel_after("_orders_leave_after_id")
                     self._cancel_after("_orders_confirm_after_id")
                     self._orders_hover_anchor = None
-                    self._sync_orders_overlay()
+                    self._orders_last_hover_pos = None
+                    self._sync_orders_overlay(now=now_mono)
         return want_ct
 
     def _process_orders_events(self) -> None:
@@ -7226,39 +7317,43 @@ class DesktopOverlay:
                 self._handle_orders_event(kind, cx, cy, sx, sy)
         # Only query Win32 key/cursor state while actively hovered or dragging (ZERO polling when idle!).
         if sys.platform == "win32" and getattr(self, "_orders_visible", False):
+            now_mono = self._now_monotonic()
             if ctrl.dragging:
-                is_alt = self._is_hud_alt_active()
+                is_alt = self._effective_orders_alt_active(now=now_mono)
                 uipi_blocked = self._uipi_cursor_fallback_needed()
                 btn_down = True if uipi_blocked else _win32_lbutton_is_down()
                 if not is_alt or not btn_down:
                     ctrl.dragging = False
                     self._commit_orders_drag_pos()
                     if not is_alt:
-                        ctrl.on_hover_leave(self._now_monotonic())
+                        ctrl.on_hover_leave(now_mono)
                         self._orders_hover_anchor = None
-                    self._sync_orders_overlay()
+                        self._orders_last_hover_pos = None
+                    self._sync_orders_overlay(now=now_mono)
                 else:
                     pos = _win32_cursor_pos()
                     if pos is not None:
                         prev = ctrl.drag_preview_pos
                         moved = ctrl.on_drag_move(pos[0], pos[1], alt_down=True)
                         if moved is not None and moved != prev:
-                            self._sync_orders_overlay()
-            elif ctrl.alt_hover:
-                is_alt = self._is_hud_alt_active()
+                            self._sync_orders_overlay(now=now_mono)
+            elif ctrl.alt_hover and not ctrl.is_pressed_or_dragging:
+                is_alt = self._effective_orders_alt_active(now=now_mono)
                 if not is_alt:
-                    if ctrl.on_hover_leave(self._now_monotonic()):
+                    if ctrl.on_hover_leave(now_mono):
                         self._cancel_after("_orders_leave_after_id")
                         self._cancel_after("_orders_confirm_after_id")
                         self._orders_hover_anchor = None
-                        self._sync_orders_overlay()
+                        self._orders_last_hover_pos = None
+                        self._sync_orders_overlay(now=now_mono)
                 elif ctrl.leave_pending_until is not None:
                     inside = self._orders_pointer_in_expanded_rect()
-                    if ctrl.poll_hover_leave(self._now_monotonic(), pointer_inside=inside, alt_down=True):
+                    if ctrl.poll_hover_leave(now_mono, pointer_inside=inside, alt_down=True):
                         self._cancel_after("_orders_leave_after_id")
                         self._cancel_after("_orders_confirm_after_id")
                         self._orders_hover_anchor = None
-                        self._sync_orders_overlay()
+                        self._orders_last_hover_pos = None
+                        self._sync_orders_overlay(now=now_mono)
 
     def _hide_orders_overlay(self) -> None:
         """Withdraw only the dedicated Orders Overlay window (never cancels active order)."""
@@ -7280,6 +7375,8 @@ class DesktopOverlay:
         self._orders_visible = False
         self._orders_committed_state = None
         self._orders_alt_clickthrough_state = None
+        self._orders_alt_last_true_mono = -999.0
+        self._orders_last_hover_pos = None
         self._orders_hover_anchor = None
 
     def _sync_orders_overlay(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
@@ -7340,14 +7437,19 @@ class DesktopOverlay:
             (c["category"], c["count"], c["target"], bool(c["completed"]))
             for c in view_state.categories
         )
-        # Orders Overlay idle auto-hide (respects Master Auto-Hide override; wakes on progress or Alt)
+        # Orders Overlay idle auto-hide (respects Master Auto-Hide override; wakes on
+        # order progress OR Alt+Hover strictly inside Orders Overlay — NEVER Status Bar!)
         orders_idle_s = effective_orders_auto_hide_seconds(status_cfg)
         if orders_idle_s > 0:
             activity_sig = (view_state.mode, view_state.order_id, cat_sig, view_state.queued_count)
-            alt_now = bool(ctrl.alt_hover or ctrl.dragging)
+            alt_now = bool(ctrl.alt_hover or ctrl.is_pressed_or_dragging)
             if not alt_now and sys.platform == "win32":
                 try:
-                    alt_now = bool(self._is_hud_alt_active(_private_win32_dll("user32")))
+                    u32_ord = _private_win32_dll("user32")
+                    if self._effective_orders_alt_active(u32_ord, now=now_mono):
+                        pos_ord = _win32_cursor_pos(u32_ord)
+                        if pos_ord is not None and self._orders_pointer_in_expanded_rect(pos_ord):
+                            alt_now = True
                 except Exception:
                     alt_now = False
             prev_orders_sig = getattr(self, "_orders_last_activity_sig", None)
@@ -7487,7 +7589,7 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             surface = getattr(self, "_orders_layered_surface", None)
             if not getattr(self, "_orders_visible", False):
-                want_ct = not (self._is_hud_alt_active(user32) or ctrl.dragging)
+                want_ct = not (self._effective_orders_alt_active(user32, now=now_mono) or ctrl.is_pressed_or_dragging)
                 hwnd, _ = _show_windows_overlay(
                     orders_root,
                     user32,
@@ -7504,7 +7606,7 @@ class DesktopOverlay:
                     hit_test_client=self._orders_hit_test,
                     on_event=self._enqueue_orders_event,
                     is_dragging=lambda: self._orders_drag_active,
-                    is_alt_active=lambda u=user32: self._is_hud_alt_active(u),
+                    is_alt_active=lambda u=user32: self._effective_orders_alt_active(u),
                 )
                 _apply_display_affinity(
                     hwnd,
@@ -7529,7 +7631,6 @@ class DesktopOverlay:
                     else:
                         surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
                     self._orders_committed_state = commit_sig
-                    self._sync_orders_alt_state(user32)
         else:
             orders_root.geometry(f"{ow}x{oh}+{int(ox)}+{int(oy)}")
             if hasattr(self, "_orders_canvas"):
@@ -7695,6 +7796,8 @@ class DesktopOverlay:
         if target.process_id and target.process_id != getattr(self, "_last_uid_process_pid", None):
             self._last_uid_process_pid = target.process_id
             self.trigger_uid_rescan(clear_lock=True)
+            self._hud_lang_reprobe_needed = True
+            self._hud_lang_last_probe_mono = -999.0
         self._status_session_id = status_id
         self._status_session_uid = (
             self._history.status_session_uid(status_id) if (status_id and self._history is not None) else None
@@ -9134,7 +9237,10 @@ class DesktopOverlay:
                 else (max(3, round(4.0 * scale)) if tight_h else (max(2, round(3.5 * scale)) if not compact else 2))
             )
             single_bar_input = len(bar_rows) == 1 and len(bar_rows[0]) == 1
-            bar_pad_x = (padding + max(3, round(4.5 * scale))) if (single_bar_input and not attempt) else padding
+            bar_pad_x = (
+                (padding + max(4, round(6.0 * scale))) if (single_bar_input and not attempt)
+                else ((padding + max(3, round(4.0 * scale))) if not attempt else padding)
+            )
             pad_y = (
                 (max(2, round(2.5 * scale)) if single_bar_input else max(2, round(3.5 * scale))) if not attempt
                 else (max(2, round(3.0 * scale)) if tight_h else (max(2, round(2.5 * scale)) if not compact else 2))
@@ -10371,6 +10477,25 @@ class DesktopOverlay:
                     self._uid_absent_non_gameplay_frames = 0
                 if frame.payload is not None and not _uid_watermark_present(frame):
                     self._uid_absent_non_gameplay_frames = getattr(self, "_uid_absent_non_gameplay_frames", 0) + 1
+                # Even while the gameplay gate is closed (e.g. player opened
+                # Settings/Bag/Map or stood on bright snow in 1024x768), the
+                # bottom-right UID watermark remains visible. Allow unlocked /
+                # explicitly-rearmed UID discovery to lock cleanly without ever
+                # showing overlays or counting banners.
+                uid_adapter_idle = getattr(self, "uid_adapter", None)
+                if (
+                    focus_valid
+                    and uid_adapter_idle is not None
+                    and frame.payload is not None
+                    and (
+                        getattr(uid_adapter_idle, "locked_uid", None) is None
+                        or getattr(uid_adapter_idle, "_rescan_armed", False)
+                    )
+                ):
+                    try:
+                        self._sampled_uid_obs = uid_adapter_idle.observe(frame)
+                    except Exception:
+                        _LOG.debug("non-gameplay uid observation skipped", exc_info=True)
             if not focus_valid:
                 self._farm_toolbar_visible = False
                 self._status_dock_tier = STATUS_DOCK_DEFAULT
@@ -10586,8 +10711,14 @@ class DesktopOverlay:
         if result_mode:
             _LOG.debug("banner_fast_path frame=%s panels=%d", frame.frame_id, len(panels))
             return observation, panels, None
-        # Periodic / post-menu fail-closed HUD language detection when game_language='auto'.
-        # Runs strictly on non-result idle frames so banner latency is untouched.
+        # Single-shot HUD language detection (mirrors LiveUidAdapter lifecycle):
+        # - Runs ONCE on game attach / initial entry until initial language locks
+        #   (4s short retry ONLY while still unlocked).
+        # - Once locked, COMPLETELY STOPS during normal gameplay (0 periodic OCR
+        #   timers, 0ms CPU overhead while playing!).
+        # - Re-runs ONCE (reprobe=True) ONLY on new game attach, re-login, or
+        #   returning from Esc/Settings menu (_menu_closed_pending_grace), always
+        #   deferring while a reward banner frame is queued in capture ring.
         settings_for_lang = getattr(self, "settings", None)
         if (
             gate_open
@@ -10597,15 +10728,10 @@ class DesktopOverlay:
             now_lang = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
             reprobe = bool(getattr(self, "_hud_lang_reprobe_needed", False))
             last_probe = float(getattr(self, "_hud_lang_last_probe_mono", -999.0))
-            # Avoid 500-860ms periodic HUD OCR stalls during active gameplay:
-            # - Immediate probe right after menu/settings close (reprobe=True)
-            # - Fast 4s retry only until initial language lock
-            # - Relaxed 60s steady-state safety probe once already locked
-            # - Always defer if a reward banner frame is queued in capture ring!
             has_reward_pending = bool(getattr(capture, "has_pending_reward", False))
             already_locked = bool(getattr(self, "_detected_game_language", None))
-            probe_interval_s = 60.0 if already_locked else 4.0
-            if not has_reward_pending and (reprobe or (now_lang - last_probe) >= probe_interval_s):
+            should_probe = reprobe or (not already_locked and (now_lang - last_probe) >= 4.0)
+            if not has_reward_pending and should_probe:
                 ocr_for_lang = getattr(getattr(self, "catch_panel_adapter", None), "ocr", None)
                 if ocr_for_lang is not None and frame is not None:
                     self._hud_lang_last_probe_mono = now_lang
@@ -10788,7 +10914,13 @@ class DesktopOverlay:
         self._reset_vision_evidence()
 
     def trigger_uid_rescan(self, *, clear_lock: bool = False, allow_prefix_switch: bool = False) -> None:
-        """Manually arm a single-shot bottom-right UID OCR rescan on the next gameplay frame."""
+        """Manually arm a single-shot bottom-right UID OCR rescan on the next gameplay frame.
+
+        When PetitPlanet.exe is visible and non-minimized in the background
+        (e.g. side-by-side Windowed mode while the user clicked ``Quét lại UID``
+        in ManagerWindow), also arm an immediate read-only background UID probe
+        so UID updates without requiring the user to click back into the game.
+        """
         uid_adapter = getattr(self, "uid_adapter", None)
         if uid_adapter is not None:
             rearm = getattr(uid_adapter, "trigger_uid_rescan", None)
@@ -10802,8 +10934,141 @@ class DesktopOverlay:
         if clear_lock:
             self._active_uid = None
             self._active_player_name = None
+            self._hud_lang_reprobe_needed = True
+            self._hud_lang_last_probe_mono = -999.0
+        self._background_uid_rescan_pending = True
+        self._last_background_uid_probe_mono = -999.0
         if getattr(self, "_uid_mask_visible", False):
             self._hide_uid_mask()
+        if (
+            not getattr(self, "_stopped", False)
+            and getattr(self, "_validated_target", None) is None
+            and getattr(self, "_executor", None) is not None
+            and getattr(self, "_pending", None) is None
+            and getattr(self, "_pending_bg_uid", None) is None
+        ):
+            self._maybe_run_background_uid_probe(executor=self._executor)
+
+    def _probe_background_uid(
+        self,
+        discovered: WindowIdentity,
+        *,
+        explicit_rescan: bool = False,
+    ) -> tuple[object | None, datetime | None]:
+        """Strictly read-only one-shot UID probe for a visible unfocused game window."""
+        uid_adapter = getattr(self, "uid_adapter", None)
+        capture = getattr(getattr(self, "observer", None), "_capture", None)
+        cap_bg = getattr(capture, "capture_background_frame", None)
+        if uid_adapter is None or not callable(cap_bg):
+            return None, None
+        max_reads = max(1, int(getattr(uid_adapter, "confirm_frames", 3))) if explicit_rescan else 1
+        last_obs = None
+        last_at = None
+        for idx in range(max_reads):
+            if getattr(self, "_stopped", False):
+                break
+            try:
+                bg_frame = cap_bg(discovered.hwnd)
+            except Exception:
+                _LOG.debug("background uid capture skipped", exc_info=True)
+                break
+            if bg_frame is None:
+                break
+            last_at = bg_frame.captured_at
+            try:
+                obs = uid_adapter.observe(bg_frame, force=True)
+            except Exception:
+                _LOG.debug("background uid ocr skipped", exc_info=True)
+                break
+            last_obs = obs
+            if obs is not None and obs.locked and obs.uid and (not explicit_rescan or obs.switched or not getattr(uid_adapter, "_rescan_armed", False)):
+                break
+            if idx + 1 < max_reads:
+                if obs is None or (not obs.raw_text and getattr(uid_adapter, "_pending_count", 0) == 0):
+                    break
+                time.sleep(0.06)
+        return last_obs, last_at
+
+    def _collect_background_uid_probe(self) -> bool:
+        """Consume a completed background UID probe on the UI thread (never shows overlays)."""
+        pending = getattr(self, "_pending_bg_uid", None)
+        if pending is None:
+            return False
+        if not pending.done():
+            root = getattr(self, "root", None)
+            if root is not None and not getattr(self, "_stopped", False):
+                try:
+                    root.after(120, self._collect_background_uid_probe)
+                except Exception:
+                    pass
+            return False
+        self._pending_bg_uid = None
+        try:
+            uid_obs, observed_at = pending.result()
+        except Exception:
+            _LOG.debug("background uid probe rejected", exc_info=True)
+            return False
+        if uid_obs is None:
+            return False
+        override_uid = getattr(getattr(self, "settings", None), "tracking_uid_override", None)
+        if isinstance(override_uid, str) and override_uid.strip().isdigit() and override_uid.strip().strip("0"):
+            return False
+        if getattr(uid_obs, "locked", False) and getattr(uid_obs, "uid", None):
+            self._apply_detected_uid(uid_obs, None, observed_at=observed_at or utcnow())
+            return True
+        return False
+
+    def _maybe_run_background_uid_probe(self, *, executor=None) -> bool:
+        """Probe UID read-only when PetitPlanet.exe is visible & non-minimized in background."""
+        uid_adapter = getattr(self, "uid_adapter", None)
+        validator = getattr(self, "target_validator", None)
+        capture = getattr(getattr(self, "observer", None), "_capture", None)
+        if (
+            uid_adapter is None
+            or validator is None
+            or not callable(getattr(capture, "capture_background_frame", None))
+            or getattr(self, "_pending_bg_uid", None) is not None
+        ):
+            return False
+        override_uid = getattr(getattr(self, "settings", None), "tracking_uid_override", None)
+        if isinstance(override_uid, str) and override_uid.strip().isdigit() and override_uid.strip().strip("0"):
+            return False
+        explicit_rescan = bool(getattr(self, "_background_uid_rescan_pending", False))
+        needs_initial_uid = getattr(self, "_active_uid", None) is None and getattr(uid_adapter, "locked_uid", None) is None
+        if not explicit_rescan and not needs_initial_uid:
+            return False
+        now_mono = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
+        last_mono = float(getattr(self, "_last_background_uid_probe_mono", -999.0))
+        if not explicit_rescan and (now_mono - last_mono) < 1.5:
+            return False
+        discovered = validator.discover()
+        if discovered is None or not discovered.alive or not discovered.visible:
+            return False
+        if getattr(self, "_history", None) is not None and self._process_session is None:
+            try:
+                self._attach_process(discovered, foreground=False)
+            except Exception:
+                _LOG.debug("background process attach skipped", exc_info=True)
+        self._last_background_uid_probe_mono = now_mono
+        self._background_uid_rescan_pending = False
+        if executor is not None:
+            self._pending_bg_uid = executor.submit(
+                self._probe_background_uid,
+                discovered,
+                explicit_rescan=explicit_rescan,
+            )
+            root = getattr(self, "root", None)
+            if root is not None and not getattr(self, "_stopped", False):
+                try:
+                    root.after(120, self._collect_background_uid_probe)
+                except Exception:
+                    pass
+            return True
+        uid_obs, observed_at = self._probe_background_uid(discovered, explicit_rescan=explicit_rescan)
+        if uid_obs is not None and getattr(uid_obs, "locked", False) and getattr(uid_obs, "uid", None):
+            self._apply_detected_uid(uid_obs, None, observed_at=observed_at or utcnow())
+            return True
+        return False
 
     def _reset_vision_evidence(self):
         if getattr(self, "current_fish_adapter", None):
@@ -11819,6 +12084,18 @@ class DesktopOverlay:
         if (not getattr(self, "_gameplay_active", True) or self._scene_expired()
                 or (getattr(self, "gameplay_gate", None) is not None
                     and getattr(self, "_last_tool_kind", None) not in GameplaySurfaceGate.TOOL_KINDS)):
+            uid_obs_idle = getattr(self, "_sampled_uid_obs", None)
+            self._sampled_uid_obs = None
+            self._sampled_player_name = None
+            if (
+                uid_obs_idle is not None
+                and getattr(uid_obs_idle, "locked", False)
+                and getattr(uid_obs_idle, "uid", None)
+                and getattr(self, "_sample_focus_valid", True)
+            ):
+                override_uid = getattr(getattr(self, "settings", None), "tracking_uid_override", None)
+                if not (isinstance(override_uid, str) and override_uid.strip().isdigit() and override_uid.strip().strip("0")):
+                    self._apply_detected_uid(uid_obs_idle, None, observed_at=observation.captured_at)
             self._hud_metrics = None
             self._suppress_scene(draw=draw)
             return
@@ -13158,9 +13435,13 @@ class DesktopOverlay:
             stream_active = bool(getattr(capture, "capture_diagnostics", {}).get("stream_active"))
             if self._validated_target is not None or stream_active:
                 self._reset_capture()
+            self._collect_background_uid_probe()
+            if enabled or recording:
+                self._maybe_run_background_uid_probe(executor=executor)
             if executor:
                 # Deep sleep when PetitPlanet.exe is not foreground: ~1s probe,
-                # 0 WGC frames, 0 OCR, 0 PIL redraws.
+                # 0 WGC frames, 0 OCR, 0 PIL redraws (except bounded read-only
+                # UID discovery / explicit Quét lại UID when unlocked).
                 self.root.after(self._BACKGROUND_SLEEP_MS, self.refresh)
                 return
         elif executor:

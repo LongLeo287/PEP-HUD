@@ -851,6 +851,66 @@ class TestAtomicPersistenceAndRecovery(unittest.TestCase):
             self.assertEqual([o.order_id for o in mgr2.queued_orders], [o_c.order_id])
             self.assertEqual([o.order_id for o in mgr2.history_orders], [o_b.order_id])
 
+    def test_complete_queued_order_directly_and_assignee_field_roundtrip_and_search(self) -> None:
+        clock = _FakeClock(datetime(2026, 12, 27, 15, 0, 0, tzinfo=timezone.utc))
+        with tempfile.TemporaryDirectory() as td:
+            mgr = OrderManager(data_dir=td, clock=clock)
+            o_active = mgr.create_order(
+                {"fish": 50},
+                customer_name="KhachA",
+                assignee="FarmerNam",
+                start_immediately=True,
+            )
+            o_queued = mgr.create_order(
+                {"bug": 30},
+                customer_name="KhachB",
+                assignee="FarmerLinh",
+                start_immediately=False,
+            )
+            self.assertEqual(o_active.assignee, "FarmerNam")
+            self.assertEqual(o_queued.assignee, "FarmerLinh")
+
+            # Direct 1-click complete on a QUEUED order transitions directly to COMPLETED history
+            # without touching or activating the current active order!
+            clock.advance(45)
+            snap = mgr.complete_order(o_queued.order_id)
+            self.assertEqual(snap.order_id, o_queued.order_id)
+            self.assertEqual(snap.assignee, "FarmerLinh")
+            self.assertIsNotNone(snap.completed_at)
+            self.assertEqual(mgr.active_order.order_id, o_active.order_id)
+            self.assertEqual(list(mgr.queued_orders), [])
+            self.assertEqual([o.order_id for o in mgr.history_orders], [o_queued.order_id])
+            self.assertEqual(mgr.history_orders[0].assignee, "FarmerLinh")
+
+            # Edit assignee on active order & verify search + JSON reload
+            mgr.edit_order(o_active.order_id, assignee="FarmerMinh")
+            self.assertEqual(mgr.active_order.assignee, "FarmerMinh")
+            self.assertEqual(
+                [o.order_id for o in mgr.filter_orders(query="FarmerLinh")],
+                [o_queued.order_id],
+            )
+            self.assertEqual(
+                [o.order_id for o in mgr.filter_orders(query="farmerminh")],
+                [o_active.order_id],
+            )
+            reloaded = OrderManager(data_dir=td, clock=clock)
+            self.assertEqual(reloaded.active_order.assignee, "FarmerMinh")
+            self.assertEqual(reloaded.history_orders[0].assignee, "FarmerLinh")
+
+            # Backward compatibility: legacy orders.json without assignee field loads cleanly as ""
+            json_path = Path(td) / "orders.json"
+            raw = json.loads(json_path.read_text(encoding="utf-8"))
+            if isinstance(raw.get("active_order"), dict):
+                raw["active_order"].pop("assignee", None)
+            for key in ("paused_orders", "queued_orders", "completed_history", "cancelled_orders"):
+                for item in raw.get(key, []) or []:
+                    if isinstance(item, dict):
+                        item.pop("assignee", None)
+            json_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+            legacy = OrderManager(data_dir=td, clock=clock)
+            self.assertFalse(legacy.active_order.assignee)
+            self.assertFalse(legacy.history_orders[0].assignee)
+
     def test_privacy_check_zero_real_uids_or_personal_paths(self) -> None:
         from tools import privacy_audit
 

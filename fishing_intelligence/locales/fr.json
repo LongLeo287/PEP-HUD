@@ -1572,7 +1572,7 @@
       "origin": "app_ui"
     },
     "master_auto_hide_hint": {
-      "value": "When enabled, uniformly auto-hides Row 2, Row 3, Activity, Orders, and side dock after idle timeout.",
+      "value": "Auto-hide Rows 2–3, Activity Noti, and Orders together when idle.",
       "origin": "app_ui"
     },
     "master_auto_hide_override_note": {
@@ -1685,6 +1685,10 @@
     },
     "updates_changelog_btn": {
       "value": "Notes de version",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Auteur : LongLeo · Assistant gratuit et open source en lecture seule pour Petit Planet",
       "origin": "app_ui"
     }
   },
@@ -2015,6 +2019,14 @@
     },
     "finish_btn": {
       "value": "Get Started",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Auto-start when game launches",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Automatically start the Overlay as soon as Petit Planet launches.",
       "origin": "app_ui"
     }
   },
@@ -2482,7 +2494,7 @@
       "origin": "app_ui"
     },
     "active_empty_with_paused": {
-      "value": "{count} paused order(s) in In Progress — click to resume.",
+      "value": "{count} paused order(s) under In Progress — click to resume.",
       "origin": "app_ui"
     },
     "footer_queued_one": {
@@ -2499,6 +2511,26 @@
     },
     "footer_empty": {
       "value": "No orders yet",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Assignee",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Assignee: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Complete",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "Complete order {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "Mark order {code} as completed and move it to History?",
       "origin": "app_ui"
     }
   },

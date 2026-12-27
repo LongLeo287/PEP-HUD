@@ -81,6 +81,7 @@ from .hud_render import (
     _load_cached_pil_icon,
     pil_available,
     register_private_font,
+    render_language_flag_icon,
     resolve_status_category_icon,
 )
 from .database import BUNDLED_CATALOG, LocalDatabase
@@ -3554,6 +3555,8 @@ def _build_ui_primitives(tk_mod):
             width: int = 210,
             height: int = 34,
             on_select: Callable[[], None] | None = None,
+            option_icons: Mapping[str, Any] | None = None,
+            option_icon_codes: Mapping[str, str] | None = None,
         ) -> None:
             self._var = textvariable
             self._values: tuple[str, ...] = tuple(values)
@@ -3562,6 +3565,10 @@ def _build_ui_primitives(tk_mod):
             self._width = width
             self._height = height
             self._on_select = on_select
+            self._option_icons: dict[str, Any] = dict(option_icons) if option_icons else {}
+            self._option_icon_codes: dict[str, str] = dict(option_icon_codes) if option_icon_codes else {}
+            self._flag_photo_cache: dict[tuple[str, bool, int, int], Any] = {}
+            self._popup_icon_refs: list[Any] = []
             self._callbacks: list[Callable[..., Any]] = []
             self._hovered = False
             self._focused = False
@@ -3592,6 +3599,41 @@ def _build_ui_primitives(tk_mod):
             self._trace_id = self._var.trace_add("write", lambda *_: self._safe_redraw())
             self.bind("<Destroy>", self._on_destroy)
             self._redraw(allow_pil=True)
+
+        def _flag_dimensions(self) -> tuple[int, int]:
+            try:
+                dpi = float(self.winfo_fpixels("1i")) / 96.0
+                scale = max(1.0, min(2.0, dpi))
+            except Exception:
+                scale = 1.0
+            return max(18, round(20 * scale)), max(12, round(14 * scale))
+
+        def _get_option_icon(self, value: str, *, master=None) -> Any:
+            if value in self._option_icons:
+                return self._option_icons[value]
+            code = self._option_icon_codes.get(value)
+            if not code or not pil_available():
+                return None
+            fw, fh = self._flag_dimensions()
+            is_dark = bool(self._palette.is_dark)
+            target_master = master if master is not None else self
+            if target_master is self:
+                ck = (code, is_dark, fw, fh)
+                cached = self._flag_photo_cache.get(ck)
+                if cached is not None:
+                    return cached
+            try:
+                from PIL import ImageTk
+
+                img = render_language_flag_icon(code, width=fw, height=fh, is_dark=is_dark)
+                if img is None:
+                    return None
+                photo = ImageTk.PhotoImage(img, master=target_master)
+                if target_master is self:
+                    self._flag_photo_cache[(code, is_dark, fw, fh)] = photo
+                return photo
+            except Exception:
+                return None
 
         def _cancel_pil_redraw(self) -> None:
             job = self._pil_redraw_job
@@ -3644,6 +3686,13 @@ def _build_ui_primitives(tk_mod):
         def configure(self, cnf=None, **kw):
             if "values" in kw:
                 self._values = tuple(kw.pop("values"))
+            if "option_icons" in kw:
+                icons = kw.pop("option_icons")
+                self._option_icons = dict(icons) if icons else {}
+            if "option_icon_codes" in kw:
+                codes = kw.pop("option_icon_codes")
+                self._option_icon_codes = dict(codes) if codes else {}
+                self._flag_photo_cache.clear()
             if "width" in kw:
                 self._width = int(kw["width"])
             if kw or cnf:
@@ -3789,9 +3838,21 @@ def _build_ui_primitives(tk_mod):
                 _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 9, fill=fill, outline=outline)
 
             val = str(self._var.get() or "")
-            shown = _elide_text_px(self, val, p.font_family, 9, max(24, w - 34))
             cy = h / 2.0
-            self.create_text(12, cy, text=shown, anchor="w", fill=fg_col, font=(p.font_family, 9))
+            icon_photo = self._get_option_icon(val, master=self)
+            text_x = 12
+            if icon_photo is not None:
+                try:
+                    iw = int(icon_photo.width())
+                except Exception:
+                    iw = 20
+                self._active_icon_photo = icon_photo
+                self.create_image(10, cy, anchor="w", image=icon_photo)
+                text_x = 10 + iw + 8
+            else:
+                self._active_icon_photo = None
+            shown = _elide_text_px(self, val, p.font_family, 9, max(24, w - text_x - 22))
+            self.create_text(text_x, cy, text=shown, anchor="w", fill=fg_col, font=(p.font_family, 9))
             if not drew_pil_chevron:
                 cx = w - 15
                 self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=chev_col, width=1.6)
@@ -3906,9 +3967,11 @@ def _build_ui_primitives(tk_mod):
             inner = tk_mod.Frame(pop, bg=p.popup_bg, bd=0, highlightthickness=0)
             inner.pack(fill="both", expand=True, padx=border_px, pady=border_px)
 
+            has_any_icons = bool(self._option_icons or self._option_icon_codes)
             w = max(self.winfo_width(), self._width, 160)
-            max_val_w = max((len(v) * 7 + 36 for v in self._values), default=w)
-            w = min(max(w, max_val_w), 420)
+            extra_icon_w = 34 if has_any_icons else 0
+            max_val_w = max((len(v) * 7 + 36 + extra_icon_w for v in self._values), default=w)
+            w = min(max(w, max_val_w), 440)
 
             list_holder = tk_mod.Frame(inner, bg=p.popup_bg, bd=0, highlightthickness=0)
             list_holder.pack(fill="both", expand=True, padx=2, pady=list_pad_y)
@@ -3923,20 +3986,34 @@ def _build_ui_primitives(tk_mod):
             cur_val = str(self._var.get())
             selected_idx = 0
             row_widgets: list[Any] = []
+            self._popup_icon_refs = []
             for idx, val in enumerate(self._values):
                 is_cur = val == cur_val
                 if is_cur:
                     selected_idx = idx
+                row_icon = self._get_option_icon(val, master=pop) if has_any_icons else None
+                if row_icon is not None:
+                    self._popup_icon_refs.append(row_icon)
+                    row_kw = {
+                        "image": row_icon,
+                        "compound": "left",
+                        "text": f"  {val}",
+                        "padx": 10,
+                    }
+                else:
+                    row_kw = {
+                        "text": f"  {val}",
+                        "padx": 6,
+                    }
                 row = tk_mod.Label(
                     items_frame,
-                    text=f"  {val}",
                     anchor="w",
                     bg=p.tree_sel_bg if is_cur else p.popup_bg,
                     fg=p.accent_gold if (is_cur and p.is_dark) else (p.tree_sel_fg if is_cur else p.fg),
                     font=(p.font_family, 9, "bold") if is_cur else (p.font_family, 9),
                     pady=5,
-                    padx=6,
                     cursor="hand2",
+                    **row_kw,
                 )
                 row.pack(fill="x", padx=3, pady=1)
                 row.bind("<Enter>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_hover))
@@ -3952,9 +4029,13 @@ def _build_ui_primitives(tk_mod):
                 max((int(rw.winfo_reqheight()) + 2 for rw in row_widgets), default=30),
             )
             # Lock every row to uniform height so scroll steps & height math are 100% exact.
+            # NOTE: On Tk Labels with an image, height= is in PIXELS (not text lines!).
             for rw in row_widgets:
                 try:
-                    rw.configure(height=1)
+                    if has_any_icons:
+                        rw.configure(height=max(26, measured_row_h - 4))
+                    else:
+                        rw.configure(height=1)
                 except Exception:
                     pass
             items_frame.update_idletasks()
@@ -6962,11 +7043,11 @@ class PepHudManagerWindow:
             text=self._t("orders.btn_add_order"),
             command=self.open_add_order_dialog,
             palette=p,
-            variant="secondary",
+            variant="primary",
             parent_bg=p.window_bg,
             height=30,
-            min_width=106,
-            padx=12,
+            min_width=108,
+            padx=13,
             font_size=8,
             bold=True,
         )
@@ -7009,15 +7090,97 @@ class PepHudManagerWindow:
         self.orders_overlay_toggle.pack(side="left")
         self._themed_controls.append(self.orders_overlay_toggle)
 
-        # Scrollable body hosting: 1) Active Hero Card, 2) Quick-Create Strip, 3) Segmented Queue/History Board
-        scroll_host = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
-        scroll_host.pack(side="top", fill="both", expand=True)
+        # Initialize headless quick-create vars (keeps helper APIs compatible without cluttering the page)
+        if not hasattr(self, "_quick_cat_enabled_vars"):
+            self._quick_cat_enabled_vars = {
+                "fish": tk.BooleanVar(value=True),
+                "shore_creature": tk.BooleanVar(value=False),
+                "bug": tk.BooleanVar(value=False),
+            }
+            self._quick_cat_target_vars = {
+                cat: tk.StringVar(value="100") for cat in FAUNA_CATEGORY_KEYS
+            }
+            self._quick_batch_var = tk.StringVar(value="1")
+            self._quick_customer_var = tk.StringVar(value="")
+            self._quick_uid_var = tk.StringVar(value="")
+            self._quick_error_var = tk.StringVar(value="")
 
+        # Row 2: Pinned 3-tab switcher bar (Đang làm | Hàng đợi | Lịch sử) + right-aligned Today summary
+        pinned_bar = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        pinned_bar.pack(side="top", fill="x", pady=(0, 10))
+
+        seg_box = tk.Frame(pinned_bar, bg=p.window_bg, bd=0, highlightthickness=0)
+        seg_box.pack(side="left")
+
+        cur_subtab = self._orders_active_subtab if self._orders_active_subtab in ("in_progress", "queue", "history") else "in_progress"
+        self._orders_active_subtab = cur_subtab
+
+        self.orders_tab_in_progress_btn = self._ui["CozyCapsuleButton"](
+            seg_box,
+            text=self._t("orders.tab_in_progress_fmt", count=0),
+            command=lambda: self.select_orders_subtab("in_progress"),
+            palette=p,
+            variant="primary" if cur_subtab == "in_progress" else "secondary",
+            parent_bg=p.window_bg,
+            height=30,
+            min_width=112,
+            padx=12,
+            font_size=9,
+            bold=(cur_subtab == "in_progress"),
+        )
+        self.orders_tab_in_progress_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(self.orders_tab_in_progress_btn)
+
+        self.orders_tab_queue_btn = self._ui["CozyCapsuleButton"](
+            seg_box,
+            text=self._t("orders.tab_queue_fmt", count=0),
+            command=lambda: self.select_orders_subtab("queue"),
+            palette=p,
+            variant="primary" if cur_subtab == "queue" else "secondary",
+            parent_bg=p.window_bg,
+            height=30,
+            min_width=108,
+            padx=12,
+            font_size=9,
+            bold=(cur_subtab == "queue"),
+        )
+        self.orders_tab_queue_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(self.orders_tab_queue_btn)
+
+        self.orders_tab_history_btn = self._ui["CozyCapsuleButton"](
+            seg_box,
+            text=self._t("orders.tab_history_fmt", count=0),
+            command=lambda: self.select_orders_subtab("history"),
+            palette=p,
+            variant="primary" if cur_subtab == "history" else "secondary",
+            parent_bg=p.window_bg,
+            height=30,
+            min_width=102,
+            padx=12,
+            font_size=9,
+            bold=(cur_subtab == "history"),
+        )
+        self.orders_tab_history_btn.pack(side="left")
+        self._themed_controls.append(self.orders_tab_history_btn)
+
+        # Persistent Today's category totals strip (updated IN-PLACE, 0 widget destructions)
+        self._orders_daily_strip = tk.Frame(
+            pinned_bar, bg=p.card_alt, bd=0, highlightthickness=0, padx=10, pady=5,
+        )
+        self._orders_daily_strip.pack(side="right")
+        self._build_orders_daily_strip_widgets()
+
+        # Spacious dedicated tab body below pinned header + 3-tab bar
+        self._orders_subtab_host = tk.Frame(root, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._orders_subtab_host.pack(side="top", fill="both", expand=True)
+
+        # ---- Sub-pane 1: Đang làm (Active Order Hero Card + Other Paused Orders ONLY) ----
+        self._orders_in_progress_pane = tk.Frame(self._orders_subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._orders_scroll_canvas = tk.Canvas(
-            scroll_host, bg=p.window_bg, bd=0, highlightthickness=0,
+            self._orders_in_progress_pane, bg=p.window_bg, bd=0, highlightthickness=0,
         )
         self._orders_scroll_canvas.pack(side="left", fill="both", expand=True)
-        self._create_auto_hide_scrollbar(scroll_host, target=self._orders_scroll_canvas, padx=(6, 0))
+        self._create_auto_hide_scrollbar(self._orders_in_progress_pane, target=self._orders_scroll_canvas, padx=(6, 0))
 
         self._orders_body = tk.Frame(self._orders_scroll_canvas, bg=p.window_bg, bd=0, highlightthickness=0)
         self._orders_canvas_win = self._orders_scroll_canvas.create_window(
@@ -7037,9 +7200,8 @@ class PepHudManagerWindow:
             ),
         )
 
-        # ---- Block 1: Pinned Active Order Hero Card ----
         self._orders_active_card = self._ui["RoundedCard"](
-            self._orders_body, palette=p, parent_bg=p.window_bg, padx=16, pady=13,
+            self._orders_body, palette=p, parent_bg=p.window_bg, padx=16, pady=14,
         )
         self._orders_active_card.pack(side="top", fill="x", pady=(0, 10))
         self._themed_cards.append(self._orders_active_card)
@@ -7049,114 +7211,56 @@ class PepHudManagerWindow:
         self._orders_active_host.pack(fill="x")
         self._orders_elapsed_lbl = None
 
-        # ---- Block 2: Inline 2-Click Quick-Create Strip ----
-        self._orders_quick_card = self._ui["RoundedCard"](
-            self._orders_body, palette=p, parent_bg=p.window_bg, padx=14, pady=11,
-        )
-        self._orders_quick_card.pack(side="top", fill="x", pady=(0, 10))
-        self._themed_cards.append(self._orders_quick_card)
-        self._build_orders_quick_create_strip(self._orders_quick_card.body)
-
-        # ---- Block 3: Segmented Tabs Card (Hàng đợi (N) | Lịch sử (M)) ----
-        self._orders_board_card = self._ui["RoundedCard"](
+        # Other paused orders card (auto-hidden when only the Hero order exists -> ZERO duplicate Hero!)
+        self._orders_in_progress_other_card = self._ui["RoundedCard"](
             self._orders_body, palette=p, parent_bg=p.window_bg, padx=14, pady=12,
         )
-        self._orders_board_card.pack(side="top", fill="both", expand=True, pady=(0, 6))
-        self._themed_cards.append(self._orders_board_card)
-
-        # Segmented header: [Hàng đợi (N)] [Lịch sử (M)] + Today's category totals strip on right
-        board_hdr = tk.Frame(self._orders_board_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        board_hdr.pack(fill="x", pady=(0, 10))
-
-        seg_box = tk.Frame(board_hdr, bg=p.card_bg, bd=0, highlightthickness=0)
-        seg_box.pack(side="left")
-
-        cur_subtab = self._orders_active_subtab if self._orders_active_subtab in ("in_progress", "queue", "history") else "in_progress"
-        self._orders_active_subtab = cur_subtab
-
-        self.orders_tab_in_progress_btn = self._ui["CozyCapsuleButton"](
-            seg_box,
-            text=self._t("orders.tab_in_progress_fmt", count=0),
-            command=lambda: self.select_orders_subtab("in_progress"),
-            palette=p,
-            variant="primary" if cur_subtab == "in_progress" else "secondary",
-            parent_bg=p.card_bg,
-            height=30,
-            min_width=112,
-            padx=12,
-            font_size=9,
-            bold=(cur_subtab == "in_progress"),
-        )
-        self.orders_tab_in_progress_btn.pack(side="left", padx=(0, 6))
-        self._themed_controls.append(self.orders_tab_in_progress_btn)
-
-        self.orders_tab_queue_btn = self._ui["CozyCapsuleButton"](
-            seg_box,
-            text=self._t("orders.tab_queue_fmt", count=0),
-            command=lambda: self.select_orders_subtab("queue"),
-            palette=p,
-            variant="primary" if cur_subtab == "queue" else "secondary",
-            parent_bg=p.card_bg,
-            height=30,
-            min_width=108,
-            padx=12,
-            font_size=9,
-            bold=(cur_subtab == "queue"),
-        )
-        self.orders_tab_queue_btn.pack(side="left", padx=(0, 6))
-        self._themed_controls.append(self.orders_tab_queue_btn)
-
-        self.orders_tab_history_btn = self._ui["CozyCapsuleButton"](
-            seg_box,
-            text=self._t("orders.tab_history_fmt", count=0),
-            command=lambda: self.select_orders_subtab("history"),
-            palette=p,
-            variant="primary" if cur_subtab == "history" else "secondary",
-            parent_bg=p.card_bg,
-            height=30,
-            min_width=102,
-            padx=12,
-            font_size=9,
-            bold=(cur_subtab == "history"),
-        )
-        self.orders_tab_history_btn.pack(side="left")
-        self._themed_controls.append(self.orders_tab_history_btn)
-
-        # Persistent Today's category totals strip (updated IN-PLACE, 0 widget destructions)
-        self._orders_daily_strip = tk.Frame(
-            board_hdr, bg=p.card_alt, bd=0, highlightthickness=0, padx=10, pady=5,
-        )
-        self._orders_daily_strip.pack(side="right")
-        self._build_orders_daily_strip_widgets()
-
-        tk.Frame(self._orders_board_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(
-            fill="x", pady=(0, 10),
-        )
-
-        self._orders_subtab_host = tk.Frame(self._orders_board_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        self._orders_subtab_host.pack(fill="both", expand=True)
-
-        # ---- Sub-pane 1: In-Progress Pane (running + all paused orders) ----
-        self._orders_in_progress_pane = tk.Frame(self._orders_subtab_host, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._themed_cards.append(self._orders_in_progress_other_card)
         self._orders_in_progress_rows_host = tk.Frame(
-            self._orders_in_progress_pane, bg=p.card_bg, bd=0, highlightthickness=0, height=196,
+            self._orders_in_progress_other_card.body, bg=p.card_bg, bd=0, highlightthickness=0,
         )
         self._orders_in_progress_rows_host.pack(fill="both", expand=True)
-        tk.Frame(self._orders_in_progress_pane, bg=p.card_bg, height=110, bd=0, highlightthickness=0).pack(fill="x")
 
-        # ---- Sub-pane 2: Queue Pane (pending orders ONLY) ----
-        self._orders_queue_pane = tk.Frame(self._orders_subtab_host, bg=p.card_bg, bd=0, highlightthickness=0)
-        self._orders_queue_rows_host = tk.Frame(
-            self._orders_queue_pane, bg=p.card_bg, bd=0, highlightthickness=0, height=196,
+        # ---- Sub-pane 2: Hàng đợi (Full body height dedicated to queued orders) ----
+        self._orders_queue_pane = tk.Frame(self._orders_subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._orders_queue_card = self._ui["RoundedCard"](
+            self._orders_queue_pane, palette=p, parent_bg=p.window_bg, padx=14, pady=12,
         )
-        self._orders_queue_rows_host.pack(fill="both", expand=True)
-        # Keep minimum comfortable height so tab rhythm is balanced & scrollable
-        tk.Frame(self._orders_queue_pane, bg=p.card_bg, height=110, bd=0, highlightthickness=0).pack(fill="x")
+        self._orders_queue_card.pack(fill="both", expand=True)
+        self._themed_cards.append(self._orders_queue_card)
 
-        # ---- Sub-pane 3: History Pane (completed + cancelled ONLY; ZERO queued/running/paused) ----
-        self._orders_history_pane = tk.Frame(self._orders_subtab_host, bg=p.card_bg, bd=0, highlightthickness=0)
+        q_scroll_wrap = tk.Frame(self._orders_queue_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        q_scroll_wrap.pack(fill="both", expand=True)
+        self._orders_queue_canvas = tk.Canvas(q_scroll_wrap, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._orders_queue_canvas.pack(side="left", fill="both", expand=True)
+        self._create_auto_hide_scrollbar(q_scroll_wrap, target=self._orders_queue_canvas, padx=(6, 0))
+        self._orders_queue_rows_host = tk.Frame(self._orders_queue_canvas, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._orders_queue_win = self._orders_queue_canvas.create_window(
+            (0, 0), window=self._orders_queue_rows_host, anchor="nw",
+        )
+        self._scrollable_canvases[self._orders_queue_canvas] = (self._orders_queue_rows_host, self._orders_queue_win)
+        self._orders_queue_rows_host.bind(
+            "<Configure>",
+            lambda _e: self._refresh_canvas_scrollregion(
+                self._orders_queue_canvas, self._orders_queue_rows_host, self._orders_queue_win, reset_top=False,
+            ),
+        )
+        self._orders_queue_canvas.bind(
+            "<Configure>",
+            lambda _e: self._refresh_canvas_scrollregion(
+                self._orders_queue_canvas, self._orders_queue_rows_host, self._orders_queue_win, reset_top=False,
+            ),
+        )
 
-        f_bar = tk.Frame(self._orders_history_pane, bg=p.card_bg, bd=0, highlightthickness=0)
+        # ---- Sub-pane 3: Lịch sử (Full body height for Filter/Search + 10+ visible History rows!) ----
+        self._orders_history_pane = tk.Frame(self._orders_subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._orders_board_card = self._ui["RoundedCard"](
+            self._orders_history_pane, palette=p, parent_bg=p.window_bg, padx=14, pady=12,
+        )
+        self._orders_board_card.pack(fill="both", expand=True)
+        self._themed_cards.append(self._orders_board_card)
+
+        f_bar = tk.Frame(self._orders_board_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         f_bar.pack(fill="x", pady=(0, 8))
 
         if self._orders_history_filter not in ("all", "completed", "cancelled"):
@@ -7196,11 +7300,11 @@ class PepHudManagerWindow:
         self.orders_search_entry.pack(side="right", fill="x", expand=True, padx=(10, 0))
         self._themed_controls.append(self.orders_search_entry)
 
-        h_wrap = tk.Frame(self._orders_history_pane, bg=p.tree_bg, bd=0, highlightthickness=0)
+        h_wrap = tk.Frame(self._orders_board_card.body, bg=p.tree_bg, bd=0, highlightthickness=0)
         h_wrap.pack(fill="both", expand=True)
         hcols = ("code", "completed_at", "customer", "uid", "items", "actual_target", "elapsed", "status")
         self.orders_history_tree = ttk.Treeview(
-            h_wrap, columns=hcols, show="headings", height=7, style="PEP.Treeview",
+            h_wrap, columns=hcols, show="headings", height=14, style="PEP.Treeview",
         )
         col_specs = (
             ("code", 64, 56, "center", False),
@@ -7534,8 +7638,9 @@ class PepHudManagerWindow:
         self._quick_batch_var.set("1")
         self._quick_customer_var.set("")
         self._quick_uid_var.set("")
-        for ent in (self.orders_quick_customer_entry, self.orders_quick_uid_entry):
-            if hasattr(ent, "sync_from_var"):
+        for attr in ("orders_quick_customer_entry", "orders_quick_uid_entry"):
+            ent = getattr(self, attr, None)
+            if ent is not None and hasattr(ent, "sync_from_var"):
                 try:
                     ent.sync_from_var()
                 except Exception:
@@ -7776,8 +7881,16 @@ class PepHudManagerWindow:
         self._on_orders_mutated("resume")
         return True
 
-    def complete_active_order_action(self) -> bool:
+    def complete_active_order_action(self, *, confirm: bool = False) -> bool:
         self._sync_orders_from_disk_if_changed()
+        active = self.order_manager.active_order
+        if active is None:
+            return False
+        if confirm and not self._confirm_orders_action(
+            self._t("orders.confirm_complete_title", code=active.order_code),
+            self._t("orders.confirm_complete_body", code=active.order_code),
+        ):
+            return False
         try:
             self.order_manager.complete_active_order(reason="manual_early")
         except OrderError as exc:
@@ -7840,8 +7953,16 @@ class PepHudManagerWindow:
         self._on_orders_mutated("resume")
         return True
 
-    def complete_order_action(self, order_id: str) -> bool:
+    def complete_order_action(self, order_id: str, *, confirm: bool = False) -> bool:
         self._sync_orders_from_disk_if_changed()
+        target = self.order_manager.get_order(order_id)
+        if target is None:
+            return False
+        if confirm and not self._confirm_orders_action(
+            self._t("orders.confirm_complete_title", code=target.order_code),
+            self._t("orders.confirm_complete_body", code=target.order_code),
+        ):
+            return False
         try:
             self.order_manager.complete_order(order_id, reason="manual_early")
         except (OrderError, KeyError) as exc:
@@ -8173,6 +8294,22 @@ class PepHudManagerWindow:
                     start_next_btn._orders_scope = "active"
                     start_next_btn.pack(side="right")
                     self._orders_dynamic_controls.append(start_next_btn)
+                else:
+                    cta_btn = self._ui["CozyCapsuleButton"](
+                        empty_row,
+                        text=self._t("orders.btn_add_order"),
+                        command=self.open_add_order_dialog,
+                        palette=p,
+                        variant="primary",
+                        parent_bg=p.card_bg,
+                        height=34,
+                        min_width=124,
+                        padx=14,
+                        bold=True,
+                    )
+                    cta_btn._orders_scope = "active"
+                    cta_btn.pack(side="right")
+                    self._orders_dynamic_controls.append(cta_btn)
                 return True
 
             disp = format_order_display(
@@ -8213,6 +8350,17 @@ class PepHudManagerWindow:
                     fg=p.fg_secondary,
                     font=(p.font_family, 8, "bold"),
                     padx=6,
+                    pady=2,
+                ).pack(side="left", padx=(8, 0))
+
+            if disp.get("assignee"):
+                tk.Label(
+                    hdr,
+                    text=self._t("orders.assignee_chip_fmt", assignee=disp["assignee"]),
+                    bg=p.card_alt,
+                    fg=p.fg_secondary,
+                    font=(p.font_family, 8, "bold"),
+                    padx=7,
                     pady=2,
                 ).pack(side="left", padx=(8, 0))
 
@@ -8402,8 +8550,8 @@ class PepHudManagerWindow:
 
             comp_btn = self._ui["CozyCapsuleButton"](
                 act_row,
-                text=self._t("orders.btn_complete_early"),
-                command=self.complete_active_order_action,
+                text=self._t("orders.btn_complete_short"),
+                command=lambda: self.complete_active_order_action(confirm=True),
                 palette=p,
                 variant="secondary",
                 parent_bg=p.card_bg,
@@ -8432,15 +8580,19 @@ class PepHudManagerWindow:
         return True
 
     def _render_orders_in_progress_rows(self, *, in_progress_sig: tuple[Any, ...] | None = None) -> bool:
-        """Render In-Progress (running + paused) rows with zero-destroy live updates."""
+        """Render OTHER paused orders below the Active Hero Card (ZERO duplicate of Hero card!)."""
         if in_progress_sig is not None and in_progress_sig == self._orders_in_progress_sig:
             return False
         tk = self._tk
         p = self._palette
         host = getattr(self, "_orders_in_progress_rows_host", None)
+        other_card = getattr(self, "_orders_in_progress_other_card", None)
         if host is None:
             return False
-        orders_list = self.order_manager.in_progress_orders
+        active_order = self.order_manager.active_order
+        active_oid = active_order.order_id if active_order is not None else None
+        # Strictly exclude the order already displayed in the Hero Card above!
+        orders_list = [o for o in self.order_manager.in_progress_orders if o.order_id != active_oid]
         streamer = bool(self._streamer_mode_var.get())
         struct_sig = (
             self.language,
@@ -8494,16 +8646,12 @@ class PepHudManagerWindow:
                 child.destroy()
 
             if not orders_list:
-                tk.Label(
-                    host,
-                    text=self._t("orders.in_progress_empty"),
-                    bg=p.card_bg,
-                    fg=p.muted,
-                    font=(p.font_family, 9),
-                    anchor="w",
-                    pady=8,
-                ).pack(fill="x")
+                if other_card is not None:
+                    other_card.pack_forget()
                 return True
+
+            if other_card is not None and not other_card.winfo_manager():
+                other_card.pack(side="top", fill="x", pady=(0, 6))
 
             hdr = tk.Frame(host, bg=p.card_alt, bd=0, highlightthickness=0, padx=8, pady=5)
             hdr.pack(fill="x", pady=(0, 4))
@@ -8594,14 +8742,14 @@ class PepHudManagerWindow:
 
                 done_b = self._ui["CozyCapsuleButton"](
                     btns,
-                    text=self._t("orders.btn_finish_short"),
-                    command=lambda oid=order.order_id: self.complete_order_action(oid),
+                    text=self._t("orders.btn_complete_short"),
+                    command=lambda oid=order.order_id: self.complete_order_action(oid, confirm=True),
                     palette=p,
                     variant="secondary",
                     parent_bg=row_bg,
                     height=26,
-                    min_width=46,
-                    padx=7,
+                    min_width=86,
+                    padx=8,
                     font_size=8,
                 )
                 done_b.pack(side="left", padx=(0, 4))
@@ -8654,13 +8802,16 @@ class PepHudManagerWindow:
                     anchor="w",
                 ).pack(side="left", padx=2)
 
+                cust_txt = disp["customer_name"] or "—"
+                if disp.get("assignee"):
+                    cust_txt = f"{cust_txt} · {self._t('orders.assignee_chip_fmt', assignee=disp['assignee'])}"
                 cust_lbl = tk.Label(
                     row,
-                    text=disp["customer_name"] or "—",
+                    text=cust_txt,
                     bg=row_bg,
                     fg=p.fg,
                     font=(p.font_family, 9),
-                    width=10,
+                    width=14,
                     anchor="w",
                 )
                 cust_lbl.pack(side="left", padx=2)
@@ -8741,9 +8892,9 @@ class PepHudManagerWindow:
             hdr.pack(fill="x", pady=(0, 4))
             for text, width, anchor, expand in (
                 (self._t("orders.col_code"), 7, "w", False),
-                (self._t("orders.col_customer"), 14, "w", False),
+                (self._t("orders.col_customer"), 16, "w", False),
                 (self._t("orders.col_items"), 0, "w", True),
-                (self._t("orders.col_actions"), 24, "e", False),
+                (self._t("orders.col_actions"), 36, "e", False),
             ):
                 lbl = tk.Label(
                     hdr,
@@ -8776,13 +8927,16 @@ class PepHudManagerWindow:
                     anchor="w",
                 ).pack(side="left", padx=2)
 
+                q_cust = disp["customer_name"] or "—"
+                if disp.get("assignee"):
+                    q_cust = f"{q_cust} · {self._t('orders.assignee_chip_fmt', assignee=disp['assignee'])}"
                 tk.Label(
                     row,
-                    text=disp["customer_name"] or "—",
+                    text=q_cust,
                     bg=row_bg,
                     fg=p.fg,
                     font=(p.font_family, 9),
-                    width=14,
+                    width=16,
                     anchor="w",
                 ).pack(side="left", padx=2)
 
@@ -8814,6 +8968,20 @@ class PepHudManagerWindow:
                 )
                 start_b.pack(side="left", padx=(0, 4))
 
+                done_q_b = self._ui["CozyCapsuleButton"](
+                    btns,
+                    text=self._t("orders.btn_complete_short"),
+                    command=lambda oid=order.order_id: self.complete_order_action(oid, confirm=True),
+                    palette=p,
+                    variant="secondary",
+                    parent_bg=row_bg,
+                    height=26,
+                    min_width=86,
+                    padx=8,
+                    font_size=8,
+                )
+                done_q_b.pack(side="left", padx=(0, 4))
+
                 edit_b = self._ui["CozyCapsuleButton"](
                     btns,
                     text=self._t("orders.btn_edit"),
@@ -8842,7 +9010,7 @@ class PepHudManagerWindow:
                 )
                 del_b.pack(side="left")
 
-                for b in (start_b, edit_b, del_b):
+                for b in (start_b, done_q_b, edit_b, del_b):
                     b._orders_scope = "queue"
                     self._orders_dynamic_controls.append(b)
         return True
@@ -9798,8 +9966,11 @@ class PepHudManagerWindow:
         # so hint labels wrap cleanly without ever squishing right-side controls.
         for attr, reserve_px in (
             ("_app_lang_hint_lbl", 320),
+            ("_game_lang_hint_lbl", 55),
             ("_theme_hint_lbl", 405),
             ("_status_auto_hide_hint_lbl", 275),
+            ("_master_auto_hide_hint_lbl", 225),
+            ("_hud_motion_hint_lbl", 130),
             ("_row3_auto_hide_hint_lbl", 255),
             ("_exclude_capture_hint_lbl", 130),
             ("_streamer_mode_hint_lbl", 130),
@@ -10070,10 +10241,10 @@ class PepHudManagerWindow:
         }
 
         # =====================================================================
-        # SECTION 1 — CHUNG & GIAO DIỆN (single clean page, no inner tabs)
+        # SECTION 1 — CHUNG & GIAO DIỆN (single clean page, zero scroll at default height)
         # =====================================================================
-        lang_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
-        lang_card.pack(fill="x", pady=(0, 8))
+        lang_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=9)
+        lang_card.pack(fill="x", pady=(0, 6))
         self._themed_cards.append(lang_card)
 
         tk.Label(
@@ -10082,20 +10253,22 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 11, "bold"),
-        ).pack(anchor="w", pady=(0, 10))
+        ).pack(anchor="w", pady=(0, 6))
 
-        # App Language Row (strictly filtered to active package flavor)
+        # App Language Row (strictly filtered to active package flavor, PIL flags, no (vi)/(en) codes)
         lang_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        lang_row.pack(fill="x", pady=3)
+        lang_row.pack(fill="x", pady=1)
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
+        self._lang_display_to_code: dict[str, str] = {}
         selectable = list(list_selectable_locales(edition=self._language_filter_edition))
         if self._language_filter_edition is None and not any(item.code == self.language for item in selectable):
             selectable.insert(0, get_locale_info(self.language))
         for info in selectable:
-            disp = f"{info.native_name} ({info.code})"
+            disp = info.native_name
             self._lang_display_to_info[disp] = info
             self._lang_code_to_display[info.code] = disp
+            self._lang_display_to_code[disp] = info.code
         self._suppress_settings_events = True
         try:
             self._lang_choice_var.set(self._lang_code_to_display.get(self.language, next(iter(self._lang_display_to_info))))
@@ -10107,10 +10280,11 @@ class PepHudManagerWindow:
             lang_row,
             textvariable=self._lang_choice_var,
             values=tuple(self._lang_display_to_info.keys()),
+            option_icon_codes=self._lang_display_to_code,
             palette=p,
             parent_bg=p.card_bg,
             width=250,
-            height=34,
+            height=30,
             on_select=self._on_language_changed,
         )
         self.language_combo.pack(side="right", anchor="center")
@@ -10130,9 +10304,9 @@ class PepHudManagerWindow:
             ("language", "app language", "locale"),
         )
 
-        # In-Game Language Row (auto-detect + active package flavor languages)
+        # In-Game Language Row (auto-detect + active package flavor languages, PIL flags, no codes)
         game_lang_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        game_lang_row.pack(fill="x", pady=(8, 2))
+        game_lang_row.pack(fill="x", pady=(4, 1))
         self._game_lang_display_to_code: dict[str, str] = {}
         self._game_lang_code_to_display: dict[str, str] = {}
         auto_disp = self._t("settings.game_language_auto")
@@ -10142,7 +10316,7 @@ class PepHudManagerWindow:
         if self._language_filter_edition is None and self.game_language != GAME_LANGUAGE_AUTO and not any(item.code == self.game_language for item in game_selectable):
             game_selectable.insert(0, get_locale_info(self.game_language))
         for info in game_selectable:
-            disp = f"{info.native_name} ({info.code})"
+            disp = info.native_name
             self._game_lang_display_to_code[disp] = info.code
             self._game_lang_code_to_display[info.code] = disp
         self._suppress_settings_events = True
@@ -10155,10 +10329,11 @@ class PepHudManagerWindow:
             game_lang_row,
             textvariable=self._game_lang_choice_var,
             values=tuple(self._game_lang_display_to_code.keys()),
+            option_icon_codes=self._game_lang_display_to_code,
             palette=p,
             parent_bg=p.card_bg,
             width=250,
-            height=34,
+            height=30,
             on_select=self._on_game_language_changed,
         )
         self.game_language_combo.pack(side="right", anchor="center")
@@ -10180,10 +10355,10 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=540,
+            wraplength=560,
             justify="left",
         )
-        self._game_lang_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self._game_lang_hint_lbl.pack(anchor="w", pady=(1, 0))
 
         self._lang_note_lbl = tk.Label(
             lang_card.body,
@@ -10191,16 +10366,16 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=540,
+            wraplength=560,
             justify="left",
         )
         self._sync_lang_note_visibility()
 
-        tk.Frame(lang_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
+        tk.Frame(lang_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
 
         # Theme Row (Tối | Sáng | Theo hệ thống)
         theme_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        theme_row.pack(fill="x", pady=3)
+        theme_row.pack(fill="x", pady=1)
         radio_group = tk.Frame(theme_row, bg=p.card_bg, bd=0, highlightthickness=0)
         radio_group.pack(side="right", anchor="center")
         for val, key in (("dark", "settings.theme_dark"), ("light", "settings.theme_light"), ("system", "settings.theme_system")):
@@ -10230,9 +10405,9 @@ class PepHudManagerWindow:
             ("theme", "dark", "light", "system"),
         )
 
-        # Card 2: Hiển thị & Quyền riêng tư (Opacity, OBS, Streamer, Master Auto-Hide, Transition Speed)
-        hud_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
-        hud_card.pack(fill="x", pady=(0, 8))
+        # Card 2: Hiển thị & Quyền riêng tư (Opacity, Streamer, Master Auto-Hide, Transition Motion)
+        hud_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=9)
+        hud_card.pack(fill="x", pady=(0, 4))
         self._themed_cards.append(hud_card)
 
         tk.Label(
@@ -10241,11 +10416,11 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 11, "bold"),
-        ).pack(anchor="w", pady=(0, 10))
+        ).pack(anchor="w", pady=(0, 6))
 
         # Opacity Slider Row
         op_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        op_row.pack(fill="x", pady=2)
+        op_row.pack(fill="x", pady=1)
         op_right = tk.Frame(op_row, bg=p.card_bg, bd=0, highlightthickness=0)
         op_right.pack(side="right", anchor="center")
         self.opacity_scale = self._ui["CozySlider"](
@@ -10288,9 +10463,9 @@ class PepHudManagerWindow:
         )
 
         # Unified Streamer Mode (merges OBS/screenshot capture exclusion + UID masking into 1 toggle)
-        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
         streamer_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        streamer_row.pack(fill="x", pady=2)
+        streamer_row.pack(fill="x", pady=1)
         self.streamer_mode_toggle = self._ui["CozyToggleSwitch"](
             streamer_row,
             variable=self._streamer_mode_var,
@@ -10317,11 +10492,11 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=420,
+            wraplength=480,
             justify="left",
             anchor="w",
         )
-        self._streamer_mode_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self._streamer_mode_hint_lbl.pack(anchor="w", pady=(1, 0))
         self._register_settings_row(
             "general",
             "streamer_mode",
@@ -10331,9 +10506,9 @@ class PepHudManagerWindow:
         )
 
         # Master Auto-Hide Toggle + Time Dropdown (15s / 30s / 1p / 3p / 5p)
-        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
         idle_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        idle_row.pack(fill="x", pady=2)
+        idle_row.pack(fill="x", pady=1)
         self._status_auto_hide_display_to_val: dict[str, int] = {}
         self._status_auto_hide_val_to_display: dict[int, str] = {}
         for sec in MASTER_AUTO_HIDE_OPTIONS:
@@ -10358,7 +10533,7 @@ class PepHudManagerWindow:
             palette=p,
             parent_bg=p.card_bg,
             width=116,
-            height=32,
+            height=30,
             on_select=self._on_status_auto_hide_changed,
         )
         self.status_auto_hide_combo.pack(side="right", anchor="center")
@@ -10391,11 +10566,11 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=360,
+            wraplength=440,
             justify="left",
             anchor="w",
         )
-        self._master_auto_hide_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self._master_auto_hide_hint_lbl.pack(anchor="w", pady=(1, 0))
         self._register_settings_row(
             "general",
             "status_auto_hide",
@@ -10405,9 +10580,9 @@ class PepHudManagerWindow:
         )
 
         # Simplified single toggle: Hiệu ứng chuyển động (ON = 250ms smooth, OFF = 0ms instant)
-        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
         trans_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        trans_row.pack(fill="x", pady=2)
+        trans_row.pack(fill="x", pady=1)
         self.hud_motion_toggle = self._ui["CozyToggleSwitch"](
             trans_row,
             variable=self._hud_motion_enabled_var,
@@ -10434,11 +10609,11 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=420,
+            wraplength=480,
             justify="left",
             anchor="w",
         )
-        self._hud_motion_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self._hud_motion_hint_lbl.pack(anchor="w", pady=(1, 0))
         self._register_settings_row(
             "general",
             "hud_transition_speed",
@@ -11662,30 +11837,19 @@ class PepHudManagerWindow:
 
         self.refresh_cleanup_preview()
 
-    def _render_updates_hero_banner(self, *, width: int | None = None) -> None:
-        """Render the warm cozy Petit Planet horizontal Hero Banner canvas (Dark & Light)."""
-        canvas = getattr(self, "_updates_hero_canvas", None)
-        if canvas is None:
-            return
-        try:
-            if not canvas.winfo_exists():
-                return
-        except Exception:
-            return
+    def _render_cozy_hero_banner_bg(
+        self,
+        canvas: Any,
+        w: int,
+        h: int,
+        *,
+        photo_attr: str,
+        sprite_specs: tuple[tuple[str, float, float, int, int], ...] | None = None,
+    ) -> None:
+        """Render the shared warm Petit Planet hero banner background (gradient, orbital arcs, stars, sprites, Logo A1)."""
         p = self._palette
-        w = int(width or canvas.winfo_width() or 620)
-        if w < 180:
-            w = 620
-        h = 126
         canvas.configure(bg=p.card_bg, height=h)
         canvas.delete("all")
-        ed_key = "cjk" if self.edition == "cjk" else "latin"
-        ed_name = self._t(f"app.edition_{ed_key}")
-        tagline = self._t("settings.updates_hero_tagline")
-        meta_line = self._t("settings.updates_hero_meta", edition=ed_name)
-        can_apply = self._can_apply_update(self._last_update_result)
-        badge_new_txt = self._t("settings.update_badge_new") if can_apply else ""
-
         if pil_available():
             try:
                 from PIL import Image, ImageDraw, ImageTk
@@ -11694,7 +11858,6 @@ class PepHudManagerWindow:
                 W, H = w * s, h * s
                 r = 14 * s
                 base = Image.new("RGBA", (W, H), _hex_to_rgba(p.card_bg, 255))
-                # Layered warm espresso-to-starlight / honey-gold gradient
                 grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
                 gd = ImageDraw.Draw(grad)
                 if p.is_dark:
@@ -11702,6 +11865,7 @@ class PepHudManagerWindow:
                     c_mid = (49, 38, 28)
                     c_right = (66, 48, 28)
                     glow_col = (232, 185, 86)
+                    arc_col = (242, 204, 118)
                     border_col = (108, 86, 58, 220)
                     sheen_col = (255, 232, 184, 34)
                     star_col = (248, 214, 134)
@@ -11710,6 +11874,7 @@ class PepHudManagerWindow:
                     c_mid = (252, 241, 220)
                     c_right = (246, 226, 188)
                     glow_col = (218, 162, 58)
+                    arc_col = (196, 146, 52)
                     border_col = (218, 194, 152, 235)
                     sheen_col = (255, 255, 255, 160)
                     star_col = (196, 138, 36)
@@ -11728,25 +11893,32 @@ class PepHudManagerWindow:
                         bb = round(c_mid[2] + (c_right[2] - c_mid[2]) * u)
                     gd.line([(x, 0), (x, H - 1)], fill=(rr, gg, bb, 255))
 
-                # Soft celestial radial honey-gold glow on right shoulder
+                # Soft celestial radial honey-gold glow + concentric orbital arcs on right shoulder
                 glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
                 gdraw = ImageDraw.Draw(glow)
-                gx, gy = int(W * 0.84), int(H * 0.34)
+                gx, gy = int(W * 0.85), int(H * 0.36)
                 for rad_mul, alpha_v in ((1.0, 14), (0.72, 22), (0.46, 30), (0.24, 36)):
                     rx_g = int(170 * s * rad_mul)
                     ry_g = int(95 * s * rad_mul)
                     gdraw.ellipse((gx - rx_g, gy - ry_g, gx + rx_g, gy + ry_g), fill=(*glow_col, alpha_v))
+                for arc_r, arc_a in ((64, 42 if p.is_dark else 52), (104, 28 if p.is_dark else 36), (144, 18 if p.is_dark else 24)):
+                    rr_a = int(arc_r * s)
+                    gdraw.ellipse(
+                        (gx - rr_a, gy - rr_a, gx + rr_a, gy + rr_a),
+                        outline=(*arc_col, arc_a),
+                        width=max(1, s),
+                    )
                 grad.alpha_composite(glow)
 
                 # Subtle twinkling 4-point starlight sparkles (pure vector geometry)
                 sdraw = ImageDraw.Draw(grad)
                 star_specs = (
-                    (0.74, 0.22, 6.5, 150),
-                    (0.82, 0.66, 5.0, 120),
-                    (0.90, 0.28, 8.0, 175),
-                    (0.67, 0.72, 4.0, 95),
-                    (0.94, 0.70, 4.5, 110),
-                    (0.79, 0.16, 3.2, 100),
+                    (0.75, 0.22, 6.5, 150),
+                    (0.83, 0.68, 5.0, 120),
+                    (0.91, 0.28, 8.0, 175),
+                    (0.77, 0.78, 4.0, 95),
+                    (0.95, 0.70, 4.5, 110),
+                    (0.80, 0.16, 3.2, 100),
                 )
                 for fx, fy, sr, sa in star_specs:
                     sx_p, sy_p = int(W * fx), int(H * fy)
@@ -11765,12 +11937,12 @@ class PepHudManagerWindow:
                     sdraw.polygon(pts, fill=(*star_col, sa))
 
                 # Soft low-opacity floating bundled PEP HUD sprites on right side
-                sprite_specs = (
+                specs = sprite_specs or (
                     ("fish", 0.88, 0.52, 34, 42 if p.is_dark else 52),
                     ("gather_flower", 0.78, 0.42, 26, 34 if p.is_dark else 44),
                     ("shellfish", 0.94, 0.46, 22, 28 if p.is_dark else 36),
                 )
-                for skey, fx, fy, sz, op_a in sprite_specs:
+                for skey, fx, fy, sz, op_a in specs:
                     try:
                         icon_path = resolve_status_category_icon(skey, self._asset_root)
                         if icon_path is None:
@@ -11791,7 +11963,7 @@ class PepHudManagerWindow:
                 bdraw.rounded_rectangle((s, s, W - 1 - s, H - 1 - s), radius=max(2, r - s), outline=sheen_col, width=s)
                 bdraw.rounded_rectangle((0, 0, W - 1, H - 1), radius=r, outline=border_col, width=s)
 
-                # Crisp 56x56 Logo A1 rounded square badge on left
+                # Crisp 58x58 Logo A1 rounded square badge on left
                 badge_sz = 58 * s
                 bx, by = 18 * s, (H - badge_sz) // 2
                 badge_bg = (48, 39, 32, 240) if p.is_dark else (255, 252, 246, 245)
@@ -11812,13 +11984,38 @@ class PepHudManagerWindow:
                         pass
 
                 out = base.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
-                self._updates_hero_bg_photo = ImageTk.PhotoImage(out, master=canvas)
-                canvas.create_image(0, 0, anchor="nw", image=self._updates_hero_bg_photo)
+                photo = ImageTk.PhotoImage(out, master=canvas)
+                setattr(self, photo_attr, photo)
+                canvas.create_image(0, 0, anchor="nw", image=photo)
             except Exception:
-                self._updates_hero_bg_photo = None
+                setattr(self, photo_attr, None)
                 _draw_canvas_rounded_box(canvas, 1, 1, w - 1, h - 1, 14, fill=p.card_alt, outline=p.card_border)
         else:
             _draw_canvas_rounded_box(canvas, 1, 1, w - 1, h - 1, 14, fill=p.card_alt, outline=p.card_border)
+
+    def _render_updates_hero_banner(self, *, width: int | None = None) -> None:
+        """Render the warm cozy Petit Planet horizontal Hero Banner canvas (Dark & Light)."""
+        canvas = getattr(self, "_updates_hero_canvas", None)
+        if canvas is None:
+            return
+        try:
+            if not canvas.winfo_exists():
+                return
+        except Exception:
+            return
+        p = self._palette
+        w = int(width or canvas.winfo_width() or 620)
+        if w < 180:
+            w = 620
+        h = 126
+        ed_key = "cjk" if self.edition == "cjk" else "latin"
+        ed_name = self._t(f"app.edition_{ed_key}")
+        tagline = self._t("settings.updates_hero_tagline")
+        meta_line = self._t("settings.updates_hero_meta", edition=ed_name)
+        can_apply = self._can_apply_update(self._last_update_result)
+        badge_new_txt = self._t("settings.update_badge_new") if can_apply else ""
+
+        self._render_cozy_hero_banner_bg(canvas, w, h, photo_attr="_updates_hero_bg_photo")
 
         # Crisp native canvas typography layered cleanly over the gradient banner
         tx = 92
@@ -11874,6 +12071,86 @@ class PepHudManagerWindow:
             fill=p.muted,
             width=max(240, w - tx - 28),
             font=(p.font_family, 8),
+        )
+
+    def _render_about_hero_banner(self, *, width: int | None = None) -> None:
+        """Render the matching cozy Petit Planet Hero Banner for the About (Giới thiệu) tab."""
+        canvas = getattr(self, "_about_hero_canvas", None)
+        if canvas is None:
+            return
+        try:
+            if not canvas.winfo_exists():
+                return
+        except Exception:
+            return
+        from tkinter import font as tkfont
+
+        p = self._palette
+        w = int(width or canvas.winfo_width() or 620)
+        if w < 180:
+            w = 620
+        h = 114
+        sprite_specs = (
+            ("fish", 0.89, 0.56, 32, 42 if p.is_dark else 52),
+            ("insect", 0.80, 0.42, 24, 34 if p.is_dark else 44),
+            ("gather_flower", 0.94, 0.42, 22, 28 if p.is_dark else 36),
+        )
+        self._render_cozy_hero_banner_bg(
+            canvas, w, h, photo_attr="_about_hero_bg_photo", sprite_specs=sprite_specs,
+        )
+
+        tx = 92
+        title_id = canvas.create_text(
+            tx, 36,
+            text=t("app.name", self.language),
+            anchor="w",
+            fill=p.fg,
+            font=(p.font_family, 15, "bold"),
+        )
+        t_bbox = canvas.bbox(title_id) or (tx, 22, tx + 96, 50)
+        badge_font = tkfont.Font(root=canvas, family=p.font_family, size=8, weight="bold")
+
+        ver_x = t_bbox[2] + 10
+        ver_text = f"v{APP_VERSION}"
+        ver_w = max(56, badge_font.measure(ver_text) + 20)
+        _draw_canvas_rounded_box(
+            canvas, ver_x, 24, ver_x + ver_w, 46, 11,
+            fill=p.badge_bg, outline=p.accent_gold if p.is_dark else p.card_border,
+        )
+        canvas.create_text(
+            ver_x + ver_w / 2, 35,
+            text=ver_text,
+            anchor="center",
+            fill=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+        )
+
+        # Rounded capsule license badge (replaces sharp-cornered flat rectangle)
+        lic_text = self._t("settings.about_license_badge")
+        lic_x = ver_x + ver_w + 8
+        lic_w = min(max(120, badge_font.measure(lic_text) + 24), max(120, w - lic_x - 16))
+        lic_fill = p.card_alt if p.is_dark else p.badge_bg
+        lic_outline = p.card_border if not p.is_dark else "#7D664B"
+        _draw_canvas_rounded_box(
+            canvas, lic_x, 24, lic_x + lic_w, 46, 11,
+            fill=lic_fill, outline=lic_outline,
+        )
+        canvas.create_text(
+            lic_x + lic_w / 2, 35,
+            text=lic_text,
+            anchor="center",
+            fill=p.fg_secondary if p.is_dark else p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+        )
+
+        subtitle = self._t("settings.about_hero_subtitle")
+        canvas.create_text(
+            tx, 74,
+            text=subtitle,
+            anchor="w",
+            fill=p.fg_secondary,
+            width=max(240, w - tx - 28),
+            font=(p.font_family, 9),
         )
 
     def _build_settings_updates_panel(self) -> None:
@@ -12443,49 +12720,44 @@ class PepHudManagerWindow:
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._settings_panels["about"] = panel
 
-        # Card 1: Watermark, License Badge & Official Clickable Links
-        brand_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=13)
+        # Card 1: Cozy Petit Planet Hero Banner + Official Clickable Links
+        brand_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=14, pady=12)
         brand_card.pack(fill="x", pady=(0, 10))
         self._themed_cards.append(brand_card)
 
-        hdr = tk.Frame(brand_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        hdr.pack(fill="x", pady=(0, 10))
+        self._about_hero_bg_photo = None
+        self._about_hero_canvas = tk.Canvas(
+            brand_card.body,
+            height=114,
+            bg=p.card_bg,
+            bd=0,
+            highlightthickness=0,
+        )
+        self._about_hero_canvas.pack(fill="x", pady=(0, 12))
+        self._about_hero_canvas.bind(
+            "<Configure>",
+            lambda e: self._render_about_hero_banner(width=int(getattr(e, "width", 0))),
+        )
+        self._render_about_hero_banner(width=620)
+
+        # Retained un-packed label for backward compatibility with watermark metadata assertions
         self._about_watermark_lbl = tk.Label(
-            hdr,
+            brand_card.body,
             text=self._t("settings.about_watermark", version=APP_VERSION),
             bg=p.card_bg,
             fg=p.fg,
-            font=(p.font_family, 11, "bold"),
         )
-        self._about_watermark_lbl.pack(side="left")
-
-        tk.Label(
-            hdr,
-            text=f"  {self._t('settings.about_license_badge')}  ",
-            bg=p.badge_bg,
-            fg=p.badge_fg,
-            font=(p.font_family, 8, "bold"),
-            pady=2,
-        ).pack(side="right")
-
-        tk.Label(
-            brand_card.body,
-            text=self._t("settings.about_links_title"),
-            bg=p.card_bg,
-            fg=p.muted,
-            font=(p.font_family, 8, "bold"),
-        ).pack(anchor="w", pady=(0, 6))
 
         links_row = tk.Frame(brand_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         links_row.pack(fill="x")
         self._about_link_buttons: dict[str, Any] = {}
         link_specs = (
-            ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "secondary"),
-            ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary"),
-            ("issues", "report_issue.button", self.open_report_issue_dialog, "secondary"),
-            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary"),
+            ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "secondary", "left"),
+            ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary", "left"),
+            ("issues", "report_issue.button", self.open_report_issue_dialog, "secondary", "left"),
+            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary", "right"),
         )
-        for key, label_key, cmd, variant in link_specs:
+        for key, label_key, cmd, variant, pack_side in link_specs:
             btn = self._ui["CozyCapsuleButton"](
                 links_row,
                 text=self._t(label_key),
@@ -12493,13 +12765,13 @@ class PepHudManagerWindow:
                 palette=p,
                 variant=variant,
                 parent_bg=p.card_bg,
-                height=32,
-                min_width=84,
+                height=34,
+                min_width=88,
                 padx=14,
                 font_size=9,
                 bold=(variant == "primary"),
             )
-            btn.pack(side="left", padx=(0, 8))
+            btn.pack(side=pack_side, padx=(0, 8) if pack_side == "left" else (8, 0))
             self._about_link_buttons[key] = btn
             self._themed_controls.append(btn)
         self._register_settings_row(
@@ -12507,6 +12779,7 @@ class PepHudManagerWindow:
             "about_links",
             brand_card.body,
             (
+                "settings.about_hero_subtitle",
                 "settings.about_links_title",
                 "settings.about_link_github",
                 "settings.about_link_releases",
@@ -14006,6 +14279,11 @@ class PepHudManagerWindow:
                     self._render_updates_hero_banner()
                 except Exception:
                     pass
+            if hasattr(self, "_about_hero_canvas"):
+                try:
+                    self._render_about_hero_banner()
+                except Exception:
+                    pass
             if hasattr(self, "_history_splitter"):
                 try:
                     self._history_splitter.configure(bg=new_p.window_bg)
@@ -15465,6 +15743,11 @@ class PepHudManagerWindow:
                             logo_photo = ImageTk.PhotoImage(resized_logo, master=self.window)
                     except Exception:
                         logo_photo = None
+                first_run_auto_start = (
+                    True
+                    if not self.overlay_settings_path.is_file()
+                    else bool(getattr(self.overlay_settings, "auto_start_overlay_with_game", False))
+                )
                 wizard = OnboardingWizardDialog(
                     self.window,
                     data_dir=self.data_dir,
@@ -15477,11 +15760,17 @@ class PepHudManagerWindow:
                     logo_photo=logo_photo,
                     ico_path=self._branding_ico,
                     logo_path=self._branding_logo,
+                    initial_auto_start_with_game=first_run_auto_start,
                 )
                 state = wizard.wait()
             self._onboarding_state = state
             chosen_lang = self._coerce_language_for_build(state.language or self.language)
-            if chosen_lang != self.language:
+            chosen_auto_game = bool(getattr(state, "auto_start_overlay_with_game", False))
+            lang_changed = chosen_lang != self.language
+            auto_changed = chosen_auto_game != bool(
+                getattr(self.overlay_settings, "auto_start_overlay_with_game", False)
+            )
+            if lang_changed or auto_changed:
                 self.language = chosen_lang
                 self.overlay_settings = self._overlay_store.save(
                     replace(
@@ -15489,6 +15778,7 @@ class PepHudManagerWindow:
                         locale=self.language,
                         language=self.language,
                         edition=self.edition,
+                        auto_start_overlay_with_game=chosen_auto_game,
                     )
                 )
                 self.status_settings = self._status_store.save(
@@ -15497,8 +15787,15 @@ class PepHudManagerWindow:
                         locale=self.language,
                         language=self.language,
                         edition=self.edition,
+                        auto_start_overlay_with_game=chosen_auto_game,
                     )
                 )
+                if hasattr(self, "_auto_start_game_var"):
+                    self._suppress_settings_events = True
+                    try:
+                        self._auto_start_game_var.set(chosen_auto_game)
+                    finally:
+                        self._suppress_settings_events = False
             self.window.title(t("app.name", self.language))
             return state
         finally:
@@ -16888,7 +17185,7 @@ class PepHudManagerWindow:
             base_hint = self._t("settings.game_language_hint")
             if self.game_language == GAME_LANGUAGE_AUTO and self._detected_game_language:
                 info = get_locale_info(self._detected_game_language)
-                hint_txt = f"{base_hint}  [{info.native_name} ({info.code})]"
+                hint_txt = f"{base_hint}  [{info.native_name}]"
             else:
                 hint_txt = base_hint
             try:
