@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Expected PEP HUD version (e.g. 1.0.3). Leave blank to use APP_VERSION from source.'
+        description: 'Expected PEP HUD version (e.g. 1.0.4). Leave blank to use APP_VERSION from source.'
         required: false
         type: string
         default: ''
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   verify-and-build:
-    name: Build, Verify, Attest & Publish Portable Editions
+    name: Build, Verify, Attest & Publish Unified Portable + Language Packs
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -82,9 +82,6 @@ jobs:
       - name: Provision build environment & verify tracked PP-OCRv5 models
         shell: pwsh
         run: |
-          # All 6 FP16-B PP-OCRv5 ONNX models (models/ocr/*.onnx) and SIL OFL 1.1 fonts
-          # (assets/fonts/*) are tracked in Git. setup_ocr.ps1 verifies every model's
-          # SHA-256 against models/ocr/manifest.json and installs pinned build wheels.
           .\setup_ocr.ps1 -IncludeCjk
           .\.ocr-venv\Scripts\python.exe -m pip install "pyinstaller>=6.10,<7"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -96,14 +93,12 @@ jobs:
           .\.ocr-venv\Scripts\python.exe -X utf8 -c "from fishing_intelligence.i18n import SUPPORTED_LANGUAGES, validate_all_locale_packs; assert len(SUPPORTED_LANGUAGES) == 15; r = validate_all_locale_packs(); assert r == {}, r; print('PASS 15/15 locale parity')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build Latin & CJK Portable ZIPs + SHA256SUMS.txt
+      - name: Build Unified Portable ZIP, Language Pack ZIPs, Manifest & SHA256SUMS.txt
         shell: pwsh
         run: |
-          .\tools\build_portable.ps1 -Edition latin
-          .\tools\build_portable.ps1 -Edition cjk
-          .\tools\build_portable.ps1 -WriteChecksumsOnly
+          .\tools\build_portable.ps1 -Edition unified
 
-      - name: Stage unsigned PEP-HUD.exe binaries for SignPath
+      - name: Stage unsigned PEP-HUD.exe binary for SignPath
         if: vars.SIGNPATH_ENABLED == 'true'
         shell: pwsh
         env:
@@ -120,20 +115,18 @@ jobs:
           if (Test-Path -LiteralPath $stageRoot) {
             Remove-Item -LiteralPath $stageRoot -Recurse -Force
           }
-          foreach ($ed in @('latin', 'cjk')) {
-            $exe = Get-ChildItem -LiteralPath "build/pyi-dist-$ed" -Filter 'PEP-HUD.exe' -Recurse -File | Select-Object -First 1
-            if (-not $exe) {
-              throw "Built PEP-HUD.exe not found under build/pyi-dist-$ed"
-            }
-            $targetDir = Join-Path $stageRoot $ed
-            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-            Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $targetDir 'PEP-HUD.exe') -Force
+          $exe = Get-ChildItem -LiteralPath 'build/pyi-dist-unified' -Filter 'PEP-HUD.exe' -Recurse -File | Select-Object -First 1
+          if (-not $exe) {
+            throw 'Built PEP-HUD.exe not found under build/pyi-dist-unified'
           }
+          $targetDir = Join-Path $stageRoot 'portable'
+          New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+          Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $targetDir 'PEP-HUD.exe') -Force
           Get-ChildItem -LiteralPath $stageRoot -Recurse -File | ForEach-Object {
             Write-Output ("Staged for SignPath: {0} ({1:N2} MiB)" -f $_.FullName, ($_.Length / 1MB))
           }
 
-      - name: Upload unsigned executables artifact for SignPath
+      - name: Upload unsigned executable artifact for SignPath
         if: vars.SIGNPATH_ENABLED == 'true'
         id: upload-unsigned-executables
         uses: actions/upload-artifact@v7
@@ -142,7 +135,7 @@ jobs:
           path: ${{ runner.temp }}/signpath-unsigned
           retention-days: 1
 
-      - name: Sign PEP-HUD.exe binaries via SignPath.io
+      - name: Sign PEP-HUD.exe binary via SignPath.io
         if: vars.SIGNPATH_ENABLED == 'true'
         id: signpath-sign
         uses: signpath/github-action-submit-signing-request@v3
@@ -157,64 +150,65 @@ jobs:
           wait-for-completion-timeout-in-seconds: 1800
           output-artifact-directory: ${{ runner.temp }}/signpath-signed
 
-      - name: Verify Authenticode signatures & repackage signed Portable ZIPs
+      - name: Verify Authenticode signature & repackage signed Unified Portable ZIP
         if: vars.SIGNPATH_ENABLED == 'true'
         shell: pwsh
         run: |
           $signedRoot = Join-Path $env:RUNNER_TEMP 'signpath-signed'
-          foreach ($ed in @('latin', 'cjk')) {
-            $signedExe = Join-Path $signedRoot "$ed/PEP-HUD.exe"
-            if (-not (Test-Path -LiteralPath $signedExe)) {
-              throw "Signed executable missing from SignPath output: $signedExe"
-            }
-            $sig = Get-AuthenticodeSignature -LiteralPath $signedExe
-            $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '<none>' }
-            $ts = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { '<none>' }
-            Write-Output ("[{0}] Authenticode Status={1} | Signer={2} | Timestamp={3}" -f $ed, $sig.Status, $signer, $ts)
-            if ($sig.Status -ne 'Valid') {
-              throw "Authenticode signature verification failed for $signedExe (Status=$($sig.Status), Message=$($sig.StatusMessage))"
-            }
+          $signedExe = Join-Path $signedRoot 'portable/PEP-HUD.exe'
+          if (-not (Test-Path -LiteralPath $signedExe)) {
+            throw "Signed executable missing from SignPath output: $signedExe"
           }
-          .\tools\build_portable.ps1 -Edition all -RepackageOnly -SignedRootDir $signedRoot
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedExe
+          $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '<none>' }
+          $ts = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { '<none>' }
+          Write-Output ("[unified] Authenticode Status={0} | Signer={1} | Timestamp={2}" -f $sig.Status, $signer, $ts)
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature verification failed for $signedExe (Status=$($sig.Status), Message=$($sig.StatusMessage))"
+          }
+          .\tools\build_portable.ps1 -Edition unified -RepackageOnly -SignedRootDir $signedRoot
 
-      - name: Audit final built Portable ZIPs for privacy & copyright compliance
+      - name: Audit final built Unified Portable ZIP & Language Pack ZIPs for privacy & copyright compliance
         shell: pwsh
         run: |
           $ver = '${{ steps.release-meta.outputs.version }}'
-          $latinZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-latin-portable.zip"
-          $cjkZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-cjk-portable.zip"
-          foreach ($zp in @($latinZip, $cjkZip)) {
-            if (-not (Test-Path -LiteralPath $zp)) {
-              throw "Expected built portable archive missing: $zp"
-            }
+          $portableZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-portable.zip"
+          if (-not (Test-Path -LiteralPath $portableZip)) {
+            throw "Expected built portable archive missing: $portableZip"
           }
-          .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\privacy_audit.py --root . --zip $latinZip --zip $cjkZip
-          if ($LASTEXITCODE -ne 0) { throw 'Post-build portable ZIP privacy audit failed' }
+          $auditArgs = @('-X', 'utf8', '.\tools\privacy_audit.py', '--root', '.', '--zip', $portableZip)
+          foreach ($lpZip in @(Get-ChildItem -LiteralPath 'dist' -Filter "PEP-HUD-langpack-*-v$ver.zip" -File | Sort-Object Name)) {
+            $auditArgs += @('--zip', $lpZip.FullName)
+          }
+          .\.ocr-venv\Scripts\python.exe @auditArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Post-build ZIP privacy audit failed' }
 
-      - name: Smoke-test both final Portable ZIP editions
+      - name: Smoke-test final Unified Portable ZIP & all Language Packs
         shell: pwsh
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: |
           .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py
-          if ($LASTEXITCODE -ne 0) { throw 'Portable EXE smoke test failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Unified portable smoke test failed' }
 
       - name: Generate GitHub Build Provenance Attestation
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
-            dist/PEP-HUD-*-win64-latin-portable.zip
-            dist/PEP-HUD-*-win64-cjk-portable.zip
+            dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-langpack-*.zip
+            dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt
 
-      - name: Upload portable build artifacts to workflow run
+      - name: Upload portable & language pack artifacts to workflow run
         uses: actions/upload-artifact@v7
         with:
           name: pep-hud-v${{ steps.release-meta.outputs.version }}-portable
           path: |
-            dist/PEP-HUD-*-win64-latin-portable.zip
-            dist/PEP-HUD-*-win64-cjk-portable.zip
+            dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-langpack-*.zip
+            dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt
           retention-days: 14
           if-no-files-found: error
@@ -225,7 +219,8 @@ jobs:
         with:
           tag_name: ${{ steps.release-meta.outputs.tag }}
           files: |
-            dist/PEP-HUD-*-win64-latin-portable.zip
-            dist/PEP-HUD-*-win64-cjk-portable.zip
+            dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-langpack-*.zip
+            dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt
           generate_release_notes: true

@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Unified Portable",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1669,6 +1673,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Language Packs",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Download or remove on-demand language, font, and OCR packs",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2566,6 +2578,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Language Pack Manager",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Vietnamese and English are built-in. The other 13 official languages download on demand into your portable data folder and persist across updates.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Refresh",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Refreshing language pack list...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Language pack list updated.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Unable to reach release server — using offline list.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Storage used: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Built-in",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Installed",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Available to Download",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Built-in",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Active",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "No additional language packs installed yet.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "All official language packs are installed.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Shares script font & OCR pack",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Download size: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Download",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Delete",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Cancel",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Retry",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Downloading {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Verifying SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Installing {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "Installed {language}",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 verification failed. The downloaded pack was discarded for safety.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Language pack download cancelled.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Failed to download language pack: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Language Currently Active",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} is currently active for the UI or game OCR. Switch to English first and delete this pack?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Switch & Delete",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Installed {language} language pack.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Deleted {language} language pack.",
       "origin": "app_ui"
     }
   }

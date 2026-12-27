@@ -214,11 +214,14 @@ def run_self_check(
 
     # Verify OCR models manifest & SHA-256 hashes
     model_dir = _resolve_model_dir()
-    ocr_info = verified_ocr_summary(model_dir)
+    ocr_info = verified_ocr_summary(model_dir, data_dir=resolved_data)
 
-    # Verify selectable locales & English fallback
+    # Verify selectable locales, language packs manifest & English fallback
     locales = [info.code for info in list_selectable_locales(edition=active_edition)]
     sample_en = t("tabs.profiles", "en")
+    from .lang_packs import BUILTIN_LANGUAGES, list_installed_languages, load_manifest
+    lp_manifest = load_manifest(app_root=app_root, data_dir=resolved_data)
+    installed_langs = list(list_installed_languages(data_dir=resolved_data, manifest=lp_manifest))
 
     runtime_checks: dict[str, object] | None = None
     if verify_runtime:
@@ -242,6 +245,7 @@ def run_self_check(
             and ocr_info.get("ok")
             and len(locales) in (6, 9, 15)
             and bool(sample_en)
+            and bool(lp_manifest.get("packs"))
             and (runtime_checks is None or bool(runtime_checks.get("ok")))
         ),
         "app": "PEP HUD",
@@ -268,6 +272,12 @@ def run_self_check(
         },
         "ocr": ocr_info,
         "selectable_locales": locales,
+        "lang_packs": {
+            "manifest_schema": lp_manifest.get("schema_version"),
+            "manifest_packs": len(lp_manifest.get("packs") or {}),
+            "builtin_languages": list(BUILTIN_LANGUAGES),
+            "installed_languages": installed_langs,
+        },
     }
     if runtime_checks is not None:
         report["runtime_checks"] = runtime_checks
@@ -288,7 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--overlay-only", action="store_true", help="run only the read-only overlay subprocess")
     parser.add_argument("--data-dir", type=Path, help="override portable data directory")
-    parser.add_argument("--edition", choices=("latin", "cjk"), default=None, help="override edition (latin or cjk)")
+    parser.add_argument("--edition", choices=("unified", "latin", "cjk"), default=None, help="override edition (unified, latin, or cjk)")
     parser.add_argument("--minimized", action="store_true", help="start minimized to System Tray")
     parser.add_argument("--no-tray", action="store_true", help="disable Win32 System Tray icon")
     return parser

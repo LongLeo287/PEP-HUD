@@ -101,6 +101,25 @@ from .i18n import (
     resolve_localized_entity_name,
     t,
 )
+from .lang_packs import (
+    BUILTIN_LANGUAGES,
+    LanguagePackActiveError,
+    LanguagePackCancelledError,
+    LanguagePackChecksumError,
+    LanguagePackError,
+    LanguagePackStatus,
+    clear_pending_migration_language,
+    delete_language_pack,
+    fetch_remote_manifest,
+    format_pack_size,
+    get_language_pack_status,
+    install_language_pack,
+    is_language_installed,
+    list_all_language_statuses,
+    load_manifest as load_lang_packs_manifest,
+    migrate_from_v103,
+    total_installed_disk_bytes,
+)
 from .launcher_profiles import (
     LauncherProfile,
     ProfileReadOnlyError,
@@ -3727,6 +3746,9 @@ def _build_ui_primitives(tk_mod):
             on_select: Callable[[], None] | None = None,
             option_icons: Mapping[str, Any] | None = None,
             option_icon_codes: Mapping[str, str] | None = None,
+            option_dimmed: Mapping[str, bool] | None = None,
+            option_right_hints: Mapping[str, str] | None = None,
+            on_dimmed_click: Callable[[str], None] | None = None,
         ) -> None:
             self._var = textvariable
             self._values: tuple[str, ...] = tuple(values)
@@ -3735,9 +3757,12 @@ def _build_ui_primitives(tk_mod):
             self._width = width
             self._height = height
             self._on_select = on_select
+            self._on_dimmed_click = on_dimmed_click
             self._option_icons: dict[str, Any] = dict(option_icons) if option_icons else {}
             self._option_icon_codes: dict[str, str] = dict(option_icon_codes) if option_icon_codes else {}
-            self._flag_photo_cache: dict[tuple[str, bool, int, int], Any] = {}
+            self._option_dimmed: dict[str, bool] = dict(option_dimmed) if option_dimmed else {}
+            self._option_right_hints: dict[str, str] = dict(option_right_hints) if option_right_hints else {}
+            self._flag_photo_cache: dict[tuple[str, bool, int, int, bool], Any] = {}
             self._popup_icon_refs: list[Any] = []
             self._callbacks: list[Callable[..., Any]] = []
             self._hovered = False
@@ -3778,7 +3803,7 @@ def _build_ui_primitives(tk_mod):
                 scale = 1.0
             return max(18, round(20 * scale)), max(12, round(14 * scale))
 
-        def _get_option_icon(self, value: str, *, master=None) -> Any:
+        def _get_option_icon(self, value: str, *, master=None, dimmed: bool = False) -> Any:
             if value in self._option_icons:
                 return self._option_icons[value]
             code = self._option_icon_codes.get(value)
@@ -3788,20 +3813,65 @@ def _build_ui_primitives(tk_mod):
             is_dark = bool(self._palette.is_dark)
             target_master = master if master is not None else self
             if target_master is self:
-                ck = (code, is_dark, fw, fh)
+                ck = (code, is_dark, fw, fh, bool(dimmed))
                 cached = self._flag_photo_cache.get(ck)
                 if cached is not None:
                     return cached
             try:
-                from PIL import ImageTk
+                from PIL import Image, ImageEnhance, ImageTk
 
                 img = render_language_flag_icon(code, width=fw, height=fh, is_dark=is_dark)
                 if img is None:
                     return None
+                if dimmed:
+                    rgba = img.convert("RGBA")
+                    rgb = ImageEnhance.Color(rgba.convert("RGB")).enhance(0.45)
+                    r, g, b = rgb.split()
+                    a = rgba.split()[3].point(lambda v: int(v * 0.55))
+                    img = Image.merge("RGBA", (r, g, b, a))
                 photo = ImageTk.PhotoImage(img, master=target_master)
                 if target_master is self:
-                    self._flag_photo_cache[(code, is_dark, fw, fh)] = photo
+                    self._flag_photo_cache[(code, is_dark, fw, fh, bool(dimmed))] = photo
                 return photo
+            except Exception:
+                return None
+
+        @staticmethod
+        def _render_download_icon(master, *, size: int = 14, color_hex: str = "#A8957E") -> Any:
+            if not pil_available():
+                return None
+            try:
+                from PIL import Image, ImageDraw, ImageTk
+
+                s = 4
+                w4 = size * s
+                im = Image.new("RGBA", (w4, w4), (0, 0, 0, 0))
+                draw = ImageDraw.Draw(im)
+                col = _hex_to_rgba(color_hex, 255)
+                lw = max(2, round(1.6 * s))
+                cx = w4 * 0.5
+                # Downward arrow shaft + arrowhead
+                draw.line([(cx, w4 * 0.14), (cx, w4 * 0.64)], fill=col, width=lw)
+                _draw_round_stroke_polyline(
+                    draw,
+                    [(cx - w4 * 0.22, w4 * 0.44), (cx, w4 * 0.66), (cx + w4 * 0.22, w4 * 0.44)],
+                    lw,
+                    col,
+                )
+                # Bottom tray
+                _draw_round_stroke_polyline(
+                    draw,
+                    [
+                        (w4 * 0.16, w4 * 0.72),
+                        (w4 * 0.16, w4 * 0.86),
+                        (w4 * 0.84, w4 * 0.86),
+                        (w4 * 0.84, w4 * 0.72),
+                    ],
+                    lw,
+                    col,
+                )
+                out = im.resize((size, size), Image.Resampling.LANCZOS)
+                return ImageTk.PhotoImage(out, master=master)
             except Exception:
                 return None
 
@@ -3863,6 +3933,14 @@ def _build_ui_primitives(tk_mod):
                 codes = kw.pop("option_icon_codes")
                 self._option_icon_codes = dict(codes) if codes else {}
                 self._flag_photo_cache.clear()
+            if "option_dimmed" in kw:
+                dimmed = kw.pop("option_dimmed")
+                self._option_dimmed = dict(dimmed) if dimmed else {}
+            if "option_right_hints" in kw:
+                hints = kw.pop("option_right_hints")
+                self._option_right_hints = dict(hints) if hints else {}
+            if "on_dimmed_click" in kw:
+                self._on_dimmed_click = kw.pop("on_dimmed_click")
             if "width" in kw:
                 self._width = int(kw["width"])
             if kw or cnf:
@@ -4056,6 +4134,10 @@ def _build_ui_primitives(tk_mod):
                 self._suppress_next_release = False
 
         def _choose(self, value: str) -> None:
+            if self._option_dimmed.get(value, False) and self._on_dimmed_click is not None:
+                self._close_popup(redraw=True)
+                self._on_dimmed_click(value)
+                return
             changed = str(self._var.get()) != str(value)
             self._close_popup(redraw=not changed)
             if not changed:
@@ -4138,9 +4220,11 @@ def _build_ui_primitives(tk_mod):
             inner.pack(fill="both", expand=True, padx=border_px, pady=border_px)
 
             has_any_icons = bool(self._option_icons or self._option_icon_codes)
+            has_any_dimmed = any(bool(v) for v in self._option_dimmed.values())
             w = max(self.winfo_width(), self._width, 160)
             extra_icon_w = 34 if has_any_icons else 0
-            max_val_w = max((len(v) * 7 + 36 + extra_icon_w for v in self._values), default=w)
+            extra_hint_w = 88 if has_any_dimmed else 0
+            max_val_w = max((len(v) * 7 + 36 + extra_icon_w + extra_hint_w for v in self._values), default=w)
             w = min(max(w, max_val_w), 440)
 
             list_holder = tk_mod.Frame(inner, bg=p.popup_bg, bd=0, highlightthickness=0)
@@ -4156,12 +4240,23 @@ def _build_ui_primitives(tk_mod):
             cur_val = str(self._var.get())
             selected_idx = 0
             row_widgets: list[Any] = []
+            row_bind_targets: list[Any] = []
+            row_meta: list[dict[str, Any]] = []
             self._popup_icon_refs = []
+            dl_icon_photo = (
+                self._render_download_icon(pop, size=14, color_hex=p.muted)
+                if has_any_dimmed
+                else None
+            )
+            if dl_icon_photo is not None:
+                self._popup_icon_refs.append(dl_icon_photo)
             for idx, val in enumerate(self._values):
                 is_cur = val == cur_val
+                is_dimmed = bool(self._option_dimmed.get(val, False)) and not is_cur
+                hint_txt = str(self._option_right_hints.get(val, "") or "") if is_dimmed else ""
                 if is_cur:
                     selected_idx = idx
-                row_icon = self._get_option_icon(val, master=pop) if has_any_icons else None
+                row_icon = self._get_option_icon(val, master=pop, dimmed=is_dimmed) if has_any_icons else None
                 if row_icon is not None:
                     self._popup_icon_refs.append(row_icon)
                     row_kw = {
@@ -4175,21 +4270,110 @@ def _build_ui_primitives(tk_mod):
                         "text": f"  {val}",
                         "padx": 6,
                     }
-                row = tk_mod.Label(
-                    items_frame,
-                    anchor="w",
-                    bg=p.tree_sel_bg if is_cur else p.popup_bg,
-                    fg=p.accent_gold if (is_cur and p.is_dark) else (p.tree_sel_fg if is_cur else p.fg),
-                    font=(p.font_family, 9, "bold") if is_cur else (p.font_family, 9),
-                    pady=5,
-                    cursor="hand2",
-                    **row_kw,
-                )
-                row.pack(fill="x", padx=3, pady=1)
-                row.bind("<Enter>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_hover))
-                row.bind("<Leave>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_bg))
-                row.bind("<ButtonRelease-1>", lambda _e, v=val: self._choose(v))
-                row_widgets.append(row)
+                base_bg = p.tree_sel_bg if is_cur else p.popup_bg
+                hover_bg = p.tree_sel_bg if is_cur else p.popup_hover
+                if is_cur:
+                    row_fg = p.accent_gold if p.is_dark else p.tree_sel_fg
+                    row_font = (p.font_family, 9, "bold")
+                elif is_dimmed:
+                    row_fg = p.muted
+                    row_font = (p.font_family, 9)
+                else:
+                    row_fg = p.fg
+                    row_font = (p.font_family, 9)
+
+                if has_any_dimmed:
+                    row_frame = tk_mod.Frame(
+                        items_frame,
+                        bg=base_bg,
+                        bd=0,
+                        highlightthickness=0,
+                        cursor="hand2",
+                        height=30,
+                    )
+                    row_frame.pack(fill="x", padx=3, pady=1)
+                    row_frame.pack_propagate(False)
+                    left_lbl = tk_mod.Label(
+                        row_frame,
+                        anchor="w",
+                        bg=base_bg,
+                        fg=row_fg,
+                        font=row_font,
+                        cursor="hand2",
+                        **row_kw,
+                    )
+                    left_lbl.pack(side="left", fill="both", expand=True)
+                    child_widgets: list[Any] = [row_frame, left_lbl]
+                    if is_dimmed:
+                        if dl_icon_photo is not None:
+                            dl_lbl = tk_mod.Label(
+                                row_frame,
+                                image=dl_icon_photo,
+                                bg=base_bg,
+                                bd=0,
+                                padx=4,
+                                cursor="hand2",
+                            )
+                        else:
+                            dl_lbl = tk_mod.Label(
+                                row_frame,
+                                text="↓",
+                                bg=base_bg,
+                                fg=p.muted,
+                                font=(p.font_family, 9, "bold"),
+                                padx=4,
+                                cursor="hand2",
+                            )
+                        dl_lbl.pack(side="right", padx=(2, 8))
+                        child_widgets.append(dl_lbl)
+                        if hint_txt:
+                            hint_lbl = tk_mod.Label(
+                                row_frame,
+                                text=hint_txt,
+                                bg=base_bg,
+                                fg=p.muted,
+                                font=(p.font_family, 8),
+                                cursor="hand2",
+                            )
+                            hint_lbl.pack(side="right", padx=(4, 2))
+                            child_widgets.append(hint_lbl)
+
+                    def _apply_row_bg(widgets, col: str) -> None:
+                        for w_item in widgets:
+                            try:
+                                w_item.configure(bg=col)
+                            except Exception:
+                                pass
+
+                    for w_item in child_widgets:
+                        w_item.bind("<Enter>", lambda _e, ws=child_widgets, c=hover_bg: _apply_row_bg(ws, c))
+                        w_item.bind("<Leave>", lambda _e, ws=child_widgets, c=base_bg: _apply_row_bg(ws, c))
+                        w_item.bind("<ButtonRelease-1>", lambda _e, v=val: self._choose(v))
+                        row_bind_targets.append(w_item)
+                    row_widgets.append(row_frame)
+                else:
+                    row = tk_mod.Label(
+                        items_frame,
+                        anchor="w",
+                        bg=base_bg,
+                        fg=row_fg,
+                        font=row_font,
+                        pady=5,
+                        cursor="hand2",
+                        **row_kw,
+                    )
+                    row.pack(fill="x", padx=3, pady=1)
+                    row.bind("<Enter>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_hover))
+                    row.bind("<Leave>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_bg))
+                    row.bind("<ButtonRelease-1>", lambda _e, v=val: self._choose(v))
+                    row_widgets.append(row)
+                    row_bind_targets.append(row)
+                row_meta.append({
+                    "value": val,
+                    "dimmed": is_dimmed,
+                    "has_download_icon": is_dimmed,
+                    "hint": hint_txt,
+                })
 
             # Measure exact per-row height so visible viewport is ALWAYS an exact integer
             # multiple of row height (NEVER slices the last visible item in half!).
@@ -4202,7 +4386,9 @@ def _build_ui_primitives(tk_mod):
             # NOTE: On Tk Labels with an image, height= is in PIXELS (not text lines!).
             for rw in row_widgets:
                 try:
-                    if has_any_icons:
+                    if has_any_dimmed:
+                        rw.configure(height=max(28, measured_row_h - 2))
+                    elif has_any_icons:
                         rw.configure(height=max(26, measured_row_h - 4))
                     else:
                         rw.configure(height=1)
@@ -4371,6 +4557,7 @@ def _build_ui_primitives(tk_mod):
             pop._dropdown_visible_rows = visible_rows
             pop._dropdown_row_height = actual_row_h
             pop._dropdown_opened_upward = open_upward
+            pop._dropdown_row_meta = row_meta
 
             if scrollable:
                 _popup_accum = [0.0]
@@ -4394,7 +4581,7 @@ def _build_ui_primitives(tk_mod):
                         _c.yview_scroll(steps, "units")
                     return "break"
 
-                wheel_targets = [pop, inner, list_holder, scroll_canvas, items_frame, *row_widgets]
+                wheel_targets = [pop, inner, list_holder, scroll_canvas, items_frame, *row_bind_targets]
                 if popup_sb is not None:
                     wheel_targets.append(popup_sb)
                 for _w in wheel_targets:
@@ -5269,6 +5456,9 @@ class PepHudManagerWindow:
         show_onboarding_fn: Callable[..., OnboardingState] | None = None,
         cleanup_confirm_fn: Callable[[str, str], bool] | None = None,
         orders_confirm_fn: Callable[[str, str], bool] | None = None,
+        lang_pack_manifest: Mapping[str, Any] | None = None,
+        lang_pack_installer: Callable[..., Any] | None = None,
+        lang_pack_confirm_fn: Callable[[str, str], bool] | None = None,
         pid_alive_fn: Callable[[int], bool] | None = None,
         crash_prompt_delay_ms: int = 400,
     ) -> None:
@@ -5316,6 +5506,33 @@ class PepHudManagerWindow:
         self._onboarding_in_progress = False
         self._cleanup_confirm_fn = cleanup_confirm_fn
         self._orders_confirm_fn = orders_confirm_fn
+        self._lang_pack_confirm_fn = lang_pack_confirm_fn
+        self._lang_pack_installer = lang_pack_installer or install_language_pack
+        self._lang_pack_manifest: dict[str, Any] = (
+            dict(lang_pack_manifest)
+            if lang_pack_manifest is not None
+            else load_lang_packs_manifest(app_root=self.app_root, data_dir=self.data_dir)
+        )
+        self._lang_pack_dl_in_progress: bool = False
+        self._lang_pack_dl_code: str | None = None
+        self._lang_pack_dl_target_slot: str | None = None  # "ui" | "game" | "manager"
+        self._lang_pack_dl_cancel_event: threading.Event | None = None
+        self._lang_pack_dl_retry_code: str | None = None
+        self._lang_pack_dl_retry_slot: str | None = None
+        self._lang_pack_dl_phase: str = ""
+        self._lang_pack_dl_pct: float = 0.0
+        self._lang_pack_dl_downloaded: int = 0
+        self._lang_pack_dl_total: int = 0
+        self._lang_pack_dl_error: str = ""
+        self._lang_pack_row_widgets: dict[str, dict[str, Any]] = {}
+        self._lang_pack_flag_refs: list[Any] = []
+        self._pending_migration_ui_language: str | None = None
+        self._pending_migration_game_language: str | None = None
+        self._migration_report = migrate_from_v103(
+            self.data_dir,
+            app_root=self.app_root,
+            manifest=self._lang_pack_manifest,
+        )
         self._orders_form_dialog: OrderFormDialog | None = None
         self._orders_file_stamp: tuple[int, int] | None = None
         self._orders_icon_refs: list[Any] = []
@@ -5368,18 +5585,22 @@ class PepHudManagerWindow:
         self.overlay_settings = self._overlay_store.load()
         self.status_settings = self._status_store.load()
         stored_language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
-        self.language = self._coerce_language_for_build(stored_language)
-        self.game_language = normalize_game_language(
+        stored_game_language = normalize_game_language(
             getattr(self.overlay_settings, "game_language", DEFAULT_GAME_LANGUAGE),
             default=DEFAULT_GAME_LANGUAGE,
         )
-        self.game_language = self._coerce_game_language_for_build(self.game_language)
-        # A user may reuse ./data between the Latin and CJK portable editions.
-        # Never let a stale Latin language (notably Vietnamese) leak into the
-        # CJK selector or into the child Overlay's settings.
-        if self.language != stored_language or self.game_language != normalize_game_language(
-            getattr(self.overlay_settings, "game_language", DEFAULT_GAME_LANGUAGE),
-            default=DEFAULT_GAME_LANGUAGE,
+        if self._migration_report.fallback_ui_language:
+            self._pending_migration_ui_language = stored_language
+        if self._migration_report.fallback_game_language:
+            self._pending_migration_game_language = stored_game_language
+        self.language = self._coerce_language_for_build(stored_language)
+        self.game_language = self._coerce_game_language_for_build(stored_game_language)
+        # Never persist a transient migration fallback over the user's intent if
+        # we only fell back while waiting for a background pack download.
+        if (
+            not self._pending_migration_ui_language
+            and not self._pending_migration_game_language
+            and (self.language != stored_language or self.game_language != stored_game_language)
         ):
             self.overlay_settings = self._overlay_store.save(
                 replace(
@@ -5435,7 +5656,7 @@ class PepHudManagerWindow:
         self.window.protocol("WM_DELETE_WINDOW", self.handle_close_button)
         self._asset_root = resolve_asset_root()
         try:
-            register_private_font(self._asset_root, locale=self.language)
+            register_private_font(self._asset_root, locale=self.language, data_dir=self.data_dir)
         except Exception:
             pass
         self._branding_ico = resolve_branding_icon(self._asset_root)
@@ -5536,6 +5757,11 @@ class PepHudManagerWindow:
         self._lang_choice_var = tk.StringVar(value="")
         self._game_lang_choice_var = tk.StringVar(value="")
         self._lang_pending_note_var = tk.StringVar(value="")
+        self._lang_dl_status_var = tk.StringVar(value="")
+        self._lang_dl_meta_var = tk.StringVar(value="")
+        self._lang_dl_error_var = tk.StringVar(value="")
+        self._lang_packs_storage_var = tk.StringVar(value="")
+        self._lang_packs_status_var = tk.StringVar(value="")
         self._theme_var = tk.StringVar(value=self.theme)
         self._opacity_var = tk.DoubleVar(value=round(self.overlay_settings.opacity * 100))
         self._opacity_label_var = tk.StringVar(value=f"{round(self.overlay_settings.opacity * 100)}%")
@@ -5774,6 +6000,14 @@ class PepHudManagerWindow:
         if self._auto_check_on_startup and bool(self._auto_check_updates_var.get()):
             try:
                 self._startup_update_job = self.root.after(400, self._run_startup_update_check)
+            except Exception:
+                pass
+        if (
+            (self._pending_migration_ui_language or self._pending_migration_game_language)
+            and self._auto_check_on_startup
+        ):
+            try:
+                self.root.after(650, self._run_pending_migration_download)
             except Exception:
                 pass
 
@@ -6094,29 +6328,30 @@ class PepHudManagerWindow:
         return t(key, self.language, **kwargs)
 
     def _coerce_language_for_build(self, value: object) -> str:
-        """Keep a portable build's app language inside its bundled edition.
-
-        ``./data`` is intentionally portable and can be reused between the
-        Latin and CJK archives.  A stale ``vi`` value from the Latin archive
-        must not be injected back into the CJK Settings dropdown, where its
-        locale pack is not bundled.
-        """
+        """Keep app language valid for the active build and installed language packs."""
         normalized = normalize_language(value, default=DEFAULT_LANGUAGE)
-        if self._language_filter_edition is None:
+        if self._language_filter_edition in ("latin", "cjk"):
+            selectable = tuple(list_selectable_locales(edition=self._language_filter_edition))
+            allowed = {item.code for item in selectable}
+            if normalized in allowed:
+                return normalized
+            return selectable[0].code if selectable else "en"
+        # Unified v1.0.4+: vi/en built-in; downloadable languages require pack installed
+        if is_language_installed(normalized, data_dir=self.data_dir, manifest=self._lang_pack_manifest):
             return normalized
-        selectable = tuple(list_selectable_locales(edition=self._language_filter_edition))
-        allowed = {item.code for item in selectable}
-        if normalized in allowed:
-            return normalized
-        return selectable[0].code if selectable else "en"
+        return "en"
 
     def _coerce_game_language_for_build(self, value: object) -> str:
-        """Reject explicit OCR languages whose recognizer is absent in this edition."""
+        """Keep explicit OCR game language valid for installed language packs."""
         normalized = normalize_game_language(value, default=DEFAULT_GAME_LANGUAGE)
-        if normalized == GAME_LANGUAGE_AUTO or self._language_filter_edition is None:
+        if normalized == GAME_LANGUAGE_AUTO:
             return normalized
-        allowed = {item.code for item in list_selectable_locales(edition=self._language_filter_edition)}
-        return normalized if normalized in allowed else GAME_LANGUAGE_AUTO
+        if self._language_filter_edition in ("latin", "cjk"):
+            allowed = {item.code for item in list_selectable_locales(edition=self._language_filter_edition)}
+            return normalized if normalized in allowed else GAME_LANGUAGE_AUTO
+        if is_language_installed(normalized, data_dir=self.data_dir, manifest=self._lang_pack_manifest):
+            return normalized
+        return GAME_LANGUAGE_AUTO
 
     def _get_icon_photo(self, icon_key: str, size_px: int = 18):
         key = (icon_key, size_px, self._palette.is_dark)
@@ -9729,6 +9964,7 @@ class PepHudManagerWindow:
 
         # Build all settings panels upfront so programmatic vars/buttons always exist
         self._build_settings_hud_overlay_panel()
+        self._build_settings_lang_packs_panel()
         self._build_settings_system_panel()
         self._build_settings_cleanup_panel()
         self._build_settings_updates_panel()
@@ -10440,7 +10676,7 @@ class PepHudManagerWindow:
             font=(p.font_family, 11, "bold"),
         ).pack(anchor="w", pady=(0, 6))
 
-        # App Language Row (strictly filtered to active package flavor, PIL flags, no (vi)/(en) codes)
+        # App Language Row (VI/EN built-in; 13 downloadable languages dimmed with download icon + size hint)
         lang_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         lang_row.pack(fill="x", pady=1)
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
@@ -10454,6 +10690,7 @@ class PepHudManagerWindow:
             self._lang_display_to_info[disp] = info
             self._lang_code_to_display[info.code] = disp
             self._lang_display_to_code[disp] = info.code
+        app_dimmed, app_hints = self._compute_lang_dropdown_meta(self._lang_display_to_code)
         self._suppress_settings_events = True
         try:
             self._lang_choice_var.set(self._lang_code_to_display.get(self.language, next(iter(self._lang_display_to_info))))
@@ -10466,11 +10703,14 @@ class PepHudManagerWindow:
             textvariable=self._lang_choice_var,
             values=tuple(self._lang_display_to_info.keys()),
             option_icon_codes=self._lang_display_to_code,
+            option_dimmed=app_dimmed,
+            option_right_hints=app_hints,
             palette=p,
             parent_bg=p.card_bg,
             width=250,
             height=30,
             on_select=self._on_language_changed,
+            on_dimmed_click=lambda disp: self._on_uninstalled_dropdown_lang_clicked(disp, slot="ui"),
         )
         self.language_combo.pack(side="right", anchor="center")
         self._themed_controls.append(self.language_combo)
@@ -10489,7 +10729,7 @@ class PepHudManagerWindow:
             ("language", "app language", "locale"),
         )
 
-        # In-Game Language Row (auto-detect + active package flavor languages, PIL flags, no codes)
+        # In-Game Language Row (auto-detect + all 15 official languages, dimmed if uninstalled)
         game_lang_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         game_lang_row.pack(fill="x", pady=(4, 1))
         self._game_lang_display_to_code: dict[str, str] = {}
@@ -10504,6 +10744,7 @@ class PepHudManagerWindow:
             disp = info.native_name
             self._game_lang_display_to_code[disp] = info.code
             self._game_lang_code_to_display[info.code] = disp
+        game_dimmed, game_hints = self._compute_lang_dropdown_meta(self._game_lang_display_to_code)
         self._suppress_settings_events = True
         try:
             self._game_lang_choice_var.set(self._game_lang_code_to_display.get(self.game_language, auto_disp))
@@ -10515,11 +10756,14 @@ class PepHudManagerWindow:
             textvariable=self._game_lang_choice_var,
             values=tuple(self._game_lang_display_to_code.keys()),
             option_icon_codes=self._game_lang_display_to_code,
+            option_dimmed=game_dimmed,
+            option_right_hints=game_hints,
             palette=p,
             parent_bg=p.card_bg,
             width=250,
             height=30,
             on_select=self._on_game_language_changed,
+            on_dimmed_click=lambda disp: self._on_uninstalled_dropdown_lang_clicked(disp, slot="game"),
         )
         self.game_language_combo.pack(side="right", anchor="center")
         self._themed_controls.append(self.game_language_combo)
@@ -10534,16 +10778,105 @@ class PepHudManagerWindow:
             ("game language", "hud language", "ocr", "auto-detect"),
         )
 
+        # Collapsible inline Language Pack download progress box inside General (hidden when idle)
+        self._general_lang_dl_box = tk.Frame(
+            lang_card.body, bg=p.card_alt, bd=0, highlightthickness=1, highlightbackground=p.card_border,
+        )
+        dl_inner = tk.Frame(self._general_lang_dl_box, bg=p.card_alt, padx=10, pady=8)
+        dl_inner.pack(fill="x")
+        dl_top = tk.Frame(dl_inner, bg=p.card_alt)
+        dl_top.pack(fill="x", pady=(0, 5))
+        tk.Label(
+            dl_top,
+            textvariable=self._lang_dl_status_var,
+            bg=p.card_alt,
+            fg=p.fg,
+            font=(p.font_family, 8, "bold"),
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+        self._general_lang_dl_cancel_btn = self._ui["CozyCapsuleButton"](
+            dl_top,
+            text=self._t("lang_packs.cancel_btn"),
+            command=self.cancel_lang_pack_download,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_alt,
+            height=24,
+            min_width=64,
+            padx=10,
+            font_size=8,
+        )
+        self._general_lang_dl_cancel_btn.pack(side="right", padx=(8, 0))
+        self._themed_controls.append(self._general_lang_dl_cancel_btn)
+        self._general_lang_dl_bar = self._ui["CozyProgressBar"](
+            dl_inner, palette=p, parent_bg=p.card_alt, height=10,
+        )
+        self._general_lang_dl_bar.pack(fill="x", pady=(0, 4))
+        self._themed_controls.append(self._general_lang_dl_bar)
+        tk.Label(
+            dl_inner,
+            textvariable=self._lang_dl_meta_var,
+            bg=p.card_alt,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+        ).pack(anchor="w")
+
+        # Collapsible inline Language Pack error + Retry row inside General
+        self._general_lang_dl_err_box = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        tk.Label(
+            self._general_lang_dl_err_box,
+            textvariable=self._lang_dl_error_var,
+            bg=p.card_bg,
+            fg=p.danger_fg,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+        self._general_lang_dl_retry_btn = self._ui["CozyCapsuleButton"](
+            self._general_lang_dl_err_box,
+            text=self._t("lang_packs.retry_btn"),
+            command=self._retry_lang_pack_download,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=26,
+            min_width=74,
+            padx=10,
+            font_size=8,
+        )
+        self._general_lang_dl_retry_btn.pack(side="right", padx=(8, 0))
+        self._themed_controls.append(self._general_lang_dl_retry_btn)
+
+        hint_and_link = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        hint_and_link.pack(fill="x", pady=(2, 0))
+        self._general_lang_hint_anchor = hint_and_link
         self._game_lang_hint_lbl = tk.Label(
-            lang_card.body,
+            hint_and_link,
             text=self._t("settings.game_language_hint"),
             bg=p.card_bg,
             fg=p.muted,
             font=(p.font_family, 8),
-            wraplength=560,
+            wraplength=420,
             justify="left",
+            anchor="w",
         )
-        self._game_lang_hint_lbl.pack(anchor="w", pady=(1, 0))
+        self._game_lang_hint_lbl.pack(side="left", fill="x", expand=True)
+        self.manage_lang_packs_link_btn = self._ui["CozyCapsuleButton"](
+            hint_and_link,
+            text=f"{self._t('settings.nav_lang_packs')} ›",
+            command=lambda: self.select_settings_section("lang_packs"),
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=26,
+            min_width=136,
+            padx=10,
+            font_size=8,
+        )
+        self.manage_lang_packs_link_btn.pack(side="right", padx=(8, 0))
+        self._themed_controls.append(self.manage_lang_packs_link_btn)
 
         self._lang_note_lbl = tk.Label(
             lang_card.body,
@@ -10555,6 +10888,7 @@ class PepHudManagerWindow:
             justify="left",
         )
         self._sync_lang_note_visibility()
+        self._sync_general_lang_dl_visibility()
 
         tk.Frame(lang_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
 
@@ -11482,6 +11816,781 @@ class PepHudManagerWindow:
                 pill.grid_forget()
                 pill.grid(row=idx // cols, column=idx % cols, sticky="ew", padx=4, pady=5)
 
+    def _build_settings_lang_packs_panel(self) -> None:
+        tk = self._tk
+        p = self._palette
+        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._settings_panels["lang_packs"] = panel
+
+        # Summary & Storage Card
+        summary_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        summary_card.pack(fill="x", pady=(0, 10))
+        self._themed_cards.append(summary_card)
+
+        hdr = tk.Frame(summary_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x")
+        hdr_left = tk.Frame(hdr, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            hdr_left,
+            text=self._t("lang_packs.manager_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+            anchor="w",
+        ).pack(anchor="w")
+        tk.Label(
+            hdr_left,
+            text=self._t("lang_packs.manager_subtitle"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=420,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", pady=(2, 0))
+
+        self.lang_packs_refresh_btn = self._ui["CozyCapsuleButton"](
+            hdr,
+            text=f"↻  {self._t('lang_packs.refresh_btn')}",
+            command=self.refresh_lang_pack_manifest_async,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=102,
+            padx=12,
+            font_size=8,
+        )
+        self.lang_packs_refresh_btn.pack(side="right", anchor="n")
+        self._themed_controls.append(self.lang_packs_refresh_btn)
+
+        meta_row = tk.Frame(summary_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        meta_row.pack(fill="x", pady=(10, 0))
+        self._lang_packs_storage_badge = tk.Label(
+            meta_row,
+            textvariable=self._lang_packs_storage_var,
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=10,
+            pady=4,
+        )
+        self._lang_packs_storage_badge.pack(side="left")
+        self._lang_packs_status_lbl = tk.Label(
+            meta_row,
+            textvariable=self._lang_packs_status_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+            wraplength=360,
+            justify="left",
+        )
+        self._lang_packs_status_lbl.pack(side="left", padx=(10, 0), fill="x", expand=True)
+
+        # Dynamic list container (Built-in / Installed / Available)
+        self._lang_packs_lists_host = tk.Frame(panel, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._lang_packs_lists_host.pack(fill="x")
+        self._refresh_lang_packs_panel()
+
+    def _render_lang_flag_photo(self, code: str, *, dimmed: bool = False):
+        if not pil_available():
+            return None
+        try:
+            from PIL import Image, ImageEnhance, ImageTk
+
+            img = render_language_flag_icon(code, width=22, height=15, is_dark=bool(self._palette.is_dark))
+            if img is None:
+                return None
+            if dimmed:
+                rgba = img.convert("RGBA")
+                rgb = ImageEnhance.Color(rgba.convert("RGB")).enhance(0.55)
+                r, g, b = rgb.split()
+                a = rgba.split()[3].point(lambda v: int(v * 0.72))
+                img = Image.merge("RGBA", (r, g, b, a))
+            photo = ImageTk.PhotoImage(img, master=self.window)
+            self._lang_pack_flag_refs.append(photo)
+            return photo
+        except Exception:
+            return None
+
+    def _refresh_lang_packs_panel(self) -> None:
+        host = getattr(self, "_lang_packs_lists_host", None)
+        if host is None:
+            return
+        try:
+            if not host.winfo_exists():
+                return
+        except Exception:
+            return
+        tk = self._tk
+        p = self._palette
+
+        for child in list(host.winfo_children()):
+            child.destroy()
+        self._lang_pack_row_widgets = {}
+        self._lang_pack_flag_refs = []
+
+        total_bytes = total_installed_disk_bytes(self.data_dir)
+        self._lang_packs_storage_var.set(
+            self._t("lang_packs.storage_used", size=format_pack_size(total_bytes))
+        )
+
+        statuses = list_all_language_statuses(data_dir=self.data_dir, manifest=self._lang_pack_manifest)
+        builtin_items = [s for s in statuses if s.builtin]
+        installed_items = [s for s in statuses if not s.builtin and s.installed]
+        available_items = [s for s in statuses if not s.builtin and not s.installed]
+
+        # 1. Built-in card (vi, en — no Delete button)
+        bi_card = self._ui["RoundedCard"](host, palette=p, parent_bg=p.window_bg, padx=16, pady=10)
+        bi_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(bi_card)
+        tk.Label(
+            bi_card.body,
+            text=self._t("lang_packs.section_builtin"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 6))
+        for idx, st in enumerate(builtin_items):
+            if idx > 0:
+                tk.Frame(bi_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=4)
+            row = tk.Frame(bi_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+            row.pack(fill="x")
+            flag = self._render_lang_flag_photo(st.code, dimmed=False)
+            left = tk.Frame(row, bg=p.card_bg, bd=0, highlightthickness=0)
+            left.pack(side="left", fill="x", expand=True)
+            lbl_kw = {"image": flag, "compound": "left"} if flag is not None else {}
+            tk.Label(
+                left,
+                text=f"  {st.native_name}" if flag is not None else st.native_name,
+                bg=p.card_bg,
+                fg=p.fg,
+                font=(p.font_family, 10, "bold"),
+                anchor="w",
+                **lbl_kw,
+            ).pack(side="left")
+            if st.code == self.language or (self.game_language != GAME_LANGUAGE_AUTO and st.code == self.game_language):
+                tk.Label(
+                    left,
+                    text=self._t("lang_packs.badge_active"),
+                    bg=p.status_green_bg,
+                    fg=p.status_green_fg,
+                    font=(p.font_family, 7, "bold"),
+                    padx=7,
+                    pady=2,
+                ).pack(side="left", padx=(8, 0))
+            tk.Label(
+                row,
+                text=self._t("lang_packs.badge_builtin"),
+                bg=p.badge_bg,
+                fg=p.badge_fg,
+                font=(p.font_family, 8, "bold"),
+                padx=10,
+                pady=3,
+            ).pack(side="right")
+
+        # 2. Installed card (with exact disk usage + Delete button)
+        inst_card = self._ui["RoundedCard"](host, palette=p, parent_bg=p.window_bg, padx=16, pady=10)
+        inst_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(inst_card)
+        tk.Label(
+            inst_card.body,
+            text=f"{self._t('lang_packs.section_installed')} ({len(installed_items)})",
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 6))
+        if not installed_items:
+            tk.Label(
+                inst_card.body,
+                text=self._t("lang_packs.none_installed"),
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 9),
+                anchor="w",
+            ).pack(anchor="w")
+        else:
+            for idx, st in enumerate(installed_items):
+                if idx > 0:
+                    tk.Frame(inst_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=4)
+                row = tk.Frame(inst_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+                row.pack(fill="x")
+                flag = self._render_lang_flag_photo(st.code, dimmed=False)
+                left = tk.Frame(row, bg=p.card_bg, bd=0, highlightthickness=0)
+                left.pack(side="left", fill="x", expand=True, padx=(0, 10))
+                top_line = tk.Frame(left, bg=p.card_bg, bd=0, highlightthickness=0)
+                top_line.pack(anchor="w", fill="x")
+                lbl_kw = {"image": flag, "compound": "left"} if flag is not None else {}
+                tk.Label(
+                    top_line,
+                    text=f"  {st.native_name}" if flag is not None else st.native_name,
+                    bg=p.card_bg,
+                    fg=p.fg,
+                    font=(p.font_family, 10, "bold"),
+                    anchor="w",
+                    **lbl_kw,
+                ).pack(side="left")
+                is_active = (
+                    st.code == self.language
+                    or (self.game_language != GAME_LANGUAGE_AUTO and st.code == self.game_language)
+                )
+                if is_active:
+                    tk.Label(
+                        top_line,
+                        text=self._t("lang_packs.badge_active"),
+                        bg=p.status_green_bg,
+                        fg=p.status_green_fg,
+                        font=(p.font_family, 7, "bold"),
+                        padx=7,
+                        pady=2,
+                    ).pack(side="left", padx=(8, 0))
+                size_note = format_pack_size(st.installed_bytes)
+                if st.shared_packs:
+                    size_note = f"{size_note} · {self._t('lang_packs.shared_assets_note')}"
+                tk.Label(
+                    left,
+                    text=size_note,
+                    bg=p.card_bg,
+                    fg=p.muted,
+                    font=(p.font_family, 8),
+                    anchor="w",
+                ).pack(anchor="w", pady=(2, 0))
+
+                del_btn = self._ui["CozyCapsuleButton"](
+                    row,
+                    text=self._t("lang_packs.delete_btn"),
+                    command=lambda c=st.code: self.delete_lang_pack_from_ui(c),
+                    palette=p,
+                    variant="danger",
+                    parent_bg=p.card_bg,
+                    height=28,
+                    min_width=78,
+                    padx=12,
+                    font_size=8,
+                    state="disabled" if self._lang_pack_dl_in_progress else "normal",
+                )
+                del_btn.pack(side="right", anchor="center")
+                self._lang_pack_row_widgets[st.code] = {"delete_btn": del_btn}
+
+        # 3. Available to Download card (with download size, Download button, and inline Progress Bar)
+        avail_card = self._ui["RoundedCard"](host, palette=p, parent_bg=p.window_bg, padx=16, pady=10)
+        avail_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(avail_card)
+        tk.Label(
+            avail_card.body,
+            text=f"{self._t('lang_packs.section_available')} ({len(available_items)})",
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 6))
+        if not available_items:
+            tk.Label(
+                avail_card.body,
+                text=self._t("lang_packs.all_installed"),
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 9),
+                anchor="w",
+            ).pack(anchor="w")
+        else:
+            for idx, st in enumerate(available_items):
+                if idx > 0:
+                    tk.Frame(avail_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=6)
+                item_wrap = tk.Frame(avail_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+                item_wrap.pack(fill="x")
+                row = tk.Frame(item_wrap, bg=p.card_bg, bd=0, highlightthickness=0)
+                row.pack(fill="x")
+                flag = self._render_lang_flag_photo(st.code, dimmed=True)
+                left = tk.Frame(row, bg=p.card_bg, bd=0, highlightthickness=0)
+                left.pack(side="left", fill="x", expand=True, padx=(0, 10))
+                lbl_kw = {"image": flag, "compound": "left"} if flag is not None else {}
+                tk.Label(
+                    left,
+                    text=f"  {st.native_name}" if flag is not None else st.native_name,
+                    bg=p.card_bg,
+                    fg=p.fg_secondary,
+                    font=(p.font_family, 10),
+                    anchor="w",
+                    **lbl_kw,
+                ).pack(anchor="w")
+                tk.Label(
+                    left,
+                    text=self._t("lang_packs.download_size_hint", size=format_pack_size(st.download_bytes)),
+                    bg=p.card_bg,
+                    fg=p.muted,
+                    font=(p.font_family, 8),
+                    anchor="w",
+                ).pack(anchor="w", pady=(1, 0))
+
+                is_this_downloading = self._lang_pack_dl_in_progress and self._lang_pack_dl_code == st.code
+                dl_btn = self._ui["CozyCapsuleButton"](
+                    row,
+                    text=f"↓  {self._t('lang_packs.download_btn')}",
+                    command=lambda c=st.code: self.start_lang_pack_download(c, target_slot="manager"),
+                    palette=p,
+                    variant="secondary",
+                    parent_bg=p.card_bg,
+                    height=28,
+                    min_width=96,
+                    padx=12,
+                    font_size=8,
+                    state="disabled" if self._lang_pack_dl_in_progress else "normal",
+                )
+                if not is_this_downloading:
+                    dl_btn.pack(side="right", anchor="center")
+
+                # Per-row inline progress box (packed when this language is downloading)
+                prog_box = tk.Frame(
+                    item_wrap, bg=p.card_alt, bd=0, highlightthickness=1, highlightbackground=p.card_border,
+                )
+                p_inner = tk.Frame(prog_box, bg=p.card_alt, padx=10, pady=7)
+                p_inner.pack(fill="x")
+                p_top = tk.Frame(p_inner, bg=p.card_alt)
+                p_top.pack(fill="x", pady=(0, 4))
+                p_status = tk.Label(
+                    p_top,
+                    textvariable=self._lang_dl_status_var,
+                    bg=p.card_alt,
+                    fg=p.fg,
+                    font=(p.font_family, 8, "bold"),
+                    anchor="w",
+                )
+                p_status.pack(side="left", fill="x", expand=True)
+                p_cancel = self._ui["CozyCapsuleButton"](
+                    p_top,
+                    text=self._t("lang_packs.cancel_btn"),
+                    command=self.cancel_lang_pack_download,
+                    palette=p,
+                    variant="secondary",
+                    parent_bg=p.card_alt,
+                    height=22,
+                    min_width=60,
+                    padx=8,
+                    font_size=8,
+                )
+                p_cancel.pack(side="right", padx=(8, 0))
+                p_bar = self._ui["CozyProgressBar"](p_inner, palette=p, parent_bg=p.card_alt, height=10)
+                p_bar.pack(fill="x", pady=(0, 3))
+                p_meta = tk.Label(
+                    p_inner,
+                    textvariable=self._lang_dl_meta_var,
+                    bg=p.card_alt,
+                    fg=p.muted,
+                    font=(p.font_family, 8),
+                    anchor="w",
+                )
+                p_meta.pack(anchor="w")
+
+                # Per-row inline error + Retry
+                err_box = tk.Frame(item_wrap, bg=p.card_bg, bd=0, highlightthickness=0)
+                tk.Label(
+                    err_box,
+                    textvariable=self._lang_dl_error_var,
+                    bg=p.card_bg,
+                    fg=p.danger_fg,
+                    font=(p.font_family, 8),
+                    wraplength=380,
+                    justify="left",
+                    anchor="w",
+                ).pack(side="left", fill="x", expand=True)
+                retry_btn = self._ui["CozyCapsuleButton"](
+                    err_box,
+                    text=self._t("lang_packs.retry_btn"),
+                    command=lambda c=st.code: self.start_lang_pack_download(c, target_slot="manager"),
+                    palette=p,
+                    variant="secondary",
+                    parent_bg=p.card_bg,
+                    height=24,
+                    min_width=70,
+                    padx=8,
+                    font_size=8,
+                )
+                retry_btn.pack(side="right", padx=(8, 0))
+
+                if is_this_downloading:
+                    prog_box.pack(fill="x", pady=(6, 2))
+                    p_bar.set_progress(
+                        max(0.0, min(1.0, self._lang_pack_dl_pct / 100.0)),
+                        indeterminate=self._lang_pack_dl_phase in ("verifying", "installing"),
+                    )
+                elif self._lang_pack_dl_error and self._lang_pack_dl_retry_code == st.code:
+                    err_box.pack(fill="x", pady=(4, 0))
+
+                self._lang_pack_row_widgets[st.code] = {
+                    "download_btn": dl_btn,
+                    "progress_box": prog_box,
+                    "progress_bar": p_bar,
+                    "error_box": err_box,
+                }
+
+        try:
+            self._refresh_settings_scrollregion(reset_top=False)
+        except Exception:
+            pass
+
+    def _compute_lang_dropdown_meta(
+        self,
+        display_to_code: Mapping[str, str],
+    ) -> tuple[dict[str, bool], dict[str, str]]:
+        dimmed: dict[str, bool] = {}
+        hints: dict[str, str] = {}
+        for disp, code in display_to_code.items():
+            if code == GAME_LANGUAGE_AUTO:
+                dimmed[disp] = False
+                continue
+            st = get_language_pack_status(code, data_dir=self.data_dir, manifest=self._lang_pack_manifest)
+            if not st.installed:
+                dimmed[disp] = True
+                hints[disp] = f"~{format_pack_size(st.download_bytes)}"
+            else:
+                dimmed[disp] = False
+        return dimmed, hints
+
+    def _refresh_language_dropdowns_meta(self) -> None:
+        if hasattr(self, "language_combo") and hasattr(self, "_lang_display_to_code"):
+            d, h = self._compute_lang_dropdown_meta(self._lang_display_to_code)
+            try:
+                self.language_combo.configure(option_dimmed=d, option_right_hints=h)
+            except Exception:
+                pass
+        if hasattr(self, "game_language_combo") and hasattr(self, "_game_lang_display_to_code"):
+            d, h = self._compute_lang_dropdown_meta(self._game_lang_display_to_code)
+            try:
+                self.game_language_combo.configure(option_dimmed=d, option_right_hints=h)
+            except Exception:
+                pass
+
+    def _sync_general_lang_dl_visibility(self) -> None:
+        dl_box = getattr(self, "_general_lang_dl_box", None)
+        err_box = getattr(self, "_general_lang_dl_err_box", None)
+        anchor = getattr(self, "_general_lang_hint_anchor", None)
+        if dl_box is None or err_box is None or anchor is None:
+            return
+        try:
+            show_dl = bool(self._lang_pack_dl_in_progress)
+            if show_dl:
+                if not dl_box.winfo_manager():
+                    dl_box.pack(fill="x", pady=(6, 4), before=anchor)
+                if err_box.winfo_manager():
+                    err_box.pack_forget()
+                bar = getattr(self, "_general_lang_dl_bar", None)
+                if bar is not None:
+                    bar.set_progress(
+                        max(0.0, min(1.0, self._lang_pack_dl_pct / 100.0)),
+                        indeterminate=self._lang_pack_dl_phase in ("verifying", "installing"),
+                    )
+            else:
+                if dl_box.winfo_manager():
+                    dl_box.pack_forget()
+                if self._lang_pack_dl_error:
+                    if not err_box.winfo_manager():
+                        err_box.pack(fill="x", pady=(4, 2), before=anchor)
+                elif err_box.winfo_manager():
+                    err_box.pack_forget()
+        except Exception:
+            pass
+
+    def _on_uninstalled_dropdown_lang_clicked(self, display_val: str, *, slot: str) -> None:
+        if slot == "ui":
+            info = self._lang_display_to_info.get(display_val)
+            if info is None:
+                return
+            self.start_lang_pack_download(info.code, target_slot="ui")
+        else:
+            code = self._game_lang_display_to_code.get(display_val)
+            if not code or code == GAME_LANGUAGE_AUTO:
+                return
+            self.start_lang_pack_download(code, target_slot="game")
+
+    def start_lang_pack_download(self, code: str, *, target_slot: str = "manager") -> None:
+        """Start an async, SHA-256-verified on-demand language pack download with inline progress."""
+        if self._lang_pack_dl_in_progress:
+            return
+        norm = normalize_language(code, default="")
+        if not norm:
+            return
+        info = get_locale_info(norm)
+        self._lang_pack_dl_in_progress = True
+        self._lang_pack_dl_code = norm
+        self._lang_pack_dl_target_slot = target_slot
+        self._lang_pack_dl_cancel_event = threading.Event()
+        self._lang_pack_dl_error = ""
+        self._lang_pack_dl_retry_code = None
+        self._lang_pack_dl_retry_slot = None
+        self._lang_pack_dl_phase = "downloading"
+        self._lang_pack_dl_pct = 0.0
+        self._lang_pack_dl_downloaded = 0
+        self._lang_pack_dl_total = 0
+        self._lang_dl_status_var.set(self._t("lang_packs.phase_downloading", language=info.native_name))
+        self._lang_dl_meta_var.set("0%")
+        self._lang_dl_error_var.set("")
+        self._sync_general_lang_dl_visibility()
+        self._refresh_lang_packs_panel()
+
+        cancel_ev = self._lang_pack_dl_cancel_event
+
+        def _on_progress(phase: str, downloaded: int, total: int, pct: float) -> None:
+            def _ui_tick() -> None:
+                if self._closed:
+                    return
+                self._lang_pack_dl_phase = phase
+                self._lang_pack_dl_downloaded = downloaded
+                self._lang_pack_dl_total = total
+                self._lang_pack_dl_pct = pct
+                phase_key = {
+                    "downloading": "lang_packs.phase_downloading",
+                    "verifying": "lang_packs.phase_verifying",
+                    "installing": "lang_packs.phase_installing",
+                    "done": "lang_packs.phase_done",
+                }.get(phase, "lang_packs.phase_downloading")
+                self._lang_dl_status_var.set(self._t(phase_key, language=info.native_name))
+                if total > 0:
+                    self._lang_dl_meta_var.set(
+                        f"{int(round(pct))}% · {format_pack_size(downloaded)} / {format_pack_size(total)}"
+                    )
+                else:
+                    self._lang_dl_meta_var.set(f"{int(round(pct))}%")
+                indet = phase in ("verifying", "installing")
+                frac = max(0.0, min(1.0, pct / 100.0))
+                bar = getattr(self, "_general_lang_dl_bar", None)
+                if bar is not None:
+                    try:
+                        bar.set_progress(frac, indeterminate=indet)
+                    except Exception:
+                        pass
+                row_w = self._lang_pack_row_widgets.get(norm)
+                if row_w and row_w.get("progress_bar") is not None:
+                    try:
+                        row_w["progress_bar"].set_progress(frac, indeterminate=indet)
+                    except Exception:
+                        pass
+
+            self._dispatch_to_ui(_ui_tick)
+
+        def _worker() -> None:
+            err_msg: str | None = None
+            cancelled = False
+            try:
+                self._lang_pack_installer(
+                    norm,
+                    data_dir=self.data_dir,
+                    manifest=self._lang_pack_manifest,
+                    progress_callback=_on_progress,
+                    cancel_event=cancel_ev,
+                )
+            except LanguagePackCancelledError:
+                cancelled = True
+            except LanguagePackChecksumError:
+                err_msg = self._t("lang_packs.error_checksum")
+            except LanguagePackError as exc:
+                err_msg = self._t("lang_packs.error_download", error=redact_log_text(str(exc)))
+            except Exception as exc:
+                err_msg = self._t(
+                    "lang_packs.error_download",
+                    error=redact_log_text(str(exc)) or type(exc).__name__,
+                )
+
+            def _finish() -> None:
+                self._lang_pack_dl_in_progress = False
+                self._lang_pack_dl_cancel_event = None
+                self._lang_pack_dl_code = None
+                if self._closed:
+                    return
+                if cancelled:
+                    self._lang_pack_dl_error = self._t("lang_packs.error_cancelled")
+                    self._lang_pack_dl_retry_code = norm
+                    self._lang_pack_dl_retry_slot = target_slot
+                    self._lang_dl_error_var.set(self._lang_pack_dl_error)
+                    self._sync_general_lang_dl_visibility()
+                    self._refresh_language_dropdowns_meta()
+                    self._refresh_lang_packs_panel()
+                    return
+                if err_msg is not None:
+                    self._lang_pack_dl_error = err_msg
+                    self._lang_pack_dl_retry_code = norm
+                    self._lang_pack_dl_retry_slot = target_slot
+                    self._lang_dl_error_var.set(err_msg)
+                    self._sync_general_lang_dl_visibility()
+                    self._refresh_language_dropdowns_meta()
+                    self._refresh_lang_packs_panel()
+                    return
+
+                # Success: hot-register font, update dropdowns, live-switch language if requested
+                self._lang_pack_dl_error = ""
+                self._lang_dl_error_var.set("")
+                try:
+                    register_private_font(self._asset_root, locale=norm, data_dir=self.data_dir)
+                except Exception:
+                    pass
+                self._sync_general_lang_dl_visibility()
+                self._refresh_language_dropdowns_meta()
+
+                if target_slot == "ui":
+                    self.language = norm
+                    self._hist_group_var.set("")
+                    self._hist_tier_var.set("")
+                    self._persist_overlay_and_status_settings()
+                    self._rebuild_preserving_state()
+                elif target_slot == "game":
+                    self.game_language = norm
+                    self._suppress_settings_events = True
+                    try:
+                        disp = self._game_lang_code_to_display.get(norm)
+                        if disp:
+                            self._game_lang_choice_var.set(disp)
+                    finally:
+                        self._suppress_settings_events = False
+                    self._persist_overlay_and_status_settings()
+                    self._refresh_lang_packs_panel()
+                elif target_slot == "migration":
+                    need_rebuild = False
+                    if self._pending_migration_ui_language == norm:
+                        self.language = norm
+                        self._pending_migration_ui_language = None
+                        need_rebuild = True
+                    if self._pending_migration_game_language == norm:
+                        self.game_language = norm
+                        self._pending_migration_game_language = None
+                    clear_pending_migration_language(norm, data_dir=self.data_dir)
+                    self._persist_overlay_and_status_settings()
+                    if need_rebuild:
+                        self._rebuild_preserving_state()
+                    else:
+                        self._refresh_lang_packs_panel()
+                    self._run_pending_migration_download()
+                else:
+                    self._refresh_lang_packs_panel()
+                    self._status_bar_var.set(
+                        self._t("lang_packs.installed_toast", language=info.native_name)
+                    )
+
+            self._dispatch_to_ui(_finish)
+
+        threading.Thread(target=_worker, name=f"pep-langpack-dl-{norm}", daemon=True).start()
+
+    def cancel_lang_pack_download(self) -> None:
+        ev = self._lang_pack_dl_cancel_event
+        if ev is not None:
+            ev.set()
+
+    def _retry_lang_pack_download(self) -> None:
+        code = self._lang_pack_dl_retry_code
+        slot = self._lang_pack_dl_retry_slot or "ui"
+        if code:
+            self.start_lang_pack_download(code, target_slot=slot)
+
+    def delete_lang_pack_from_ui(self, code: str) -> bool:
+        """Delete an installed language pack with active-language protection and ref-counted cleanup."""
+        if self._lang_pack_dl_in_progress:
+            return False
+        norm = normalize_language(code, default="")
+        if not norm or norm in BUILTIN_LANGUAGES:
+            return False
+        info = get_locale_info(norm)
+        is_active_ui = norm == self.language
+        is_active_game = self.game_language != GAME_LANGUAGE_AUTO and norm == self.game_language
+        confirm_fn = self._lang_pack_confirm_fn
+        if is_active_ui or is_active_game:
+            title = self._t("lang_packs.delete_active_title")
+            body = self._t("lang_packs.delete_active_body", language=info.native_name)
+            ok = (
+                bool(confirm_fn(title, body))
+                if callable(confirm_fn)
+                else bool(
+                    self._show_cozy_confirm(
+                        title,
+                        body,
+                        confirm_text=self._t("lang_packs.delete_switch_btn"),
+                        cancel_text=self._t("lang_packs.cancel_btn"),
+                        danger=True,
+                    )
+                )
+            )
+            if not ok:
+                return False
+            # Switch active UI / Game language safely to built-in 'en' / 'auto' before deleting
+            if is_active_ui:
+                self.language = "en"
+            if is_active_game:
+                self.game_language = GAME_LANGUAGE_AUTO
+            delete_language_pack(
+                norm,
+                data_dir=self.data_dir,
+                active_ui_language=self.language,
+                active_game_language=self.game_language,
+                force_switch=True,
+                manifest=self._lang_pack_manifest,
+            )
+            self._persist_overlay_and_status_settings()
+            if is_active_ui:
+                self._rebuild_preserving_state()
+            else:
+                self._refresh_language_dropdowns_meta()
+                self._refresh_lang_packs_panel()
+            self._status_bar_var.set(self._t("lang_packs.deleted_toast", language=info.native_name))
+            return True
+
+        try:
+            delete_language_pack(
+                norm,
+                data_dir=self.data_dir,
+                active_ui_language=self.language,
+                active_game_language=self.game_language,
+                force_switch=False,
+                manifest=self._lang_pack_manifest,
+            )
+        except LanguagePackActiveError:
+            return False
+        self._refresh_language_dropdowns_meta()
+        self._refresh_lang_packs_panel()
+        self._status_bar_var.set(self._t("lang_packs.deleted_toast", language=info.native_name))
+        return True
+
+    def refresh_lang_pack_manifest_async(self) -> None:
+        """Refresh ``lang-packs-manifest.json`` from GitHub Releases in a background thread."""
+        self._lang_packs_status_var.set(self._t("lang_packs.refreshing"))
+
+        def _worker() -> None:
+            remote = fetch_remote_manifest(version=APP_VERSION, cache_data_dir=self.data_dir)
+
+            def _apply() -> None:
+                if self._closed:
+                    return
+                if remote is not None:
+                    self._lang_pack_manifest = remote
+                    self._lang_packs_status_var.set(self._t("lang_packs.refreshed_ok"))
+                    self._refresh_language_dropdowns_meta()
+                    self._refresh_lang_packs_panel()
+                else:
+                    self._lang_packs_status_var.set(self._t("lang_packs.refresh_offline_fallback"))
+
+            self._dispatch_to_ui(_apply)
+
+        threading.Thread(target=_worker, name="pep-langpack-manifest", daemon=True).start()
+
+    def _run_pending_migration_download(self) -> None:
+        """Non-blocking background restore for an active v1.0.3 language after upgrade."""
+        if self._closed or self._lang_pack_dl_in_progress:
+            return
+        next_code = self._pending_migration_ui_language or self._pending_migration_game_language
+        if not next_code:
+            return
+        if is_language_installed(next_code, data_dir=self.data_dir, manifest=self._lang_pack_manifest):
+            if self._pending_migration_ui_language == next_code:
+                self.language = next_code
+                self._pending_migration_ui_language = None
+            if self._pending_migration_game_language == next_code:
+                self.game_language = next_code
+                self._pending_migration_game_language = None
+            clear_pending_migration_language(next_code, data_dir=self.data_dir)
+            return
+        self.start_lang_pack_download(next_code, target_slot="migration")
+
     def _build_settings_system_panel(self) -> None:
         tk = self._tk
         p = self._palette
@@ -12193,7 +13302,7 @@ class PepHudManagerWindow:
         if w < 180:
             w = 620
         h = 126
-        ed_key = "cjk" if self.edition == "cjk" else "latin"
+        ed_key = self.edition if self.edition in ("unified", "latin", "cjk") else "unified"
         ed_name = self._t(f"app.edition_{ed_key}")
         tagline = self._t("settings.updates_hero_tagline")
         meta_line = self._t("settings.updates_hero_meta", edition=ed_name)
@@ -15417,9 +16526,17 @@ class PepHudManagerWindow:
         info = self._lang_display_to_info.get(self._lang_choice_var.get())
         if info is None or info.code == self.language:
             return
+        if not is_language_installed(info.code, data_dir=self.data_dir, manifest=self._lang_pack_manifest):
+            self._suppress_settings_events = True
+            try:
+                self._lang_choice_var.set(self._lang_code_to_display.get(self.language, self._lang_choice_var.get()))
+            finally:
+                self._suppress_settings_events = False
+            self.start_lang_pack_download(info.code, target_slot="ui")
+            return
         self.language = info.code
         try:
-            register_private_font(self._asset_root, locale=self.language)
+            register_private_font(self._asset_root, locale=self.language, data_dir=self.data_dir)
         except Exception:
             pass
         self._lang_pending_note_var.set("")
@@ -15436,8 +16553,22 @@ class PepHudManagerWindow:
         code = self._game_lang_display_to_code.get(self._game_lang_choice_var.get())
         if not code:
             return
-        self.game_language = normalize_game_language(code, default=DEFAULT_GAME_LANGUAGE)
+        norm_game = normalize_game_language(code, default=DEFAULT_GAME_LANGUAGE)
+        if norm_game != GAME_LANGUAGE_AUTO and not is_language_installed(
+            norm_game, data_dir=self.data_dir, manifest=self._lang_pack_manifest,
+        ):
+            self._suppress_settings_events = True
+            try:
+                self._game_lang_choice_var.set(
+                    self._game_lang_code_to_display.get(self.game_language, self._game_lang_choice_var.get())
+                )
+            finally:
+                self._suppress_settings_events = False
+            self.start_lang_pack_download(norm_game, target_slot="game")
+            return
+        self.game_language = norm_game
         self._persist_overlay_and_status_settings()
+        self._refresh_lang_packs_panel()
 
     def _on_status_extras_changed(self) -> None:
         if self._suppress_settings_events:
@@ -15959,6 +17090,8 @@ class PepHudManagerWindow:
                     ico_path=self._branding_ico,
                     logo_path=self._branding_logo,
                     initial_auto_start_with_game=first_run_auto_start,
+                    lang_pack_manifest=self._lang_pack_manifest,
+                    lang_pack_installer=self._lang_pack_installer,
                 )
                 state = wizard.wait()
             self._onboarding_state = state
@@ -18091,6 +19224,9 @@ class PepHudManagerWindow:
         if self._update_cancel_event is not None:
             self._update_cancel_event.set()
             self._update_cancel_event = None
+        if self._lang_pack_dl_cancel_event is not None:
+            self._lang_pack_dl_cancel_event.set()
+            self._lang_pack_dl_cancel_event = None
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
         if cleanup_staged_update:
@@ -18177,7 +19313,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=f"PEP HUD v{APP_VERSION} — Pure-Native Petit Planet Management Window & System Tray",
     )
     parser.add_argument("--data-dir", type=Path, help="override portable data directory")
-    parser.add_argument("--edition", choices=("latin", "cjk"), default=None, help="release edition badge (latin or cjk)")
+    parser.add_argument("--edition", choices=("unified", "latin", "cjk"), default=None, help="release edition badge (unified, latin, or cjk)")
     parser.add_argument("--minimized", action="store_true", help="start minimized to System Tray")
     parser.add_argument("--no-tray", action="store_true", help="disable Win32 System Tray icon")
     return parser

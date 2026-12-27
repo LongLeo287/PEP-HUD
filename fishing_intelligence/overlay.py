@@ -8722,10 +8722,49 @@ class DesktopOverlay:
         if not hasattr(self, "root"):
             return
         try:
+            from .hud_render import clear_font_caches
+            clear_font_caches()
             private_family, _ = register_private_font(getattr(self, "_asset_root", None), locale=lang)
             self._ui_font_family = resolve_tk_font_family(self.root, private_family, fallback="Segoe UI")
         except Exception:
             pass
+
+    def _hot_reload_ocr_for_language(self, game_language: str, *, data_dir: Path | None = None) -> bool:
+        """Hot-reload the live OCR provider when game_language switches to another script recognizer."""
+        from .lang_packs import LANGUAGE_OCR_RECOGNIZER
+        from .ocr import OnnxOcrProvider, UnavailableOcrProvider, catch_panel_ocr_provider
+
+        norm_game = normalize_game_language(game_language, default=DEFAULT_GAME_LANGUAGE)
+        target_lang = "vi-VN" if norm_game == GAME_LANGUAGE_AUTO else norm_game
+        target_rec = LANGUAGE_OCR_RECOGNIZER.get(norm_game, "latin") if norm_game != GAME_LANGUAGE_AUTO else "latin"
+
+        current_ocr = getattr(getattr(self, "observer", None), "_ocr", None)
+        if current_ocr is None:
+            current_ocr = getattr(getattr(self, "catch_panel", None), "_ocr", None)
+        if isinstance(current_ocr, OnnxOcrProvider) and getattr(current_ocr, "recognizer_language", None) == target_rec:
+            return False
+
+        new_ocr = catch_panel_ocr_provider(target_lang, data_dir=data_dir)
+        if isinstance(new_ocr, UnavailableOcrProvider):
+            # Keep previous working provider intact if the requested pack is not installed yet.
+            if isinstance(current_ocr, OnnxOcrProvider):
+                _LOG.warning("OCR hot-reload skipped for %s (%s): keeping current recognizer", target_lang, new_ocr.diagnostic)
+                return False
+            return False
+
+        for target_obj, attr_name in (
+            (getattr(self, "observer", None), "_ocr"),
+            (getattr(self, "catch_panel", None), "_ocr"),
+            (getattr(self, "hud_metrics", None), "_ocr"),
+            (getattr(self, "ownership_resolver", None), "_ocr"),
+        ):
+            if target_obj is not None and hasattr(target_obj, attr_name):
+                try:
+                    setattr(target_obj, attr_name, new_ocr)
+                except Exception:
+                    pass
+        _LOG.info("OCR engine hot-reloaded live for language=%s recognizer=%s", target_lang, target_rec)
+        return True
 
     def _rerender_visible_surfaces_for_settings(self) -> None:
         """Hot-reload visible Activity Overlay and Status Bar immediately after a settings change."""
@@ -9794,6 +9833,12 @@ class DesktopOverlay:
             self._refresh_ui_font_for_language(settings.language)
         elif prev_lang != settings.language:
             self._refresh_ui_font_for_language(settings.language)
+        prev_game_lang = getattr(prev_settings, "game_language", None)
+        if prev_game_lang != settings.game_language:
+            try:
+                self._hot_reload_ocr_for_language(settings.game_language)
+            except Exception:
+                _LOG.debug("OCR hot-reload skipped", exc_info=True)
         self._sync_recognizer_game_language()
         try:
             self._canvas.configure(background=self._theme_tokens.background,
@@ -9988,6 +10033,12 @@ class DesktopOverlay:
             self._refresh_ui_font_for_language(settings.language)
         elif prev_lang != settings.language:
             self._refresh_ui_font_for_language(settings.language)
+        prev_game_lang = getattr(prev_status, "game_language", None)
+        if prev_game_lang != settings.game_language:
+            try:
+                self._hot_reload_ocr_for_language(settings.game_language)
+            except Exception:
+                _LOG.debug("OCR hot-reload skipped", exc_info=True)
         self._sync_recognizer_game_language()
         try:
             self._status_canvas.configure(background=status_tokens.background,

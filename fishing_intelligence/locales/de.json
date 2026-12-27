@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Einheitliche Portable-Version",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1690,6 +1694,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Sprachpakete",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Sprach-, Schriftart- und OCR-Pakete bei Bedarf herunterladen oder entfernen",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2587,6 +2599,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Sprachpaket-Manager",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Vietnamesisch und Englisch sind integriert. Die anderen 13 offiziellen Sprachen werden bei Bedarf in den portablen Datenordner geladen und bleiben bei Updates erhalten.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Aktualisieren",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Sprachpaketliste wird aktualisiert...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Sprachpaketliste aktualisiert.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Server nicht erreichbar — Offline-Liste wird verwendet.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Belegter Speicher: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Integriert",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Installiert",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Zum Download verfügbar",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Integriert",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Aktiv",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Noch keine zusätzlichen Sprachpakete installiert.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Alle offiziellen Sprachpakete sind installiert.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Teilt Schriftart- & OCR-Paket",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Downloadgröße: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Herunterladen",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Löschen",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Abbrechen",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Erneut versuchen",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "{language} wird heruntergeladen...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "SHA-256 wird geprüft ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "{language} wird installiert...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} installiert",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256-Prüfung fehlgeschlagen. Das Paket wurde aus Sicherheitsgründen verworfen.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Download des Sprachpakets abgebrochen.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Download des Sprachpakets fehlgeschlagen: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Sprache derzeit aktiv",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} ist derzeit für die Oberfläche oder Spiel-OCR aktiv. Zuerst zu Englisch wechseln und dann löschen?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Wechseln & Löschen",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Sprachpaket {language} installiert.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Sprachpaket {language} gelöscht.",
       "origin": "app_ui"
     }
   }

@@ -119,6 +119,7 @@ jobs:
             'tools/test_banner_burst_and_pingpong.py',
             'tools/test_banner_icon_backup.py',
             'tools/test_issue_reporter_oauth.py',
+            'tools/test_lang_packs_v104.py',
             'tools/test_live_audit_p0_fixes.py',
             'tools/test_live_hardkill_crash_replay.py',
             'tools/test_ocr_throughput_decimation.py',

@@ -1566,19 +1566,19 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
         # 3. Localized tray tooltip announces new version when available and restores cleanly when up-to-date
         tip_upd_vi = build_tray_tooltip(
             attached=True, overlay_running=True, locale="vi",
-            update_available=True, latest_version="1.0.4",
+            update_available=True, latest_version="1.0.5",
         )
-        self.assertIn("v1.0.4", tip_upd_vi)
+        self.assertIn("v1.0.5", tip_upd_vi)
         tip_upd_en = build_tray_tooltip(
             attached=True, overlay_running=True, locale="en",
-            update_available=True, latest_version="1.0.4",
+            update_available=True, latest_version="1.0.5",
         )
-        self.assertIn("v1.0.4", tip_upd_en)
+        self.assertIn("v1.0.5", tip_upd_en)
         tip_clean = build_tray_tooltip(
             attached=True, overlay_running=True, locale="vi",
             update_available=False, latest_version=None,
         )
-        self.assertNotIn("v1.0.4", tip_clean)
+        self.assertNotIn("v1.0.5", tip_clean)
 
         # 4. ManagerWindow: up-to-date -> 0 dots/balloons/popups; new version -> 1 balloon, red dots, deferred when hidden, deduped on repeat
         class _FakeTray:

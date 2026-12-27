@@ -446,18 +446,36 @@ def resolve_font_asset(
     *,
     asset_key: str | None = None,
     locale: str | None = None,
+    data_dir: str | Path | None = None,
 ) -> Path | None:
-    """Resolve ONLY a verified open-source font bundled in ``assets/fonts/``.
+    """Resolve ONLY a verified SIL OFL 1.1 font from ``<data_dir>/lang_packs/fonts/`` or ``assets/fonts/``.
 
     Never reads fonts from the user's PC, game installation directory,
     ``PETIT_PLANET_GAME_DIR``, or ``C:\\Windows\\Fonts``. Rejects ``vi-vn.ttf``
     and ``font_vi_vn`` unconditionally.
     """
-    root = resolve_asset_root() if asset_root is None else asset_root
-    if root is None:
+    def _resolve_from_lang_packs(key: str) -> Path | None:
+        try:
+            from .lang_packs import resolve_installed_font_path
+
+            resolved_lp = resolve_installed_font_path(
+                key,
+                data_dir=Path(data_dir) if data_dir is not None else None,
+            )
+            if resolved_lp is not None and resolved_lp.name.casefold() not in _FORBIDDEN_FONT_NAMES:
+                return resolved_lp
+        except Exception:
+            pass
         return None
+
+    root = resolve_asset_root() if asset_root is None else asset_root
     if asset_key is not None:
         if asset_key.casefold() in _FORBIDDEN_FONT_KEYS:
+            return None
+        lp_hit = _resolve_from_lang_packs(asset_key)
+        if lp_hit is not None:
+            return lp_hit
+        if root is None:
             return None
         resolved = resolve_manifest_asset(
             root,
@@ -472,6 +490,11 @@ def resolve_font_asset(
     candidate_keys = _LOCALE_FONT_KEYS.get(norm_locale, ("font_be_vietnam_pro",))
     for key in candidate_keys:
         if key in _FORBIDDEN_FONT_KEYS:
+            continue
+        lp_hit = _resolve_from_lang_packs(key)
+        if lp_hit is not None:
+            return lp_hit
+        if root is None:
             continue
         resolved = resolve_manifest_asset(
             root,

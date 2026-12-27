@@ -52,7 +52,7 @@ try {
     $privacyArgs = @('-X', 'utf8', (Join-Path $root 'tools\privacy_audit.py'), '--root', $root)
     $distDir = Join-Path $root 'dist'
     if (Test-Path -LiteralPath $distDir) {
-        foreach ($zp in @(Get-ChildItem -LiteralPath $distDir -Filter 'PEP-HUD-*-portable.zip' -File)) {
+        foreach ($zp in @(Get-ChildItem -LiteralPath $distDir -Filter 'PEP-HUD-*.zip' -File)) {
             $privacyArgs += @('--zip', $zp.FullName)
         }
     }
@@ -130,7 +130,7 @@ try {
         $pepHudExe = Join-Path $scriptDir 'pep-hud.exe'
         if (-not (Test-Path -LiteralPath $pepHudExe)) { $pepHudExe = Join-Path $scriptDir 'pep-hud' }
         Invoke-Checked $pepHudExe @('--version')
-        $nativeSmoke = "import sys, zoneinfo, fishing_intelligence as fi; from fishing_intelligence.i18n import APP_VERSION; assert fi.__version__ == APP_VERSION == '1.0.3'; assert zoneinfo.ZoneInfo('America/New_York') is not None; assert 'webview' not in sys.modules; print(f'PASS Native PEP HUD v{APP_VERSION}: zero WebView2, tzdata IANA DST ready')"
+        $nativeSmoke = "import sys, zoneinfo, fishing_intelligence as fi; from fishing_intelligence.i18n import APP_VERSION; assert fi.__version__ == APP_VERSION == '1.0.4'; assert zoneinfo.ZoneInfo('America/New_York') is not None; assert 'webview' not in sys.modules; print(f'PASS Native PEP HUD v{APP_VERSION}: zero WebView2, tzdata IANA DST ready')"
         Invoke-Checked $installed @('-I', '-X', 'utf8', '-c', $nativeSmoke)
     } finally {
         Pop-Location

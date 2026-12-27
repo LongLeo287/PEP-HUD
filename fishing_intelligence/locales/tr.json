@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Birleşik Taşınabilir",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1690,6 +1694,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Dil Paketleri",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "İsteğe bağlı dil, yazı tipi ve OCR paketlerini indir veya kaldır",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2587,6 +2599,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Dil Paketi Yöneticisi",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Vietnamca ve İngilizce yerleşiktir. Diğer 13 resmi dil taşınabilir veri klasörüne isteğe bağlı indirilir ve güncellemelerde korunur.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Dil paketi listesi yenileniyor...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Dil paketi listesi güncellendi.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Sunucuya ulaşılamadı — çevrimdışı liste kullanılıyor.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Kullanılan alan: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Yerleşik",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Yüklü",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "İndirilebilir",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Yerleşik",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Etkin",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Henüz ek dil paketi yüklenmedi.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Tüm resmi dil paketleri yüklü.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Yazı tipi ve OCR paketini paylaşır",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "İndirme boyutu: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "İndir",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Sil",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "İptal",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Tekrar Dene",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "{language} indiriliyor...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "SHA-256 doğrulanıyor ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "{language} yükleniyor...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} yüklendi",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 doğrulaması başarısız oldu. İndirilen paket güvenlik için silindi.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Dil paketi indirmesi iptal edildi.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Dil paketi indirilemedi: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Dil Şu Anda Etkin",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} şu anda arayüz veya oyun OCR için etkin. Önce İngilizceye geçip bu paketi silmek ister misiniz?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Değiştir ve Sil",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "{language} dil paketi yüklendi.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "{language} dil paketi silindi.",
       "origin": "app_ui"
     }
   }

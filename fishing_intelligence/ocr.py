@@ -909,7 +909,45 @@ def _verify_artifact_file(directory: Path, artifact: dict) -> Path:
     return path
 
 
-def _verified_models(directory: Path, language: str):
+def _verify_artifact_file_in_dirs(directories: list[Path], artifact: dict) -> Path:
+    """Locate and SHA-256-verify an ONNX artifact across candidate directories."""
+    last_exc: Exception | None = None
+    filename = artifact["filename"]
+    for directory in directories:
+        if not directory or not directory.is_dir():
+            continue
+        candidate = directory / filename
+        if not candidate.is_file():
+            continue
+        try:
+            return _verify_artifact_file(directory, artifact)
+        except OcrUnavailable as exc:
+            last_exc = exc
+            raise
+    if last_exc is not None:
+        raise last_exc
+    raise OcrUnavailable(f"PP-OCRv5 model missing: {filename} (install required language pack)")
+
+
+def _dynamic_ocr_pack_dir(data_dir: Path | None = None) -> Path | None:
+    try:
+        from .lang_packs import lang_packs_dir
+
+        cand = lang_packs_dir(data_dir, create=False) / "ocr"
+        if cand.is_dir():
+            return cand
+    except Exception:
+        pass
+    return None
+
+
+def _verified_models(
+    directory: Path,
+    language: str,
+    *,
+    data_dir: Path | None = None,
+    extra_dirs: tuple[Path, ...] = (),
+):
     try:
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         configured_langs = manifest["languages"]
@@ -933,7 +971,15 @@ def _verified_models(directory: Path, language: str):
             if isinstance(mapped_rec, str) and mapped_rec in recognizers:
                 rec_artifact = recognizers[mapped_rec]
                 recognizer_language = mapped_rec
-        recognizer_path = _verify_artifact_file(directory, rec_artifact)
+        rec_dirs: list[Path] = []
+        dyn_ocr = _dynamic_ocr_pack_dir(data_dir)
+        if dyn_ocr is not None:
+            rec_dirs.append(dyn_ocr)
+        for ex in extra_dirs:
+            if ex is not None:
+                rec_dirs.append(Path(ex))
+        rec_dirs.append(directory)
+        recognizer_path = _verify_artifact_file_in_dirs(rec_dirs, rec_artifact)
         return {"detector": detector_path, "recognizer": recognizer_path}, recognizer_language
     except OcrUnavailable:
         raise
@@ -941,8 +987,8 @@ def _verified_models(directory: Path, language: str):
         raise OcrUnavailable(f"PP-OCRv5 models unavailable: {exc}. Run .\\setup_ocr.ps1") from exc
 
 
-def verified_ocr_summary(directory: Path | None = None) -> dict[str, object]:
-    """Verify the detector and every recognizer present in ``directory``."""
+def verified_ocr_summary(directory: Path | None = None, *, data_dir: Path | None = None) -> dict[str, object]:
+    """Verify the detector and every recognizer present in ``directory`` and ``<data_dir>/lang_packs/ocr/``."""
     model_dir = Path(directory) if directory is not None else _resolve_model_dir()
     manifest_path = model_dir / "manifest.json"
     if not manifest_path.is_file():
@@ -950,20 +996,27 @@ def verified_ocr_summary(directory: Path | None = None) -> dict[str, object]:
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         det = _verify_artifact_file(model_dir, manifest["artifacts"]["detector"])
+        dyn_ocr = _dynamic_ocr_pack_dir(data_dir)
+        search_dirs = [d for d in (model_dir, dyn_ocr) if d is not None and d.is_dir()]
         verified_recs: list[str] = []
+        seen_keys: set[str] = set()
         recognizers = manifest.get("recognizers")
         if isinstance(recognizers, dict) and recognizers:
             for rec_key, artifact in recognizers.items():
-                rec_path = model_dir / artifact["filename"]
-                if rec_path.is_file():
-                    _verify_artifact_file(model_dir, artifact)
-                    verified_recs.append(f"{rec_key}:{rec_path.name}")
+                for sdir in search_dirs:
+                    rec_path = sdir / artifact["filename"]
+                    if rec_path.is_file():
+                        _verify_artifact_file(sdir, artifact)
+                        if rec_key not in seen_keys:
+                            seen_keys.add(rec_key)
+                            verified_recs.append(f"{rec_key}:{rec_path.name}")
+                        break
         else:
             rec = _verify_artifact_file(model_dir, manifest["artifacts"]["recognizer"])
             verified_recs.append(f"{manifest.get('recognizer_language', 'latin')}:{rec.name}")
         return {
             "ok": bool(verified_recs),
-            "edition": manifest.get("edition", "latin"),
+            "edition": manifest.get("edition", "unified"),
             "detector": det.name,
             "recognizers": verified_recs,
             "languages": list(manifest.get("languages", ())),
@@ -973,11 +1026,21 @@ def verified_ocr_summary(directory: Path | None = None) -> dict[str, object]:
 
 
 class OnnxOcrProvider(_RoiOcrProvider):
-    """PaddleOCR detection and Latin recognition from verified local artifacts."""
+    """PaddleOCR detection and multi-script recognition from verified local & language-pack artifacts."""
 
-    def __init__(self, language: str = DEFAULT_LANGUAGE, *, model_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        language: str = DEFAULT_LANGUAGE,
+        *,
+        model_dir: Path | None = None,
+        data_dir: Path | None = None,
+    ) -> None:
         model_dir = model_dir or _resolve_model_dir()
-        paths, recognizer_language = _verified_models(model_dir, language)
+        paths, recognizer_language = _verified_models(model_dir, language, data_dir=data_dir)
+        self.language = language
+        self.recognizer_language = recognizer_language
+        self._model_dir = model_dir
+        self._data_dir = data_dir
         try:
             import onnxruntime  # noqa: F401 - required by RapidOCR's lazy loader
             from rapidocr import ModelType, OCRVersion, RapidOCR
@@ -1650,15 +1713,20 @@ class OnnxOcrProvider(_RoiOcrProvider):
         return OcrResult({"uid": top_text}, top_score, {"uid": top_score}, diagnostic=self.diagnostic)
 
 
-def catch_panel_ocr_provider(language: str = DEFAULT_LANGUAGE):
-    """Use the verified offline PP-OCRv5 model for catch identity and confidence."""
+def catch_panel_ocr_provider(
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    model_dir: Path | None = None,
+    data_dir: Path | None = None,
+):
+    """Use the verified offline PP-OCRv5 model (bundled or installed language pack) for catch identity."""
     try:
-        return OnnxOcrProvider(language)
+        return OnnxOcrProvider(language, model_dir=model_dir, data_dir=data_dir)
     except OcrUnavailable as exc:
         return UnavailableOcrProvider(f"OCR unavailable | {exc}")
 
 
-def optional_ocr_provider(language: str = DEFAULT_LANGUAGE):
+def optional_ocr_provider(language: str = DEFAULT_LANGUAGE, *, data_dir: Path | None = None):
     """Prefer Windows OCR if it supports the requested locale, then use ONNX."""
     if sys.platform == "win32":
         # ORT 1.26 can fail to load if WinRT has already activated OcrEngine.
@@ -1671,7 +1739,7 @@ def optional_ocr_provider(language: str = DEFAULT_LANGUAGE):
         return WindowsNativeOcrProvider(language)
     except OcrUnavailable as native_error:
         try:
-            provider = OnnxOcrProvider(language)
+            provider = OnnxOcrProvider(language, data_dir=data_dir)
         except OcrUnavailable as model_error:
             return UnavailableOcrProvider(f"OCR unavailable | {native_error} | {model_error}")
         provider.diagnostic += f" | {native_error}"

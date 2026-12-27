@@ -194,18 +194,21 @@ class UpdateCheckResult:
     error: str | None = None
 
 
-def match_edition_asset(assets: Sequence[Mapping[str, Any]], edition: str) -> ReleaseAsset | None:
-    """Find the portable ZIP asset matching ``edition`` (``latin`` or ``cjk``).
+def match_edition_asset(assets: Sequence[Mapping[str, Any]], edition: str = DEFAULT_EDITION) -> ReleaseAsset | None:
+    """Find the portable ZIP asset matching ``edition`` (``unified``, ``latin``, or ``cjk``).
 
-    Matches the edition-specific archive (``*-win64-latin-portable.zip`` or
-    ``*-win64-cjk-portable.zip``) first. When a future unified release (v1.0.4+)
-    ships a single ``*-win64-portable.zip`` without per-edition archives, falls
-    back cleanly to ``*-win64-portable.zip`` while strictly excluding add-on
-    language packs (``pep-hud-lang-*.zip``) and ``SHA256SUMS.txt``.
+    - ``unified`` (v1.0.4+): matches ``*-win64-portable.zip`` directly.
+    - Legacy ``latin`` / ``cjk``: matches edition-specific archive first, then
+      falls back cleanly to ``*-win64-portable.zip``.
+    Strictly excludes add-on language packs (``pep-hud-lang*``),
+    ``lang-packs-manifest.json``, and ``SHA256SUMS.txt``.
     """
-    norm_edition = normalize_edition(edition)
-    edition_suffix = EDITION_ASSET_SUFFIXES[norm_edition]
-    for suffix in (edition_suffix, UNIFIED_ASSET_SUFFIX):
+    norm_edition = normalize_edition(edition, default=DEFAULT_EDITION)
+    if norm_edition == "unified":
+        suffixes: tuple[str, ...] = (UNIFIED_ASSET_SUFFIX,)
+    else:
+        suffixes = (EDITION_ASSET_SUFFIXES[norm_edition], UNIFIED_ASSET_SUFFIX)
+    for suffix in suffixes:
         for item in assets:
             if not isinstance(item, Mapping):
                 continue
@@ -215,7 +218,14 @@ def match_edition_asset(assets: Sequence[Mapping[str, Any]], edition: str) -> Re
             if (
                 not lower_name
                 or lower_name == CHECKSUM_ASSET_NAME.casefold()
+                or lower_name == "lang-packs-manifest.json"
                 or lower_name.startswith("pep-hud-lang-")
+                or lower_name.startswith("pep-hud-langpack-")
+            ):
+                continue
+            if suffix == UNIFIED_ASSET_SUFFIX and (
+                lower_name.endswith("-win64-latin-portable.zip")
+                or lower_name.endswith("-win64-cjk-portable.zip")
             ):
                 continue
             if lower_name.endswith(suffix) and url.startswith("https://"):
@@ -579,12 +589,25 @@ def _is_preserved_relative(rel_path: Path) -> bool:
 def apply_staged_update_files(staging_root: Path, app_root: Path) -> list[str]:
     """Copy staged application files into ``app_root`` while strictly preserving user data.
 
+    Before replacing application files, migrates any active v1.0.3 language pack
+    assets found in ``app_root`` into ``<app_root>/data/lang_packs/`` so existing
+    users upgrade seamlessly without losing OCR models or script fonts.
+
     ``./data/`` and ``pep-hud-bootstrap.json`` are NEVER overwritten, modified,
     or deleted even if a staged archive contains entries with those names.
     """
     src_root = Path(staging_root).resolve()
     dst_root = Path(app_root).resolve()
     dst_root.mkdir(parents=True, exist_ok=True)
+    # Pre-migrate active v1.0.3 language assets into preserved data/lang_packs/ before overwrite.
+    data_candidate = dst_root / PORTABLE_DATA_DIR_NAME
+    if data_candidate.is_dir():
+        try:
+            from .lang_packs import migrate_from_v103
+
+            migrate_from_v103(data_candidate, old_app_root=dst_root, app_root=src_root)
+        except Exception:
+            pass
     updated: list[str] = []
     for item in sorted(src_root.rglob("*")):
         rel = item.relative_to(src_root)
@@ -936,6 +959,20 @@ def stage_portable_update(
             progress_callback=progress_callback,
             cancel_event=cancel_event,
         )
+        # Preserve/migrate any active language assets from the current installation into data/lang_packs/
+        # before the detached helper swaps _internal/.
+        data_candidate = Path(app_root).resolve() / PORTABLE_DATA_DIR_NAME
+        if data_candidate.is_dir():
+            try:
+                from .lang_packs import migrate_from_v103
+
+                migrate_from_v103(
+                    data_candidate,
+                    old_app_root=Path(app_root).resolve(),
+                    app_root=content_root,
+                )
+            except Exception:
+                pass
         pid = os.getpid() if current_pid is None else int(current_pid)
         resolved_log = (
             Path(log_file).resolve()

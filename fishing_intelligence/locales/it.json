@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Portatile Unificato",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1690,6 +1694,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Pacchetti lingua",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Scarica o rimuovi pacchetti lingua, font e OCR su richiesta",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2587,6 +2599,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Gestione pacchetti lingua",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Vietnamita e inglese sono integrati. Le altre 13 lingue ufficiali si scaricano su richiesta nella cartella dati portatile e restano dopo gli aggiornamenti.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Aggiorna",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Aggiornamento elenco pacchetti...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Elenco pacchetti lingua aggiornato.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Server non raggiungibile — utilizzo dell'elenco offline.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Spazio usato: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Integrati",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Installati",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Disponibili per il download",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Integrato",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Attivo",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Nessun pacchetto lingua aggiuntivo installato.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Tutti i pacchetti lingua ufficiali sono installati.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Condivide font e modello OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Dimensione download: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Scarica",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Elimina",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Annulla",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Riprova",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Download di {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Verifica SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Installazione di {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} installato",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Verifica SHA-256 non riuscita. Il pacchetto scaricato è stato scartato per sicurezza.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Download del pacchetto lingua annullato.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Impossibile scaricare il pacchetto lingua: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Lingua attualmente attiva",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} è attualmente in uso per l'interfaccia o l'OCR. Passare all'inglese prima di eliminare questo pacchetto?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Cambia ed elimina",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Pacchetto lingua {language} installato.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Pacchetto lingua {language} eliminato.",
       "origin": "app_ui"
     }
   }

@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "統合ポータブル版",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1690,6 +1694,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "言語パック",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "言語・フォント・OCR パックのダウンロードと管理",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2587,6 +2599,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "言語パック管理",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "ベトナム語と英語は標準搭載されています。残りの13言語は必要に応じてポータブルデータフォルダへダウンロードでき、更新後も保持されます。",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "言語パック一覧を更新中...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "言語パック一覧を更新しました。",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "サーバーに接続できません。オフライン一覧を表示します。",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "使用容量: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "標準搭載",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "インストール済み",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "ダウンロード可能",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "標準搭載",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "使用中",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "追加の言語パックはインストールされていません。",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "すべての公式言語パックがインストール済みです。",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "フォントとOCRモデルを共有",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "ダウンロードサイズ: 約 {size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "ダウンロード",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "削除",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "再試行",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "{language} をダウンロード中...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "SHA-256 を検証中 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "{language} をインストール中...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} をインストールしました",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 検証に失敗しました。安全のためダウンロードを破棄しました。",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "言語パックのダウンロードをキャンセルしました。",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "言語パックのダウンロードに失敗しました: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "使用中の言語です",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} は現在UIまたはゲームOCRで使用中です。英語に切り替えてから削除しますか？",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "切り替えて削除",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "{language} 言語パックをインストールしました。",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "{language} 言語パックを削除しました。",
       "origin": "app_ui"
     }
   }

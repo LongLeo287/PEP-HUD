@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Portable Unifié",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1690,6 +1694,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Packs de langue",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Téléchargez ou supprimez les packs de langue, polices et OCR à la demande",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2587,6 +2599,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Gestionnaire de packs de langue",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Le vietnamien et l'anglais sont intégrés. Les 13 autres langues officielles se téléchargent à la demande dans votre dossier de données portable et restent après les mises à jour.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Actualiser",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Actualisation de la liste des packs...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Liste des packs de langue mise à jour.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Serveur inaccessible — utilisation de la liste hors ligne.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Espace utilisé : {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Intégrés",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Installés",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Disponibles au téléchargement",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Intégré",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Actif",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Aucun pack de langue supplémentaire installé.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Tous les packs de langue officiels sont installés.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Partage la police et le modèle OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Taille du téléchargement : ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Télécharger",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Supprimer",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Annuler",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Réessayer",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Téléchargement de {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Vérification SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Installation de {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} installé",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Échec de la vérification SHA-256. Le pack téléchargé a été supprimé par sécurité.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Téléchargement du pack de langue annulé.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Échec du téléchargement du pack de langue : {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Langue actuellement active",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} est actuellement utilisé pour l'interface ou l'OCR. Passer en anglais avant de supprimer ce pack ?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Basculer et supprimer",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Pack de langue {language} installé.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Pack de langue {language} supprimé.",
       "origin": "app_ui"
     }
   }

@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Единая портативная версия",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1690,6 +1694,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Языковые пакеты",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Загрузка и удаление пакетов языков, шрифтов и OCR по требованию",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2587,6 +2599,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Менеджер языковых пакетов",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Вьетнамский и английский уже встроены. Остальные 13 официальных языков загружаются по требованию в портативную папку данных и сохраняются при обновлениях.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Обновление списка языковых пакетов...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Список языковых пакетов обновлён.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Нет связи с сервером — используется автономный список.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Занято места: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Встроенные",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Установленные",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Доступные для загрузки",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Встроен",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Активен",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Дополнительные языковые пакеты ещё не установлены.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Установлены все официальные языковые пакеты.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Общий шрифт и модель OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Размер загрузки: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Скачать",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Удалить",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Повторить",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Загрузка {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Проверка SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Установка {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "Установлено: {language}",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Ошибка проверки SHA-256. Загруженный пакет удалён для безопасности.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Загрузка языкового пакета отменена.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Не удалось загрузить языковой пакет: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Язык сейчас используется",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "Язык {language} сейчас используется в интерфейсе или OCR игры. Переключиться на английский и удалить пакет?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Переключить и удалить",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Языковой пакет {language} установлен.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Языковой пакет {language} удалён.",
       "origin": "app_ui"
     }
   }

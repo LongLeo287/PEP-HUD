@@ -20,9 +20,11 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
 from typing import Any, Callable, Final, Mapping
 
 from .app_paths import ONBOARDING_STATE_NAME
@@ -36,6 +38,16 @@ from .i18n import (
     normalize_edition,
     normalize_language,
     t,
+)
+from .lang_packs import (
+    LanguagePackCancelledError,
+    LanguagePackChecksumError,
+    LanguagePackError,
+    format_pack_size,
+    get_language_pack_status,
+    install_language_pack,
+    is_language_installed,
+    load_manifest,
 )
 
 ONBOARDING_SCHEMA_VERSION: Final[int] = 1
@@ -317,6 +329,8 @@ class OnboardingWizardDialog:
         logo_path: Path | None = None,
         on_shortcut_error: Callable[[str, str], None] | None = None,
         initial_auto_start_with_game: bool = True,
+        lang_pack_manifest: Mapping[str, Any] | None = None,
+        lang_pack_installer: Callable[..., Any] | None = None,
     ) -> None:
         import tkinter as tk
         from tkinter import font as tkfont, messagebox
@@ -351,6 +365,18 @@ class OnboardingWizardDialog:
             if edition_filter is not None
             else get_active_edition()
         )
+        self._lang_pack_manifest: dict[str, Any] = (
+            dict(lang_pack_manifest)
+            if lang_pack_manifest is not None
+            else load_manifest(app_root=self._app_root, data_dir=self._data_dir)
+        )
+        self._lang_pack_installer = lang_pack_installer or install_language_pack
+        self._dl_in_progress = False
+        self._dl_cancel_event: threading.Event | None = None
+        self._dl_target_code: str | None = None
+        self._dl_retry_code: str | None = None
+        self._dl_ui_queue: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
+        self._dl_queue_job: str | None = None
         self.result: OnboardingState | None = None
         self._finalized = False
         self._status_packed = False
@@ -377,6 +403,8 @@ class OnboardingWizardDialog:
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
         self._lang_display_to_code: dict[str, str] = {}
+        self._lang_option_dimmed: dict[str, bool] = {}
+        self._lang_option_hints: dict[str, str] = {}
         selectable = list(list_selectable_locales(edition=self._edition_filter))
         if self._edition_filter is None and not any(item.code == self._language for item in selectable):
             selectable.insert(0, get_locale_info(self._language))
@@ -385,6 +413,7 @@ class OnboardingWizardDialog:
             self._lang_display_to_info[disp] = info
             self._lang_code_to_display[info.code] = disp
             self._lang_display_to_code[disp] = info.code
+        self._refresh_lang_dropdown_state(update_widget=False)
 
         self._lang_var = tk.StringVar(
             value=self._lang_code_to_display.get(self._language, next(iter(self._lang_display_to_info))),
@@ -392,6 +421,9 @@ class OnboardingWizardDialog:
         self._shortcut_var = tk.BooleanVar(value=True)
         self._auto_start_game_var = tk.BooleanVar(value=bool(initial_auto_start_with_game))
         self._status_var = tk.StringVar(value="")
+        self._dl_status_var = tk.StringVar(value="")
+        self._dl_meta_var = tk.StringVar(value="")
+        self._dl_error_var = tk.StringVar(value="")
 
         self._build()
         self._center(parent)
@@ -534,15 +566,91 @@ class OnboardingWizardDialog:
             textvariable=self._lang_var,
             values=tuple(self._lang_display_to_info.keys()),
             option_icon_codes=self._lang_display_to_code,
+            option_dimmed=self._lang_option_dimmed,
+            option_right_hints=self._lang_option_hints,
             palette=p,
             parent_bg=p.card_bg,
             width=404,
             height=34,
             on_select=self._on_language_selected,
+            on_dimmed_click=self._on_uninstalled_language_clicked,
         )
-        self.language_combo.pack(fill="x", pady=(0, 12))
+        self.language_combo.pack(fill="x", pady=(0, 8))
 
-        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(0, 11))
+        # Collapsible inline Language Pack download progress box (hidden when idle)
+        self._dl_box = tk.Frame(card.body, bg=p.card_alt, bd=0, highlightthickness=1, highlightbackground=p.card_border)
+        self._dl_inner = tk.Frame(self._dl_box, bg=p.card_alt, padx=10, pady=8)
+        self._dl_inner.pack(fill="x")
+        dl_top = tk.Frame(self._dl_inner, bg=p.card_alt)
+        dl_top.pack(fill="x", pady=(0, 5))
+        self._dl_status_lbl = tk.Label(
+            dl_top,
+            textvariable=self._dl_status_var,
+            bg=p.card_alt,
+            fg=p.fg,
+            font=self._semibold_font(8),
+            anchor="w",
+        )
+        self._dl_status_lbl.pack(side="left", fill="x", expand=True)
+        self._dl_cancel_btn = self._ui["CozyCapsuleButton"](
+            dl_top,
+            text=self._t("lang_packs.cancel_btn"),
+            command=self._cancel_lang_download,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_alt,
+            height=24,
+            min_width=64,
+            padx=10,
+            font_size=8,
+        )
+        self._dl_cancel_btn.pack(side="right", padx=(8, 0))
+        self._dl_progress_bar = self._ui["CozyProgressBar"](
+            self._dl_inner,
+            palette=p,
+            parent_bg=p.card_alt,
+            height=10,
+        )
+        self._dl_progress_bar.pack(fill="x", pady=(0, 4))
+        self._dl_meta_lbl = tk.Label(
+            self._dl_inner,
+            textvariable=self._dl_meta_var,
+            bg=p.card_alt,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+        )
+        self._dl_meta_lbl.pack(anchor="w")
+
+        # Collapsible inline error + Retry row (hidden when no error)
+        self._dl_err_box = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        self._dl_err_lbl = tk.Label(
+            self._dl_err_box,
+            textvariable=self._dl_error_var,
+            bg=p.card_bg,
+            fg=p.danger_fg if hasattr(p, "danger_fg") else p.muted,
+            font=(p.font_family, 8),
+            wraplength=310,
+            justify="left",
+            anchor="w",
+        )
+        self._dl_err_lbl.pack(side="left", fill="x", expand=True)
+        self._dl_retry_btn = self._ui["CozyCapsuleButton"](
+            self._dl_err_box,
+            text=self._t("lang_packs.retry_btn"),
+            command=self._retry_lang_download,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=26,
+            min_width=70,
+            padx=10,
+            font_size=8,
+        )
+        self._dl_retry_btn.pack(side="right", padx=(8, 0))
+
+        self._lang_divider = tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0)
+        self._lang_divider.pack(fill="x", pady=(4, 11))
 
         # Step 2: Optional non-admin shortcut
         sc_row = tk.Frame(card.body, bg=p.card_bg)
@@ -676,12 +784,240 @@ class OnboardingWizardDialog:
             except Exception:
                 pass
 
+    def _refresh_lang_dropdown_state(self, *, update_widget: bool = True) -> None:
+        dimmed: dict[str, bool] = {}
+        hints: dict[str, str] = {}
+        for disp, info in self._lang_display_to_info.items():
+            st = get_language_pack_status(
+                info.code,
+                data_dir=self._data_dir,
+                manifest=self._lang_pack_manifest,
+            )
+            if not st.installed:
+                dimmed[disp] = True
+                hints[disp] = f"~{format_pack_size(st.download_bytes)}"
+            else:
+                dimmed[disp] = False
+        self._lang_option_dimmed = dimmed
+        self._lang_option_hints = hints
+        if update_widget and hasattr(self, "language_combo"):
+            try:
+                self.language_combo.configure(
+                    option_dimmed=self._lang_option_dimmed,
+                    option_right_hints=self._lang_option_hints,
+                )
+            except Exception:
+                pass
+
     def _on_language_selected(self) -> None:
         info = self._lang_display_to_info.get(self._lang_var.get())
         if info is None:
             return
+        if not is_language_installed(info.code, data_dir=self._data_dir, manifest=self._lang_pack_manifest):
+            # Restore current language display and trigger download instead
+            self._lang_var.set(self._lang_code_to_display.get(self._language, self._lang_var.get()))
+            self._start_lang_download(info.code)
+            return
+        self._hide_dl_error()
         self._language = info.code
         self._retranslate()
+
+    def _on_uninstalled_language_clicked(self, display_val: str) -> None:
+        info = self._lang_display_to_info.get(display_val)
+        if info is None:
+            return
+        self._start_lang_download(info.code)
+
+    def _show_dl_box(self) -> None:
+        try:
+            self._dl_err_box.pack_forget()
+        except Exception:
+            pass
+        try:
+            if not self._dl_box.winfo_manager():
+                self._dl_box.pack(fill="x", pady=(0, 8), before=self._lang_divider)
+                self._resize_for_content()
+        except Exception:
+            pass
+
+    def _hide_dl_box(self) -> None:
+        try:
+            if self._dl_box.winfo_manager():
+                self._dl_box.pack_forget()
+                self._resize_for_content()
+        except Exception:
+            pass
+
+    def _show_dl_error(self, message: str, retry_code: str | None = None) -> None:
+        self._dl_retry_code = retry_code
+        self._dl_error_var.set(message)
+        try:
+            if not self._dl_err_box.winfo_manager():
+                self._dl_err_box.pack(fill="x", pady=(0, 6), before=self._lang_divider)
+                self._resize_for_content()
+        except Exception:
+            pass
+
+    def _hide_dl_error(self) -> None:
+        self._dl_retry_code = None
+        self._dl_error_var.set("")
+        try:
+            if self._dl_err_box.winfo_manager():
+                self._dl_err_box.pack_forget()
+                self._resize_for_content()
+        except Exception:
+            pass
+
+    def _resize_for_content(self) -> None:
+        try:
+            self.dialog.update_idletasks()
+            req_h = max(320, int(self.dialog.winfo_reqheight()))
+            cur_w = max(480, int(self.dialog.winfo_width() or self.dialog.winfo_reqwidth()))
+            cur_x = int(self.dialog.winfo_x())
+            cur_y = int(self.dialog.winfo_y())
+            self.dialog.geometry(f"{cur_w}x{req_h}{cur_x:+d}{cur_y:+d}")
+        except Exception:
+            pass
+
+    def _start_lang_download(self, code: str) -> None:
+        if self._dl_in_progress:
+            return
+        info = get_locale_info(code)
+        self._dl_in_progress = True
+        self._dl_target_code = code
+        self._dl_cancel_event = threading.Event()
+        self._hide_dl_error()
+        self._dl_status_var.set(self._t("lang_packs.phase_downloading", language=info.native_name))
+        self._dl_meta_var.set("0%")
+        self._dl_progress_bar.set_progress(0.0, indeterminate=False)
+        self._show_dl_box()
+        try:
+            self.language_combo.set_disabled(True)
+            self.finish_btn.configure(state="disabled")
+        except Exception:
+            pass
+
+        cancel_ev = self._dl_cancel_event
+        self._start_dl_queue_pump()
+
+        def _on_progress(phase: str, downloaded: int, total: int, pct: float) -> None:
+            def _apply() -> None:
+                try:
+                    if not self.dialog.winfo_exists():
+                        return
+                except Exception:
+                    return
+                phase_key = {
+                    "downloading": "lang_packs.phase_downloading",
+                    "verifying": "lang_packs.phase_verifying",
+                    "installing": "lang_packs.phase_installing",
+                    "done": "lang_packs.phase_done",
+                }.get(phase, "lang_packs.phase_downloading")
+                self._dl_status_var.set(self._t(phase_key, language=info.native_name))
+                indet = phase in ("verifying", "installing")
+                self._dl_progress_bar.set_progress(max(0.0, min(1.0, pct / 100.0)), indeterminate=indet)
+                if total > 0:
+                    self._dl_meta_var.set(
+                        f"{int(round(pct))}% · {format_pack_size(downloaded)} / {format_pack_size(total)}"
+                    )
+                else:
+                    self._dl_meta_var.set(f"{int(round(pct))}%")
+
+            self._dl_ui_queue.put(_apply)
+
+        def _worker() -> None:
+            err_msg: str | None = None
+            cancelled = False
+            try:
+                self._lang_pack_installer(
+                    code,
+                    data_dir=self._data_dir,
+                    manifest=self._lang_pack_manifest,
+                    progress_callback=_on_progress,
+                    cancel_event=cancel_ev,
+                )
+            except LanguagePackCancelledError:
+                cancelled = True
+            except LanguagePackChecksumError:
+                err_msg = self._t("lang_packs.error_checksum")
+            except LanguagePackError as exc:
+                err_msg = self._t("lang_packs.error_download", error=redact_log_text(str(exc)))
+            except Exception as exc:
+                err_msg = self._t("lang_packs.error_download", error=redact_log_text(str(exc)) or type(exc).__name__)
+
+            def _finish() -> None:
+                self._dl_in_progress = False
+                self._dl_cancel_event = None
+                try:
+                    if not self.dialog.winfo_exists():
+                        return
+                except Exception:
+                    return
+                self._hide_dl_box()
+                try:
+                    self.language_combo.set_disabled(False)
+                    self.finish_btn.configure(state="normal")
+                except Exception:
+                    pass
+                self._refresh_lang_dropdown_state(update_widget=True)
+                if cancelled:
+                    self._lang_var.set(self._lang_code_to_display.get(self._language, self._lang_var.get()))
+                    self._show_dl_error(self._t("lang_packs.error_cancelled"), retry_code=code)
+                    return
+                if err_msg is not None:
+                    self._lang_var.set(self._lang_code_to_display.get(self._language, self._lang_var.get()))
+                    self._show_dl_error(err_msg, retry_code=code)
+                    return
+                # Switch live to the newly installed language and hot-register its font
+                self._language = code
+                self._lang_var.set(self._lang_code_to_display.get(code, self._lang_var.get()))
+                try:
+                    from .hud_render import register_private_font
+                    register_private_font(locale=code, data_dir=self._data_dir)
+                except Exception:
+                    pass
+                self._retranslate()
+
+            self._dl_ui_queue.put(_finish)
+
+        threading.Thread(target=_worker, name=f"pep-onboarding-langpack-{code}", daemon=True).start()
+
+    def _start_dl_queue_pump(self) -> None:
+        if self._dl_queue_job is not None:
+            return
+        self._drain_dl_queue()
+
+    def _drain_dl_queue(self) -> None:
+        self._dl_queue_job = None
+        try:
+            if not self.dialog.winfo_exists():
+                return
+        except Exception:
+            return
+        while True:
+            try:
+                fn = self._dl_ui_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                fn()
+            except Exception:
+                pass
+        if self._dl_in_progress or not self._dl_ui_queue.empty():
+            try:
+                self._dl_queue_job = self.dialog.after(30, self._drain_dl_queue)
+            except Exception:
+                self._dl_queue_job = None
+
+    def _cancel_lang_download(self) -> None:
+        ev = self._dl_cancel_event
+        if ev is not None:
+            ev.set()
+
+    def _retry_lang_download(self) -> None:
+        code = self._dl_retry_code
+        if code:
+            self._start_lang_download(code)
 
     def _retranslate(self) -> None:
         self.dialog.title("PEP HUD")
@@ -694,6 +1030,11 @@ class OnboardingWizardDialog:
         self._auto_start_lbl.configure(text=self._t("onboarding.auto_start_game_label"))
         self._auto_start_hint_lbl.configure(text=self._t("onboarding.auto_start_game_hint"))
         self._note_lbl.configure(text=self._t("onboarding.portable_note"))
+        try:
+            self._dl_cancel_btn.configure(text=self._t("lang_packs.cancel_btn"))
+            self._dl_retry_btn.configure(text=self._t("lang_packs.retry_btn"))
+        except Exception:
+            pass
         for tog in (self.shortcut_toggle, self.auto_start_game_toggle):
             try:
                 tog._on_text = self._t("settings.toggle_on")
@@ -774,6 +1115,14 @@ class OnboardingWizardDialog:
         self._destroy()
 
     def _destroy(self) -> None:
+        if self._dl_cancel_event is not None:
+            self._dl_cancel_event.set()
+        if self._dl_queue_job is not None:
+            try:
+                self.dialog.after_cancel(self._dl_queue_job)
+            except Exception:
+                pass
+            self._dl_queue_job = None
         try:
             from .manager_window import _destroy_win32_hicons
 

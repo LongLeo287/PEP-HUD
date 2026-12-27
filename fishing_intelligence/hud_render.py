@@ -554,18 +554,25 @@ def is_purple_hex(value: str | None) -> bool:
     return 255.0 <= hue <= 320.0
 
 
+def clear_font_caches() -> None:
+    """Clear PIL & private font lookup caches (used after on-demand language pack install/delete)."""
+    _PIL_FONT_PATH_CACHE.clear()
+    _PIL_FONT_CACHE.clear()
+
+
 def register_private_font(
     asset_root: str | Path | None = None,
     *,
     locale: str | None = None,
+    data_dir: str | Path | None = None,
 ) -> tuple[str | None, Path | None]:
-    """Privately register a verified bundled SIL OFL font for this process on Windows.
+    """Privately register a verified bundled or language-pack SIL OFL font for this process on Windows.
 
     Uses ``AddFontResourceExW(..., FR_PRIVATE, 0)`` so no system-wide font
     install or admin privilege is required, and falls back cleanly on headless
     or non-Windows environments.
     """
-    font_path = resolve_font_asset(asset_root, locale=locale)
+    font_path = resolve_font_asset(asset_root, locale=locale, data_dir=data_dir)
     if font_path is None:
         return None, None
     resolved = font_path.resolve()

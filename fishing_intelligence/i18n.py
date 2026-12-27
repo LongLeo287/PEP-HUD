@@ -25,12 +25,12 @@ from typing import Any, Mapping, Sequence
 import unicodedata
 
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 DEFAULT_LANGUAGE = "vi"
 GAME_LANGUAGE_AUTO = "auto"
 DEFAULT_GAME_LANGUAGE = GAME_LANGUAGE_AUTO
-DEFAULT_EDITION = "latin"
-SUPPORTED_EDITIONS: tuple[str, ...] = ("latin", "cjk")
+DEFAULT_EDITION = "unified"
+SUPPORTED_EDITIONS: tuple[str, ...] = ("unified", "latin", "cjk")
 LOCALES_DIR = Path(__file__).resolve().with_name("locales")
 
 STATUS_VERIFIED = "verified"
@@ -324,10 +324,13 @@ def get_active_edition() -> str:
 def available_package_languages(flavor: str | None = None) -> tuple[str, ...]:
     """Return strictly the language codes supported by the given or active package flavor.
 
-    - ``latin``: ONLY the 9 Latin locales (``vi, en, es, id, fr, de, pt, tr, it``).
-    - ``cjk``: ONLY the 6 CJK/Non-Latin locales (``zh-CN, zh-TW, ja, ko, ru, th``).
+    - ``unified``: ALL 15 official Petit Planet locales (``vi``/``en`` built-in + 13 on-demand packs).
+    - ``latin``: legacy 9 Latin locales (``vi, en, es, id, fr, de, pt, tr, it``).
+    - ``cjk``: legacy 6 CJK/Non-Latin locales (``zh-CN, zh-TW, ja, ko, ru, th``).
     """
     resolved = normalize_edition(flavor if flavor is not None else get_active_edition(), default=DEFAULT_EDITION)
+    if resolved == "unified":
+        return SUPPORTED_LANGUAGES
     return CJK_LANGUAGES if resolved == "cjk" else LATIN_LANGUAGES
 
 
@@ -339,15 +342,16 @@ def list_selectable_locales(
 ) -> tuple[LocaleInfo, ...]:
     """Return languages selectable in the Settings UI for the active build mode.
 
-    - Frozen portable builds or explicit edition filter: 9 Latin languages for
-      ``latin``, 6 Non-Latin languages for ``cjk``.
-    - Source/dev runs without an explicit edition filter: all 15 official languages.
+    - Unified portable build (v1.0.4+) or source/dev run: all 15 official languages.
+    - Explicit legacy edition filter (``latin`` / ``cjk``): 9 Latin or 6 Non-Latin languages.
     """
     is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else bool(frozen)
     if edition is not None:
-        return list_locales(edition=normalize_edition(edition), locales_dir=locales_dir)
+        norm = normalize_edition(edition)
+        return list_locales(edition=None if norm == "unified" else norm, locales_dir=locales_dir)
     if is_frozen:
-        return list_locales(edition=get_active_edition(), locales_dir=locales_dir)
+        active = get_active_edition()
+        return list_locales(edition=None if active == "unified" else active, locales_dir=locales_dir)
     return list_locales(edition=None, locales_dir=locales_dir)
 
 
@@ -403,6 +407,8 @@ def allowed_game_languages(
     if edition is None:
         return SUPPORTED_LANGUAGES
     ed = normalize_edition(edition)
+    if ed == "unified":
+        return SUPPORTED_LANGUAGES
     if ed == "latin":
         return LATIN_LANGUAGES
     return (*CJK_LANGUAGES, "en")
@@ -550,9 +556,29 @@ def _flatten_origins(payload: Mapping[str, Any], prefix: str = "") -> dict[str, 
     return origins
 
 
+def _resolve_dynamic_lang_packs_locales_dir() -> Path | None:
+    """Return ``<data_dir>/lang_packs/locales`` when present, without raising."""
+    try:
+        from .app_paths import resolve_data_dir
+
+        candidate = resolve_data_dir(create=False) / "lang_packs" / "locales"
+        if candidate.is_dir():
+            return candidate
+    except Exception:
+        pass
+    return None
+
+
 def _locale_file_path(code: str, locales_dir: Path | None = None) -> Path:
-    base = Path(locales_dir) if locales_dir is not None else LOCALES_DIR
-    return base / f"{code}.json"
+    if locales_dir is not None:
+        return Path(locales_dir) / f"{code}.json"
+    if code not in ("vi", "en"):
+        dynamic_dir = _resolve_dynamic_lang_packs_locales_dir()
+        if dynamic_dir is not None:
+            dynamic_file = dynamic_dir / f"{code}.json"
+            if dynamic_file.is_file():
+                return dynamic_file
+    return LOCALES_DIR / f"{code}.json"
 
 
 def _read_locale_json(code: str, locales_dir: Path | None = None) -> dict[str, Any] | None:
@@ -599,8 +625,10 @@ def list_locales(
     edition: str | None = None,
     locales_dir: Path | None = None,
 ) -> tuple[LocaleInfo, ...]:
-    """List registered official languages (all 15 by default, or filtered by edition)."""
+    """List registered official languages (all 15 by default or for ``unified``, or filtered by legacy edition)."""
     target_edition = normalize_edition(edition) if edition is not None else None
+    if target_edition == "unified":
+        target_edition = None
     items = [get_locale_info(item.code, locales_dir=locales_dir) for item in _BUILTIN_LOCALES]
     if target_edition is not None:
         items = [item for item in items if item.edition == target_edition]
@@ -630,23 +658,34 @@ def is_verified_locale(code: object, *, locales_dir: Path | None = None) -> bool
     return get_locale_info(code, locales_dir=locales_dir).is_verified
 
 
-@lru_cache(maxsize=32)
-def _load_locale_strings_cached(code: str, locales_dir_str: str) -> dict[str, str]:
+@lru_cache(maxsize=64)
+def _load_locale_strings_cached(code: str, locales_dir_str: str, dynamic_dir_str: str = "") -> dict[str, str]:
+    if dynamic_dir_str and code not in ("vi", "en"):
+        raw = _read_locale_json(code, locales_dir=Path(dynamic_dir_str))
+        if raw is not None:
+            return _flatten_strings(raw)
     raw = _read_locale_json(code, locales_dir=Path(locales_dir_str))
     if raw is None:
         return {}
     return _flatten_strings(raw)
 
 
+def _dynamic_dir_cache_key(locales_dir: Path | None) -> str:
+    if locales_dir is not None:
+        return ""
+    dyn = _resolve_dynamic_lang_packs_locales_dir()
+    return str(dyn.resolve()) if dyn is not None else ""
+
+
 def load_locale_strings(code: object, *, locales_dir: Path | None = None) -> dict[str, str]:
     """Load flattened UTF-8 UI strings for a registered locale pack on disk."""
     normalized = normalize_language(code)
     base = str((Path(locales_dir) if locales_dir is not None else LOCALES_DIR).resolve())
-    return dict(_load_locale_strings_cached(normalized, base))
+    return dict(_load_locale_strings_cached(normalized, base, _dynamic_dir_cache_key(locales_dir)))
 
 
 def clear_locale_cache() -> None:
-    """Clear the cached locale string tables (useful after community pack drop-in)."""
+    """Clear the cached locale string tables (useful after community or on-demand pack install)."""
     _load_locale_strings_cached.cache_clear()
 
 
@@ -660,18 +699,19 @@ def t(
     """Translate a dotted UI key with automatic English (``en``) fallback.
 
     Fallback order (never blank, never fabricated):
-    1. Requested locale pack on disk (non-empty value).
+    1. Requested locale pack on disk (installed ``<data_dir>/lang_packs/locales/`` or bundled).
     2. English (``en``) reference pack.
     3. Vietnamese (``vi``) reference pack.
     4. Raw ``key`` (never raises KeyError).
     """
     normalized = normalize_language(locale)
     base = str((Path(locales_dir) if locales_dir is not None else LOCALES_DIR).resolve())
-    text = _load_locale_strings_cached(normalized, base).get(key)
+    dyn_key = _dynamic_dir_cache_key(locales_dir)
+    text = _load_locale_strings_cached(normalized, base, dyn_key).get(key)
     if not text and normalized != "en":
-        text = _load_locale_strings_cached("en", base).get(key)
+        text = _load_locale_strings_cached("en", base, "").get(key)
     if not text and normalized != "vi":
-        text = _load_locale_strings_cached("vi", base).get(key)
+        text = _load_locale_strings_cached("vi", base, "").get(key)
     if not text:
         return key
     if kwargs:
@@ -742,6 +782,7 @@ def localize_condition_term(
         return ""
     lang = normalize_language(locale)
     base = str((Path(locales_dir) if locales_dir is not None else LOCALES_DIR).resolve())
+    dyn_key = _dynamic_dir_cache_key(locales_dir)
 
     def _translate_single(token: str) -> str:
         folded = " ".join(token.casefold().split())
@@ -751,7 +792,7 @@ def localize_condition_term(
             if folded in _VERIFIED_CONDITION_EN:
                 return token.strip()
             if cond_key is not None:
-                vi_val = _load_locale_strings_cached("vi", base).get(cond_key)
+                vi_val = _load_locale_strings_cached("vi", base, "").get(cond_key)
                 if vi_val:
                     return vi_val
             return token.strip()
@@ -760,12 +801,12 @@ def localize_condition_term(
             if direct_en is not None:
                 return direct_en
             if cond_key is not None:
-                en_val = _load_locale_strings_cached("en", base).get(cond_key)
+                en_val = _load_locale_strings_cached("en", base, "").get(cond_key)
                 if en_val:
                     return en_val
             return token.strip()
         if cond_key is not None:
-            resolved = _load_locale_strings_cached(lang, base).get(cond_key)
+            resolved = _load_locale_strings_cached(lang, base, dyn_key).get(cond_key)
             if resolved:
                 return resolved
         # Automatic English (en) fallback when the selected locale lacks a term.
@@ -773,7 +814,7 @@ def localize_condition_term(
         if direct_en is not None:
             return direct_en
         if cond_key is not None:
-            en_val = _load_locale_strings_cached("en", base).get(cond_key)
+            en_val = _load_locale_strings_cached("en", base, "").get(cond_key)
             if en_val:
                 return en_val
         return token.strip()

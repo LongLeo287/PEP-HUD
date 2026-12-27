@@ -48,6 +48,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Bản Portable",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1640,6 +1644,14 @@
     "about_hero_subtitle": {
       "value": "Tác giả: LongLeo · Trợ lý siêu nhẹ, miễn phí & mã nguồn mở cho Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Gói ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Tải thêm hoặc gỡ gói ngôn ngữ, phông chữ và bộ nhận diện chữ",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2537,6 +2549,136 @@
     },
     "btn_later": {
       "value": "Để sau",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Quản lý gói ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Tiếng Việt và Tiếng Anh được tích hợp sẵn. 13 ngôn ngữ còn lại tải theo nhu cầu vào thư mục dữ liệu riêng và giữ nguyên khi cập nhật.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Đang cập nhật danh sách gói ngôn ngữ...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Đã cập nhật danh sách gói ngôn ngữ mới nhất.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Không thể kết nối máy chủ — đang dùng danh sách ngoại tuyến.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Dung lượng đã dùng: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Tích hợp sẵn",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Đã cài đặt",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Có thể tải xuống",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Tích hợp sẵn",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Đang dùng",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Chưa cài thêm gói ngôn ngữ nào.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Tất cả gói ngôn ngữ chính thức đều đã được cài đặt.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Dùng chung phông chữ & bộ nhận diện",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Dung lượng tải: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Tải xuống",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Xóa",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Thử lại",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Đang tải gói {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Đang kiểm tra toàn vẹn SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Đang cài đặt {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "Đã cài đặt {language}",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Kiểm tra SHA-256 thất bại. Gói tải về đã bị hủy để đảm bảo an toàn.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Đã hủy tải gói ngôn ngữ.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Không thể tải gói ngôn ngữ: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Ngôn ngữ đang được sử dụng",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} đang được chọn cho giao diện hoặc ngôn ngữ game. Chuyển sang Tiếng Anh trước rồi xóa gói này?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Chuyển & Xóa",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Đã cài đặt gói ngôn ngữ {language}.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Đã xóa gói ngôn ngữ {language}.",
       "origin": "app_ui"
     }
   }

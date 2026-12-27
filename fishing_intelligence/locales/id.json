@@ -49,6 +49,10 @@
     "edition_cjk_langs": {
       "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
       "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Portabel Terpadu",
+      "origin": "app_ui"
     }
   },
   "status": {
@@ -1691,6 +1695,14 @@
     "about_hero_subtitle": {
       "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
       "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Paket Bahasa",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Unduh atau hapus paket bahasa, font, dan OCR sesuai kebutuhan",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2588,6 +2600,136 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Pengelola Paket Bahasa",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Bahasa Vietnam dan Inggris sudah terpasang. 13 bahasa resmi lainnya diunduh sesuai kebutuhan ke folder data portabel dan tetap tersimpan saat pembaruan.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Memperbarui daftar paket bahasa...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Daftar paket bahasa diperbarui.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Tidak dapat menghubungi server — menggunakan daftar luring.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Penyimpanan terpakai: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Bawaan",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Terpasang",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Tersedia untuk Diunduh",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Bawaan",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Aktif",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Belum ada paket bahasa tambahan yang terpasang.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Semua paket bahasa resmi sudah terpasang.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Berbagi paket font & OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Ukuran unduhan: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Unduh",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Hapus",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Batal",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Coba Lagi",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Mengunduh {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Memverifikasi SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Memasang {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} terpasang",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Verifikasi SHA-256 gagal. Paket yang diunduh dibuang demi keamanan.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Unduhan paket bahasa dibatalkan.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Gagal mengunduh paket bahasa: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Bahasa Sedang Digunakan",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} sedang aktif untuk antarmuka atau OCR game. Beralih ke Bahasa Inggris dulu lalu hapus paket ini?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Ganti & Hapus",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Paket bahasa {language} terpasang.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Paket bahasa {language} dihapus.",
       "origin": "app_ui"
     }
   }

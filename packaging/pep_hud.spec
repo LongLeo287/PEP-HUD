@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 # PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""PyInstaller spec for PEP HUD Portable Editions (Latin & CJK)."""
+"""PyInstaller spec for PEP HUD v1.0.4 Unified Portable Edition."""
 
 from __future__ import annotations
 
@@ -10,12 +10,13 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-EDITION = os.environ.get("PEP_HUD_EDITION", "latin").strip().lower()
-VERSION = os.environ.get("PEP_HUD_VERSION", "1.0.3").strip()
+EDITION = os.environ.get("PEP_HUD_EDITION", "unified").strip().lower()
+VERSION = os.environ.get("PEP_HUD_VERSION", "1.0.4").strip()
 STAGE_DIR = Path(os.environ["PEP_HUD_STAGE_DIR"]).resolve()
 
 datas: list[tuple[str, str]] = [
     (str(STAGE_DIR / "edition.json"), "."),
+    (str(STAGE_DIR / "lang-packs-manifest.json"), "."),
     (str(STAGE_DIR / "catalog_data"), "fishing_intelligence/catalog_data"),
     (str(STAGE_DIR / "locales"), "fishing_intelligence/locales"),
     (str(STAGE_DIR / "models" / "ocr"), "models/ocr"),
@@ -50,6 +51,7 @@ hiddenimports: list[str] = [
     "fishing_intelligence.ui_theme",
     "fishing_intelligence.updater",
     "fishing_intelligence.i18n",
+    "fishing_intelligence.lang_packs",
     "PIL._tkinter_finder",
     "tkinter",
     "tkinter.ttk",
@@ -138,6 +140,8 @@ exe = EXE(
     version=str(ROOT / "packaging" / "version_info.txt"),
 )
 
+bundle_name = f"PEP-HUD-v{VERSION}-win64" if EDITION == "unified" else f"PEP-HUD-v{VERSION}-win64-{EDITION}"
+
 coll = COLLECT(
     exe,
     a.binaries,
@@ -145,5 +149,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name=f"PEP-HUD-v{VERSION}-win64-{EDITION}",
+    name=bundle_name,
 )
