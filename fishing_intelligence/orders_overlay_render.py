@@ -913,12 +913,16 @@ def render_orders_overlay_image(
     confirm_action: str | None = None,
     asset_root: str | Path | None = None,
     locale: str = DEFAULT_LANGUAGE,
+    compact: bool = False,
 ) -> OrdersOverlayRenderResult:
     """Render the dedicated Orders Overlay as a 2x-supersampled transparent RGBA image.
 
-    - Minimal default view (``alt_hover=False``): compact header + 1–3 parallel
-      category progress lines (real PNG fauna icons + slim bar + ``count/target``
+    - Minimal default view (``alt_hover=False, compact=False``): compact header + 1–3
+      parallel category progress lines (real PNG fauna icons + slim bar + ``count/target``
       + ``✓`` when complete), ZERO buttons.
+    - Compact single-row pill (``alt_hover=False, compact=True``): ultra-slim single-row
+      capsule showing status dot + category icon(s) + slim milestone bar + ``count/target``,
+      hiding the customer header row until ``Alt+Hover`` expands full controls.
     - Alt+Hover view (``alt_hover=True``): reveals compact secondary info line
       (status, active elapsed time, remaining queued count) + hover-highlighted
       state-specific action buttons with 3-second inline confirm styling.
@@ -938,6 +942,7 @@ def render_orders_overlay_image(
     )
 
     is_idle = state.mode == "idle"
+    use_compact_pill = bool(compact and not alt_hover and not is_idle and state.categories)
     pad_x = max(10, round(13.0 * sc))
     pad_y = max(7, round(9.0 * sc))
     header_h = max(20, round(22.0 * sc))
@@ -953,6 +958,20 @@ def render_orders_overlay_image(
 
     # Fallback pure-geometry calculation when Pillow is absent
     if not pil_available():
+        if use_compact_pill:
+            n_cats = max(1, len(state.categories))
+            logical_w = round((72 + n_cats * 126) * sc)
+            logical_h = max(30, round(34.0 * sc))
+            return OrdersOverlayRenderResult(
+                image=None,
+                width=int(logical_w),
+                height=int(logical_h),
+                header_rect=(0, 0, int(logical_w), int(logical_h)),
+                button_rects={},
+                buttons=(),
+                footer_text="",
+                footer_rect=None,
+            )
         logical_w = round((220 if is_idle else 264) * sc)
         btn_rects: dict[str, tuple[int, int, int, int]] = {}
         footer_rect: tuple[int, int, int, int] | None = None
@@ -1021,6 +1040,164 @@ def render_orders_overlay_image(
 
     probe = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     pdraw = ImageDraw.Draw(probe)
+
+    # Compact single-row pill mode (status dot + inline category icon(s) + count/target + slim milestone bar)
+    if use_compact_pill:
+        c_pad_x = max(9, round(11.0 * sc))
+        c_pad_y = max(5, round(6.5 * sc))
+        c_icon_d = max(15, round(18.0 * sc))
+        c_bar_w = max(42, round((56.0 if len(state.categories) == 1 else 44.0) * sc))
+        c_bar_h = max(5, round(6.0 * sc))
+        c_inner_gap = max(4, round(5.5 * sc))
+        c_sep_gap = max(8, round(10.0 * sc))
+        dot_r_l = max(3.5, round(3.8 * sc))
+        dot_block_w = round(dot_r_l * 2 + 7.0 * sc)
+        chk_w_l = round(12.0 * sc)
+
+        cat_specs: list[tuple[dict[str, Any], str, int, bool, int]] = []
+        content_w = dot_block_w
+        for idx, item in enumerate(state.categories):
+            ptxt = str(item.get("progress_text") or f"{item.get('count', 0)}/{item.get('target', 1)}")
+            _, _, tw_s, _ = _measure_text(pdraw, ptxt, font_row)
+            tw_l = math.ceil(tw_s / s)
+            done_flag = bool(item.get("completed", False)) or float(item.get("progress_ratio", 0.0)) >= 1.0
+            seg_w = c_icon_d + c_inner_gap + c_bar_w + c_inner_gap + tw_l + (chk_w_l if done_flag else 0)
+            cat_specs.append((item, ptxt, tw_l, done_flag, seg_w))
+            if idx > 0:
+                content_w += c_sep_gap
+            content_w += seg_w
+
+        logical_w = max(round(132 * sc), c_pad_x * 2 + content_w)
+        logical_h = max(30, round(c_pad_y * 2 + max(c_icon_d, round(20.0 * sc))))
+
+        W, H = logical_w * s, logical_h * s
+        radius = H // 2
+        body_alpha = 232 if is_dark else 242
+        if state.mode == "completed":
+            top_col = parse_hex_color("#3d3320" if is_dark else "#fbf1d8", body_alpha)
+            bot_col = parse_hex_color("#2e2618" if is_dark else "#f3e3bd", body_alpha)
+            rim_col = parse_hex_color("#e5b94c" if is_dark else "#c88a2b", 225)
+        elif state.mode == "paused":
+            top_col = parse_hex_color(tok.surface_top, body_alpha)
+            bot_col = parse_hex_color(tok.surface, body_alpha)
+            rim_col = parse_hex_color("#d99a3a" if is_dark else "#c07d1f", 205)
+        else:
+            top_col = parse_hex_color(tok.surface_top, body_alpha)
+            bot_col = parse_hex_color(tok.surface, body_alpha)
+            rim_col = parse_hex_color(border_hex, 188 if is_dark else 208)
+
+        canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        shell = _rounded_vertical_gradient(W, H, radius, top_col, bot_col)
+        canvas.alpha_composite(shell, (0, 0))
+        draw = ImageDraw.Draw(canvas)
+        border_w = max(1, round((1.2 if state.mode == "completed" else 1.0) * sc * s))
+        sheen_col = (255, 240, 200, 38) if is_dark else (255, 255, 255, 170)
+        if W > 2 * border_w + 6 and H > 2 * border_w + 6:
+            draw.rounded_rectangle(
+                (border_w, border_w, W - 1 - border_w, H - 1 - border_w),
+                radius=max(2, radius - border_w),
+                outline=sheen_col,
+                width=max(1, round(0.7 * sc * s)),
+            )
+        draw.rounded_rectangle((0, 0, W - 1, H - 1), radius=radius, outline=rim_col, width=border_w)
+
+        fg_rgba = parse_hex_color(fg_hex, 255)
+        green_rgba = parse_hex_color("#4ade80" if is_dark else "#1f8f4c", 255)
+        amber_rgba = parse_hex_color("#f5b942" if is_dark else "#c67d14", 255)
+        track_col = (24, 19, 15, 200) if is_dark else (218, 203, 180, 230)
+        tick_col = (34, 27, 22, 220) if is_dark else (250, 245, 236, 225)
+        tile_bg = parse_hex_color(tok.icon_tile_bg, 240)
+        tile_rim = parse_hex_color(tok.icon_tile_border, 190)
+        div_col = parse_hex_color(border_hex, 115 if is_dark else 145)
+
+        cy = H / 2.0
+        dot_r = dot_r_l * s
+        dot_cx = c_pad_x * s + dot_r
+        if state.mode == "completed":
+            badge_r = max(5.5, round(5.8 * sc * s))
+            badge_cx = c_pad_x * s + badge_r
+            draw.ellipse((badge_cx - badge_r, cy - badge_r, badge_cx + badge_r, cy + badge_r), fill=green_rgba)
+            _draw_btn_glyph(draw, "check", badge_cx, cy, badge_r * 1.4, (24, 34, 24, 255))
+        else:
+            dot_col = green_rgba if state.mode == "active" else amber_rgba
+            draw.ellipse((dot_cx - dot_r, cy - dot_r, dot_cx + dot_r, cy + dot_r), fill=dot_col)
+
+        cur_x = (c_pad_x + dot_block_w) * s
+        bar_h_s = c_bar_h * s
+        bar_r_s = max(2, bar_h_s // 2)
+        icon_d_s = c_icon_d * s
+        for idx, (item, ptxt, tw_l, done_flag, _seg_w) in enumerate(cat_specs):
+            if idx > 0:
+                sep_x = cur_x + (c_sep_gap * s) // 2
+                draw.line((sep_x, round(c_pad_y * s), sep_x, H - round(c_pad_y * s)), fill=div_col, width=max(1, round(0.8 * sc * s)))
+                cur_x += c_sep_gap * s
+
+            ic_r = icon_d_s / 2.0
+            ic_cx = cur_x + ic_r
+            draw.ellipse(
+                (ic_cx - ic_r, cy - ic_r, ic_cx + ic_r, cy + ic_r),
+                fill=tile_bg,
+                outline=tile_rim,
+                width=max(1, round(0.8 * sc * s)),
+            )
+            icon_key = ORDERS_CATEGORY_ICON_KEYS.get(str(item.get("category") or ""), "fish")
+            icon_path = resolve_status_category_icon(icon_key, asset_root)
+            sprite = (
+                _load_cached_pil_icon(icon_path, max(10, round(icon_d_s * 0.78)), normalize_bbox=True)
+                if icon_path is not None
+                else None
+            )
+            if sprite is not None:
+                canvas.alpha_composite(sprite, (round(ic_cx - sprite.width / 2), round(cy - sprite.height / 2)))
+            cur_x += icon_d_s + c_inner_gap * s
+
+            bar_x1 = round(cur_x)
+            bar_x2 = bar_x1 + c_bar_w * s
+            bar_y1 = round(cy - bar_h_s / 2.0)
+            bar_y2 = bar_y1 + bar_h_s
+            bar_span = max(1, bar_x2 - bar_x1)
+            draw.rounded_rectangle((bar_x1, bar_y1, bar_x2, bar_y2), radius=bar_r_s, fill=track_col)
+            ratio = max(0.0, min(1.0, float(item.get("progress_ratio", 0.0))))
+            cnt_val = item.get("count", 0)
+            tgt_val = item.get("target", 1)
+            if ratio > 0.0:
+                fill_w = max(bar_h_s, round(bar_span * ratio))
+                stage_hex = order_progress_stage_color(cnt_val, tgt_val, is_dark, completed=done_flag)
+                fx2 = min(bar_x2, bar_x1 + fill_w)
+                draw.rounded_rectangle((bar_x1, bar_y1, fx2, bar_y2), radius=bar_r_s, fill=parse_hex_color(stage_hex, 255))
+            major_ticks, _minor = order_progress_milestones(tgt_val, include_minor=False)
+            tick_w = max(2, round(1.2 * sc * s))
+            half_tw = tick_w // 2
+            for frac in major_ticks:
+                tx_m = bar_x1 + round(bar_span * frac)
+                if bar_x1 + bar_r_s < tx_m < bar_x2 - bar_r_s:
+                    draw.rectangle((tx_m - half_tw, bar_y1, tx_m - half_tw + tick_w - 1, bar_y2), fill=tick_col)
+            cur_x = bar_x2 + c_inner_gap * s
+
+            px0, py0, ptw, pth = _measure_text(draw, ptxt, font_row)
+            draw.text(
+                (round(cur_x) - px0, round(cy - pth / 2.0) - py0),
+                ptxt,
+                font=font_row,
+                fill=green_rgba if done_flag else fg_rgba,
+            )
+            cur_x += tw_l * s
+            if done_flag:
+                chk_cx = cur_x + (chk_w_l * s) / 2.0
+                _draw_btn_glyph(draw, "check", chk_cx, cy, round(10.0 * sc * s), green_rgba)
+                cur_x += chk_w_l * s
+
+        final_img = canvas.resize((logical_w, logical_h), Image.Resampling.LANCZOS)
+        return OrdersOverlayRenderResult(
+            image=final_img,
+            width=int(logical_w),
+            height=int(logical_h),
+            header_rect=(0, 0, int(logical_w), int(logical_h)),
+            button_rects={},
+            buttons=(),
+            footer_text="",
+            footer_rect=None,
+        )
 
     # Measure button row width if Alt+Hovering
     btn_icon_sz = max(9, round(10.5 * sc))

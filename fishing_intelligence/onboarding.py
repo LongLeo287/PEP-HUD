@@ -30,8 +30,10 @@ from .error_log import redact_log_text
 from .i18n import (
     DEFAULT_LANGUAGE,
     LocaleInfo,
+    get_active_edition,
     get_locale_info,
     list_selectable_locales,
+    normalize_edition,
     normalize_language,
     t,
 )
@@ -338,7 +340,11 @@ class OnboardingWizardDialog:
         self._window_icon_photo: Any = None
         self._on_shortcut_error = on_shortcut_error
         self._language = normalize_language(initial_language, default=DEFAULT_LANGUAGE)
-        self._edition_filter = edition_filter
+        self._edition_filter = (
+            normalize_edition(edition_filter)
+            if edition_filter is not None
+            else get_active_edition()
+        )
         self.result: OnboardingState | None = None
         self._finalized = False
         self._status_packed = False

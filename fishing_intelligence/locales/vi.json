@@ -1416,6 +1416,118 @@
     "subtitle_hud_overlay": {
       "value": "Độ mờ, riêng tư và Hàng 3.",
       "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Giao diện & HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Ngôn ngữ, giao diện, tự động ẩn HUD, Thanh trạng thái, Noti và Đơn hàng",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "Chung",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Thanh trạng thái",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Noti & Đơn hàng",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Hiển thị & Quyền riêng tư",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Tự động ẩn HUD khi rảnh (Chung)",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "Khi bật, sẽ tự ẩn đồng bộ Hàng 2, Hàng 3, Noti, Đơn hàng và dock phụ khi không có hoạt động.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Đang dùng theo Tự động ẩn HUD chung",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Tốc độ hiệu ứng ẩn/hiện",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Tắt (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Nhanh (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Mượt (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Chậm (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "p",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Kiểu hiển thị",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Đầy đủ (có icon)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Thu gọn (không icon)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Đầy đủ",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Thu gọn",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "Hàng 1 — Thông số phiên",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Luôn hiển thị",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "Hàng 2 — Sinh vật đã bắt",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "Hàng 3 — Phần nhặt",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Tự ẩn khi rảnh",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Thông báo hoạt động (Noti)",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Hiển thị thẻ vật phẩm vừa bắt/nhặt ở góc màn hình và tự động ẩn sau thời gian chờ.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Overlay Đơn hàng",
+      "origin": "app_ui"
     }
   },
   "tray": {

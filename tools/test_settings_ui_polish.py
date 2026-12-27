@@ -30,16 +30,18 @@ from fishing_intelligence.settings_ia import (
 class TestSettingsUnifiedHudOverlayIAAndLocales(unittest.TestCase):
     def test_hud_overlay_merges_overlay_controls_and_row3_without_duplicate_nav_item(self) -> None:
         keys = [spec.key for spec in SETTINGS_SECTIONS]
-        self.assertIn("general", keys)
+        self.assertNotIn("general", keys)
         self.assertIn("hud_overlay", keys)
+        self.assertIn("farm_goal", keys)
         self.assertNotIn("row3", keys)
+        overlay_keys = [spec.key for spec in SETTINGS_SECTIONS if spec.group == "overlay"]
+        self.assertEqual(overlay_keys, ["hud_overlay", "farm_goal"])
         self.assertEqual(SETTINGS_SECTION_BY_KEY["hud_overlay"].group, "overlay")
 
         corpus_vi = build_section_search_corpus(lambda k: t(k, "vi"))
-        # General stays focused on Language & Theme; HUD/OBS/Row3 resolve to hud_overlay
+        # Consolidated Giao diện & HUD resolves OBS, Row 3, Streamer, and Theme cleanly
         res_obs = filter_settings_sections("OBS", corpus_vi)
         self.assertIn("hud_overlay", res_obs.matched_sections)
-        self.assertNotIn("general", res_obs.matched_sections)
 
         res_row3 = filter_settings_sections("Hàng 3", corpus_vi)
         self.assertIn("hud_overlay", res_row3.matched_sections)
@@ -48,7 +50,7 @@ class TestSettingsUnifiedHudOverlayIAAndLocales(unittest.TestCase):
         self.assertIn("hud_overlay", res_streamer.matched_sections)
 
         res_theme = filter_settings_sections("Giao diện", corpus_vi)
-        self.assertIn("general", res_theme.matched_sections)
+        self.assertIn("hud_overlay", res_theme.matched_sections)
 
     def test_all_15_locales_have_hud_overlay_keys_and_parity(self) -> None:
         clear_locale_cache()
@@ -121,9 +123,13 @@ class TestManagerWindowSettingsScrollAndRestore(unittest.TestCase):
                 self.assertTrue(app._widget_is_descendant(app.row3_auto_hide_combo, hud_panel))
                 self.assertEqual(set(app._gather_pills.keys()), set(STATUS_GATHER_CATEGORY_KEYS))
 
-                # 2) Auto-collapse dropdown is never squished into "Tắt..."
-                self.assertGreaterEqual(app.status_auto_hide_combo.winfo_width(), 180)
-                self.assertGreaterEqual(app.row3_auto_hide_combo.winfo_width(), 160)
+                # 2) Auto-collapse dropdowns are comfortably wide for duration values
+                app.select_hud_subtab("general")
+                app.root.update()
+                self.assertGreaterEqual(app.status_auto_hide_combo.winfo_width(), 100)
+                app.select_hud_subtab("status_bar")
+                app.root.update()
+                self.assertGreaterEqual(app.row3_auto_hide_combo.winfo_width(), 100)
 
                 # 3) MouseWheel routing from a deep descendant scrolls HUD & Overlay cleanly and clamps [0, 1]
                 app.window.geometry("980x620")

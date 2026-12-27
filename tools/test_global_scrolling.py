@@ -104,8 +104,8 @@ class TestGlobalScrollingAllTabs(unittest.TestCase):
                 )
                 self.assertEqual(sc.yview()[0], 0.0)
 
-                # 2) Short tab (Settings -> general) NEVER jumps away from 0.0
-                app.select_settings_section("general")
+                # 2) Short tab (Settings -> noti_orders) NEVER jumps away from 0.0
+                app.select_settings_section("noti_orders")
                 app.root.update()
                 gx = sc.winfo_rootx() + 80
                 gy = sc.winfo_rooty() + 60
@@ -115,7 +115,7 @@ class TestGlobalScrollingAllTabs(unittest.TestCase):
                 self.assertEqual(sc.yview()[0], 0.0)
 
                 # 3) Open CozyDropdown popup captures wheel and NEVER scrolls page underneath
-                # 3a) Scrollable dropdown (language_combo: 15 items > 9 visible) scrolls popup itself
+                # 3a) Scrollable dropdown (language_combo: 9 Latin items > 6 visible) scrolls popup itself
                 app.select_settings_section("general")
                 app.root.update()
                 app.language_combo._toggle_popup()
@@ -138,13 +138,13 @@ class TestGlobalScrollingAllTabs(unittest.TestCase):
                 app.language_combo._close_popup()
                 app.root.update()
 
-                # 3b) Open dropdown on overflowing tab (hud_overlay) blocks scrolling page underneath
-                app.select_settings_section("hud_overlay")
+                # 3b) Open dropdown on overflowing tab (status_bar) blocks scrolling page underneath
+                app.select_settings_section("row3")
                 app.root.update()
                 self.assertGreater(app._settings_right_host.winfo_reqheight(), sc.winfo_height())
-                app.status_auto_hide_combo._toggle_popup()
+                app.row3_auto_hide_combo._toggle_popup()
                 app.root.update()
-                pop2 = app.status_auto_hide_combo._popup
+                pop2 = app.row3_auto_hide_combo._popup
                 self.assertIsNotNone(pop2)
                 app._on_global_mousewheel(
                     SimpleNamespace(
@@ -156,7 +156,7 @@ class TestGlobalScrollingAllTabs(unittest.TestCase):
                     ),
                 )
                 self.assertEqual(sc.yview()[0], 0.0)
-                app.status_auto_hide_combo._close_popup()
+                app.row3_auto_hide_combo._close_popup()
                 app.root.update()
 
                 # 3c) Scrollregion updates dynamically after tab switch and resize

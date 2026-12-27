@@ -282,12 +282,15 @@ def get_active_edition() -> str:
     """Return the active build/runtime edition (``'latin'`` or ``'cjk'``).
 
     Precedence:
-    1. Explicit ``PEP_HUD_EDITION`` environment variable.
+    1. Explicit ``PEP_HUD_PACKAGE_FLAVOR`` or ``PEP_HUD_EDITION`` environment variable.
     2. Bundled ``edition.json`` (written by portable builds next to the exe /
        ``_MEIPASS`` / package root).
     3. Default ``'latin'``.
     """
-    env_val = os.environ.get("PEP_HUD_EDITION", "").strip()
+    env_val = (
+        os.environ.get("PEP_HUD_PACKAGE_FLAVOR", "").strip()
+        or os.environ.get("PEP_HUD_EDITION", "").strip()
+    )
     if env_val:
         return normalize_edition(env_val, default=DEFAULT_EDITION)
     candidates: list[Path] = []
@@ -308,6 +311,16 @@ def get_active_edition() -> str:
             except (OSError, ValueError, json.JSONDecodeError):
                 continue
     return DEFAULT_EDITION
+
+
+def available_package_languages(flavor: str | None = None) -> tuple[str, ...]:
+    """Return strictly the language codes supported by the given or active package flavor.
+
+    - ``latin``: ONLY the 9 Latin locales (``vi, en, es, id, fr, de, pt, tr, it``).
+    - ``cjk``: ONLY the 6 CJK/Non-Latin locales (``zh-CN, zh-TW, ja, ko, ru, th``).
+    """
+    resolved = normalize_edition(flavor if flavor is not None else get_active_edition(), default=DEFAULT_EDITION)
+    return CJK_LANGUAGES if resolved == "cjk" else LATIN_LANGUAGES
 
 
 def list_selectable_locales(
@@ -761,9 +774,11 @@ def resolve_localized_entity_name(
     automatic English ``en`` fallback -> ``canonical_name``), never returning
     blank or fabricating translations.
     """
-    if not canonical_id:
-        return fallback
     lang = normalize_language(locale)
+    if canonical_id == "currency:xu":
+        return t("status_bar.coins", lang)
+    if not canonical_id:
+        return resolve_localized_entity_name_by_name(database, fallback, lang, fallback=fallback)
     if database is not None:
         resolver = getattr(database, "localized_entity_name", None)
         if callable(resolver):
@@ -772,6 +787,56 @@ def resolve_localized_entity_name(
                 return resolved.strip()
             if lang != "en":
                 en_resolved = resolver(canonical_id, "en")
+                if isinstance(en_resolved, str) and en_resolved.strip():
+                    return en_resolved.strip()
+    if fallback:
+        by_name = resolve_localized_entity_name_by_name(database, fallback, lang, fallback=None)
+        if by_name:
+            return by_name
+    return fallback
+
+
+def resolve_localized_entity_name_by_name(
+    database: Any,
+    raw_name: str | None,
+    locale: object = DEFAULT_LANGUAGE,
+    *,
+    fallback: str | None = None,
+) -> str | None:
+    """Resolve a stored Vietnamese/alias item name back through the catalog into ``locale``."""
+    text = str(raw_name or "").strip()
+    if not text:
+        return fallback
+    lang = normalize_language(locale)
+    if text.casefold() in {"xu", "dough"}:
+        return t("status_bar.coins", lang)
+    if database is None:
+        return fallback
+    con = getattr(database, "connection", None)
+    if con is None:
+        return fallback
+    cid: str | None = None
+    try:
+        for sql in (
+            "SELECT canonical_id FROM catalog_entities WHERE active=1 AND LOWER(canonical_name)=LOWER(?) LIMIT 1",
+            "SELECT canonical_id FROM catch_entities WHERE active=1 AND LOWER(canonical_name)=LOWER(?) LIMIT 1",
+            "SELECT ce.canonical_id FROM catalog_entity_aliases a JOIN catalog_entities ce ON ce.id=a.catalog_entity_id WHERE ce.active=1 AND LOWER(a.alias)=LOWER(?) LIMIT 1",
+            "SELECT ce.canonical_id FROM catch_entity_aliases a JOIN catch_entities ce ON ce.id=a.catch_entity_id WHERE ce.active=1 AND LOWER(a.alias)=LOWER(?) LIMIT 1",
+        ):
+            row = con.execute(sql, (text,)).fetchone()
+            if row and row[0]:
+                cid = str(row[0])
+                break
+    except Exception:
+        cid = None
+    if cid:
+        resolver = getattr(database, "localized_entity_name", None)
+        if callable(resolver):
+            resolved = resolver(cid, lang)
+            if isinstance(resolved, str) and resolved.strip():
+                return resolved.strip()
+            if lang != "en":
+                en_resolved = resolver(cid, "en")
                 if isinstance(en_resolved, str) and en_resolved.strip():
                     return en_resolved.strip()
     return fallback
@@ -1038,6 +1103,7 @@ __all__ = [
     "SUPPORTED_EDITIONS",
     "SUPPORTED_LANGUAGES",
     "allowed_game_languages",
+    "available_package_languages",
     "clear_locale_cache",
     "detect_hud_game_language",
     "get_active_edition",
@@ -1053,6 +1119,7 @@ __all__ = [
     "normalize_language",
     "pending_locales",
     "resolve_localized_entity_name",
+    "resolve_localized_entity_name_by_name",
     "t",
     "validate_all_locale_packs",
     "validate_locale_completeness",

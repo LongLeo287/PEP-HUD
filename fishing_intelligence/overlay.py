@@ -143,6 +143,7 @@ from .status_notification import (
 from .overlay_settings import (
     DEFAULT_FARM_GOAL_TARGET,
     DEFAULT_FARM_TIMER_SIDE,
+    DEFAULT_HUD_TRANSITION_MS,
     DEFAULT_PANEL_HEIGHT,
     DEFAULT_PANEL_WIDTH,
     DEFAULT_ROW3_AUTO_HIDE_SECONDS,
@@ -161,8 +162,14 @@ from .overlay_settings import (
     clamp_overlay_settings,
     default_farm_goals,
     default_status_bar_settings,
+    effective_activity_auto_hide_seconds,
+    effective_master_auto_hide_seconds,
+    effective_orders_auto_hide_seconds,
+    effective_row2_auto_hide_seconds,
+    effective_row3_auto_hide_seconds,
     normalize_farm_goals,
     normalize_farm_timer_side,
+    normalize_hud_transition_ms,
     normalize_orders_overlay_rel_coord,
     normalize_row3_auto_hide_seconds,
     normalize_session_goal_metric,
@@ -2182,6 +2189,14 @@ class StatusBarRenderer:
         farm_goals: Mapping[str, Mapping[str, Any]] | None = None,
         idle_collapsed: bool = False,
         row1_only: bool = False,
+        row1_show_clock: bool = True,
+        row1_show_playtime: bool = True,
+        row1_show_stamina: bool = True,
+        row1_show_coins: bool = True,
+        row2_enabled: bool = True,
+        row2_show_fish: bool = True,
+        row2_show_shore: bool = True,
+        row2_show_bug: bool = True,
     ) -> OverlayRender:
         bar = self.layout.status_bar or Rect(0, 0, 0, 0)
         lang = normalize_language(locale)
@@ -2191,21 +2206,32 @@ class StatusBarRenderer:
         counts = dict(view_model.activity_counts)
         if sections:
             counts = {**dict(sections.fauna_counts), **dict(sections.gather_counts)}
-        system_row = [
-            ("clock", i18n_t("status_bar.clock", lang), "", self._time_value(clock_value, wall=True)),
-            ("playtime", i18n_t("status_bar.playtime", lang), "", self._time_value(playtime_value)),
-        ]
+        r1_clock = bool(row1_show_clock)
+        r1_play = bool(row1_show_playtime)
+        r1_stam = bool(row1_show_stamina)
+        r1_coins = bool(row1_show_coins)
+        if not (r1_clock or r1_play or r1_stam or r1_coins):
+            r1_clock = True
+        system_row = []
+        if r1_clock:
+            system_row.append(("clock", i18n_t("status_bar.clock", lang), "", self._time_value(clock_value, wall=True)))
+        if r1_play:
+            system_row.append(("playtime", i18n_t("status_bar.playtime", lang), "", self._time_value(playtime_value)))
         current = sections.stamina_current if sections else view_model.activity_stamina_current
         spent = sections.stamina_spent_today if sections else view_model.activity_stamina_spent_today
         if spent is None:
             spent = sections.stamina_spent if sections else view_model.activity_stamina_spent
-        if type(current) is int and current >= 0:
-            system_row.append(("stamina_current", i18n_t("status_bar.stamina_current", lang), "", str(current)))
-        if type(spent) is int and spent >= 0 and (spent or type(current) is int):
-            system_row.append(("stamina", i18n_t("status_bar.stamina_spent", lang), "", str(spent)))
+        if r1_stam:
+            if type(current) is int and current >= 0:
+                system_row.append(("stamina_current", i18n_t("status_bar.stamina_current", lang), "", str(current)))
+            if type(spent) is int and spent >= 0 and (spent or type(current) is int):
+                system_row.append(("stamina", i18n_t("status_bar.stamina_spent", lang), "", str(spent)))
         coins_total = sections.coins_total if sections else view_model.activity_coins_total
-        if type(coins_total) is int and coins_total > 0:
+        if r1_coins and type(coins_total) is int and coins_total > 0:
             system_row.append(("coins", i18n_t("status_bar.coins", lang), "", _format_coin_total(coins_total, locale=lang)))
+        if not system_row:
+            # Never leave the base Row 1 bar completely empty if enabled stamina/coins are still 0.
+            system_row.append(("clock", i18n_t("status_bar.clock", lang), "", self._time_value(clock_value, wall=True)))
 
         if view_model.telemetry_enabled:
             telemetry = view_model.telemetry
@@ -2260,10 +2286,22 @@ class StatusBarRenderer:
 
         chip_by_key = {key: (label, icon) for key, label, icon in self._CHIPS}
         # Strict Row 2 Fauna order: Cá -> Sinh vật biển (Biển) -> Côn trùng
+        fauna_toggle_map = {
+            "fish": bool(row2_show_fish),
+            "shellfish": bool(row2_show_shore),
+            "insect": bool(row2_show_bug),
+        }
         fauna_keys = ("fish", "shellfish", "insect")
-        fauna_row = tuple(chip for key in fauna_keys
-                          for chip in (counter_chip(key, *chip_by_key[key]),)
-                          if chip is not None)
+        if row2_enabled:
+            fauna_row = tuple(
+                chip
+                for key in fauna_keys
+                if fauna_toggle_map.get(key, True)
+                for chip in (counter_chip(key, *chip_by_key[key]),)
+                if chip is not None
+            )
+        else:
+            fauna_row = ()
         # Strict Row 3 Gather order (all 10 categories), respecting master & per-category toggles
         gather_keys = tuple(f"gather_{cat}" for cat in GATHER_CATEGORIES)
         if show_gather_row:
@@ -3880,12 +3918,17 @@ def _compact_status_rows(rows, *, locale: str = DEFAULT_LANGUAGE):
     def _compact_label(key: str, label: str) -> str:
         clean = str(label or "").strip()
         if key == "shellfish":
-            if clean == "Sinh vật biển" or (lang == "vi" and not clean):
+            if lang == "vi" and (clean == "Sinh vật biển" or not clean):
                 return "Biển"
-            return clean or _COMPACT_COUNTER_LABELS.get(key, key)
+            if clean:
+                return clean
+            return i18n_t("fauna.shellfish", lang)
         if clean:
             return clean
-        return _COMPACT_COUNTER_LABELS.get(key, key)
+        i18n_key = StatusBarRenderer._CHIP_I18N_KEYS.get(key)
+        if i18n_key:
+            return i18n_t(i18n_key, lang)
+        return _COMPACT_COUNTER_LABELS.get(key, key) if lang == "vi" else key
 
     for row in rows:
         for key, label, icon, value in row:
@@ -4026,7 +4069,9 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
                  icon_text_gap: int | None = None,
                  charm_gap: int | None = None, dot_gap: int | None = None,
                  total_tier_gap: int | None = None, gem_gap: int | None = None,
-                 tier_gap: int | None = None, require_icons: bool = False):
+                 tier_gap: int | None = None, require_icons: bool = False,
+                 row1_compact: bool = False, row2_compact: bool = False,
+                 row3_compact: bool = False, locale: str = DEFAULT_LANGUAGE):
     """Measure every row against its final chip widths before touching the canvas."""
     py = padding if pad_y is None else pad_y
     op = padding if outer_pad is None else outer_pad
@@ -4052,9 +4097,14 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
     height = 2 * op + gap_total
     if height + len(rows) * (line_height + 2 * py) > lane.height:
         return None
-    short = {"gather_sap": "Nhựa", "gather_flower": "Hoa", "gather_fruit": "Quả", "gather_crop": "Cây",
-             "gather_shell": "Vỏ sò", "gather_coral": "San hô", "gather_coral_branch": "San hô",
-             "gather_mushroom": "Nấm", "gather_weed": "Cỏ", "stamina": "⚡"}
+    norm_loc = normalize_language(locale)
+    short = (
+        {"gather_sap": "Nhựa", "gather_flower": "Hoa", "gather_fruit": "Quả", "gather_crop": "Cây",
+         "gather_shell": "Vỏ sò", "gather_coral": "San hô", "gather_coral_branch": "San hô",
+         "gather_mushroom": "Nấm", "gather_weed": "Cỏ", "stamina": "⚡"}
+        if norm_loc == "vi"
+        else {"stamina": "⚡"}
+    )
     eff_charm_gap = (max(5, round(charm_px * 0.40)) if charm_px > 0 else 0) if charm_gap is None else charm_gap
     eff_dot_gap = (max(16, round(charm_px * 1.32)) if charm_px > 0 else 0) if dot_gap is None else dot_gap
     gem_px = max(7, round(charm_px * 0.80)) if charm_px > 0 else 0
@@ -4066,9 +4116,12 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
     planned = []
     for row in rows:
         row_keys = {k for k, *_ in row}
-        if fauna_gap is not None and row_keys and row_keys <= {"fish", "shellfish", "insect"}:
+        is_fauna_row = bool(row_keys and row_keys <= {"fish", "shellfish", "insect"})
+        is_gather_row = bool(row_keys and all(k.startswith("gather_") or k.endswith("_harvest") for k in row_keys))
+        row_omit_icons = (row2_compact and is_fauna_row) or (row3_compact and is_gather_row)
+        if fauna_gap is not None and is_fauna_row:
             item_gap = fauna_gap
-        elif gather_gap is not None and row_keys and all(k.startswith("gather_") or k.endswith("_harvest") for k in row_keys):
+        elif gather_gap is not None and is_gather_row:
             item_gap = gather_gap
         else:
             item_gap = gap
@@ -4090,7 +4143,10 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
             elif key == "system":
                 segs = _parse_system_segments(content) if (not compact and charm_px > 0) else []
                 if segs:
-                    charmed_w = _system_segments_width(segs, measure, charm_px, eff_charm_gap, eff_dot_gap) + 4
+                    if row1_compact:
+                        charmed_w = _system_segments_width(segs, measure, 0, 0, eff_dot_gap) + 4
+                    else:
+                        charmed_w = _system_segments_width(segs, measure, charm_px, eff_charm_gap, eff_dot_gap) + 4
                     if charmed_w + 2 * padding <= available:
                         natural = charmed_w
                         use_system_charms = True
@@ -4105,17 +4161,18 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
                 ) + 2
                 natural = max(gem_w, _stable_text_width(_parse_fauna_display(content)[0], measure))
                 use_fauna_gems = True
-            if icon:
+            if icon and not row_omit_icons:
                 if not compact and sprite_px > 0:
                     icon_width = sprite_px + eff_icon_text_gap
                 else:
                     icon_width = measure_icon(icon) + max(2, gap - 1)
             else:
+                icon = ""
                 icon_width = 0
             cells.append((key, content, icon, natural + 2 * padding, icon_width, use_system_charms, use_fauna_gems))
 
         has_row_icons = any(cell[4] > 0 for cell in cells)
-        show_icons = not compact and sum(cell[3] + cell[4] for cell in cells) <= available
+        show_icons = not compact and not row_omit_icons and sum(cell[3] + cell[4] for cell in cells) <= available
         if require_icons and has_row_icons and not show_icons:
             return None
         slots = [cell[3] + (cell[4] if show_icons else 0) for cell in cells]
@@ -4133,7 +4190,11 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
             if not content:
                 return None
             if use_system_charms and inner >= _system_segments_width(
-                _parse_system_segments(content), measure, charm_px, eff_charm_gap, eff_dot_gap
+                _parse_system_segments(content),
+                measure,
+                0 if row1_compact else charm_px,
+                0 if row1_compact else eff_charm_gap,
+                eff_dot_gap,
             ):
                 lines = [content]
             elif use_fauna_gems and inner >= _fauna_display_width(
@@ -4149,7 +4210,7 @@ def _status_plan(rows, lane: Rect, measure, measure_icon, line_height: int, icon
                         return None
                     lines = _wrap_status_text(plain, inner, measure)
             eff_icon_h = max(icon_height, sprite_px) if (icon and sprite_px > 0) else (
-                icon_height if icon else (charm_px if use_system_charms else 0)
+                icon_height if icon else (charm_px if (use_system_charms and not row1_compact) else 0)
             )
             row_height = max(row_height, line_height * len(lines), eff_icon_h)
             items.append((key, "\n".join(lines), icon, slot, icon_width))
@@ -4302,6 +4363,9 @@ class DesktopOverlay:
         self.refresh_ms = refresh_ms
         self.catch_hold_ms = catch_hold_ms
         self.activity_idle_hide_seconds = activity_idle_hide_seconds
+        self._activity_idle_explicit_override = (
+            activity_idle_hide_seconds != self._DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS
+        )
         self._last_banner_at: float | None = None
         self._activity_idle_hidden = False
         self._activity_anim: dict[str, Any] | None = None
@@ -4771,9 +4835,11 @@ class DesktopOverlay:
             isinstance(getattr(self, "_activity_anim", None), dict)
             and self._activity_anim.get("mode") == "hide"
         )
-        if (getattr(self, "settings", OverlaySettings()).visible and card_space
+        if (self._effective_activity_enabled() and card_space
                 and getattr(self, "_card_available", False)
                 and not card_idle_hidden and not card_hiding):
+            if getattr(self, "_last_banner_at", None) is None:
+                self._last_banner_at = self._now_monotonic()
             target_opacity = float(getattr(self, "settings", OverlaySettings()).opacity)
             event_seq = int(getattr(self, "_activity_event_seq", 0))
             shown_seq = int(getattr(self, "_activity_shown_seq", 0))
@@ -5026,6 +5092,41 @@ class DesktopOverlay:
         self._cancel_after("_row3_anim_after_id")
         self._row3_anim = None
 
+    def _hud_transition_seconds(self, default_s: float) -> float:
+        """Scale a HUD animation duration cleanly from ``hud_transition_ms`` (0/150/250/400)."""
+        cfg = getattr(self, "status_settings", None) or getattr(self, "settings", None)
+        ms = normalize_hud_transition_ms(
+            getattr(cfg, "hud_transition_ms", DEFAULT_HUD_TRANSITION_MS)
+            if cfg is not None else DEFAULT_HUD_TRANSITION_MS
+        )
+        if ms <= 0:
+            return 0.0
+        return max(0.04, float(default_s) * (float(ms) / float(DEFAULT_HUD_TRANSITION_MS)))
+
+    def _effective_activity_enabled(self) -> bool:
+        """Return whether the Activity Overlay (Noti) surface is enabled by user settings."""
+        ov_cfg = getattr(self, "settings", None)
+        st_cfg = getattr(self, "status_settings", None)
+        if ov_cfg is not None:
+            if not bool(getattr(ov_cfg, "visible", True)):
+                return False
+            if not bool(getattr(ov_cfg, "activity_overlay_enabled", True)):
+                return False
+        if st_cfg is not None and not bool(getattr(st_cfg, "activity_overlay_enabled", True)):
+            return False
+        return True
+
+    def _effective_activity_idle_seconds(self) -> float:
+        """Resolve active Activity Overlay idle auto-hide timeout (seconds; 0 = disabled)."""
+        if bool(getattr(self, "_activity_idle_explicit_override", False)):
+            raw = getattr(self, "activity_idle_hide_seconds", None)
+            return float(raw) if (raw is not None and float(raw) > 0.0) else 0.0
+        cfg = getattr(self, "status_settings", None) or getattr(self, "settings", None)
+        if cfg is not None:
+            return float(effective_activity_auto_hide_seconds(cfg))
+        raw = getattr(self, "activity_idle_hide_seconds", None)
+        return float(raw) if (raw is not None and float(raw) > 0.0) else 0.0
+
     def _start_row3_anim(self, target_progress: float, *, now: float | None = None) -> bool:
         """Start a smooth cubic ease-out height + opacity transition for Status Bar Row 3."""
         self._cancel_after("_row3_anim_after_id")
@@ -5033,12 +5134,13 @@ class DesktopOverlay:
         cur_p = max(0.0, min(1.0, float(getattr(self, "_row3_anim_progress", 1.0))))
         self._row3_target_progress = target_p
         delta = abs(target_p - cur_p)
-        if delta < 1e-4 or getattr(self, "_stopped", False):
+        base_dur = self._hud_transition_seconds(self._ROW3_MOTION_ANIM_S)
+        if delta < 1e-4 or base_dur <= 0.0 or getattr(self, "_stopped", False):
             self._row3_anim_progress = target_p
             self._row3_anim = None
             return False
         start_time = self._now_monotonic() if now is None else float(now)
-        duration = max(0.08, float(self._ROW3_MOTION_ANIM_S) * delta)
+        duration = max(0.06, float(base_dur) * delta)
         self._row3_anim = {
             "started_at": start_time,
             "duration": duration,
@@ -5159,6 +5261,10 @@ class DesktopOverlay:
             self._activity_current_alpha = float(target_opacity)
             self._activity_current_dx = 0
             return
+        dur = self._hud_transition_seconds(self._ACTIVITY_SHOW_ANIM_S)
+        if dur <= 0.0:
+            self._commit_activity_surface(card_rect[0], card_rect[1], float(target_opacity), upload=False)
+            return
         scale = float(getattr(self, "_card_scale", 1.0))
         offset_px = (
             max(4, round(self._ACTIVITY_SHOW_SLIDE_PX * scale))
@@ -5169,7 +5275,7 @@ class DesktopOverlay:
         self._activity_anim = {
             "mode": "show",
             "started_at": start_time,
-            "duration": self._ACTIVITY_SHOW_ANIM_S,
+            "duration": dur,
             "start_alpha": float(start_alpha),
             "target_alpha": float(target_opacity),
             "base_rect": card_rect,
@@ -5215,7 +5321,8 @@ class DesktopOverlay:
         scale = float(getattr(self, "_card_scale", 1.0))
         offset_px = max(4, round(self._ACTIVITY_HIDE_SLIDE_PX * scale))
         start_time = self._now_monotonic() if now is None else float(now)
-        if card_rect is None:
+        dur = self._hud_transition_seconds(self._ACTIVITY_HIDE_ANIM_S)
+        if card_rect is None or dur <= 0.0:
             self._withdraw(self.root, getattr(self, "_native_hwnd", None))
             self._visible = False
             self._activity_idle_hidden = True
@@ -5225,7 +5332,7 @@ class DesktopOverlay:
         self._activity_anim = {
             "mode": "hide",
             "started_at": start_time,
-            "duration": self._ACTIVITY_HIDE_ANIM_S,
+            "duration": dur,
             "start_alpha": start_opacity,
             "target_alpha": 0.0,
             "base_rect": card_rect,
@@ -5271,17 +5378,20 @@ class DesktopOverlay:
         return True
 
     def _check_activity_idle_hide(self, *, now: float | None = None) -> bool:
-        """Auto-hide the Activity Overlay cleanly after >= 30s without a new local banner."""
-        idle_limit = getattr(self, "activity_idle_hide_seconds", None)
-        if idle_limit is None or idle_limit <= 0:
+        """Auto-hide the Activity Overlay cleanly after configured idle timeout (honoring Master Auto-Hide)."""
+        idle_limit = self._effective_activity_idle_seconds()
+        if idle_limit <= 0.0:
+            self._activity_idle_hidden = False
             return False
+        cur = self._now_monotonic() if now is None else float(now)
         last_banner_at = getattr(self, "_last_banner_at", None)
         if last_banner_at is None:
+            if getattr(self, "_visible", False):
+                self._last_banner_at = cur
             return False
         if getattr(self, "_activity_idle_hidden", False):
             return True
-        cur = self._now_monotonic() if now is None else float(now)
-        if (cur - last_banner_at) < float(idle_limit):
+        if (cur - float(last_banner_at)) < float(idle_limit):
             return False
         if getattr(self, "_visible", False):
             self._start_activity_hide_anim(now=cur)
@@ -5301,10 +5411,19 @@ class DesktopOverlay:
 
     def _start_status_slide_anim(self, start_bottom: float, target_bottom: float, *, now: float | None = None) -> None:
         self._cancel_status_slide_anim()
+        dur = self._hud_transition_seconds(self._STATUS_SLIDE_ANIM_S)
+        if dur <= 0.0:
+            self._status_anim_bottom_y = float(target_bottom)
+            native_rect = getattr(self, "_status_native_rect", None)
+            if native_rect is not None:
+                sx, _ty, sw, sh = native_rect
+                alpha = float(getattr(self, "_status_current_alpha", 0.0) or getattr(getattr(self, "status_settings", None), "opacity", 0.80))
+                self._commit_status_surface(sx, round(target_bottom) - sh, alpha, upload=False)
+            return
         start_time = self._now_monotonic() if now is None else float(now)
         self._status_slide_anim = {
             "started_at": start_time,
-            "duration": self._STATUS_SLIDE_ANIM_S,
+            "duration": dur,
             "start_bottom": float(start_bottom),
             "target_bottom": float(target_bottom),
         }
@@ -5396,15 +5515,16 @@ class DesktopOverlay:
         now: float | None = None,
     ) -> None:
         self._cancel_status_fade_anim()
+        dur = self._hud_transition_seconds(self._STATUS_FADE_ANIM_S)
         start_time = self._now_monotonic() if now is None else float(now)
         self._status_fade_anim = {
             "started_at": start_time,
-            "duration": self._STATUS_FADE_ANIM_S,
+            "duration": max(0.001, dur),
             "start_alpha": float(start_alpha),
             "target_alpha": float(target_alpha),
             "hide_on_complete": bool(hide_on_complete),
         }
-        self._step_status_fade(now=start_time)
+        self._step_status_fade(now=(start_time + 1.0) if dur <= 0.0 else start_time)
 
     def _step_status_fade(self, *, now: float | None = None) -> bool:
         """Advance one lightweight Win32 alpha fade tick for Status Bar transitions."""
@@ -6944,6 +7064,38 @@ class DesktopOverlay:
             (c["category"], c["count"], c["target"], bool(c["completed"]))
             for c in view_state.categories
         )
+        # Orders Overlay idle auto-hide (respects Master Auto-Hide override; wakes on progress or Alt)
+        orders_idle_s = effective_orders_auto_hide_seconds(status_cfg)
+        if orders_idle_s > 0:
+            activity_sig = (view_state.mode, view_state.order_id, cat_sig, view_state.queued_count)
+            alt_now = bool(ctrl.alt_hover or ctrl.dragging)
+            if not alt_now and sys.platform == "win32":
+                try:
+                    alt_now = bool(_win32_alt_is_down(_private_win32_dll("user32")))
+                except Exception:
+                    alt_now = False
+            prev_orders_sig = getattr(self, "_orders_last_activity_sig", None)
+            if (
+                alt_now
+                or getattr(self, "_orders_idle_active_val", 0) != orders_idle_s
+                or getattr(self, "_orders_last_activity_at", None) is None
+                or (prev_orders_sig is not None and prev_orders_sig != activity_sig)
+            ):
+                self._orders_idle_active_val = orders_idle_s
+                self._orders_last_activity_at = now_mono
+                self._orders_idle_hidden = False
+            self._orders_last_activity_sig = activity_sig
+            if not alt_now and (now_mono - float(self._orders_last_activity_at)) >= float(orders_idle_s):
+                self._orders_idle_hidden = True
+                if getattr(self, "_orders_visible", False):
+                    self._hide_orders_overlay()
+                return
+            self._orders_idle_hidden = False
+        else:
+            self._orders_idle_active_val = 0
+            self._orders_idle_hidden = False
+
+        orders_compact = bool(getattr(status_cfg, "orders_overlay_compact", False)) if status_cfg is not None else False
         cache_key = (
             view_state.mode,
             view_state.order_id,
@@ -6959,6 +7111,7 @@ class DesktopOverlay:
             status_tokens,
             round(scale, 3),
             ui_locale,
+            orders_compact,
         )
         content_changed = (
             cache_key != getattr(self, "_orders_layered_key", None)
@@ -6974,6 +7127,7 @@ class DesktopOverlay:
                 confirm_action=confirm_action if ctrl.alt_hover else None,
                 asset_root=asset_root,
                 locale=ui_locale,
+                compact=orders_compact,
             )
             self._orders_layered_image = rendered.image
             self._orders_layered_key = cache_key
@@ -8162,7 +8316,7 @@ class DesktopOverlay:
             self._sync_uid_mask(layout)
             self._sync_orders_overlay(layout)
         if (hasattr(self, "_canvas")
-                and getattr(self, "settings", OverlaySettings()).visible
+                and self._effective_activity_enabled()
                 and not getattr(self, "_activity_idle_hidden", False)):
             retention = getattr(self, "_catch_retention", None)
             display, _held = retention.current() if retention is not None else (None, False)
@@ -8195,6 +8349,77 @@ class DesktopOverlay:
         "gather_coral_branch": "coral",
     }
 
+    def _effective_show_row2(
+        self,
+        status_cfg: OverlaySettings | None,
+        *,
+        fauna_counts: Mapping[str, Any] | None = None,
+        now_mono: float | None = None,
+    ) -> bool:
+        """Return whether Status Bar Row 2 (fauna) should currently render, honoring per-item auto-hide."""
+        row2_on = True if status_cfg is None else bool(getattr(status_cfg, "row2_enabled", True))
+        if not row2_on:
+            self._row2_auto_hidden = False
+            return False
+        # When Master Auto-Hide is active, Master governs Row 2 + Row 3 together via idle_collapsed.
+        if effective_master_auto_hide_seconds(status_cfg) > 0:
+            self._row2_auto_hidden = False
+            self._row2_auto_hide_active_val = 0
+            return True
+        auto_hide_s = effective_row2_auto_hide_seconds(status_cfg)
+        show_map = {
+            "fish": True if status_cfg is None else bool(getattr(status_cfg, "row2_show_fish", True)),
+            "shellfish": True if status_cfg is None else bool(getattr(status_cfg, "row2_show_shore", True)),
+            "insect": True if status_cfg is None else bool(getattr(status_cfg, "row2_show_bug", True)),
+        }
+        snap: tuple[tuple[str, int], ...] | None = None
+        if fauna_counts is not None:
+            totals: dict[str, int] = {}
+            alias_to_cat = {
+                "fish": "fish",
+                "shellfish": "shellfish",
+                "sea_creatures": "shellfish",
+                "insect": "insect",
+                "insects": "insect",
+            }
+            for raw_k, raw_v in sorted(fauna_counts.items()):
+                cat = alias_to_cat.get(str(raw_k).strip().casefold())
+                if cat is None or not show_map.get(cat, True):
+                    continue
+                if isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool):
+                    val = int(raw_v)
+                elif isinstance(raw_v, str) and raw_v.strip().isdigit():
+                    val = int(raw_v.strip())
+                else:
+                    continue
+                totals[cat] = totals.get(cat, 0) + val
+            snap = tuple(sorted(totals.items()))
+        if auto_hide_s <= 0:
+            self._row2_auto_hidden = False
+            self._row2_auto_hide_active_val = 0
+            if snap is not None:
+                self._row2_last_fauna_snapshot = snap
+            return True
+        now = float(self._clock() if now_mono is None else now_mono)
+        if (
+            getattr(self, "_row2_auto_hide_active_val", 0) != auto_hide_s
+            or getattr(self, "_row2_last_activity_at", None) is None
+        ):
+            self._row2_auto_hide_active_val = auto_hide_s
+            self._row2_last_activity_at = now
+            self._row2_auto_hidden = False
+        if snap is not None:
+            prev_snap = getattr(self, "_row2_last_fauna_snapshot", None)
+            if prev_snap is not None:
+                prev_map = dict(prev_snap)
+                if any(val > prev_map.get(key, 0) for key, val in snap):
+                    self._row2_last_activity_at = now
+                    self._row2_auto_hidden = False
+            self._row2_last_fauna_snapshot = snap
+        last_at = float(self._row2_last_activity_at)
+        self._row2_auto_hidden = (now - last_at) >= float(auto_hide_s)
+        return not bool(self._row2_auto_hidden)
+
     def _effective_show_gather_row(
         self,
         status_cfg: OverlaySettings | None,
@@ -8211,10 +8436,12 @@ class DesktopOverlay:
         if not show_gather:
             self._row3_auto_hidden = False
             return False
-        auto_hide_s = normalize_row3_auto_hide_seconds(
-            getattr(status_cfg, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
-            if status_cfg is not None else DEFAULT_ROW3_AUTO_HIDE_SECONDS
-        )
+        # When Master Auto-Hide is active, Master governs Row 2 + Row 3 together via idle_collapsed.
+        if effective_master_auto_hide_seconds(status_cfg) > 0:
+            self._row3_auto_hidden = False
+            self._row3_auto_hide_active_val = 0
+            return True
+        auto_hide_s = effective_row3_auto_hide_seconds(status_cfg)
         enabled_map = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
         snap: tuple[tuple[str, int], ...] | None = None
         if gather_counts is not None:
@@ -8269,11 +8496,8 @@ class DesktopOverlay:
         counts: Mapping[str, Any] | None = None,
         now_mono: float | None = None,
     ) -> bool:
-        """Return whether Status Bar Auto-Hide Idle is currently collapsed to Row 1 only."""
-        idle_s = normalize_status_auto_hide_seconds(
-            getattr(status_cfg, "status_auto_hide_seconds", DEFAULT_STATUS_AUTO_HIDE_SECONDS)
-            if status_cfg is not None else DEFAULT_STATUS_AUTO_HIDE_SECONDS
-        )
+        """Return whether Master Auto-Hide Idle is currently collapsing Status Bar to Row 1 only."""
+        idle_s = effective_master_auto_hide_seconds(status_cfg)
         snap: tuple[tuple[str, int], ...] | None = None
         if counts is not None:
             pairs: list[tuple[str, int]] = []
@@ -8395,6 +8619,11 @@ class DesktopOverlay:
         precision_farming_mode = bool(layout.status_dock_tier == STATUS_DOCK_ABOVE_FARM)
         row1_only = bool(idle_collapsed or precision_farming_mode)
         gather_counts = self._view_gather_counts(view)
+        show_row2 = self._effective_show_row2(
+            status_cfg,
+            fauna_counts=self._view_all_counts(view),
+            now_mono=now_mono,
+        )
         show_gather = self._effective_show_gather_row(
             status_cfg,
             gather_counts=gather_counts,
@@ -8422,12 +8651,20 @@ class DesktopOverlay:
                     self._row3_target_progress = target_p
                     self._row3_motion_initialized = bool(getattr(self, "_status_visible", False))
         r3_progress = float(getattr(self, "_row3_anim_progress", 1.0 if show_gather else 0.0))
-        render_gather = bool((show_gather or r3_progress > 0.0) and not row1_only)
+        gather_master_on = True if status_cfg is None else bool(getattr(status_cfg, "show_status_gather_row", True))
+        render_gather = bool(gather_master_on and (show_gather or r3_progress > 0.0) and not row1_only)
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
         farm_goals = getattr(status_cfg, "farm_goals", None) if status_cfg is not None else None
         goal_enabled = bool(getattr(status_cfg, "session_goal_enabled", False)) if status_cfg is not None else False
         goal_metric = getattr(status_cfg, "session_goal_metric", DEFAULT_SESSION_GOAL_METRIC) if status_cfg is not None else DEFAULT_SESSION_GOAL_METRIC
         goal_target = getattr(status_cfg, "session_goal_target", DEFAULT_SESSION_GOAL_TARGET) if status_cfg is not None else DEFAULT_SESSION_GOAL_TARGET
+        r1_clock = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_clock", True))
+        r1_play = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_playtime", True))
+        r1_stam = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_stamina", True))
+        r1_coins = True if status_cfg is None else bool(getattr(status_cfg, "row1_show_coins", True))
+        r2_fish = True if status_cfg is None else bool(getattr(status_cfg, "row2_show_fish", True))
+        r2_shore = True if status_cfg is None else bool(getattr(status_cfg, "row2_show_shore", True))
+        r2_bug = True if status_cfg is None else bool(getattr(status_cfg, "row2_show_bug", True))
         lang = self._active_app_language()
         return StatusBarRenderer(layout).render(
             view,
@@ -8440,6 +8677,14 @@ class DesktopOverlay:
             farm_goals=farm_goals,
             idle_collapsed=idle_collapsed,
             row1_only=precision_farming_mode,
+            row1_show_clock=r1_clock,
+            row1_show_playtime=r1_play,
+            row1_show_stamina=r1_stam,
+            row1_show_coins=r1_coins,
+            row2_enabled=show_row2,
+            row2_show_fish=r2_fish,
+            row2_show_shore=r2_shore,
+            row2_show_bug=r2_bug,
         )
 
     def _draw_status(self, render: OverlayRender, *, row3_progress: float | None = None) -> None:
@@ -8469,9 +8714,14 @@ class DesktopOverlay:
             and _is_gather_status_row(bar_rows[-1])
         )
         r3_p_key = (round(r3_p, 3) if r3_p < 1.0 else 1.0) if has_gather_in_rows else None
+        status_cfg_draw = getattr(self, "status_settings", None)
+        row1_compact = bool(getattr(status_cfg_draw, "row1_compact", False)) if status_cfg_draw is not None else False
+        row2_compact = bool(getattr(status_cfg_draw, "row2_compact", False)) if status_cfg_draw is not None else False
+        row3_compact = bool(getattr(status_cfg_draw, "row3_compact", False)) if status_cfg_draw is not None else False
         cache_key = (
             lane.width, lane.height, render.scale, bar_rows, safe_accent,
             status_tokens, ui_font, ui_locale, goal_items, r3_p_key,
+            row1_compact, row2_compact, row3_compact,
         )
         if cache_key == getattr(self, "_status_draw_key", None):
             return
@@ -8599,6 +8849,10 @@ class DesktopOverlay:
                 charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
                 gem_gap=gem_gap, tier_gap=tier_gap,
                 require_icons=(not compact and density >= 0.74),
+                row1_compact=row1_compact,
+                row2_compact=row2_compact,
+                row3_compact=row3_compact,
+                locale=ui_locale,
             )
             if not bar_plan and plan_lane is not lane and attempt == len(attempts) - 1:
                 bar_plan = _status_plan(
@@ -8610,6 +8864,10 @@ class DesktopOverlay:
                     charm_gap=charm_gap, dot_gap=dot_gap, total_tier_gap=total_tier_gap,
                     gem_gap=gem_gap, tier_gap=tier_gap,
                     require_icons=False,
+                    row1_compact=row1_compact,
+                    row2_compact=row2_compact,
+                    row3_compact=row3_compact,
+                    locale=ui_locale,
                 )
             if not bar_plan:
                 continue
@@ -8832,7 +9090,9 @@ class DesktopOverlay:
 
                 if use_cute_pil and key == "system" and charm_px > 0 and "\n" not in content:
                     segs = _parse_system_segments(content)
-                    needed = _system_segments_width(segs, measure_text, charm_px, charm_gap, dot_gap)
+                    eff_c_px = 0 if row1_compact else charm_px
+                    eff_c_gap = 0 if row1_compact else charm_gap
+                    needed = _system_segments_width(segs, measure_text, eff_c_px, eff_c_gap, dot_gap)
                     inner = slot - 2 * bar_pad_x
                     if segs and needed <= inner:
                         cursor_x = left_cursor + bar_pad_x + max(0, (inner - needed) // 2)
@@ -8841,7 +9101,7 @@ class DesktopOverlay:
                                 dot_cx = cursor_x + dot_gap // 2
                                 inline_charms.append(("dot", dot_cx, cy_int, charm_px))
                                 cursor_x += dot_gap
-                            if seg_kind != "playtime":
+                            if not row1_compact and seg_kind != "playtime":
                                 charm_cx = cursor_x + charm_px // 2
                                 inline_charms.append((seg_kind, charm_cx, cy_int, charm_px))
                                 text_x = cursor_x + charm_px + charm_gap
@@ -8854,12 +9114,15 @@ class DesktopOverlay:
                                 tabular_digits=True,
                             ))
                             cursor_x = text_x + _stable_text_width(seg_text, measure_text)
-                elif use_cute_pil and icon and icon_width > 0 and sprite_px > 0:
-                    diam = min(row_height - 2, sprite_px)
-                    sx1 = left_cursor + max(3, bar_pad_x - 1)
-                    sy1 = row_top + (row_height - diam) // 2
-                    sprite_box = (sx1, sy1, sx1 + diam, sy1 + diam)
-                    text_x = sprite_box[2] + icon_text_gap
+                elif use_cute_pil and ((icon and icon_width > 0 and sprite_px > 0) or (key in {"fish", "shellfish", "insect"} and row2_compact)):
+                    if icon and icon_width > 0 and sprite_px > 0:
+                        diam = min(row_height - 2, sprite_px)
+                        sx1 = left_cursor + max(3, bar_pad_x - 1)
+                        sy1 = row_top + (row_height - diam) // 2
+                        sprite_box = (sx1, sy1, sx1 + diam, sy1 + diam)
+                        text_x = sprite_box[2] + icon_text_gap
+                    else:
+                        text_x = left_cursor + bar_pad_x
                     if key in {"fish", "shellfish", "insect"} and "\x1f" in content and gem_px > 0:
                         base_text, tiers = _parse_fauna_display(content)
                         text_runs.append(("foreground", text_x, base_text))
@@ -9110,9 +9373,18 @@ class DesktopOverlay:
             if getattr(self, "_orders_native_hwnd", None):
                 _apply_display_affinity(self._orders_native_hwnd, excl)
         self._orders_layered_key = None
+        eff_act_s = effective_activity_auto_hide_seconds(settings)
+        self._activity_idle_explicit_override = False
+        self.activity_idle_hide_seconds = float(eff_act_s) if eff_act_s > 0 else 0.0
+        if eff_act_s <= 0:
+            self._activity_idle_hidden = False
+        elif prev_settings is None or effective_activity_auto_hide_seconds(prev_settings) != eff_act_s:
+            if getattr(self, "_visible", False):
+                self._last_banner_at = self._now_monotonic()
+            self._activity_idle_hidden = False
         self._sync_uid_mask()
         self._sync_orders_overlay()
-        if not settings.visible:
+        if not self._effective_activity_enabled():
             if sys.platform == "win32" and self._native_hwnd:
                 user32 = _private_win32_dll("user32")
                 user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
@@ -9126,13 +9398,19 @@ class DesktopOverlay:
     def _status_settings_changed(self, settings: OverlaySettings) -> None:
         prev_status = getattr(self, "status_settings", None)
         prev_lang = getattr(prev_status, "language", None)
-        prev_auto_hide = normalize_row3_auto_hide_seconds(
-            getattr(prev_status, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
-            if prev_status is not None else DEFAULT_ROW3_AUTO_HIDE_SECONDS
-        )
-        new_auto_hide = normalize_row3_auto_hide_seconds(
-            getattr(settings, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
-        )
+        prev_r2_hide = effective_row2_auto_hide_seconds(prev_status) if prev_status is not None else 0
+        new_r2_hide = effective_row2_auto_hide_seconds(settings)
+        if new_r2_hide <= 0:
+            self._row2_auto_hide_active_val = 0
+            self._row2_last_activity_at = None
+            self._row2_auto_hidden = False
+        elif new_r2_hide != prev_r2_hide:
+            self._row2_auto_hide_active_val = new_r2_hide
+            self._row2_last_activity_at = float(self._clock())
+            self._row2_auto_hidden = False
+
+        prev_auto_hide = effective_row3_auto_hide_seconds(prev_status) if prev_status is not None else 0
+        new_auto_hide = effective_row3_auto_hide_seconds(settings)
         if new_auto_hide <= 0:
             self._row3_auto_hide_active_val = 0
             self._row3_last_activity_at = None
@@ -9141,13 +9419,9 @@ class DesktopOverlay:
             self._row3_auto_hide_active_val = new_auto_hide
             self._row3_last_activity_at = float(self._clock())
             self._row3_auto_hidden = False
-        prev_idle = normalize_status_auto_hide_seconds(
-            getattr(prev_status, "status_auto_hide_seconds", DEFAULT_STATUS_AUTO_HIDE_SECONDS)
-            if prev_status is not None else DEFAULT_STATUS_AUTO_HIDE_SECONDS
-        )
-        new_idle = normalize_status_auto_hide_seconds(
-            getattr(settings, "status_auto_hide_seconds", DEFAULT_STATUS_AUTO_HIDE_SECONDS)
-        )
+
+        prev_idle = effective_master_auto_hide_seconds(prev_status) if prev_status is not None else 0
+        new_idle = effective_master_auto_hide_seconds(settings)
         if new_idle <= 0:
             self._status_idle_auto_hide_active_val = 0
             self._status_idle_last_activity_at = None
@@ -9156,12 +9430,25 @@ class DesktopOverlay:
             dock_or_bar_changed = prev_status is None or any(
                 getattr(prev_status, attr, None) != getattr(settings, attr, None)
                 for attr in (
+                    "master_auto_hide_enabled",
+                    "master_auto_hide_seconds",
                     "status_auto_hide_seconds",
                     "show_farm_rate_on_status",
                     "show_farm_goal_button",
                     "farm_timer_side",
                     "farm_goals",
                     "session_goal_enabled",
+                    "row1_compact",
+                    "row1_show_clock",
+                    "row1_show_playtime",
+                    "row1_show_stamina",
+                    "row1_show_coins",
+                    "row2_enabled",
+                    "row2_compact",
+                    "row2_show_fish",
+                    "row2_show_shore",
+                    "row2_show_bug",
+                    "row3_compact",
                     "show_status_gather_row",
                     "status_gather_categories",
                     "visible",
@@ -9171,6 +9458,31 @@ class DesktopOverlay:
                 self._status_idle_auto_hide_active_val = new_idle
                 self._status_idle_last_activity_at = float(self._clock())
                 self._status_idle_collapsed = False
+
+        prev_act_hide = effective_activity_auto_hide_seconds(prev_status) if prev_status is not None else -1
+        new_act_hide = effective_activity_auto_hide_seconds(settings)
+        self._activity_idle_explicit_override = False
+        self.activity_idle_hide_seconds = float(new_act_hide) if new_act_hide > 0 else 0.0
+        if new_act_hide <= 0:
+            self._activity_idle_hidden = False
+        elif new_act_hide != prev_act_hide:
+            if getattr(self, "_visible", False):
+                self._last_banner_at = float(self._clock())
+            self._activity_idle_hidden = False
+
+        prev_ord_hide = effective_orders_auto_hide_seconds(prev_status) if prev_status is not None else 0
+        new_ord_hide = effective_orders_auto_hide_seconds(settings)
+        if new_ord_hide <= 0:
+            self._orders_idle_active_val = 0
+            self._orders_idle_hidden = False
+        elif new_ord_hide != prev_ord_hide or (
+            prev_status is None
+            or getattr(prev_status, "orders_overlay_compact", False) != getattr(settings, "orders_overlay_compact", False)
+            or getattr(prev_status, "show_orders_overlay", True) != getattr(settings, "show_orders_overlay", True)
+        ):
+            self._orders_idle_active_val = new_ord_hide
+            self._orders_last_activity_at = float(self._clock())
+            self._orders_idle_hidden = False
         first_dock_check = not bool(getattr(self, "_farm_timer_hint_checked_init", False))
         self._farm_timer_hint_checked_init = True
         prev_any_dock = (
@@ -11784,7 +12096,7 @@ class DesktopOverlay:
         drained_slots: list[ActivityRenderSlot] = []
         burst_override: GatherBurstSummary | None = None
         use_burst_override = False
-        if (getattr(self, "settings", OverlaySettings()).visible
+        if (self._effective_activity_enabled()
                 and getattr(self, "_history", None) is not None
                 and getattr(self, "_process_session", None) is not None):
             drained_slots = self._prepare_activity_render_slots(now=self._clock())
@@ -11797,7 +12109,7 @@ class DesktopOverlay:
                 use_burst_override = True
         render = None
         card_idle_hidden = self._check_activity_idle_hide() if hasattr(self, "_check_activity_idle_hide") else False
-        if getattr(self, "settings", OverlaySettings()).visible and display is not None and not card_idle_hidden:
+        if self._effective_activity_enabled() and display is not None and not card_idle_hidden:
             render = self._build_activity_render(
                 layout, view, display,
                 burst_override=burst_override, use_burst_override=use_burst_override,
@@ -11831,7 +12143,11 @@ class DesktopOverlay:
             if status is not None:
                 self._draw_status(status)
             if render is None and getattr(self, "_card_available", True):
-                self._hide_activity()
+                cur_act_anim = getattr(self, "_activity_anim", None)
+                if not (isinstance(cur_act_anim, dict) and cur_act_anim.get("mode") == "hide"):
+                    self._hide_activity()
+                    if card_idle_hidden:
+                        self._activity_idle_hidden = True
             if status is not None:
                 self._position_status_bar(layout)
             if self._scene_expired():
@@ -12269,6 +12585,15 @@ class DesktopOverlay:
             and getattr(self, "_farm_timer_visible", False)
             and int(ft_controller.elapsed(now_mono)) != getattr(self, "_farm_timer_last_tick_sec", None)
         )
+        if hasattr(self, "_check_activity_idle_hide"):
+            self._check_activity_idle_hide(now=now_mono)
+        prev_r2_hidden = bool(getattr(self, "_row2_auto_hidden", False))
+        self._effective_show_row2(
+            getattr(self, "status_settings", None),
+            fauna_counts=self._view_all_counts(last[1]),
+            now_mono=now_mono,
+        )
+        r2_hidden_flipped = bool(getattr(self, "_row2_auto_hidden", False)) != prev_r2_hidden
         prev_r3_hidden = bool(getattr(self, "_row3_auto_hidden", False))
         self._effective_show_gather_row(
             getattr(self, "status_settings", None),
@@ -12283,18 +12608,25 @@ class DesktopOverlay:
             now_mono=now_mono,
         )
         idle_collapsed_flipped = bool(getattr(self, "_status_idle_collapsed", False)) != prev_idle_collapsed
-        if clock_stamp is None and not playtime_rolled and not stamina_changed and not status_reconciled and not bounds_changed and not r3_hidden_flipped and not idle_collapsed_flipped:
+        if clock_stamp is None and not playtime_rolled and not stamina_changed and not status_reconciled and not bounds_changed and not r2_hidden_flipped and not r3_hidden_flipped and not idle_collapsed_flipped:
             if ft_ticked:
                 self._sync_farm_timer_dock(layout, now=now_mono)
             orders_ctrl = getattr(self, "_orders_controller", None)
             orders_mgr = getattr(self, "_order_manager", None)
+            status_cfg_ord = getattr(self, "status_settings", None)
+            orders_has_idle = effective_orders_auto_hide_seconds(status_cfg_ord) > 0
             if (
                 orders_ctrl is not None
                 and orders_mgr is not None
-                and orders_ctrl.alt_hover
-                and getattr(self, "_orders_visible", False)
-                and orders_mgr.active_order is not None
-                and int(orders_mgr.current_elapsed_seconds()) != getattr(self, "_orders_last_tick_sec", None)
+                and (
+                    orders_has_idle
+                    or (
+                        orders_ctrl.alt_hover
+                        and getattr(self, "_orders_visible", False)
+                        and orders_mgr.active_order is not None
+                        and int(orders_mgr.current_elapsed_seconds()) != getattr(self, "_orders_last_tick_sec", None)
+                    )
+                )
             ):
                 self._sync_orders_overlay(layout, now=now_mono)
             return

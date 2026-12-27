@@ -51,6 +51,18 @@ ROW3_AUTO_HIDE_OPTIONS: tuple[int, ...] = (0, 10, 15, 30, 45, 60)
 DEFAULT_ROW3_AUTO_HIDE_SECONDS = 0
 STATUS_AUTO_HIDE_OPTIONS: tuple[int, ...] = (0, 30, 60, 180, 300, 600)
 DEFAULT_STATUS_AUTO_HIDE_SECONDS = 0
+MASTER_AUTO_HIDE_OPTIONS: tuple[int, ...] = (15, 30, 60, 180, 300)
+DEFAULT_MASTER_AUTO_HIDE_SECONDS = 30
+HUD_TRANSITION_MS_OPTIONS: tuple[int, ...] = (0, 150, 250, 400)
+DEFAULT_HUD_TRANSITION_MS = 250
+ROW2_AUTO_HIDE_OPTIONS: tuple[int, ...] = (10, 20, 30, 60, 180, 300)
+DEFAULT_ROW2_AUTO_HIDE_SECONDS = 30
+ROW3_AUTO_HIDE_DURATION_OPTIONS: tuple[int, ...] = (10, 20, 30, 60, 180, 300)
+DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS = 30
+ACTIVITY_AUTO_HIDE_OPTIONS: tuple[int, ...] = (5, 10, 15, 30, 60)
+DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS = 30
+ORDERS_AUTO_HIDE_OPTIONS: tuple[int, ...] = (15, 30, 60, 180, 300)
+DEFAULT_ORDERS_AUTO_HIDE_SECONDS = 30
 SESSION_GOAL_METRICS: tuple[str, ...] = ("creatures", "fish", "coins", "stamina")
 DEFAULT_SESSION_GOAL_METRIC = "creatures"
 DEFAULT_SESSION_GOAL_TARGET = 100
@@ -61,30 +73,191 @@ FARM_TIMER_SIDES: tuple[str, ...] = ("left", "right")
 DEFAULT_FARM_TIMER_SIDE = "left"
 
 
-def normalize_row3_auto_hide_seconds(value: object) -> int:
-    """Normalize Row 3 auto-hide delay to one of ``0, 10, 15, 30, 45, 60`` seconds."""
-    if isinstance(value, bool):
-        return DEFAULT_ROW3_AUTO_HIDE_SECONDS
+def _parse_duration_seconds(value: object) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    raw = str(value).strip().casefold()
+    if not raw:
+        return None
+    if raw.endswith("ms"):
+        try:
+            return int(round(float(raw[:-2].strip())))
+        except (TypeError, ValueError):
+            return None
+    if raw.endswith(("m", "p")) and not raw.endswith("ms"):
+        try:
+            return int(round(float(raw[:-1].strip()) * 60))
+        except (TypeError, ValueError):
+            return None
     try:
-        parsed = int(float(str(value).strip().rstrip("sS")))
+        return int(float(raw.rstrip("s")))
     except (TypeError, ValueError):
+        return None
+
+
+def _snap_option(parsed: int | None, options: tuple[int, ...], default: int) -> int:
+    if parsed is None:
+        return default
+    if parsed in options:
+        return parsed
+    return default
+
+
+def _nearest_positive_option(parsed: int | None, options: tuple[int, ...], default: int) -> int:
+    if parsed is None or parsed <= 0:
+        return default
+    if parsed in options:
+        return parsed
+    return min(options, key=lambda opt: (abs(opt - parsed), opt))
+
+
+def normalize_row3_auto_hide_seconds(value: object) -> int:
+    """Normalize Row 3 auto-hide delay (supports legacy ``0..60`` and extended ``10..300``)."""
+    parsed = _parse_duration_seconds(value)
+    if parsed is None:
         return DEFAULT_ROW3_AUTO_HIDE_SECONDS
-    if parsed in ROW3_AUTO_HIDE_OPTIONS:
+    if parsed in ROW3_AUTO_HIDE_OPTIONS or parsed in ROW3_AUTO_HIDE_DURATION_OPTIONS:
         return parsed
     return DEFAULT_ROW3_AUTO_HIDE_SECONDS
 
 
 def normalize_status_auto_hide_seconds(value: object) -> int:
-    """Normalize Status Bar idle auto-hide delay to ``0, 30, 60, 180, 300, 600`` seconds."""
-    if isinstance(value, bool):
+    """Normalize Status Bar idle auto-hide delay to ``0, 15, 30, 60, 180, 300, 600`` seconds."""
+    parsed = _parse_duration_seconds(value)
+    if parsed is None:
         return DEFAULT_STATUS_AUTO_HIDE_SECONDS
-    try:
-        parsed = int(float(str(value).strip().rstrip("sS")))
-    except (TypeError, ValueError):
-        return DEFAULT_STATUS_AUTO_HIDE_SECONDS
-    if parsed in STATUS_AUTO_HIDE_OPTIONS:
+    if parsed in STATUS_AUTO_HIDE_OPTIONS or parsed in MASTER_AUTO_HIDE_OPTIONS:
         return parsed
     return DEFAULT_STATUS_AUTO_HIDE_SECONDS
+
+
+def normalize_master_auto_hide_seconds(value: object) -> int:
+    """Normalize Master Auto-Hide idle timeout to ``15, 30, 60, 180, 300`` seconds."""
+    return _nearest_positive_option(
+        _parse_duration_seconds(value),
+        MASTER_AUTO_HIDE_OPTIONS,
+        DEFAULT_MASTER_AUTO_HIDE_SECONDS,
+    )
+
+
+def normalize_hud_transition_ms(value: object) -> int:
+    """Normalize HUD hide/show transition duration to ``0, 150, 250, 400`` ms."""
+    parsed = _parse_duration_seconds(value)
+    if parsed is None:
+        return DEFAULT_HUD_TRANSITION_MS
+    if parsed in HUD_TRANSITION_MS_OPTIONS:
+        return parsed
+    return DEFAULT_HUD_TRANSITION_MS
+
+
+def normalize_row2_auto_hide_seconds(value: object) -> int:
+    """Normalize Row 2 per-item auto-hide timeout to ``10, 20, 30, 60, 180, 300`` seconds."""
+    return _nearest_positive_option(
+        _parse_duration_seconds(value),
+        ROW2_AUTO_HIDE_OPTIONS,
+        DEFAULT_ROW2_AUTO_HIDE_SECONDS,
+    )
+
+
+def normalize_gather_row_auto_hide_seconds(value: object) -> int:
+    """Normalize Row 3 per-item auto-hide timeout to ``10, 20, 30, 60, 180, 300`` seconds."""
+    return _nearest_positive_option(
+        _parse_duration_seconds(value),
+        ROW3_AUTO_HIDE_DURATION_OPTIONS,
+        DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS,
+    )
+
+
+def normalize_activity_auto_hide_seconds(value: object) -> int:
+    """Normalize Activity Overlay (Noti) auto-hide timeout to ``5, 10, 15, 30, 60`` seconds."""
+    return _nearest_positive_option(
+        _parse_duration_seconds(value),
+        ACTIVITY_AUTO_HIDE_OPTIONS,
+        DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS,
+    )
+
+
+def normalize_orders_auto_hide_seconds(value: object) -> int:
+    """Normalize Orders Overlay auto-hide timeout to ``15, 30, 60, 180, 300`` seconds."""
+    return _nearest_positive_option(
+        _parse_duration_seconds(value),
+        ORDERS_AUTO_HIDE_OPTIONS,
+        DEFAULT_ORDERS_AUTO_HIDE_SECONDS,
+    )
+
+
+def effective_master_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
+    """Return active Master Auto-Hide seconds (``>0`` when enabled, ``0`` when off)."""
+    if settings is None:
+        return 0
+    if bool(getattr(settings, "master_auto_hide_enabled", False)):
+        return normalize_master_auto_hide_seconds(
+            getattr(settings, "master_auto_hide_seconds", DEFAULT_MASTER_AUTO_HIDE_SECONDS)
+        )
+    # Backwards compatibility for legacy callers constructing OverlaySettings(status_auto_hide_seconds=30)
+    legacy = normalize_status_auto_hide_seconds(
+        getattr(settings, "status_auto_hide_seconds", DEFAULT_STATUS_AUTO_HIDE_SECONDS)
+    )
+    return legacy if legacy > 0 else 0
+
+
+def effective_row2_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
+    """Return active Row 2 auto-hide timeout honoring Master Auto-Hide precedence."""
+    if settings is None:
+        return 0
+    master_s = effective_master_auto_hide_seconds(settings)
+    if master_s > 0:
+        return master_s
+    if bool(getattr(settings, "row2_auto_hide_enabled", False)):
+        return normalize_row2_auto_hide_seconds(
+            getattr(settings, "row2_auto_hide_seconds", DEFAULT_ROW2_AUTO_HIDE_SECONDS)
+        )
+    return 0
+
+
+def effective_row3_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
+    """Return active Row 3 auto-hide timeout honoring Master Auto-Hide precedence."""
+    if settings is None:
+        return 0
+    master_s = effective_master_auto_hide_seconds(settings)
+    if master_s > 0:
+        return master_s
+    if bool(getattr(settings, "row3_auto_hide_enabled", False)):
+        return normalize_gather_row_auto_hide_seconds(
+            getattr(settings, "gather_row_auto_hide_seconds", DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS)
+        )
+    legacy = normalize_row3_auto_hide_seconds(
+        getattr(settings, "row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS)
+    )
+    return legacy if legacy > 0 else 0
+
+
+def effective_activity_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
+    """Return active Activity Overlay (Noti) auto-hide timeout honoring Master Auto-Hide."""
+    if settings is None:
+        return DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS
+    master_s = effective_master_auto_hide_seconds(settings)
+    if master_s > 0:
+        return master_s
+    if bool(getattr(settings, "activity_auto_hide_enabled", True)):
+        return normalize_activity_auto_hide_seconds(
+            getattr(settings, "activity_auto_hide_seconds", DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS)
+        )
+    return 0
+
+
+def effective_orders_auto_hide_seconds(settings: "OverlaySettings | None") -> int:
+    """Return active Orders Overlay auto-hide timeout honoring Master Auto-Hide."""
+    if settings is None:
+        return 0
+    master_s = effective_master_auto_hide_seconds(settings)
+    if master_s > 0:
+        return master_s
+    if bool(getattr(settings, "orders_auto_hide_enabled", False)):
+        return normalize_orders_auto_hide_seconds(
+            getattr(settings, "orders_auto_hide_seconds", DEFAULT_ORDERS_AUTO_HIDE_SECONDS)
+        )
+    return 0
 
 
 def normalize_farm_timer_side(value: object) -> str:
@@ -375,6 +548,28 @@ class OverlaySettings:
     status_gather_categories: dict[str, bool] = field(default_factory=default_status_gather_categories)
     row3_auto_hide_seconds: int = DEFAULT_ROW3_AUTO_HIDE_SECONDS
     status_auto_hide_seconds: int = DEFAULT_STATUS_AUTO_HIDE_SECONDS
+    # Item #8 expanded HUD & Overlay customization controls
+    master_auto_hide_enabled: bool = False
+    master_auto_hide_seconds: int = DEFAULT_MASTER_AUTO_HIDE_SECONDS
+    hud_transition_ms: int = DEFAULT_HUD_TRANSITION_MS
+    row1_compact: bool = False
+    row1_show_clock: bool = True
+    row1_show_playtime: bool = True
+    row1_show_stamina: bool = True
+    row1_show_coins: bool = True
+    row2_enabled: bool = True
+    row2_compact: bool = False
+    row2_show_fish: bool = True
+    row2_show_shore: bool = True
+    row2_show_bug: bool = True
+    row2_auto_hide_enabled: bool = False
+    row2_auto_hide_seconds: int = DEFAULT_ROW2_AUTO_HIDE_SECONDS
+    row3_compact: bool = False
+    row3_auto_hide_enabled: bool = False
+    gather_row_auto_hide_seconds: int = DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS
+    activity_overlay_enabled: bool = True
+    activity_auto_hide_enabled: bool = True
+    activity_auto_hide_seconds: int = DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS
     show_farm_rate_on_status: bool = False
     show_farm_goal_button: bool = False
     farm_dock_hint_seen: bool = False
@@ -384,8 +579,21 @@ class OverlaySettings:
     session_goal_metric: str = DEFAULT_SESSION_GOAL_METRIC
     session_goal_target: int = DEFAULT_SESSION_GOAL_TARGET
     show_orders_overlay: bool = True
+    orders_overlay_compact: bool = False
+    orders_auto_hide_enabled: bool = False
+    orders_auto_hide_seconds: int = DEFAULT_ORDERS_AUTO_HIDE_SECONDS
     orders_overlay_rel_x: float | None = None
     orders_overlay_rel_y: float | None = None
+
+    @property
+    def gather_row_enabled(self) -> bool:
+        """Canonical alias for ``show_status_gather_row``."""
+        return bool(self.show_status_gather_row)
+
+    @property
+    def orders_overlay_enabled(self) -> bool:
+        """Canonical alias for ``show_orders_overlay``."""
+        return bool(self.show_orders_overlay)
 
     @property
     def app_language(self) -> str:
@@ -405,6 +613,13 @@ class OverlaySettings:
         raw_lang = self.language if (self.language and str(self.language).strip()) else self.locale
         normalized_lang = normalize_language(raw_lang, default=DEFAULT_LANGUAGE)
         normalized_game_lang = normalize_game_language(self.game_language, default=DEFAULT_GAME_LANGUAGE)
+        r1_clock = bool(self.row1_show_clock)
+        r1_play = bool(self.row1_show_playtime)
+        r1_stam = bool(self.row1_show_stamina)
+        r1_coins = bool(self.row1_show_coins)
+        # Safety guard: Row 1 always retains at least 1 active metric chip.
+        if not (r1_clock or r1_play or r1_stam or r1_coins):
+            r1_clock = True
         return replace(
             self,
             x=max(0, min(max_x, _int_value(self.x, 24))),
@@ -438,6 +653,27 @@ class OverlaySettings:
             status_gather_categories=normalize_status_gather_categories(self.status_gather_categories),
             row3_auto_hide_seconds=normalize_row3_auto_hide_seconds(self.row3_auto_hide_seconds),
             status_auto_hide_seconds=normalize_status_auto_hide_seconds(self.status_auto_hide_seconds),
+            master_auto_hide_enabled=bool(self.master_auto_hide_enabled),
+            master_auto_hide_seconds=normalize_master_auto_hide_seconds(self.master_auto_hide_seconds),
+            hud_transition_ms=normalize_hud_transition_ms(self.hud_transition_ms),
+            row1_compact=bool(self.row1_compact),
+            row1_show_clock=r1_clock,
+            row1_show_playtime=r1_play,
+            row1_show_stamina=r1_stam,
+            row1_show_coins=r1_coins,
+            row2_enabled=bool(self.row2_enabled),
+            row2_compact=bool(self.row2_compact),
+            row2_show_fish=bool(self.row2_show_fish),
+            row2_show_shore=bool(self.row2_show_shore),
+            row2_show_bug=bool(self.row2_show_bug),
+            row2_auto_hide_enabled=bool(self.row2_auto_hide_enabled),
+            row2_auto_hide_seconds=normalize_row2_auto_hide_seconds(self.row2_auto_hide_seconds),
+            row3_compact=bool(self.row3_compact),
+            row3_auto_hide_enabled=bool(self.row3_auto_hide_enabled),
+            gather_row_auto_hide_seconds=normalize_gather_row_auto_hide_seconds(self.gather_row_auto_hide_seconds),
+            activity_overlay_enabled=bool(self.activity_overlay_enabled),
+            activity_auto_hide_enabled=bool(self.activity_auto_hide_enabled),
+            activity_auto_hide_seconds=normalize_activity_auto_hide_seconds(self.activity_auto_hide_seconds),
             show_farm_rate_on_status=bool(self.show_farm_rate_on_status),
             show_farm_goal_button=bool(self.show_farm_goal_button),
             farm_dock_hint_seen=bool(self.farm_dock_hint_seen),
@@ -447,6 +683,9 @@ class OverlaySettings:
             session_goal_metric=normalize_session_goal_metric(self.session_goal_metric),
             session_goal_target=normalize_session_goal_target(self.session_goal_target),
             show_orders_overlay=bool(self.show_orders_overlay),
+            orders_overlay_compact=bool(self.orders_overlay_compact),
+            orders_auto_hide_enabled=bool(self.orders_auto_hide_enabled),
+            orders_auto_hide_seconds=normalize_orders_auto_hide_seconds(self.orders_auto_hide_seconds),
             orders_overlay_rel_x=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_x),
             orders_overlay_rel_y=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_y),
         )
@@ -485,13 +724,55 @@ class OverlaySettings:
         effective_goal_enabled = legacy_goal_enabled or any(
             bool(entry.get("enabled", False)) for entry in normalized_goals.values()
         )
+        raw_legacy_status_hide = normalize_status_auto_hide_seconds(
+            value.get("status_auto_hide_seconds", default.status_auto_hide_seconds),
+        )
+        if "master_auto_hide_enabled" in value:
+            master_hide_enabled = value.get("master_auto_hide_enabled") is True
+        else:
+            master_hide_enabled = raw_legacy_status_hide > 0
+        if "master_auto_hide_seconds" in value:
+            master_hide_seconds = normalize_master_auto_hide_seconds(value.get("master_auto_hide_seconds"))
+        elif raw_legacy_status_hide > 0:
+            master_hide_seconds = normalize_master_auto_hide_seconds(raw_legacy_status_hide)
+        else:
+            master_hide_seconds = DEFAULT_MASTER_AUTO_HIDE_SECONDS
+
+        raw_legacy_r3_hide = normalize_row3_auto_hide_seconds(
+            value.get("row3_auto_hide_seconds", default.row3_auto_hide_seconds),
+        )
+        if "row3_auto_hide_enabled" in value:
+            r3_hide_enabled = value.get("row3_auto_hide_enabled") is True
+        else:
+            r3_hide_enabled = raw_legacy_r3_hide > 0
+        if "gather_row_auto_hide_seconds" in value:
+            gather_r3_hide_s = normalize_gather_row_auto_hide_seconds(value.get("gather_row_auto_hide_seconds"))
+        elif raw_legacy_r3_hide > 0:
+            gather_r3_hide_s = normalize_gather_row_auto_hide_seconds(raw_legacy_r3_hide)
+        else:
+            gather_r3_hide_s = DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS
+
+        raw_show_gather = value.get(
+            "show_status_gather_row",
+            value.get("gather_row_enabled", default.show_status_gather_row),
+        ) is not False
+        raw_show_orders = value.get(
+            "show_orders_overlay",
+            value.get("orders_overlay_enabled", default.show_orders_overlay),
+        ) is not False
+        raw_visible = value.get("visible", default.visible) is not False
+        if "activity_overlay_enabled" in value:
+            activity_enabled = value.get("activity_overlay_enabled") is not False
+        else:
+            activity_enabled = raw_visible
+
         settings = cls(
             x=_int_value(value.get("x"), default.x),
             y=_int_value(value.get("y"), default.y),
             width=_int_value(value.get("width"), default.width),
             height=_int_value(value.get("height"), default.height),
             opacity=_float_value(value.get("opacity"), default.opacity),
-            visible=value.get("visible", default.visible) is not False,
+            visible=raw_visible,
             # A mapping without the new field is an existing explicit config;
             # preserve its coordinates instead of silently moving the panel.
             position_mode=value.get("position_mode", "custom"),
@@ -509,13 +790,34 @@ class OverlaySettings:
             exclude_from_capture=value.get("exclude_from_capture", default.exclude_from_capture) is not False,
             streamer_mode=value.get("streamer_mode", default.streamer_mode) is True,
             edition=normalize_edition(value.get("edition", default.edition), default=default.edition),
-            show_status_gather_row=value.get("show_status_gather_row", default.show_status_gather_row) is not False,
+            show_status_gather_row=raw_show_gather,
             status_gather_categories=normalize_status_gather_categories(value.get("status_gather_categories")),
-            row3_auto_hide_seconds=normalize_row3_auto_hide_seconds(
-                value.get("row3_auto_hide_seconds", default.row3_auto_hide_seconds),
+            row3_auto_hide_seconds=raw_legacy_r3_hide,
+            status_auto_hide_seconds=raw_legacy_status_hide,
+            master_auto_hide_enabled=master_hide_enabled,
+            master_auto_hide_seconds=master_hide_seconds,
+            hud_transition_ms=normalize_hud_transition_ms(value.get("hud_transition_ms", default.hud_transition_ms)),
+            row1_compact=value.get("row1_compact", default.row1_compact) is True,
+            row1_show_clock=value.get("row1_show_clock", default.row1_show_clock) is not False,
+            row1_show_playtime=value.get("row1_show_playtime", default.row1_show_playtime) is not False,
+            row1_show_stamina=value.get("row1_show_stamina", default.row1_show_stamina) is not False,
+            row1_show_coins=value.get("row1_show_coins", default.row1_show_coins) is not False,
+            row2_enabled=value.get("row2_enabled", default.row2_enabled) is not False,
+            row2_compact=value.get("row2_compact", default.row2_compact) is True,
+            row2_show_fish=value.get("row2_show_fish", default.row2_show_fish) is not False,
+            row2_show_shore=value.get("row2_show_shore", default.row2_show_shore) is not False,
+            row2_show_bug=value.get("row2_show_bug", default.row2_show_bug) is not False,
+            row2_auto_hide_enabled=value.get("row2_auto_hide_enabled", default.row2_auto_hide_enabled) is True,
+            row2_auto_hide_seconds=normalize_row2_auto_hide_seconds(
+                value.get("row2_auto_hide_seconds", default.row2_auto_hide_seconds),
             ),
-            status_auto_hide_seconds=normalize_status_auto_hide_seconds(
-                value.get("status_auto_hide_seconds", default.status_auto_hide_seconds),
+            row3_compact=value.get("row3_compact", default.row3_compact) is True,
+            row3_auto_hide_enabled=r3_hide_enabled,
+            gather_row_auto_hide_seconds=gather_r3_hide_s,
+            activity_overlay_enabled=activity_enabled,
+            activity_auto_hide_enabled=value.get("activity_auto_hide_enabled", default.activity_auto_hide_enabled) is not False,
+            activity_auto_hide_seconds=normalize_activity_auto_hide_seconds(
+                value.get("activity_auto_hide_seconds", default.activity_auto_hide_seconds),
             ),
             show_farm_rate_on_status=value.get("show_farm_rate_on_status", default.show_farm_rate_on_status) is True,
             show_farm_goal_button=value.get("show_farm_goal_button", default.show_farm_goal_button) is True,
@@ -525,7 +827,12 @@ class OverlaySettings:
             session_goal_enabled=effective_goal_enabled,
             session_goal_metric=normalize_session_goal_metric(legacy_goal_metric),
             session_goal_target=normalize_session_goal_target(legacy_goal_target),
-            show_orders_overlay=value.get("show_orders_overlay", default.show_orders_overlay) is not False,
+            show_orders_overlay=raw_show_orders,
+            orders_overlay_compact=value.get("orders_overlay_compact", default.orders_overlay_compact) is True,
+            orders_auto_hide_enabled=value.get("orders_auto_hide_enabled", default.orders_auto_hide_enabled) is True,
+            orders_auto_hide_seconds=normalize_orders_auto_hide_seconds(
+                value.get("orders_auto_hide_seconds", default.orders_auto_hide_seconds),
+            ),
             orders_overlay_rel_x=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_x")),
             orders_overlay_rel_y=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_y")),
         )
@@ -566,6 +873,27 @@ class OverlaySettings:
             "status_gather_categories": dict(settings.status_gather_categories),
             "row3_auto_hide_seconds": settings.row3_auto_hide_seconds,
             "status_auto_hide_seconds": settings.status_auto_hide_seconds,
+            "master_auto_hide_enabled": settings.master_auto_hide_enabled,
+            "master_auto_hide_seconds": settings.master_auto_hide_seconds,
+            "hud_transition_ms": settings.hud_transition_ms,
+            "row1_compact": settings.row1_compact,
+            "row1_show_clock": settings.row1_show_clock,
+            "row1_show_playtime": settings.row1_show_playtime,
+            "row1_show_stamina": settings.row1_show_stamina,
+            "row1_show_coins": settings.row1_show_coins,
+            "row2_enabled": settings.row2_enabled,
+            "row2_compact": settings.row2_compact,
+            "row2_show_fish": settings.row2_show_fish,
+            "row2_show_shore": settings.row2_show_shore,
+            "row2_show_bug": settings.row2_show_bug,
+            "row2_auto_hide_enabled": settings.row2_auto_hide_enabled,
+            "row2_auto_hide_seconds": settings.row2_auto_hide_seconds,
+            "row3_compact": settings.row3_compact,
+            "row3_auto_hide_enabled": settings.row3_auto_hide_enabled,
+            "gather_row_auto_hide_seconds": settings.gather_row_auto_hide_seconds,
+            "activity_overlay_enabled": settings.activity_overlay_enabled,
+            "activity_auto_hide_enabled": settings.activity_auto_hide_enabled,
+            "activity_auto_hide_seconds": settings.activity_auto_hide_seconds,
             "show_farm_rate_on_status": settings.show_farm_rate_on_status,
             "show_farm_goal_button": settings.show_farm_goal_button,
             "farm_dock_hint_seen": settings.farm_dock_hint_seen,
@@ -578,6 +906,9 @@ class OverlaySettings:
             "session_goal_metric": settings.session_goal_metric,
             "session_goal_target": settings.session_goal_target,
             "show_orders_overlay": settings.show_orders_overlay,
+            "orders_overlay_compact": settings.orders_overlay_compact,
+            "orders_auto_hide_enabled": settings.orders_auto_hide_enabled,
+            "orders_auto_hide_seconds": settings.orders_auto_hide_seconds,
             "orders_overlay_rel_x": (
                 None if settings.orders_overlay_rel_x is None else round(settings.orders_overlay_rel_x, 4)
             ),
@@ -1130,9 +1461,32 @@ __all__ = [
     "clamp_overlay_settings",
     "DEFAULT_ROW3_AUTO_HIDE_SECONDS",
     "ROW3_AUTO_HIDE_OPTIONS",
+    "MASTER_AUTO_HIDE_OPTIONS",
+    "DEFAULT_MASTER_AUTO_HIDE_SECONDS",
+    "HUD_TRANSITION_MS_OPTIONS",
+    "DEFAULT_HUD_TRANSITION_MS",
+    "ROW2_AUTO_HIDE_OPTIONS",
+    "DEFAULT_ROW2_AUTO_HIDE_SECONDS",
+    "ROW3_AUTO_HIDE_DURATION_OPTIONS",
+    "DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS",
+    "ACTIVITY_AUTO_HIDE_OPTIONS",
+    "DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS",
+    "ORDERS_AUTO_HIDE_OPTIONS",
+    "DEFAULT_ORDERS_AUTO_HIDE_SECONDS",
+    "effective_activity_auto_hide_seconds",
+    "effective_master_auto_hide_seconds",
+    "effective_orders_auto_hide_seconds",
+    "effective_row2_auto_hide_seconds",
+    "effective_row3_auto_hide_seconds",
     "default_overlay_settings", "default_status_bar_settings", "default_status_gather_categories",
     "migrate_settings_mapping",
+    "normalize_activity_auto_hide_seconds",
+    "normalize_gather_row_auto_hide_seconds",
+    "normalize_hud_transition_ms",
+    "normalize_master_auto_hide_seconds",
+    "normalize_orders_auto_hide_seconds",
     "normalize_orders_overlay_rel_coord",
+    "normalize_row2_auto_hide_seconds",
     "normalize_row3_auto_hide_seconds",
     "normalize_status_gather_categories",
     "reset_orders_overlay_position",

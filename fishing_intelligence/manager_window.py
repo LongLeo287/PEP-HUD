@@ -207,21 +207,39 @@ from .orders_ui import (
     order_progress_stage_color,
 )
 from .overlay_settings import (
+    ACTIVITY_AUTO_HIDE_OPTIONS,
+    DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS,
     DEFAULT_FARM_GOAL_TARGET,
     DEFAULT_FARM_TIMER_SIDE,
+    DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS,
+    DEFAULT_HUD_TRANSITION_MS,
+    DEFAULT_MASTER_AUTO_HIDE_SECONDS,
+    DEFAULT_ORDERS_AUTO_HIDE_SECONDS,
+    DEFAULT_ROW2_AUTO_HIDE_SECONDS,
     DEFAULT_ROW3_AUTO_HIDE_SECONDS,
     DEFAULT_STATUS_AUTO_HIDE_SECONDS,
     FARM_GOAL_CATEGORIES,
     FARM_TIMER_SIDES,
+    HUD_TRANSITION_MS_OPTIONS,
+    MASTER_AUTO_HIDE_OPTIONS,
+    ORDERS_AUTO_HIDE_OPTIONS,
     OverlaySettings,
     OverlaySettingsStore,
+    ROW2_AUTO_HIDE_OPTIONS,
+    ROW3_AUTO_HIDE_DURATION_OPTIONS,
     ROW3_AUTO_HIDE_OPTIONS,
     STATUS_AUTO_HIDE_OPTIONS,
     STATUS_GATHER_CATEGORY_KEYS,
     StatusBarSettingsStore,
     reset_orders_overlay_position,
+    normalize_activity_auto_hide_seconds,
     normalize_farm_goals,
     normalize_farm_timer_side,
+    normalize_gather_row_auto_hide_seconds,
+    normalize_hud_transition_ms,
+    normalize_master_auto_hide_seconds,
+    normalize_orders_auto_hide_seconds,
+    normalize_row2_auto_hide_seconds,
     normalize_row3_auto_hide_seconds,
     normalize_session_goal_target,
     normalize_status_auto_hide_seconds,
@@ -538,14 +556,33 @@ _GROUP_ALIAS_MAP: dict[str, str] = {
     "shellfish_pickup": "shellfish",
     "shellfish": "shellfish",
     "shore": "shellfish",
+    "shore_creature": "shellfish",
     "shore_creatures": "shellfish",
+    "shore_other": "shellfish",
+    "sea_creature": "shellfish",
+    "sea_creatures": "shellfish",
+    "mollusk": "shellfish",
+    "crustacean": "shellfish",
+    "shrimp": "shellfish",
+    "crab": "shellfish",
+    "aquatic_other": "shellfish",
     "insect_catch": "insect",
     "insect": "insect",
     "insects": "insect",
+    "bug": "insect",
+    "bugs": "insect",
     "coin_pickup": "coin",
     "coin": "coin",
     "coins": "coin",
     "dough": "coin",
+    "currency": "coin",
+    "gather": "gather",
+    "forage": "gather",
+    "foraging": "gather",
+    "material": "gather",
+    "materials": "gather",
+    "resource": "gather",
+    "resources": "gather",
     "wood": "wood",
     "gather_wood": "wood",
     "sap": "sap",
@@ -585,11 +622,22 @@ def normalize_item_group_key(raw_category: str | None) -> str:
     token = str(raw_category or "").strip().casefold()
     if not token:
         return ""
-    return _GROUP_ALIAS_MAP.get(token, token)
+    mapped = _GROUP_ALIAS_MAP.get(token)
+    if mapped is not None:
+        return mapped
+    if "insect" in token or "bug" in token:
+        return "insect"
+    if any(part in token for part in ("shore", "shellfish", "sea_creature", "crustacean", "mollusk", "aquatic")):
+        return "shellfish"
+    if "fish" in token:
+        return "fish"
+    if "gather" in token or "harvest" in token:
+        return "gather"
+    return token
 
 
 def localize_item_group(raw_category: str | None, locale: str = DEFAULT_LANGUAGE) -> str:
-    """Return the 100% localized display label for a session item group."""
+    """Return the 100% localized display label for a session item group (zero raw snake_case leaks)."""
     lang = normalize_language(locale)
     key = normalize_item_group_key(raw_category)
     if key in ("fish", "shellfish", "insect"):
@@ -598,7 +646,11 @@ def localize_item_group(raw_category: str | None, locale: str = DEFAULT_LANGUAGE
         return t("status_bar.coins", lang)
     if key in GATHER_CATEGORIES:
         return t(f"gather.{key}", lang)
-    return "—" if not key else key
+    if key == "gather":
+        return t("history.col_gather", lang)
+    if not key or "_" in key:
+        return "—"
+    return key
 
 
 def localize_item_tier(raw_tier: str | None, locale: str = DEFAULT_LANGUAGE) -> str:
@@ -898,19 +950,33 @@ def load_session_summaries(
 
                         raw_cid = str(ev.get("canonical_id") or "").strip()
                         fallback_name = str(ev.get("name") or raw_cid or "—")
-                        if raw_cid and active_catalog is not None:
-                            cached_loc_name = name_cache.get(raw_cid)
+                        if etype == "coin_pickup" or raw_cid == "currency:xu":
+                            item_name = t("status_bar.coins", locale)
+                        elif active_catalog is not None:
+                            cache_key = raw_cid or f"name:{fallback_name}"
+                            cached_loc_name = name_cache.get(cache_key)
                             if cached_loc_name is None:
                                 resolved_loc = resolve_localized_entity_name(
-                                    active_catalog, raw_cid, locale, fallback=fallback_name,
+                                    active_catalog, raw_cid or None, locale, fallback=fallback_name,
                                 )
                                 cached_loc_name = resolved_loc or fallback_name
-                                name_cache[raw_cid] = cached_loc_name
+                                name_cache[cache_key] = cached_loc_name
                             item_name = cached_loc_name
                         else:
                             item_name = fallback_name
                         item_tier = activity_tier_token(ev.get("tier")) if etype in {"catch", "shellfish_pickup", "insect_catch"} else None
-                        item_cat = normalize_item_group_key(cat or etype)
+                        if etype == "catch":
+                            item_cat = "fish"
+                        elif etype == "shellfish_pickup":
+                            item_cat = "shellfish"
+                        elif etype == "insect_catch":
+                            item_cat = "insect"
+                        elif etype == "coin_pickup":
+                            item_cat = "coin"
+                        elif etype in {"flower_harvest", "fruit_harvest", "crop_harvest"}:
+                            item_cat = normalize_item_group_key(etype)
+                        else:
+                            item_cat = normalize_item_group_key(cat or etype)
                         gkey = (item_name, item_cat, item_tier)
                         bucket = grouped_items.setdefault(
                             gkey,
@@ -1362,51 +1428,29 @@ def _dwm_flush() -> None:
 
 
 def _freeze_win32_child_redraw(window) -> list[int]:
-    """Freeze Win32 redraw on all currently-visible child HWNDs without hiding the top-level frame.
+    """Freeze Win32 redraw on the always-mapped Tk client HWND without touching child visibility.
 
-    Sending ``WM_SETREDRAW(FALSE)`` to the top-level ``TkTopLevel`` HWND strips
-    ``WS_VISIBLE`` from the DWM frame (causing a frame blink) while leaving Tk
-    child HWNDs (``Label``, ``Frame``, ``Canvas``, ``Treeview``) free to paint
-    half-recolored frames mid-switch. Freezing ONLY currently-visible
-    descendant child HWNDs via ``EnumChildWindows`` keeps the top-level DWM
-    surface intact on screen, blocks every child from painting premature pixels,
-    and never unhides unmapped/hidden tab frames when restored.
+    Sending ``WM_SETREDRAW(FALSE/TRUE)`` to descendant child HWNDs (such as tab
+    panes) breaks ``pack_forget()`` because Win32 ``WM_SETREDRAW(TRUE)``
+    unconditionally restores ``WS_VISIBLE`` on previously-visible child HWNDs.
+    Freezing ONLY the always-mapped inner Tk client HWND keeps the top-level
+    DWM frame intact and never resurrects unmapped tab/section panes on thaw.
     """
     if sys.platform != "win32":
         return []
     try:
         user32 = ctypes.WinDLL("user32", use_last_error=True)
-        frame_hwnd = _resolve_win32_frame_hwnd(window, user32)
-        if frame_hwnd <= 0:
+        client_hwnd = int(window.winfo_id())
+        if client_hwnd <= 0:
             return []
         user32.IsWindowVisible.argtypes = (wintypes.HWND,)
         user32.IsWindowVisible.restype = wintypes.BOOL
         user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         user32.SendMessageW.restype = ctypes.c_ssize_t
-        enum_cb_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        user32.EnumChildWindows.argtypes = (wintypes.HWND, enum_cb_type, wintypes.LPARAM)
-        user32.EnumChildWindows.restype = wintypes.BOOL
-
-        visible_children: list[int] = []
-
-        def _collect(ch_hwnd, _lparam):
-            h = int(ch_hwnd)
-            if h > 0 and user32.IsWindowVisible(wintypes.HWND(h)):
-                visible_children.append(h)
-            return True
-
-        cb = enum_cb_type(_collect)
-        user32.EnumChildWindows(wintypes.HWND(frame_hwnd), cb, 0)
-        if not visible_children:
-            try:
-                client_hwnd = int(window.winfo_id())
-                if client_hwnd > 0 and user32.IsWindowVisible(wintypes.HWND(client_hwnd)):
-                    visible_children.append(client_hwnd)
-            except Exception:
-                pass
-        for h in visible_children:
-            user32.SendMessageW(wintypes.HWND(h), _WM_SETREDRAW, 0, 0)
-        return visible_children
+        if not user32.IsWindowVisible(wintypes.HWND(client_hwnd)):
+            return []
+        user32.SendMessageW(wintypes.HWND(client_hwnd), _WM_SETREDRAW, 0, 0)
+        return [client_hwnd]
     except Exception:
         return []
 
@@ -2700,8 +2744,9 @@ def _build_ui_primitives(tk_mod):
             self._off_text = str(off_text or "OFF")
             self._hovered = False
             self._focused = False
+            self._disabled = False
             self._photo = None
-            self._photo_cache: dict[tuple[bool, bool, str, bool], Any] = {}
+            self._photo_cache: dict[tuple[bool, bool, str, bool, bool], Any] = {}
             self._img_item_id: int | None = None
             self._txt_item_id: int | None = None
             self._box_w, self._box_h = 62, 26
@@ -2747,19 +2792,43 @@ def _build_ui_primitives(tk_mod):
             except Exception:
                 pass
 
+        def is_disabled(self) -> bool:
+            return bool(self._disabled)
+
+        def set_disabled(self, disabled: bool) -> None:
+            flag = bool(disabled)
+            if self._disabled == flag:
+                return
+            self._disabled = flag
+            self._hovered = False
+            try:
+                super().configure(cursor="arrow" if flag else "hand2", takefocus=0 if flag else 1)
+            except Exception:
+                pass
+            self._safe_redraw()
+
         def _set_hover(self, val: bool) -> None:
+            if self._disabled:
+                return
             self._hovered = val
             self._redraw()
 
         def _set_focus(self, val: bool) -> None:
+            if self._disabled:
+                self._focused = False
+                return
             self._focused = val
             self._redraw()
 
         def _on_key_toggle(self, _e=None) -> str:
+            if self._disabled:
+                return "break"
             self._toggle()
             return "break"
 
         def _toggle(self, _e=None) -> None:
+            if self._disabled:
+                return
             self._var.set(not bool(self._var.get()))
             if self._command is not None:
                 self._command()
@@ -2779,17 +2848,23 @@ def _build_ui_primitives(tk_mod):
         def _redraw(self) -> None:
             p = self._palette
             on = bool(self._var.get())
+            dis = bool(self._disabled)
             parent_bg = self._parent_bg or p.card_bg
-            track_col = (p.toggle_on_hover if self._hovered else p.toggle_on_bg) if on else (
-                p.toggle_off_hover if self._hovered else p.toggle_off_bg
-            )
-            thumb_col = p.toggle_thumb_on if on else p.toggle_thumb_off
+            if dis:
+                track_col = p.pill_bg if on else p.input_bg
+                thumb_col = p.muted
+                label_fg = p.muted
+            else:
+                track_col = (p.toggle_on_hover if self._hovered else p.toggle_on_bg) if on else (
+                    p.toggle_off_hover if self._hovered else p.toggle_off_bg
+                )
+                thumb_col = p.toggle_thumb_on if on else p.toggle_thumb_off
+                label_fg = p.accent_gold_fg if on else p.fg_secondary
             label_txt = self._on_text if on else self._off_text
-            label_fg = p.accent_gold_fg if on else p.fg_secondary
             label_x = 21 if on else (self._box_w - 21)
 
             if pil_available():
-                cache_key = (on, self._hovered, parent_bg, p.is_dark)
+                cache_key = (on, self._hovered, parent_bg, p.is_dark, dis)
                 photo = self._photo_cache.get(cache_key)
                 if photo is None:
                     from PIL import Image, ImageDraw, ImageTk
@@ -3037,19 +3112,43 @@ def _build_ui_primitives(tk_mod):
             except Exception:
                 pass
 
+        def is_disabled(self) -> bool:
+            return bool(self._disabled)
+
+        def set_disabled(self, disabled: bool) -> None:
+            flag = bool(disabled)
+            if self._disabled == flag:
+                return
+            self._disabled = flag
+            self._hovered = False
+            try:
+                super().configure(cursor="arrow" if flag else "hand2", takefocus=0 if flag else 1)
+            except Exception:
+                pass
+            self._safe_redraw()
+
         def _set_hover(self, val: bool) -> None:
+            if self._disabled:
+                return
             self._hovered = val
             self._redraw()
 
         def _set_focus(self, val: bool) -> None:
+            if self._disabled:
+                self._focused = False
+                return
             self._focused = val
             self._redraw()
 
         def _on_key_toggle(self, _e=None) -> str:
+            if self._disabled:
+                return "break"
             self._toggle()
             return "break"
 
         def _toggle(self, _e=None) -> None:
+            if self._disabled:
+                return
             self._var.set(not bool(self._var.get()))
             if self._command is not None:
                 self._command()
@@ -3380,6 +3479,7 @@ def _build_ui_primitives(tk_mod):
             self._callbacks: list[Callable[..., Any]] = []
             self._hovered = False
             self._focused = False
+            self._disabled = False
             self._open = False
             self._popup = None
             self._bg_photo = None
@@ -3482,20 +3582,44 @@ def _build_ui_primitives(tk_mod):
         def set(self, value: str) -> None:
             self._var.set(value)
 
+        def is_disabled(self) -> bool:
+            return bool(self._disabled)
+
+        def set_disabled(self, disabled: bool) -> None:
+            flag = bool(disabled)
+            if self._disabled == flag:
+                return
+            self._disabled = flag
+            self._hovered = False
+            if flag:
+                self._close_popup(redraw=False)
+            try:
+                super().configure(cursor="arrow" if flag else "hand2", takefocus=0 if flag else 1)
+            except Exception:
+                pass
+            self._safe_redraw()
+
         def _set_hover(self, val: bool) -> None:
+            if self._disabled:
+                return
             self._hovered = val
             self._redraw()
 
         def _set_focus(self, val: bool) -> None:
+            if self._disabled:
+                self._focused = False
+                return
             self._focused = val
             self._redraw()
 
         def _on_key_open(self, _e=None) -> str:
+            if self._disabled:
+                return "break"
             self._toggle_popup()
             return "break"
 
         def _step_value(self, delta: int) -> str:
-            if not self._values:
+            if self._disabled or not self._values:
                 return "break"
             cur = str(self._var.get() or "")
             try:
@@ -3522,9 +3646,18 @@ def _build_ui_primitives(tk_mod):
             w = actual_w if actual_w > 1 else self._width
             h = self._height
             p = self._palette
+            dis = bool(getattr(self, "_disabled", False))
             parent_bg = self._parent_bg or p.card_bg
-            fill = p.pill_hover if self._hovered else p.input_bg
-            outline = p.input_focus if (self._open or self._hovered or self._focused) else p.input_border
+            if dis:
+                fill = p.card_bg
+                outline = p.card_border
+                fg_col = p.muted
+                chev_col = p.card_border
+            else:
+                fill = p.pill_hover if self._hovered else p.input_bg
+                outline = p.input_focus if (self._open or self._hovered or self._focused) else p.input_border
+                fg_col = p.fg
+                chev_col = p.muted
             self.delete("all")
             drew_pil_chevron = False
             self._bg_photo = None
@@ -3554,7 +3687,7 @@ def _build_ui_primitives(tk_mod):
                             (cx4 + 4.0 * s, cy4 - 1.9 * s),
                         ],
                         1.65 * s,
-                        _hex_to_rgba(p.muted, 255),
+                        _hex_to_rgba(chev_col, 255),
                     )
                     out = base.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
                     self._bg_photo = ImageTk.PhotoImage(out, master=self)
@@ -3569,11 +3702,11 @@ def _build_ui_primitives(tk_mod):
             val = str(self._var.get() or "")
             shown = _elide_text_px(self, val, p.font_family, 9, max(24, w - 34))
             cy = h / 2.0
-            self.create_text(12, cy, text=shown, anchor="w", fill=p.fg, font=(p.font_family, 9))
+            self.create_text(12, cy, text=shown, anchor="w", fill=fg_col, font=(p.font_family, 9))
             if not drew_pil_chevron:
                 cx = w - 15
-                self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=p.muted, width=1.6)
-            if self._focused:
+                self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2, fill=chev_col, width=1.6)
+            if self._focused and not dis:
                 _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, 9, fill="", outline=p.accent_gold, width=1.6)
 
         def _close_popup(self, *, redraw: bool = True) -> None:
@@ -3599,12 +3732,56 @@ def _build_ui_primitives(tk_mod):
             for cb in list(self._callbacks):
                 cb(None)
 
+        _MAX_VISIBLE_ROWS = 6
+
+        @staticmethod
+        def _popup_work_area(widget) -> tuple[int, int, int, int]:
+            """Return usable monitor work-area ``(left, top, right, bottom)`` containing ``widget``."""
+            if sys.platform == "win32":
+                try:
+                    class _RECT(ctypes.Structure):
+                        _fields_ = [
+                            ("left", wintypes.LONG),
+                            ("top", wintypes.LONG),
+                            ("right", wintypes.LONG),
+                            ("bottom", wintypes.LONG),
+                        ]
+
+                    class _MONITORINFO(ctypes.Structure):
+                        _fields_ = [
+                            ("cbSize", wintypes.DWORD),
+                            ("rcMonitor", _RECT),
+                            ("rcWork", _RECT),
+                            ("dwFlags", wintypes.DWORD),
+                        ]
+
+                    user32 = ctypes.WinDLL("user32", use_last_error=True)
+                    hwnd = int(widget.winfo_id())
+                    mon = user32.MonitorFromWindow(wintypes.HWND(hwnd), 2)
+                    if mon:
+                        mi = _MONITORINFO()
+                        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+                        if user32.GetMonitorInfoW(wintypes.HMONITOR(mon), ctypes.byref(mi)):
+                            return (
+                                int(mi.rcWork.left),
+                                int(mi.rcWork.top),
+                                int(mi.rcWork.right),
+                                int(mi.rcWork.bottom),
+                            )
+                except Exception:
+                    pass
+            return (0, 0, int(widget.winfo_screenwidth()), int(widget.winfo_screenheight()))
+
         def _toggle_popup(self, _e=None) -> None:
+            if getattr(self, "_disabled", False):
+                return
             if self._popup is not None:
                 self._close_popup()
                 return
             if not self._values:
                 return
+            from tkinter import ttk as _ttk
+
             p = self._palette
             self._open = True
             self._redraw()
@@ -3614,26 +3791,35 @@ def _build_ui_primitives(tk_mod):
             pop.withdraw()
             pop.overrideredirect(True)
             pop.attributes("-topmost", True)
-            pop.configure(bg=p.popup_border)
+            border_col = p.accent_gold if p.is_dark else p.popup_border
+            pop.configure(bg=border_col)
 
+            border_px = 2
+            list_pad_y = 4
             inner = tk_mod.Frame(pop, bg=p.popup_bg, bd=0, highlightthickness=0)
-            inner.pack(fill="both", expand=True, padx=1, pady=1)
+            inner.pack(fill="both", expand=True, padx=border_px, pady=border_px)
 
-            row_h = 30
-            visible = min(len(self._values), 9)
             w = max(self.winfo_width(), self._width, 160)
-            max_val_w = max((len(v) * 7 + 30 for v in self._values), default=w)
+            max_val_w = max((len(v) * 7 + 36 for v in self._values), default=w)
             w = min(max(w, max_val_w), 420)
-            list_h = visible * row_h + 8
 
-            scroll_canvas = tk_mod.Canvas(inner, width=w, height=list_h, bg=p.popup_bg, bd=0, highlightthickness=0)
+            list_holder = tk_mod.Frame(inner, bg=p.popup_bg, bd=0, highlightthickness=0)
+            list_holder.pack(fill="both", expand=True, padx=2, pady=list_pad_y)
+
+            scroll_canvas = tk_mod.Canvas(
+                list_holder, width=w, height=120, bg=p.popup_bg, bd=0, highlightthickness=0,
+            )
             scroll_canvas.pack(side="left", fill="both", expand=True)
             items_frame = tk_mod.Frame(scroll_canvas, bg=p.popup_bg, bd=0, highlightthickness=0)
             win_id = scroll_canvas.create_window((0, 0), window=items_frame, anchor="nw", width=w)
 
             cur_val = str(self._var.get())
-            for val in self._values:
+            selected_idx = 0
+            row_widgets: list[Any] = []
+            for idx, val in enumerate(self._values):
                 is_cur = val == cur_val
+                if is_cur:
+                    selected_idx = idx
                 row = tk_mod.Label(
                     items_frame,
                     text=f"  {val}",
@@ -3645,17 +3831,101 @@ def _build_ui_primitives(tk_mod):
                     padx=6,
                     cursor="hand2",
                 )
-                row.pack(fill="x", padx=4, pady=1)
+                row.pack(fill="x", padx=3, pady=1)
                 row.bind("<Enter>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_hover))
                 row.bind("<Leave>", lambda _e, r=row, c=is_cur: r.configure(bg=p.tree_sel_bg if c else p.popup_bg))
                 row.bind("<ButtonRelease-1>", lambda _e, v=val: self._choose(v))
+                row_widgets.append(row)
 
+            # Measure exact per-row height so visible viewport is ALWAYS an exact integer
+            # multiple of row height (NEVER slices the last visible item in half!).
             items_frame.update_idletasks()
-            scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
+            measured_row_h = max(
+                28,
+                max((int(rw.winfo_reqheight()) + 2 for rw in row_widgets), default=30),
+            )
+            # Lock every row to uniform height so scroll steps & height math are 100% exact.
+            for rw in row_widgets:
+                try:
+                    rw.configure(height=1)
+                except Exception:
+                    pass
+            items_frame.update_idletasks()
+            total_items_h = max(measured_row_h * len(row_widgets), int(items_frame.winfo_reqheight()))
+            actual_row_h = max(24, round(total_items_h / max(1, len(row_widgets))))
+
+            work_left, work_top, work_right, work_bottom = self._popup_work_area(self)
+            # Also prefer staying within the top-level parent window's bottom when practical
+            try:
+                top_win = self.winfo_toplevel()
+                top_bottom = int(top_win.winfo_rooty()) + int(top_win.winfo_height())
+                if top_win.winfo_ismapped() and work_top < top_bottom <= work_bottom:
+                    bound_bottom = min(work_bottom - 8, top_bottom - 6)
+                else:
+                    bound_bottom = work_bottom - 8
+            except Exception:
+                bound_bottom = work_bottom - 8
+
+            chrome_h = (border_px + list_pad_y) * 2
+            anchor_x = int(self.winfo_rootx())
+            anchor_top = int(self.winfo_rooty())
+            anchor_bot = anchor_top + int(self.winfo_height())
+            gap_y = 4
+            avail_below_win = max(0, bound_bottom - (anchor_bot + gap_y) - chrome_h)
+            avail_below_scr = max(0, (work_bottom - 8) - (anchor_bot + gap_y) - chrome_h)
+            avail_above_scr = max(0, (anchor_top - gap_y) - (work_top + 8) - chrome_h)
+
+            desired_rows = min(len(self._values), self._MAX_VISIBLE_ROWS)
+            needed_h = desired_rows * actual_row_h
+            open_upward = False
+            if avail_below_win >= needed_h:
+                visible_rows = desired_rows
+            elif avail_below_scr >= needed_h and avail_below_scr >= avail_above_scr:
+                visible_rows = desired_rows
+            elif avail_above_scr >= needed_h or avail_above_scr > avail_below_scr:
+                open_upward = True
+                max_fit = max(1, avail_above_scr // actual_row_h)
+                visible_rows = min(desired_rows, max_fit)
+            else:
+                max_fit = max(1, max(avail_below_scr, avail_below_win) // actual_row_h)
+                visible_rows = min(desired_rows, max_fit)
+
+            # Exact integer multiple of actual_row_h -> zero half-sliced row at bottom edge!
+            list_h = visible_rows * actual_row_h
+            scrollable = len(self._values) > visible_rows
+            scrollbar_w = 0
+            popup_sb = None
+            if scrollable:
+                popup_sb = _ttk.Scrollbar(
+                    list_holder,
+                    orient="vertical",
+                    command=scroll_canvas.yview,
+                    style="PEP.Vertical.TScrollbar",
+                )
+                popup_sb.pack(side="right", fill="y", padx=(2, 0))
+                scroll_canvas.configure(yscrollcommand=popup_sb.set)
+                scrollbar_w = 14
+
+            canvas_w = max(120, w - scrollbar_w)
+            scroll_canvas.configure(width=canvas_w, height=list_h)
+            scroll_canvas.itemconfigure(win_id, width=canvas_w)
+            items_frame.update_idletasks()
+            scroll_canvas.configure(scrollregion=(0, 0, canvas_w, total_items_h))
+
+            if scrollable and selected_idx > 0:
+                max_top = max(0, len(self._values) - visible_rows)
+                start_row = min(max_top, max(0, selected_idx - visible_rows // 2))
+                scroll_canvas.yview_moveto(start_row / float(max(1, len(self._values))))
+
             pop._is_dropdown_popup = True
             pop._dropdown_scroll_canvas = scroll_canvas
-            pop._dropdown_scrollable = len(self._values) > visible
-            if len(self._values) > visible:
+            pop._dropdown_scrollable = scrollable
+            pop._dropdown_scrollbar = popup_sb
+            pop._dropdown_visible_rows = visible_rows
+            pop._dropdown_row_height = actual_row_h
+            pop._dropdown_opened_upward = open_upward
+
+            if scrollable:
                 _popup_accum = [0.0]
 
                 def _on_popup_wheel(e, _c=scroll_canvas, _acc=_popup_accum):
@@ -3677,21 +3947,35 @@ def _build_ui_primitives(tk_mod):
                         _c.yview_scroll(steps, "units")
                     return "break"
 
-                for _w in (pop, scroll_canvas, items_frame, *items_frame.winfo_children()):
+                wheel_targets = [pop, inner, list_holder, scroll_canvas, items_frame, *row_widgets]
+                if popup_sb is not None:
+                    wheel_targets.append(popup_sb)
+                for _w in wheel_targets:
                     _w.bind("<MouseWheel>", _on_popup_wheel, add="+")
                     _w.bind("<Button-4>", _on_popup_wheel, add="+")
                     _w.bind("<Button-5>", _on_popup_wheel, add="+")
 
-            rx = self.winfo_rootx()
-            ry = self.winfo_rooty() + self.winfo_height() + 3
-            sh = pop.winfo_screenheight()
-            sw = pop.winfo_screenwidth()
-            if ry + list_h + 12 > sh:
-                ry = max(8, self.winfo_rooty() - list_h - 6)
-            if rx + w + 12 > sw:
-                rx = max(8, sw - w - 12)
-            pop.geometry(f"{w + 2}x{list_h + 2}+{rx}+{ry}")
+            pop_w = canvas_w + scrollbar_w + border_px * 2 + 4
+            pop_h = list_h + chrome_h
+            rx = anchor_x
+            if open_upward:
+                ry = max(work_top + 8, anchor_top - pop_h - gap_y)
+            else:
+                ry = min(work_bottom - pop_h - 8, anchor_bot + gap_y)
+                ry = max(work_top + 8, ry)
+            if rx + pop_w + 8 > work_right:
+                rx = max(work_left + 8, work_right - pop_w - 8)
+            if rx < work_left + 8:
+                rx = work_left + 8
+
+            pop.geometry(f"{pop_w}x{pop_h}+{rx}+{ry}")
             pop.deiconify()
+            pop.update_idletasks()
+            if sys.platform == "win32":
+                try:
+                    apply_rounded_window_region(int(pop.winfo_id()), pop_w, pop_h, 10)
+                except Exception:
+                    pass
             pop.lift()
             pop.focus_force()
             def _close_and_refocus(_e=None) -> str:
@@ -3707,7 +3991,6 @@ def _build_ui_primitives(tk_mod):
             pop.bind("<Up>", lambda _e: self._step_value(-1))
             pop.bind("<Return>", _close_and_refocus)
             pop.bind("<FocusOut>", lambda _e: self.after(20, self._check_focus_close))
-            scroll_canvas.itemconfigure(win_id, width=w)
 
         def _check_focus_close(self) -> None:
             pop = self._popup
@@ -4555,11 +4838,13 @@ class PepHudManagerWindow:
         self.data_dir = Path(data_dir).resolve() if data_dir is not None else resolve_data_dir(
             app_root=self.app_root, create=True,
         )
-        self._explicit_edition = edition is not None or bool(os.environ.get("PEP_HUD_EDITION", "").strip())
-        self.edition = normalize_edition(edition or get_active_edition(), default=DEFAULT_EDITION)
-        self._language_filter_edition: str | None = (
-            self.edition if (getattr(sys, "frozen", False) or self._explicit_edition) else None
+        self._explicit_edition = edition is not None or bool(
+            os.environ.get("PEP_HUD_PACKAGE_FLAVOR", "").strip()
+            or os.environ.get("PEP_HUD_EDITION", "").strip()
         )
+        self.edition = normalize_edition(edition or get_active_edition(), default=DEFAULT_EDITION)
+        # Strictly filter language pickers to the installed package flavor (Latin 9 / CJK 6).
+        self._language_filter_edition: str | None = self.edition
         self._guard = single_instance_guard
         self._check_updates_fn = check_updates_fn or check_for_update
         self._download_update_fn = download_update_fn or download_and_verify_update
@@ -4757,7 +5042,8 @@ class PepHudManagerWindow:
         self._live_status_state: str = "not_found"
         self._live_status_dot: str = self._palette.status_red_dot
         self._suppress_settings_events = False
-        self._active_settings_section: str = "general"
+        self._active_settings_section: str = "hud_overlay"
+        self._active_hud_subtab: str = "general"
 
         # History item filter & sort state
         self._hist_sort_col: str = "qty"
@@ -4813,6 +5099,85 @@ class PepHudManagerWindow:
             getattr(self.status_settings, "status_auto_hide_seconds", DEFAULT_STATUS_AUTO_HIDE_SECONDS),
         )
         self._status_auto_hide_var = tk.StringVar(value="")
+        # Item #8 expanded HUD & Overlay customization vars
+        self._master_auto_hide_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "master_auto_hide_enabled", False)),
+        )
+        self._master_auto_hide_seconds: int = normalize_master_auto_hide_seconds(
+            getattr(self.status_settings, "master_auto_hide_seconds", DEFAULT_MASTER_AUTO_HIDE_SECONDS),
+        )
+        self._hud_transition_ms: int = normalize_hud_transition_ms(
+            getattr(self.status_settings, "hud_transition_ms", DEFAULT_HUD_TRANSITION_MS),
+        )
+        self._row1_compact_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row1_compact", False)),
+        )
+        self._row1_show_clock_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row1_show_clock", True)),
+        )
+        self._row1_show_playtime_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row1_show_playtime", True)),
+        )
+        self._row1_show_stamina_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row1_show_stamina", True)),
+        )
+        self._row1_show_coins_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row1_show_coins", True)),
+        )
+        self._row2_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row2_enabled", True)),
+        )
+        self._row2_compact_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row2_compact", False)),
+        )
+        self._row2_show_fish_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row2_show_fish", True)),
+        )
+        self._row2_show_shore_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row2_show_shore", True)),
+        )
+        self._row2_show_bug_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row2_show_bug", True)),
+        )
+        self._row2_auto_hide_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row2_auto_hide_enabled", False)),
+        )
+        self._row2_auto_hide_seconds: int = normalize_row2_auto_hide_seconds(
+            getattr(self.status_settings, "row2_auto_hide_seconds", DEFAULT_ROW2_AUTO_HIDE_SECONDS),
+        )
+        self._row2_auto_hide_var = tk.StringVar(value="")
+        self._row3_compact_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row3_compact", False)),
+        )
+        self._row3_auto_hide_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "row3_auto_hide_enabled", False)),
+        )
+        self._gather_row_auto_hide_seconds: int = normalize_gather_row_auto_hide_seconds(
+            getattr(self.status_settings, "gather_row_auto_hide_seconds", DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS),
+        )
+        self._activity_overlay_enabled_var = tk.BooleanVar(
+            value=bool(
+                getattr(self.overlay_settings, "activity_overlay_enabled", True)
+                and getattr(self.overlay_settings, "visible", True)
+            ),
+        )
+        self._activity_auto_hide_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "activity_auto_hide_enabled", True)),
+        )
+        self._activity_auto_hide_seconds: int = normalize_activity_auto_hide_seconds(
+            getattr(self.status_settings, "activity_auto_hide_seconds", DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS),
+        )
+        self._activity_auto_hide_var = tk.StringVar(value="")
+        self._orders_overlay_compact_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "orders_overlay_compact", False)),
+        )
+        self._orders_auto_hide_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.status_settings, "orders_auto_hide_enabled", False)),
+        )
+        self._orders_auto_hide_seconds: int = normalize_orders_auto_hide_seconds(
+            getattr(self.status_settings, "orders_auto_hide_seconds", DEFAULT_ORDERS_AUTO_HIDE_SECONDS),
+        )
+        self._orders_auto_hide_var = tk.StringVar(value="")
         self._gather_vars = {
             cat: tk.BooleanVar(value=bool(self.status_settings.status_gather_categories.get(cat, True)))
             for cat in STATUS_GATHER_CATEGORY_KEYS
@@ -8241,7 +8606,7 @@ class PepHudManagerWindow:
         title_col.pack(side="left", fill="x", expand=True)
         self._settings_page_title_lbl = tk.Label(
             title_col,
-            text=self._t("settings.nav_general"),
+            text=self._t("settings.nav_appearance_hud"),
             bg=p.window_bg,
             fg=p.fg,
             anchor="w",
@@ -8432,7 +8797,6 @@ class PepHudManagerWindow:
                 pass
 
         # Build all settings panels upfront so programmatic vars/buttons always exist
-        self._build_settings_general_panel()
         self._build_settings_hud_overlay_panel()
         self._build_settings_farm_goal_panel()
         self._build_settings_system_panel()
@@ -8874,26 +9238,270 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
 
-    def _build_settings_general_panel(self) -> None:
+    def _format_duration_option(self, seconds: int) -> str:
+        """Format an auto-hide timeout option cleanly (e.g. ``15s``, ``30s``, ``1p``/``1m``, ``3p``/``3m``, ``5p``/``5m``)."""
+        sec = int(seconds)
+        if sec <= 0:
+            return self._t("settings.status_auto_hide_off")
+        if sec < 60:
+            return f"{sec}s"
+        mins = sec // 60
+        unit = self._t("settings.unit_minute_short")
+        if not unit or unit == "settings.unit_minute_short":
+            unit = "p" if self.language == "vi" else "m"
+        return f"{mins}{unit}"
+
+    def _build_mode_segmented_pills(
+        self,
+        parent: Any,
+        *,
+        compact_var: Any,
+        full_text: str,
+        compact_text: str,
+        on_change: Callable[[], None],
+        parent_bg: str,
+    ) -> tuple[Any, Any]:
+        """Build a 2-option Full / Compact pill selector using CozyCapsuleButton."""
+        tk = self._tk
+        p = self._palette
+        holder = tk.Frame(parent, bg=parent_bg, bd=0, highlightthickness=0)
+        is_compact = bool(compact_var.get())
+
+        def _choose(compact_flag: bool) -> None:
+            if bool(compact_var.get()) == compact_flag:
+                return
+            compact_var.set(compact_flag)
+            full_btn.configure(variant="secondary" if compact_flag else "primary", bold=(not compact_flag))
+            comp_btn.configure(variant="primary" if compact_flag else "secondary", bold=compact_flag)
+            on_change()
+
+        full_btn = self._ui["CozyCapsuleButton"](
+            holder,
+            text=full_text,
+            command=lambda: _choose(False),
+            palette=p,
+            variant="secondary" if is_compact else "primary",
+            parent_bg=parent_bg,
+            height=28,
+            min_width=92,
+            padx=11,
+            font_size=8,
+            bold=(not is_compact),
+        )
+        full_btn.pack(side="left", padx=(0, 6))
+        self._themed_controls.append(full_btn)
+
+        comp_btn = self._ui["CozyCapsuleButton"](
+            holder,
+            text=compact_text,
+            command=lambda: _choose(True),
+            palette=p,
+            variant="primary" if is_compact else "secondary",
+            parent_bg=parent_bg,
+            height=28,
+            min_width=92,
+            padx=11,
+            font_size=8,
+            bold=is_compact,
+        )
+        comp_btn.pack(side="left")
+        self._themed_controls.append(comp_btn)
+        return holder, (full_btn, comp_btn)
+
+    def _build_per_item_auto_hide_row(
+        self,
+        parent: Any,
+        *,
+        toggle_var: Any,
+        combo_var: Any,
+        options: tuple[int, ...],
+        current_seconds: int,
+        on_toggle: Callable[[], None],
+        on_select: Callable[[], None],
+    ) -> tuple[Any, Any, Any, Any, dict[str, int], dict[int, str]]:
+        """Build a uniform per-item Auto-Hide row (Toggle + Time Dropdown + Master override note)."""
+        tk = self._tk
+        p = self._palette
+        wrap = tk.Frame(parent, bg=p.card_bg, bd=0, highlightthickness=0)
+        top_row = tk.Frame(wrap, bg=p.card_bg, bd=0, highlightthickness=0)
+        top_row.pack(fill="x")
+
+        disp_to_val: dict[str, int] = {}
+        val_to_disp: dict[int, str] = {}
+        for sec in options:
+            disp = self._format_duration_option(sec)
+            disp_to_val[disp] = sec
+            val_to_disp[sec] = disp
+        self._suppress_settings_events = True
+        try:
+            combo_var.set(val_to_disp.get(current_seconds, val_to_disp[options[0]]))
+        finally:
+            self._suppress_settings_events = False
+
+        combo = self._ui["CozyDropdown"](
+            top_row,
+            textvariable=combo_var,
+            values=tuple(disp_to_val.keys()),
+            palette=p,
+            parent_bg=p.card_bg,
+            width=112,
+            height=30,
+            on_select=on_select,
+        )
+        combo.pack(side="right", anchor="center")
+        self._themed_controls.append(combo)
+
+        toggle = self._ui["CozyToggleSwitch"](
+            top_row,
+            variable=toggle_var,
+            command=on_toggle,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        toggle.pack(side="right", anchor="center", padx=(0, 10))
+        self._themed_controls.append(toggle)
+
+        lbl = tk.Label(
+            top_row,
+            text=self._t("settings.per_item_auto_hide"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        )
+        lbl.pack(side="left", anchor="center", padx=(0, 12))
+
+        note_lbl = tk.Label(
+            wrap,
+            text=self._t("settings.master_auto_hide_override_note"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+            justify="left",
+        )
+        return wrap, toggle, combo, (lbl, note_lbl), disp_to_val, val_to_disp
+
+    def _sync_lang_note_visibility(self) -> None:
+        if not hasattr(self, "_lang_note_lbl"):
+            return
+        if self._lang_pending_note_var.get().strip():
+            self._lang_note_lbl.pack(anchor="w", pady=(6, 0))
+        else:
+            self._lang_note_lbl.pack_forget()
+
+    def _sync_master_auto_hide_lock_ui(self) -> None:
+        """Visually dim & lock per-item auto-hide controls when Master Auto-Hide is ON (non-destructive)."""
+        master_on = bool(self._master_auto_hide_enabled_var.get())
+        p = self._palette
+        # Master time dropdown itself is enabled only when Master Auto-Hide is ON
+        if hasattr(self, "status_auto_hide_combo"):
+            try:
+                self.status_auto_hide_combo.set_disabled(not master_on)
+            except Exception:
+                pass
+        for toggle, combo, lbl, note_lbl in getattr(self, "_per_item_auto_hide_rows", ()):
+            try:
+                toggle.set_disabled(master_on)
+                combo.set_disabled(master_on)
+                lbl.configure(fg=p.muted if master_on else p.fg)
+                if master_on:
+                    note_lbl.pack(anchor="w", pady=(4, 0))
+                else:
+                    note_lbl.pack_forget()
+            except Exception:
+                pass
+
+    def select_hud_subtab(self, tab_key: str) -> None:
+        """Switch inner tab inside consolidated ``Giao diện & HUD`` atomically (zero flicker)."""
+        if tab_key not in ("general", "status_bar", "noti_orders"):
+            tab_key = "general"
+        self._active_hud_subtab = tab_key
+        panes = getattr(self, "_hud_subtab_panes", {})
+        btns = getattr(self, "_hud_subtab_btns", {})
+        for key, pane in panes.items():
+            if key == tab_key:
+                pane.pack(fill="x", anchor="n")
+            else:
+                pane.pack_forget()
+        for key, btn in btns.items():
+            active = key == tab_key
+            try:
+                btn.configure(variant="primary" if active else "secondary", bold=active)
+            except Exception:
+                pass
+        if tab_key == "status_bar":
+            self._reflow_row3_grid()
+        self._refresh_settings_scrollregion(reset_top=True)
+
+    def _build_settings_hud_overlay_panel(self) -> None:
+        """Consolidated ``Giao diện & HUD`` section with 3 inner tabs: Chung | Thanh trạng thái | Noti & Đơn hàng."""
         tk = self._tk
         p = self._palette
         panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
-        self._settings_panels["general"] = panel
+        self._settings_panels["hud_overlay"] = panel
+        self._per_item_auto_hide_rows: list[tuple[Any, Any, Any, Any]] = []
+        self._hud_mode_pill_groups: dict[str, tuple[Any, Any]] = {}
+        self._hud_transition_btns: dict[int, Any] = {}
 
-        card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
-        card.pack(fill="x", pady=(0, 8))
-        self._themed_cards.append(card)
+        # Top 3-tab horizontal pill bar (matching Orders' zero-flicker segmented tabs)
+        tab_bar = tk.Frame(panel, bg=p.window_bg, bd=0, highlightthickness=0)
+        tab_bar.pack(fill="x", pady=(0, 10))
+        cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("general", "status_bar", "noti_orders") else "general"
+        self._active_hud_subtab = cur_tab
+        self._hud_subtab_btns: dict[str, Any] = {}
+        for tkey, i18n_key, min_w in (
+            ("general", "settings.tab_general", 92),
+            ("status_bar", "settings.tab_status_bar", 132),
+            ("noti_orders", "settings.tab_noti_orders", 136),
+        ):
+            is_act = cur_tab == tkey
+            btn = self._ui["CozyCapsuleButton"](
+                tab_bar,
+                text=self._t(i18n_key),
+                command=lambda k=tkey: self.select_hud_subtab(k),
+                palette=p,
+                variant="primary" if is_act else "secondary",
+                parent_bg=p.window_bg,
+                height=32,
+                min_width=min_w,
+                padx=14,
+                font_size=9,
+                bold=is_act,
+            )
+            btn.pack(side="left", padx=(0, 8))
+            self._hud_subtab_btns[tkey] = btn
+            self._themed_controls.append(btn)
+
+        subtab_host = tk.Frame(panel, bg=p.window_bg, bd=0, highlightthickness=0)
+        subtab_host.pack(fill="x")
+        pane_general = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        pane_status = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        pane_noti = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._hud_subtab_panes: dict[str, Any] = {
+            "general": pane_general,
+            "status_bar": pane_status,
+            "noti_orders": pane_noti,
+        }
+
+        # =====================================================================
+        # TAB 1 — CHUNG (Ngôn ngữ & Giao diện + Hiển thị & Quyền riêng tư)
+        # =====================================================================
+        lang_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        lang_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(lang_card)
 
         tk.Label(
-            card.body,
+            lang_card.body,
             text=self._t("settings.section_appearance"),
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 11, "bold"),
         ).pack(anchor="w", pady=(0, 10))
 
-        # App Language Row (dropdown packed right-first so hint never squishes it)
-        lang_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        # App Language Row (strictly filtered to active package flavor)
+        lang_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         lang_row.pack(fill="x", pady=3)
         self._lang_display_to_info: dict[str, LocaleInfo] = {}
         self._lang_code_to_display: dict[str, str] = {}
@@ -8931,15 +9539,16 @@ class PepHudManagerWindow:
             font=(p.font_family, 10),
         ).pack(side="left", anchor="center", padx=(0, 12))
         self._register_settings_row(
-            "general",
+            "hud_overlay",
             "app_language",
             lang_row,
             ("settings.app_language", "settings.app_language_hint", "settings.language"),
             ("language", "app language", "locale"),
+            inner_tab="general",
         )
 
-        # In-Game Language Row (auto-detect default or manual override)
-        game_lang_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        # In-Game Language Row (auto-detect + active package flavor languages)
+        game_lang_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         game_lang_row.pack(fill="x", pady=(8, 2))
         self._game_lang_display_to_code: dict[str, str] = {}
         self._game_lang_code_to_display: dict[str, str] = {}
@@ -8975,15 +9584,16 @@ class PepHudManagerWindow:
             side="left", anchor="center",
         )
         self._register_settings_row(
-            "general",
+            "hud_overlay",
             "game_language",
             game_lang_row,
             ("settings.game_language", "settings.game_language_hint", "settings.game_language_auto"),
             ("game language", "hud language", "ocr", "auto-detect"),
+            inner_tab="general",
         )
 
         self._game_lang_hint_lbl = tk.Label(
-            card.body,
+            lang_card.body,
             text=self._t("settings.game_language_hint"),
             bg=p.card_bg,
             fg=p.muted,
@@ -8993,9 +9603,8 @@ class PepHudManagerWindow:
         )
         self._game_lang_hint_lbl.pack(anchor="w", pady=(2, 0))
 
-        # Kept unmapped so Settings stays 100% clean without technical developer notes
         self._lang_note_lbl = tk.Label(
-            card.body,
+            lang_card.body,
             textvariable=self._lang_pending_note_var,
             bg=p.card_bg,
             fg=p.muted,
@@ -9005,10 +9614,10 @@ class PepHudManagerWindow:
         )
         self._sync_lang_note_visibility()
 
-        tk.Frame(card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
+        tk.Frame(lang_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=10)
 
-        # Theme Row (HoYoPlay gold-ring radios, ZERO hover white glare!)
-        theme_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        # Theme Row (Tối | Sáng | Theo hệ thống)
+        theme_row = tk.Frame(lang_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         theme_row.pack(fill="x", pady=3)
         radio_group = tk.Frame(theme_row, bg=p.card_bg, bd=0, highlightthickness=0)
         radio_group.pack(side="right", anchor="center")
@@ -9032,36 +9641,22 @@ class PepHudManagerWindow:
             font=(p.font_family, 10),
         ).pack(side="left", anchor="center", padx=(0, 12))
         self._register_settings_row(
-            "general",
+            "hud_overlay",
             "theme",
             theme_row,
             ("settings.theme", "settings.theme_hint", "settings.theme_dark", "settings.theme_light", "settings.theme_system"),
             ("theme", "dark", "light", "system"),
+            inner_tab="general",
         )
 
-    def _sync_lang_note_visibility(self) -> None:
-        if not hasattr(self, "_lang_note_lbl"):
-            return
-        if self._lang_pending_note_var.get().strip():
-            self._lang_note_lbl.pack(anchor="w", pady=(6, 0))
-        else:
-            self._lang_note_lbl.pack_forget()
-
-    def _build_settings_hud_overlay_panel(self) -> None:
-        """Unified HUD & Overlay sub-tab: display/privacy controls + Row 3 (10 gather groups)."""
-        tk = self._tk
-        p = self._palette
-        panel = tk.Frame(self._settings_right_host, bg=p.window_bg, bd=0, highlightthickness=0)
-        self._settings_panels["hud_overlay"] = panel
-
-        # Card 1: Opacity, Capture Exclusion / OBS, Streamer Mode, Status Bar Auto-Collapse
-        hud_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        # Card 2: Hiển thị & Quyền riêng tư (Opacity, OBS, Streamer, Master Auto-Hide, Transition Speed)
+        hud_card = self._ui["RoundedCard"](pane_general, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
         hud_card.pack(fill="x", pady=(0, 8))
         self._themed_cards.append(hud_card)
 
         tk.Label(
             hud_card.body,
-            text=self._t("settings.section_hud_overlay"),
+            text=self._t("settings.section_display_privacy"),
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 11, "bold"),
@@ -9109,11 +9704,12 @@ class PepHudManagerWindow:
             op_row,
             ("settings.opacity", "settings.opacity_hint"),
             ("opacity", "transparency", "alpha"),
+            inner_tab="general",
         )
 
         tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
 
-        # Exclude Overlay from Screenshots / OBS / WGC (WDA_EXCLUDEFROMCAPTURE)
+        # Exclude Overlay from Screenshots / OBS / WGC
         excl_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         excl_row.pack(fill="x", pady=2)
         self.exclude_capture_toggle = self._ui["CozyToggleSwitch"](
@@ -9153,9 +9749,10 @@ class PepHudManagerWindow:
             excl_row,
             ("settings.exclude_from_capture", "settings.exclude_from_capture_hint"),
             ("obs", "screenshot", "capture", "wgc", "privacy"),
+            inner_tab="general",
         )
 
-        # Streamer Mode: hide all PEP HUD windows from capture/OBS + opaque UID mask
+        # Streamer Mode
         tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
         streamer_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         streamer_row.pack(fill="x", pady=2)
@@ -9196,65 +9793,308 @@ class PepHudManagerWindow:
             streamer_row,
             ("settings.streamer_mode", "settings.streamer_mode_hint"),
             ("streamer", "obs", "privacy", "uid", "mask"),
+            inner_tab="general",
         )
 
-        # Status Bar Auto-Hide Idle (pack dropdown right-first with wide 210px so "Tắt (luôn hiện)" never truncates)
+        # Master Auto-Hide Toggle + Time Dropdown (15s / 30s / 1p / 3p / 5p)
         tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
         idle_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         idle_row.pack(fill="x", pady=2)
         self._status_auto_hide_display_to_val: dict[str, int] = {}
         self._status_auto_hide_val_to_display: dict[int, str] = {}
-        _idle_key_map = {
-            0: "settings.status_auto_hide_off",
-            30: "settings.status_auto_hide_30s",
-            60: "settings.status_auto_hide_1m",
-            180: "settings.status_auto_hide_3m",
-            300: "settings.status_auto_hide_5m",
-            600: "settings.status_auto_hide_10m",
-        }
-        for sec in STATUS_AUTO_HIDE_OPTIONS:
-            disp = self._t(_idle_key_map[sec])
+        for sec in MASTER_AUTO_HIDE_OPTIONS:
+            disp = self._format_duration_option(sec)
             self._status_auto_hide_display_to_val[disp] = sec
             self._status_auto_hide_val_to_display[sec] = disp
         self._suppress_settings_events = True
         try:
             self._status_auto_hide_var.set(
                 self._status_auto_hide_val_to_display.get(
-                    self._status_auto_hide_seconds,
-                    self._status_auto_hide_val_to_display[DEFAULT_STATUS_AUTO_HIDE_SECONDS],
+                    self._master_auto_hide_seconds,
+                    self._status_auto_hide_val_to_display[DEFAULT_MASTER_AUTO_HIDE_SECONDS],
                 )
             )
         finally:
             self._suppress_settings_events = False
+
         self.status_auto_hide_combo = self._ui["CozyDropdown"](
             idle_row,
             textvariable=self._status_auto_hide_var,
             values=tuple(self._status_auto_hide_display_to_val.keys()),
             palette=p,
             parent_bg=p.card_bg,
-            width=210,
+            width=116,
             height=32,
             on_select=self._on_status_auto_hide_changed,
         )
         self.status_auto_hide_combo.pack(side="right", anchor="center")
         self._themed_controls.append(self.status_auto_hide_combo)
-        tk.Label(
+
+        self.master_auto_hide_toggle = self._ui["CozyToggleSwitch"](
             idle_row,
-            text=self._t("settings.status_auto_hide"),
+            variable=self._master_auto_hide_enabled_var,
+            command=self._on_master_auto_hide_toggled,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.master_auto_hide_toggle.pack(side="right", anchor="center", padx=(0, 10))
+        self._themed_controls.append(self.master_auto_hide_toggle)
+
+        idle_text_col = tk.Frame(idle_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        idle_text_col.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            idle_text_col,
+            text=self._t("settings.master_auto_hide"),
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 10),
-        ).pack(side="left", anchor="center", padx=(0, 12))
+        ).pack(anchor="w")
+        self._master_auto_hide_hint_lbl = tk.Label(
+            idle_text_col,
+            text=self._t("settings.master_auto_hide_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=360,
+            justify="left",
+            anchor="w",
+        )
+        self._master_auto_hide_hint_lbl.pack(anchor="w", pady=(2, 0))
         self._register_settings_row(
             "hud_overlay",
             "status_auto_hide",
             idle_row,
-            ("settings.status_auto_hide", "settings.status_auto_hide_hint"),
-            ("idle", "auto-hide", "collapse", "status bar"),
+            ("settings.master_auto_hide", "settings.status_auto_hide"),
+            ("master", "idle", "auto-hide", "collapse", "status bar"),
+            inner_tab="general",
         )
 
-        # Card 2: Row 3 (10 Gather Categories) + Row 3 Auto-Hide
-        row3_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        # HUD Transition Speed Segmented Pill [ Tắt (0ms) | Nhanh (150ms) | Mượt (250ms) | Chậm (400ms) ]
+        tk.Frame(hud_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+        trans_row = tk.Frame(hud_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        trans_row.pack(fill="x", pady=2)
+        tk.Label(
+            trans_row,
+            text=self._t("settings.hud_transition_speed"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 10),
+        ).pack(anchor="w", pady=(0, 6))
+        trans_pills = tk.Frame(trans_row, bg=p.card_bg, bd=0, highlightthickness=0)
+        trans_pills.pack(anchor="w")
+        trans_spec = (
+            (0, "settings.transition_off"),
+            (150, "settings.transition_fast"),
+            (250, "settings.transition_smooth"),
+            (400, "settings.transition_slow"),
+        )
+        for ms_val, key in trans_spec:
+            is_sel = self._hud_transition_ms == ms_val
+            tbtn = self._ui["CozyCapsuleButton"](
+                trans_pills,
+                text=self._t(key),
+                command=lambda v=ms_val: self._on_hud_transition_changed(v),
+                palette=p,
+                variant="primary" if is_sel else "secondary",
+                parent_bg=p.card_bg,
+                height=28,
+                min_width=92,
+                padx=10,
+                font_size=8,
+                bold=is_sel,
+            )
+            tbtn.pack(side="left", padx=(0, 6))
+            self._hud_transition_btns[ms_val] = tbtn
+            self._themed_controls.append(tbtn)
+        self._register_settings_row(
+            "hud_overlay",
+            "hud_transition_speed",
+            trans_row,
+            ("settings.hud_transition_speed", "settings.transition_off", "settings.transition_fast", "settings.transition_smooth", "settings.transition_slow"),
+            ("transition", "animation", "speed", "ms", "smooth", "fade"),
+            inner_tab="general",
+        )
+
+        # =====================================================================
+        # TAB 2 — THANH TRẠNG THÁI (Hàng 1 + Hàng 2 + Hàng 3)
+        # =====================================================================
+
+        # Card 1: Hàng 1 — Thông số phiên (always visible base bar)
+        row1_card = self._ui["RoundedCard"](pane_status, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        row1_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(row1_card)
+
+        r1_hdr = tk.Frame(row1_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r1_hdr.pack(fill="x")
+        tk.Label(
+            r1_hdr,
+            text=self._t("settings.row1_card_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(side="left", anchor="center")
+        tk.Label(
+            r1_hdr,
+            text=self._t("settings.row1_always_visible_badge"),
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=8,
+            pady=2,
+        ).pack(side="right", anchor="center")
+
+        r1_mode_row = tk.Frame(row1_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r1_mode_row.pack(fill="x", pady=(8, 8))
+        tk.Label(
+            r1_mode_row,
+            text=self._t("settings.display_style"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+        ).pack(side="left", anchor="center", padx=(0, 10))
+        r1_pills_holder, self._hud_mode_pill_groups["row1"] = self._build_mode_segmented_pills(
+            r1_mode_row,
+            compact_var=self._row1_compact_var,
+            full_text=self._t("settings.mode_full_icons"),
+            compact_text=self._t("settings.mode_compact_no_icons"),
+            on_change=self._on_hud_customization_changed,
+            parent_bg=p.card_bg,
+        )
+        r1_pills_holder.pack(side="right", anchor="center")
+
+        r1_chips = tk.Frame(row1_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r1_chips.pack(fill="x", pady=(2, 0))
+        self._row1_metric_pills: dict[str, Any] = {}
+        for idx, (mkey, mvar, i18n_key) in enumerate((
+            ("clock", self._row1_show_clock_var, "status_bar.clock"),
+            ("playtime", self._row1_show_playtime_var, "status_bar.playtime"),
+            ("stamina", self._row1_show_stamina_var, "status_bar.stamina_current"),
+            ("coins", self._row1_show_coins_var, "status_bar.coins"),
+        )):
+            r1_chips.columnconfigure(idx, weight=1, uniform="r1chip")
+            mpill = self._ui["CozyGatherPill"](
+                r1_chips,
+                category=f"row1_{mkey}",
+                text=self._t(i18n_key),
+                variable=mvar,
+                icon_photo=None,
+                command=lambda k=mkey: self._on_row1_metric_toggled(k),
+                palette=p,
+                parent_bg=p.card_bg,
+            )
+            mpill.grid(row=0, column=idx, sticky="ew", padx=(0 if idx == 0 else 4, 0), pady=2)
+            self._row1_metric_pills[mkey] = mpill
+            self._themed_controls.append(mpill)
+        self._register_settings_row(
+            "hud_overlay",
+            "row1_card",
+            row1_card,
+            ("settings.row1_card_title", "status_bar.clock", "status_bar.playtime", "status_bar.stamina_spent", "status_bar.coins"),
+            ("row 1", "clock", "playtime", "stamina", "coins", "compact", "icon"),
+            inner_tab="status_bar",
+        )
+
+        # Card 2: Hàng 2 — Sinh vật đã bắt
+        row2_card = self._ui["RoundedCard"](pane_status, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        row2_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(row2_card)
+
+        r2_hdr = tk.Frame(row2_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r2_hdr.pack(fill="x")
+        self.row2_toggle = self._ui["CozyToggleSwitch"](
+            r2_hdr,
+            variable=self._row2_enabled_var,
+            command=self._on_hud_customization_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.row2_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.row2_toggle)
+        tk.Label(
+            r2_hdr,
+            text=self._t("settings.row2_card_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(side="left", anchor="center", padx=(0, 12))
+
+        r2_mode_row = tk.Frame(row2_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r2_mode_row.pack(fill="x", pady=(8, 8))
+        tk.Label(
+            r2_mode_row,
+            text=self._t("settings.display_style"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+        ).pack(side="left", anchor="center", padx=(0, 10))
+        r2_pills_holder, self._hud_mode_pill_groups["row2"] = self._build_mode_segmented_pills(
+            r2_mode_row,
+            compact_var=self._row2_compact_var,
+            full_text=self._t("settings.mode_full_icons"),
+            compact_text=self._t("settings.mode_compact_no_icons"),
+            on_change=self._on_hud_customization_changed,
+            parent_bg=p.card_bg,
+        )
+        r2_pills_holder.pack(side="right", anchor="center")
+
+        r2_chips = tk.Frame(row2_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r2_chips.pack(fill="x", pady=(2, 0))
+        self._row2_fauna_pills: dict[str, Any] = {}
+        for idx, (fkey, fvar, i18n_key, icon_key) in enumerate((
+            ("fish", self._row2_show_fish_var, "fauna.fish", "fish"),
+            ("shore", self._row2_show_shore_var, "fauna.shellfish", "shellfish"),
+            ("bug", self._row2_show_bug_var, "fauna.insect", "insect"),
+        )):
+            r2_chips.columnconfigure(idx, weight=1, uniform="r2chip")
+            fpill = self._ui["CozyGatherPill"](
+                r2_chips,
+                category=f"row2_{fkey}",
+                text=self._t(i18n_key),
+                variable=fvar,
+                icon_photo=self._get_icon_photo(icon_key, 18),
+                command=self._on_hud_customization_changed,
+                palette=p,
+                parent_bg=p.card_bg,
+            )
+            fpill.grid(row=0, column=idx, sticky="ew", padx=(0 if idx == 0 else 6, 0), pady=2)
+            self._row2_fauna_pills[fkey] = fpill
+            self._themed_controls.append(fpill)
+
+        tk.Frame(row2_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+
+        (
+            r2_ah_wrap,
+            self.row2_auto_hide_toggle,
+            self.row2_auto_hide_combo,
+            (r2_ah_lbl, r2_ah_note),
+            self._row2_auto_hide_display_to_val,
+            self._row2_auto_hide_val_to_display,
+        ) = self._build_per_item_auto_hide_row(
+            row2_card.body,
+            toggle_var=self._row2_auto_hide_enabled_var,
+            combo_var=self._row2_auto_hide_var,
+            options=ROW2_AUTO_HIDE_OPTIONS,
+            current_seconds=self._row2_auto_hide_seconds,
+            on_toggle=self._on_hud_customization_changed,
+            on_select=self._on_row2_auto_hide_changed,
+        )
+        r2_ah_wrap.pack(fill="x")
+        self._per_item_auto_hide_rows.append((self.row2_auto_hide_toggle, self.row2_auto_hide_combo, r2_ah_lbl, r2_ah_note))
+        self._register_settings_row(
+            "hud_overlay",
+            "row2_card",
+            row2_card,
+            ("settings.row2_card_title", "fauna.fish", "fauna.shellfish", "fauna.insect", "settings.per_item_auto_hide"),
+            ("row 2", "fauna", "fish", "shore", "insect", "bug", "compact", "auto-hide"),
+            inner_tab="status_bar",
+        )
+
+        # Card 3: Hàng 3 — Phần nhặt (10 Gather Categories) + Mode + Auto-Hide
+        row3_card = self._ui["RoundedCard"](pane_status, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
         row3_card.pack(fill="x", pady=(0, 8))
         self._themed_cards.append(row3_card)
 
@@ -9273,7 +10113,7 @@ class PepHudManagerWindow:
         self._themed_controls.append(self.row3_toggle)
         tk.Label(
             hdr,
-            text=self._t("settings.show_row3"),
+            text=self._t("settings.row3_card_title"),
             bg=p.card_bg,
             fg=p.fg,
             font=(p.font_family, 11, "bold"),
@@ -9282,13 +10122,31 @@ class PepHudManagerWindow:
             "hud_overlay",
             "show_row3",
             hdr,
-            ("settings.show_row3", "settings.row3_hint"),
+            ("settings.row3_card_title", "settings.show_row3", "settings.row3_hint"),
             ("row 3", "gather"),
+            inner_tab="status_bar",
         )
 
-        tk.Frame(row3_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+        r3_mode_row = tk.Frame(row3_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        r3_mode_row.pack(fill="x", pady=(8, 8))
+        tk.Label(
+            r3_mode_row,
+            text=self._t("settings.display_style"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+        ).pack(side="left", anchor="center", padx=(0, 10))
+        r3_pills_holder, self._hud_mode_pill_groups["row3"] = self._build_mode_segmented_pills(
+            r3_mode_row,
+            compact_var=self._row3_compact_var,
+            full_text=self._t("settings.mode_full_icons"),
+            compact_text=self._t("settings.mode_compact_no_icons"),
+            on_change=self._on_hud_customization_changed,
+            parent_bg=p.card_bg,
+        )
+        r3_pills_holder.pack(side="right", anchor="center")
 
-        # Responsive grid of 10 Row-3 gather pills with real bundled Petit Planet PNG icons
+        # 10-chip 2x5 Row 3 icon grid
         grid = tk.Frame(row3_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
         grid.pack(fill="x")
         self._row3_grid_host = grid
@@ -9314,54 +10172,185 @@ class PepHudManagerWindow:
             grid,
             tuple(f"gather.{cat}" for cat in STATUS_GATHER_CATEGORY_KEYS),
             ("gather", "wood", "sap", "ore", "fruit", "flower", "shell", "coral", "mushroom", "weed", "crop"),
+            inner_tab="status_bar",
         )
 
         tk.Frame(row3_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
 
-        auto_hide_row = tk.Frame(row3_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        auto_hide_row.pack(fill="x")
-        self._row3_auto_hide_display_to_val: dict[str, int] = {}
-        self._row3_auto_hide_val_to_display: dict[int, str] = {}
-        for sec in ROW3_AUTO_HIDE_OPTIONS:
-            disp = self._t("settings.row3_auto_hide_always") if sec == 0 else f"{sec}s"
-            self._row3_auto_hide_display_to_val[disp] = sec
-            self._row3_auto_hide_val_to_display[sec] = disp
-        self._suppress_settings_events = True
-        try:
-            self._row3_auto_hide_var.set(
-                self._row3_auto_hide_val_to_display.get(
-                    self._row3_auto_hide_seconds,
-                    self._row3_auto_hide_val_to_display[DEFAULT_ROW3_AUTO_HIDE_SECONDS],
-                )
-            )
-        finally:
-            self._suppress_settings_events = False
-        self.row3_auto_hide_combo = self._ui["CozyDropdown"](
-            auto_hide_row,
-            textvariable=self._row3_auto_hide_var,
-            values=tuple(self._row3_auto_hide_display_to_val.keys()),
-            palette=p,
-            parent_bg=p.card_bg,
-            width=190,
-            height=32,
+        (
+            r3_ah_wrap,
+            self.row3_auto_hide_toggle,
+            self.row3_auto_hide_combo,
+            (r3_ah_lbl, r3_ah_note),
+            self._row3_auto_hide_display_to_val,
+            self._row3_auto_hide_val_to_display,
+        ) = self._build_per_item_auto_hide_row(
+            row3_card.body,
+            toggle_var=self._row3_auto_hide_enabled_var,
+            combo_var=self._row3_auto_hide_var,
+            options=ROW3_AUTO_HIDE_DURATION_OPTIONS,
+            current_seconds=self._gather_row_auto_hide_seconds,
+            on_toggle=self._on_hud_customization_changed,
             on_select=self._on_row3_auto_hide_changed,
         )
-        self.row3_auto_hide_combo.pack(side="right", anchor="center")
-        self._themed_controls.append(self.row3_auto_hide_combo)
-        tk.Label(
-            auto_hide_row,
-            text=self._t("settings.row3_auto_hide"),
-            bg=p.card_bg,
-            fg=p.fg,
-            font=(p.font_family, 10),
-        ).pack(side="left", anchor="center", padx=(0, 12))
+        r3_ah_wrap.pack(fill="x")
+        self._per_item_auto_hide_rows.append((self.row3_auto_hide_toggle, self.row3_auto_hide_combo, r3_ah_lbl, r3_ah_note))
         self._register_settings_row(
             "hud_overlay",
             "row3_auto_hide",
-            auto_hide_row,
-            ("settings.row3_auto_hide", "settings.row3_auto_hide_hint"),
+            r3_ah_wrap,
+            ("settings.row3_auto_hide", "settings.row3_auto_hide_hint", "settings.per_item_auto_hide"),
             ("auto-hide", "idle", "row 3"),
+            inner_tab="status_bar",
         )
+
+        # =====================================================================
+        # TAB 3 — NOTI & ĐƠN HÀNG
+        # =====================================================================
+
+        # Card 1: Thông báo hoạt động (Noti / Activity Overlay)
+        act_card = self._ui["RoundedCard"](pane_noti, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        act_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(act_card)
+
+        act_hdr = tk.Frame(act_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        act_hdr.pack(fill="x")
+        self.activity_overlay_toggle = self._ui["CozyToggleSwitch"](
+            act_hdr,
+            variable=self._activity_overlay_enabled_var,
+            command=self._on_hud_customization_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.activity_overlay_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.activity_overlay_toggle)
+        tk.Label(
+            act_hdr,
+            text=self._t("settings.activity_card_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(side="left", anchor="center", padx=(0, 12))
+
+        tk.Label(
+            act_card.body,
+            text=self._t("settings.activity_card_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=520,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", pady=(4, 0))
+
+        tk.Frame(act_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+
+        (
+            act_ah_wrap,
+            self.activity_auto_hide_toggle,
+            self.activity_auto_hide_combo,
+            (act_ah_lbl, act_ah_note),
+            self._activity_auto_hide_display_to_val,
+            self._activity_auto_hide_val_to_display,
+        ) = self._build_per_item_auto_hide_row(
+            act_card.body,
+            toggle_var=self._activity_auto_hide_enabled_var,
+            combo_var=self._activity_auto_hide_var,
+            options=ACTIVITY_AUTO_HIDE_OPTIONS,
+            current_seconds=self._activity_auto_hide_seconds,
+            on_toggle=self._on_hud_customization_changed,
+            on_select=self._on_activity_auto_hide_changed,
+        )
+        act_ah_wrap.pack(fill="x")
+        self._per_item_auto_hide_rows.append((self.activity_auto_hide_toggle, self.activity_auto_hide_combo, act_ah_lbl, act_ah_note))
+        self._register_settings_row(
+            "hud_overlay",
+            "activity_overlay",
+            act_card,
+            ("settings.activity_card_title", "settings.activity_card_hint", "settings.per_item_auto_hide"),
+            ("noti", "notification", "activity", "banner", "auto-hide"),
+            inner_tab="noti_orders",
+        )
+
+        # Card 2: Overlay Đơn hàng (2-way synced with Tab Đơn hàng!)
+        ord_card = self._ui["RoundedCard"](pane_noti, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        ord_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(ord_card)
+
+        ord_hdr = tk.Frame(ord_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        ord_hdr.pack(fill="x")
+        self.orders_overlay_settings_toggle = self._ui["CozyToggleSwitch"](
+            ord_hdr,
+            variable=self._show_orders_overlay_var,
+            command=self._on_hud_customization_changed,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.orders_overlay_settings_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.orders_overlay_settings_toggle)
+        tk.Label(
+            ord_hdr,
+            text=self._t("settings.orders_overlay_card_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(side="left", anchor="center", padx=(0, 12))
+
+        ord_mode_row = tk.Frame(ord_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        ord_mode_row.pack(fill="x", pady=(8, 4))
+        tk.Label(
+            ord_mode_row,
+            text=self._t("settings.display_style"),
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+        ).pack(side="left", anchor="center", padx=(0, 10))
+        ord_pills_holder, self._hud_mode_pill_groups["orders"] = self._build_mode_segmented_pills(
+            ord_mode_row,
+            compact_var=self._orders_overlay_compact_var,
+            full_text=self._t("settings.mode_full"),
+            compact_text=self._t("settings.mode_compact"),
+            on_change=self._on_hud_customization_changed,
+            parent_bg=p.card_bg,
+        )
+        ord_pills_holder.pack(side="right", anchor="center")
+
+        tk.Frame(ord_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=9)
+
+        (
+            ord_ah_wrap,
+            self.orders_auto_hide_toggle,
+            self.orders_auto_hide_combo,
+            (ord_ah_lbl, ord_ah_note),
+            self._orders_auto_hide_display_to_val,
+            self._orders_auto_hide_val_to_display,
+        ) = self._build_per_item_auto_hide_row(
+            ord_card.body,
+            toggle_var=self._orders_auto_hide_enabled_var,
+            combo_var=self._orders_auto_hide_var,
+            options=ORDERS_AUTO_HIDE_OPTIONS,
+            current_seconds=self._orders_auto_hide_seconds,
+            on_toggle=self._on_hud_customization_changed,
+            on_select=self._on_orders_auto_hide_changed,
+        )
+        ord_ah_wrap.pack(fill="x")
+        self._per_item_auto_hide_rows.append((self.orders_auto_hide_toggle, self.orders_auto_hide_combo, ord_ah_lbl, ord_ah_note))
+        self._register_settings_row(
+            "hud_overlay",
+            "orders_overlay",
+            ord_card,
+            ("settings.orders_overlay_card_title", "settings.mode_full", "settings.mode_compact", "settings.per_item_auto_hide"),
+            ("orders", "order", "overlay", "compact", "full", "auto-hide"),
+            inner_tab="noti_orders",
+        )
+
+        # Apply initial subtab & Master Auto-Hide lock state
+        self._sync_master_auto_hide_lock_ui()
+        self.select_hud_subtab(cur_tab)
 
     def _build_settings_farm_goal_panel(self) -> None:
         tk = self._tk
@@ -11737,10 +12726,18 @@ class PepHudManagerWindow:
 
     def select_settings_section(self, section: str) -> None:
         """Switch active panel inside the HoYoPlay Settings left sub-nav atomically."""
-        if section == "row3":
+        requested_subtab: str | None = None
+        if section == "general":
             section = "hud_overlay"
+            requested_subtab = "general"
+        elif section == "row3":
+            section = "hud_overlay"
+            requested_subtab = "status_bar"
+        elif section == "noti_orders":
+            section = "hud_overlay"
+            requested_subtab = "noti_orders"
         if section not in self._settings_panels:
-            section = "general"
+            section = "hud_overlay"
         prev_section = getattr(self, "_active_settings_section", None)
         already_mapped = (
             prev_section == section
@@ -11764,7 +12761,10 @@ class PepHudManagerWindow:
                     else:
                         panel.pack_forget()
             if section == "hud_overlay":
-                self._reflow_row3_grid()
+                if requested_subtab is not None:
+                    self.select_hud_subtab(requested_subtab)
+                elif self._active_hud_subtab == "status_bar":
+                    self._reflow_row3_grid()
             elif section == "error_log":
                 self.refresh_diagnostics()
                 self.refresh_error_log()
@@ -11816,9 +12816,15 @@ class PepHudManagerWindow:
         widget: Any,
         keys: tuple[str, ...],
         fallback: tuple[str, ...] = (),
+        *,
+        inner_tab: str | None = None,
     ) -> None:
         bucket = self._settings_search_rows.setdefault(section, [])
         bucket.append((row_id, widget, keys, fallback))
+        if inner_tab is not None:
+            if not hasattr(self, "_settings_row_inner_tabs"):
+                self._settings_row_inner_tabs: dict[tuple[str, str], str] = {}
+            self._settings_row_inner_tabs[(section, row_id)] = inner_tab
         sec_corpus = self._settings_row_corpus.setdefault(section, {})
         sec_corpus.update(build_row_search_corpus(((row_id, keys, fallback),), self._t))
 
@@ -11856,10 +12862,17 @@ class PepHudManagerWindow:
         if not query:
             self._highlighted_settings_rows = ()
             return ()
-        active = getattr(self, "_active_settings_section", "general")
+        active = getattr(self, "_active_settings_section", "hud_overlay")
         sec_corpus = getattr(self, "_settings_row_corpus", {}).get(active, {})
         matched = match_settings_rows(query, sec_corpus)
         matched_set = set(matched)
+        # Auto-jump straight to the matching inner tab inside consolidated Giao diện & HUD!
+        if active == "hud_overlay" and matched:
+            inner_map = getattr(self, "_settings_row_inner_tabs", {})
+            cur_sub = getattr(self, "_active_hud_subtab", "general")
+            matched_tabs = [inner_map.get((active, rid)) for rid in matched if (active, rid) in inner_map]
+            if matched_tabs and cur_sub not in matched_tabs:
+                self.select_hud_subtab(matched_tabs[0])
         p = self._palette
         first_widget = None
         for row_id, widget, _keys, _fb in all_rows.get(active, ()):
@@ -11998,7 +13011,7 @@ class PepHudManagerWindow:
         return result
 
     def _settings_section_title(self, section: str) -> str:
-        return self._settings_nav_labels.get(section, self._t("settings.nav_general"))
+        return self._settings_nav_labels.get(section, self._t("settings.nav_appearance_hud"))
 
     def _refresh_settings_nav_styles(self) -> None:
         p = self._palette
@@ -12477,6 +13490,7 @@ class PepHudManagerWindow:
             except Exception:
                 pass
         self._refresh_settings_nav_styles()
+        self._sync_master_auto_hide_lock_ui()
         self._apply_settings_search_highlights(scroll_to_first=False)
         self._draw_account_pill()
         if hasattr(self, "_kpi_strip_host"):
@@ -13062,8 +14076,46 @@ class PepHudManagerWindow:
         opacity_val = max(0.20, min(1.0, float(self._opacity_var.get()) / 100.0))
         gather_map = {cat: bool(var.get()) for cat, var in self._gather_vars.items()}
         show_row3 = bool(self._show_row3_var.get())
-        row3_auto_hide_s = normalize_row3_auto_hide_seconds(getattr(self, "_row3_auto_hide_seconds", DEFAULT_ROW3_AUTO_HIDE_SECONDS))
-        status_auto_hide_s = normalize_status_auto_hide_seconds(getattr(self, "_status_auto_hide_seconds", DEFAULT_STATUS_AUTO_HIDE_SECONDS))
+        master_hide_on = bool(self._master_auto_hide_enabled_var.get())
+        master_hide_s = normalize_master_auto_hide_seconds(
+            getattr(self, "_master_auto_hide_seconds", DEFAULT_MASTER_AUTO_HIDE_SECONDS)
+        )
+        status_auto_hide_s = master_hide_s if master_hide_on else 0
+        self._status_auto_hide_seconds = status_auto_hide_s
+        hud_transition_ms = normalize_hud_transition_ms(
+            getattr(self, "_hud_transition_ms", DEFAULT_HUD_TRANSITION_MS)
+        )
+        row1_compact = bool(self._row1_compact_var.get())
+        row1_show_clock = bool(self._row1_show_clock_var.get())
+        row1_show_playtime = bool(self._row1_show_playtime_var.get())
+        row1_show_stamina = bool(self._row1_show_stamina_var.get())
+        row1_show_coins = bool(self._row1_show_coins_var.get())
+        row2_enabled = bool(self._row2_enabled_var.get())
+        row2_compact = bool(self._row2_compact_var.get())
+        row2_show_fish = bool(self._row2_show_fish_var.get())
+        row2_show_shore = bool(self._row2_show_shore_var.get())
+        row2_show_bug = bool(self._row2_show_bug_var.get())
+        row2_auto_hide_enabled = bool(self._row2_auto_hide_enabled_var.get())
+        row2_auto_hide_seconds = normalize_row2_auto_hide_seconds(
+            getattr(self, "_row2_auto_hide_seconds", DEFAULT_ROW2_AUTO_HIDE_SECONDS)
+        )
+        row3_compact = bool(self._row3_compact_var.get())
+        row3_auto_hide_enabled = bool(self._row3_auto_hide_enabled_var.get())
+        gather_row_auto_hide_s = normalize_gather_row_auto_hide_seconds(
+            getattr(self, "_gather_row_auto_hide_seconds", DEFAULT_GATHER_ROW_AUTO_HIDE_SECONDS)
+        )
+        row3_auto_hide_s = gather_row_auto_hide_s if row3_auto_hide_enabled else 0
+        self._row3_auto_hide_seconds = row3_auto_hide_s
+        activity_overlay_enabled = bool(self._activity_overlay_enabled_var.get())
+        activity_auto_hide_enabled = bool(self._activity_auto_hide_enabled_var.get())
+        activity_auto_hide_seconds = normalize_activity_auto_hide_seconds(
+            getattr(self, "_activity_auto_hide_seconds", DEFAULT_ACTIVITY_AUTO_HIDE_SECONDS)
+        )
+        orders_overlay_compact = bool(self._orders_overlay_compact_var.get())
+        orders_auto_hide_enabled = bool(self._orders_auto_hide_enabled_var.get())
+        orders_auto_hide_seconds = normalize_orders_auto_hide_seconds(
+            getattr(self, "_orders_auto_hide_seconds", DEFAULT_ORDERS_AUTO_HIDE_SECONDS)
+        )
         show_farm_rate = bool(self._show_farm_rate_var.get())
         show_farm_goal_btn = bool(self._show_farm_goal_btn_var.get())
         farm_timer_side = normalize_farm_timer_side(self._farm_timer_side_code)
@@ -13091,71 +14143,66 @@ class PepHudManagerWindow:
         orders_rel_x = getattr(disk_status, "orders_overlay_rel_x", self.status_settings.orders_overlay_rel_x)
         orders_rel_y = getattr(disk_status, "orders_overlay_rel_y", self.status_settings.orders_overlay_rel_y)
 
+        shared_fields = dict(
+            theme=self.theme,
+            opacity=opacity_val,
+            locale=self.language,
+            language=self.language,
+            game_language=self.game_language,
+            close_to_tray=close_tray,
+            start_with_windows=start_win,
+            auto_start_overlay_with_game=auto_game,
+            tracking_uid_override=tracking_override,
+            auto_check_updates=auto_check,
+            auto_install_updates=auto_install,
+            exclude_from_capture=exclude_cap,
+            streamer_mode=streamer_mode,
+            edition=self.edition,
+            show_status_gather_row=show_row3,
+            status_gather_categories=gather_map,
+            row3_auto_hide_seconds=row3_auto_hide_s,
+            status_auto_hide_seconds=status_auto_hide_s,
+            master_auto_hide_enabled=master_hide_on,
+            master_auto_hide_seconds=master_hide_s,
+            hud_transition_ms=hud_transition_ms,
+            row1_compact=row1_compact,
+            row1_show_clock=row1_show_clock,
+            row1_show_playtime=row1_show_playtime,
+            row1_show_stamina=row1_show_stamina,
+            row1_show_coins=row1_show_coins,
+            row2_enabled=row2_enabled,
+            row2_compact=row2_compact,
+            row2_show_fish=row2_show_fish,
+            row2_show_shore=row2_show_shore,
+            row2_show_bug=row2_show_bug,
+            row2_auto_hide_enabled=row2_auto_hide_enabled,
+            row2_auto_hide_seconds=row2_auto_hide_seconds,
+            row3_compact=row3_compact,
+            row3_auto_hide_enabled=row3_auto_hide_enabled,
+            gather_row_auto_hide_seconds=gather_row_auto_hide_s,
+            activity_overlay_enabled=activity_overlay_enabled,
+            activity_auto_hide_enabled=activity_auto_hide_enabled,
+            activity_auto_hide_seconds=activity_auto_hide_seconds,
+            show_farm_rate_on_status=show_farm_rate,
+            show_farm_goal_button=show_farm_goal_btn,
+            farm_timer_side=farm_timer_side,
+            farm_goals=farm_goals_map,
+            session_goal_enabled=goal_enabled,
+            session_goal_target=goal_target,
+            show_orders_overlay=show_orders_overlay,
+            orders_overlay_compact=orders_overlay_compact,
+            orders_auto_hide_enabled=orders_auto_hide_enabled,
+            orders_auto_hide_seconds=orders_auto_hide_seconds,
+            orders_overlay_rel_x=orders_rel_x,
+            orders_overlay_rel_y=orders_rel_y,
+        )
         self.close_to_tray = close_tray
         self.start_with_windows = start_win
         self.overlay_settings = self._overlay_store.save(
-            replace(
-                self.overlay_settings,
-                theme=self.theme,
-                opacity=opacity_val,
-                locale=self.language,
-                language=self.language,
-                game_language=self.game_language,
-                close_to_tray=close_tray,
-                start_with_windows=start_win,
-                auto_start_overlay_with_game=auto_game,
-                tracking_uid_override=tracking_override,
-                auto_check_updates=auto_check,
-                auto_install_updates=auto_install,
-                exclude_from_capture=exclude_cap,
-                streamer_mode=streamer_mode,
-                edition=self.edition,
-                show_status_gather_row=show_row3,
-                status_gather_categories=gather_map,
-                row3_auto_hide_seconds=row3_auto_hide_s,
-                status_auto_hide_seconds=status_auto_hide_s,
-                show_farm_rate_on_status=show_farm_rate,
-                show_farm_goal_button=show_farm_goal_btn,
-                farm_timer_side=farm_timer_side,
-                farm_goals=farm_goals_map,
-                session_goal_enabled=goal_enabled,
-                session_goal_target=goal_target,
-                show_orders_overlay=show_orders_overlay,
-                orders_overlay_rel_x=orders_rel_x,
-                orders_overlay_rel_y=orders_rel_y,
-            )
+            replace(self.overlay_settings, visible=activity_overlay_enabled, **shared_fields)
         )
         self.status_settings = self._status_store.save(
-            replace(
-                self.status_settings,
-                theme=self.theme,
-                opacity=opacity_val,
-                locale=self.language,
-                language=self.language,
-                game_language=self.game_language,
-                close_to_tray=close_tray,
-                start_with_windows=start_win,
-                auto_start_overlay_with_game=auto_game,
-                tracking_uid_override=tracking_override,
-                auto_check_updates=auto_check,
-                auto_install_updates=auto_install,
-                exclude_from_capture=exclude_cap,
-                streamer_mode=streamer_mode,
-                edition=self.edition,
-                show_status_gather_row=show_row3,
-                status_gather_categories=gather_map,
-                row3_auto_hide_seconds=row3_auto_hide_s,
-                status_auto_hide_seconds=status_auto_hide_s,
-                show_farm_rate_on_status=show_farm_rate,
-                show_farm_goal_button=show_farm_goal_btn,
-                farm_timer_side=farm_timer_side,
-                farm_goals=farm_goals_map,
-                session_goal_enabled=goal_enabled,
-                session_goal_target=goal_target,
-                show_orders_overlay=show_orders_overlay,
-                orders_overlay_rel_x=orders_rel_x,
-                orders_overlay_rel_y=orders_rel_y,
-            )
+            replace(self.status_settings, **shared_fields)
         )
         if self.tray is not None:
             self.tray.update_status(locale=self.language)
@@ -13235,13 +14282,79 @@ class PepHudManagerWindow:
             self._farm_goal_target_vars[cat].set(str(clamped))
         self._persist_overlay_and_status_settings()
 
+    def _on_master_auto_hide_toggled(self) -> None:
+        if self._suppress_settings_events:
+            return
+        self._sync_master_auto_hide_lock_ui()
+        self._persist_overlay_and_status_settings()
+
     def _on_status_auto_hide_changed(self) -> None:
         if self._suppress_settings_events:
             return
         val = self._status_auto_hide_display_to_val.get(self._status_auto_hide_var.get())
         if val is None:
             return
-        self._status_auto_hide_seconds = normalize_status_auto_hide_seconds(val)
+        self._master_auto_hide_seconds = normalize_master_auto_hide_seconds(val)
+        self._status_auto_hide_seconds = self._master_auto_hide_seconds if bool(self._master_auto_hide_enabled_var.get()) else 0
+        self._persist_overlay_and_status_settings()
+
+    def _on_hud_transition_changed(self, ms_val: int) -> None:
+        if self._suppress_settings_events:
+            return
+        norm = normalize_hud_transition_ms(ms_val)
+        self._hud_transition_ms = norm
+        for v, btn in getattr(self, "_hud_transition_btns", {}).items():
+            try:
+                btn.configure(variant="primary" if v == norm else "secondary", bold=(v == norm))
+            except Exception:
+                pass
+        self._persist_overlay_and_status_settings()
+
+    def _on_row1_metric_toggled(self, metric_key: str) -> None:
+        if self._suppress_settings_events:
+            return
+        vars_map = {
+            "clock": self._row1_show_clock_var,
+            "playtime": self._row1_show_playtime_var,
+            "stamina": self._row1_show_stamina_var,
+            "coins": self._row1_show_coins_var,
+        }
+        # Safety guard: prevent disabling all 4 Row 1 metric chips simultaneously!
+        if not any(bool(v.get()) for v in vars_map.values()):
+            vars_map[metric_key].set(True)
+            return
+        self._persist_overlay_and_status_settings()
+
+    def _on_hud_customization_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        self._persist_overlay_and_status_settings()
+
+    def _on_row2_auto_hide_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        val = self._row2_auto_hide_display_to_val.get(self._row2_auto_hide_var.get())
+        if val is None:
+            return
+        self._row2_auto_hide_seconds = normalize_row2_auto_hide_seconds(val)
+        self._persist_overlay_and_status_settings()
+
+    def _on_activity_auto_hide_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        val = self._activity_auto_hide_display_to_val.get(self._activity_auto_hide_var.get())
+        if val is None:
+            return
+        self._activity_auto_hide_seconds = normalize_activity_auto_hide_seconds(val)
+        self._persist_overlay_and_status_settings()
+
+    def _on_orders_auto_hide_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        val = self._orders_auto_hide_display_to_val.get(self._orders_auto_hide_var.get())
+        if val is None:
+            return
+        self._orders_auto_hide_seconds = normalize_orders_auto_hide_seconds(val)
         self._persist_overlay_and_status_settings()
 
     def _on_appearance_changed(self) -> None:
@@ -13270,7 +14383,8 @@ class PepHudManagerWindow:
         val = self._row3_auto_hide_display_to_val.get(self._row3_auto_hide_var.get())
         if val is None:
             return
-        self._row3_auto_hide_seconds = normalize_row3_auto_hide_seconds(val)
+        self._gather_row_auto_hide_seconds = normalize_gather_row_auto_hide_seconds(val)
+        self._row3_auto_hide_seconds = self._gather_row_auto_hide_seconds if bool(self._row3_auto_hide_enabled_var.get()) else 0
         self._persist_overlay_and_status_settings()
 
     def _on_behavior_changed(self, *, remember: bool = True) -> None:
@@ -13363,6 +14477,12 @@ class PepHudManagerWindow:
         self._tracking_uid_override = ov.tracking_uid_override
         self._row3_auto_hide_seconds = normalize_row3_auto_hide_seconds(st.row3_auto_hide_seconds)
         self._status_auto_hide_seconds = normalize_status_auto_hide_seconds(st.status_auto_hide_seconds)
+        self._master_auto_hide_seconds = normalize_master_auto_hide_seconds(st.master_auto_hide_seconds)
+        self._hud_transition_ms = normalize_hud_transition_ms(st.hud_transition_ms)
+        self._row2_auto_hide_seconds = normalize_row2_auto_hide_seconds(st.row2_auto_hide_seconds)
+        self._gather_row_auto_hide_seconds = normalize_gather_row_auto_hide_seconds(st.gather_row_auto_hide_seconds)
+        self._activity_auto_hide_seconds = normalize_activity_auto_hide_seconds(st.activity_auto_hide_seconds)
+        self._orders_auto_hide_seconds = normalize_orders_auto_hide_seconds(st.orders_auto_hide_seconds)
         self._farm_timer_side_code = normalize_farm_timer_side(st.farm_timer_side)
 
         self._suppress_settings_events = True
@@ -13372,6 +14492,24 @@ class PepHudManagerWindow:
             self._opacity_label_var.set(f"{round(ov.opacity * 100)}%")
             self._exclude_capture_var.set(bool(ov.exclude_from_capture))
             self._streamer_mode_var.set(bool(ov.streamer_mode))
+            self._master_auto_hide_enabled_var.set(bool(st.master_auto_hide_enabled))
+            self._row1_compact_var.set(bool(st.row1_compact))
+            self._row1_show_clock_var.set(bool(st.row1_show_clock))
+            self._row1_show_playtime_var.set(bool(st.row1_show_playtime))
+            self._row1_show_stamina_var.set(bool(st.row1_show_stamina))
+            self._row1_show_coins_var.set(bool(st.row1_show_coins))
+            self._row2_enabled_var.set(bool(st.row2_enabled))
+            self._row2_compact_var.set(bool(st.row2_compact))
+            self._row2_show_fish_var.set(bool(st.row2_show_fish))
+            self._row2_show_shore_var.set(bool(st.row2_show_shore))
+            self._row2_show_bug_var.set(bool(st.row2_show_bug))
+            self._row2_auto_hide_enabled_var.set(bool(st.row2_auto_hide_enabled))
+            self._row3_compact_var.set(bool(st.row3_compact))
+            self._row3_auto_hide_enabled_var.set(bool(st.row3_auto_hide_enabled))
+            self._activity_overlay_enabled_var.set(bool(ov.activity_overlay_enabled and ov.visible))
+            self._activity_auto_hide_enabled_var.set(bool(st.activity_auto_hide_enabled))
+            self._orders_overlay_compact_var.set(bool(st.orders_overlay_compact))
+            self._orders_auto_hide_enabled_var.set(bool(st.orders_auto_hide_enabled))
             self._show_row3_var.set(bool(st.show_status_gather_row))
             for cat in STATUS_GATHER_CATEGORY_KEYS:
                 self._gather_vars[cat].set(bool(st.status_gather_categories.get(cat, True)))

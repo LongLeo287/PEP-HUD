@@ -672,11 +672,13 @@ class CatchPanelRecognizer:
                         continue
                     if table == "catalog_entities" and item["canonical_id"] not in by_id:
                         item["generic_shore"] = True
-                        item["activity_type"] = (
-                            "insect_catch" if item["domain"] == "insects" else "shellfish_pickup"
-                        )
-                        if item["category"] not in CHANGE_CATEGORIES - {"fish"}:
-                            item["category"] = "shore_other"
+                        if item["domain"] == "insects":
+                            item["activity_type"] = "insect_catch"
+                            item["category"] = "insect"
+                        else:
+                            item["activity_type"] = "shellfish_pickup"
+                            if item["category"] not in CHANGE_CATEGORIES - {"fish"}:
+                                item["category"] = "shore_other"
                     # Project aliases from either table onto one canonical receipt.
                     preferred = by_id.setdefault(item["canonical_id"], item)
                     indexed[item["id"]] = preferred

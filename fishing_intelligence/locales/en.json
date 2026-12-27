@@ -1445,6 +1445,118 @@
     "subtitle_hud_overlay": {
       "value": "Opacity, privacy, and Row 3.",
       "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Appearance & HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Languages, theme, auto-hide, Status Bar, Activity & Orders overlays",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "General",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Status Bar",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Activity & Orders",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Display & Privacy",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Master Auto-Hide HUD when Idle",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "When enabled, uniformly auto-hides Row 2, Row 3, Activity, Orders, and side dock after idle timeout.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Controlled by Master Auto-Hide HUD",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Hide/Show Animation Speed",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Off (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Fast (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Smooth (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Slow (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "m",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Display style",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Full (with icons)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Compact (no icons)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Full",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Compact",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "Row 1 — Session Stats",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Always visible",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "Row 2 — Caught Creatures",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "Row 3 — Gathered Items",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Auto-hide when idle",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Activity Notifications",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Shows the latest catch/gather notification card and auto-hides after idle timeout.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Orders Overlay",
+      "origin": "app_ui"
     }
   },
   "tray": {
