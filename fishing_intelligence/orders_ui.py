@@ -28,6 +28,7 @@ from .ui_theme import ManagerPalette
 
 
 ORDER_TARGET_PRESETS: tuple[int, ...] = (10, 50, 100, 200, 500, 1000)
+QUICK_ORDER_PRESETS: tuple[int, ...] = (50, 100, 200, 500, 1000)
 ORDER_SLIDER_MIN: int = 10
 ORDER_SLIDER_MAX: int = 1000
 
@@ -98,6 +99,102 @@ def format_order_timestamp(iso_str: str | None) -> str:
         return os_local_time(dt).strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return iso_str[:16]
+
+
+def build_orders_tab_state_signatures(
+    manager: OrderManager,
+    *,
+    streamer_mode: bool = False,
+    status_filter: str = "all",
+    query: str = "",
+    locale: str = DEFAULT_LANGUAGE,
+    is_dark: bool = True,
+) -> dict[str, Any]:
+    """Compute lightweight structural/content signatures for zero-flicker OrdersTab diffing."""
+    active = manager.active_order
+    queued = manager.queued_orders
+    if active is None:
+        active_struct: tuple[Any, ...] = ("idle", bool(queued), locale)
+        active_values: tuple[Any, ...] = ("idle", len(queued))
+    else:
+        batch_key = (active.batch_index, active.batch_total) if active.batch_total > 1 else None
+        active_struct = (
+            "active",
+            active.order_id,
+            active.order_code,
+            active.status.value,
+            tuple(active.categories.keys()),
+            bool(active.note),
+            batch_key,
+            locale,
+        )
+        active_values = (
+            active.order_id,
+            bool(streamer_mode),
+            active.customer_name,
+            active.customer_uid,
+            active.note,
+            len(queued),
+            tuple(
+                (k, prog.count, prog.target, prog.actual_count, prog.completed)
+                for k, prog in active.categories.items()
+            ),
+        )
+
+    queue_sig = (
+        ("empty", locale)
+        if not queued
+        else (
+            active is not None,
+            bool(streamer_mode),
+            locale,
+            tuple(
+                (
+                    o.order_id,
+                    o.order_code,
+                    o.customer_name,
+                    o.customer_uid,
+                    o.status.value,
+                    tuple((k, prog.target) for k, prog in o.categories.items()),
+                )
+                for o in queued
+            ),
+        )
+    )
+
+    history_rows = build_orders_history_rows(
+        manager,
+        status_filter=status_filter,
+        query=query,
+        streamer_mode=streamer_mode,
+        locale=locale,
+    )
+    history_sig = (
+        str(status_filter or "all"),
+        str(query or ""),
+        bool(streamer_mode),
+        locale,
+        tuple(
+            (
+                r["order_id"],
+                r["status_key"],
+                r["customer"],
+                r["uid"],
+                r["items_detail"],
+                r["actual_target"],
+                r["elapsed"],
+                r["completed_at"],
+            )
+            for r in history_rows
+        ),
+    )
+    return {
+        "active_struct": active_struct,
+        "active_values": active_values,
+        "queue_sig": queue_sig,
+        "history_sig": history_sig,
+        "history_rows": history_rows,
+    }
 
 
 def build_orders_history_rows(
@@ -837,7 +934,7 @@ class OrderFormDialog:
             self.window.deiconify()
             self.window.update_idletasks()
             self._apply_window_chrome()
-            _redraw_win32_window_tree(self.window)
+            _redraw_win32_window_tree(self.window, erase=False)
             self.window.lift()
             self.window.focus_force()
             self.window.grab_set()
@@ -872,8 +969,10 @@ __all__ = [
     "ORDER_SLIDER_MAX",
     "ORDER_SLIDER_MIN",
     "ORDER_TARGET_PRESETS",
+    "QUICK_ORDER_PRESETS",
     "OrderFormDialog",
     "build_orders_history_rows",
+    "build_orders_tab_state_signatures",
     "format_order_items_detail",
     "format_order_timestamp",
     "localize_order_category",

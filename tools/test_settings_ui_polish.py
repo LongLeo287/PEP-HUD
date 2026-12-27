@@ -302,5 +302,224 @@ class TestManagerWindowSettingsScrollAndRestore(unittest.TestCase):
                 app.exit_application(stop_running_overlay=False)
 
 
+class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
+    def _require_tk(self) -> None:
+        try:
+            import tkinter as tk
+
+            probe = tk.Tk()
+            probe.withdraw()
+            probe.destroy()
+        except Exception as exc:
+            self.skipTest(f"Tk unavailable in test environment: {exc}")
+
+    def test_settings_toggles_dropdowns_theme_and_hide_restore_cause_zero_rebuilds(self) -> None:
+        self._require_tk()
+        import tkinter as tk
+        from unittest.mock import patch
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            app = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                app.window.lower()
+                app.notebook.select(2)
+                app.select_settings_section("hud_overlay")
+                app.root.update()
+
+                # Capture live widget identities before interactions
+                orig_opacity = app.opacity_scale
+                orig_excl = app.exclude_capture_toggle
+                orig_streamer = app.streamer_mode_toggle
+                orig_row3 = app.row3_toggle
+                orig_combo = app.status_auto_hide_combo
+                orig_orders_btn = app.orders_add_btn
+
+                # Title-only self-explanatory settings do NOT instantiate redundant hint labels
+                for removed_attr in (
+                    "_app_lang_hint_lbl",
+                    "_theme_hint_lbl",
+                    "_opacity_hint_lbl",
+                    "_status_auto_hide_hint_lbl",
+                    "_row3_hint_lbl",
+                    "_row3_auto_hide_hint_lbl",
+                    "_farm_rate_hint_lbl",
+                    "_farm_goal_btn_hint_lbl",
+                    "_session_goal_hint_lbl",
+                    "_data_folder_hint_lbl",
+                    "_start_windows_hint_lbl",
+                ):
+                    self.assertFalse(hasattr(app, removed_attr), f"Redundant hint label should be removed: {removed_attr}")
+
+                destroyed_widgets: list[str] = []
+                orig_destroy = tk.Misc.destroy
+
+                def _tracking_destroy(widget_self):
+                    if widget_self is not app._tray_popup._top:
+                        destroyed_widgets.append(str(widget_self))
+                    return orig_destroy(widget_self)
+
+                with patch.object(tk.Misc, "destroy", _tracking_destroy):
+                    # 1) Toggling switches performs 0 widget destructions
+                    app.exclude_capture_toggle._toggle()
+                    app.row3_toggle._toggle()
+                    app.farm_rate_toggle._toggle()
+                    app.streamer_mode_toggle._toggle()
+                    app.streamer_mode_toggle._toggle()
+
+                    # 2) Changing dropdowns performs 0 widget destructions
+                    vals = app.status_auto_hide_combo.cget("values")
+                    self.assertGreaterEqual(len(vals), 2)
+                    app.status_auto_hide_combo._choose(vals[1])
+                    app.status_auto_hide_combo._choose(vals[0])
+
+                    # 3) Switching Dark <-> Light theme in-place performs 0 widget destructions!
+                    t1 = app.toggle_theme()
+                    self.assertIn(t1, ("dark", "light"))
+                    t2 = app.toggle_theme()
+                    self.assertNotEqual(t2, t1)
+                    self.assertEqual(app.toggle_theme(), t1)
+                    app._theme_var.set("light")
+                    app._on_appearance_changed()
+                    app._theme_var.set("dark")
+                    app._on_appearance_changed()
+
+                    # 4) Switching Settings sub-tabs performs 0 widget destructions
+                    for sec in ("general", "farm_goal", "system", "cleanup", "hud_overlay"):
+                        app.select_settings_section(sec)
+
+                    # 5) Hide to tray -> show window performs 0 widget destructions
+                    app.hide_to_tray()
+                    app.show_window()
+                    app.root.update()
+
+                self.assertEqual(destroyed_widgets, [], f"Expected 0 widget destructions, got: {destroyed_widgets[:10]}")
+                self.assertIs(app.opacity_scale, orig_opacity)
+                self.assertIs(app.exclude_capture_toggle, orig_excl)
+                self.assertIs(app.streamer_mode_toggle, orig_streamer)
+                self.assertIs(app.row3_toggle, orig_row3)
+                self.assertIs(app.status_auto_hide_combo, orig_combo)
+                self.assertIs(app.orders_add_btn, orig_orders_btn)
+            finally:
+                app.exit_application(stop_running_overlay=False)
+
+    def test_orders_tab_quick_create_segmented_tabs_and_zero_destroy_live_progress(self) -> None:
+        self._require_tk()
+        import tkinter as tk
+        from unittest.mock import patch
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            app = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                app.window.lower()
+                app.notebook.select(3)
+                app.root.update()
+
+                # 1) 2-click inline Quick-Create: enable Bug alongside Fish, preset 200, Create & Start
+                app.quick_toggle_order_category("bug")
+                app.quick_apply_preset(200)
+                self.assertTrue(app.submit_quick_order(start_now=True))
+                self.assertIsNotNone(app.order_manager.active_order)
+                self.assertEqual(app.order_manager.active_order.targets, {"fish": 200, "bug": 200})
+
+                # Add a queued order directly via Quick-Create
+                app.quick_apply_preset(100)
+                self.assertTrue(app.submit_quick_order(start_now=False))
+                self.assertEqual(len(app.order_manager.queued_orders), 1)
+                app.root.update()
+
+                # Capture live progress bar canvas and count label instances
+                fish_widgets = app._orders_active_widgets["cat_rows"]["fish"]
+                orig_bar = fish_widgets["bar"]
+                orig_cnt_lbl = fish_widgets["cnt_lbl"]
+                self.assertEqual(orig_cnt_lbl.cget("text"), "0/200")
+
+                destroyed_widgets: list[str] = []
+                orig_destroy = tk.Misc.destroy
+
+                def _tracking_destroy(widget_self):
+                    destroyed_widgets.append(str(widget_self))
+                    return orig_destroy(widget_self)
+
+                with patch.object(tk.Misc, "destroy", _tracking_destroy):
+                    # 2) Unchanged refresh performs 0 widget destructions
+                    app.refresh_orders(reload_disk=False)
+                    app.refresh_orders(reload_disk=False)
+
+                    # 3) Live catch increments update progress bar & count IN-PLACE with 0 destructions!
+                    app.order_manager.adjust_active_count("fish", 48)
+                    app.refresh_orders(reload_disk=False)
+                    self.assertIs(app._orders_active_widgets["cat_rows"]["fish"]["bar"], orig_bar)
+                    self.assertIs(app._orders_active_widgets["cat_rows"]["fish"]["cnt_lbl"], orig_cnt_lbl)
+                    self.assertEqual(orig_cnt_lbl.cget("text"), "48/200")
+
+                    # 4) Segmented tabs switch Queue <-> History cleanly with 0 destructions!
+                    self.assertEqual(app.select_orders_subtab("history"), "history")
+                    self.assertEqual(app._orders_history_pane.winfo_manager(), "pack")
+                    self.assertEqual(app._orders_queue_pane.winfo_manager(), "")
+                    self.assertEqual(app.select_orders_subtab("queue"), "queue")
+                    self.assertEqual(app._orders_queue_pane.winfo_manager(), "pack")
+                    self.assertEqual(app._orders_history_pane.winfo_manager(), "")
+
+                self.assertEqual(destroyed_widgets, [], f"Expected 0 widget destructions in OrdersTab, got: {destroyed_widgets}")
+            finally:
+                app.exit_application(stop_running_overlay=False)
+
+    def test_concise_settings_copy_and_full_15_locale_parity(self) -> None:
+        clear_locale_cache()
+        self.assertEqual(len(SUPPORTED_LANGUAGES), 15)
+        self.assertEqual(validate_all_locale_packs(reference="vi"), {})
+        self.assertEqual(validate_all_locale_packs(reference="en"), {})
+
+        concise_keys = (
+            "settings.subtitle_general",
+            "settings.subtitle_hud_overlay",
+            "settings.subtitle_farm_goal",
+            "settings.subtitle_system",
+            "settings.subtitle_cleanup",
+            "settings.subtitle_updates",
+            "settings.subtitle_error_log",
+            "settings.subtitle_about",
+            "settings.exclude_from_capture_hint",
+            "settings.streamer_mode_hint",
+            "settings.game_language_hint",
+            "settings.backup_reset_hint",
+            "settings.auto_install_updates_hint",
+            "settings.diagnostics_hint",
+            "settings.error_log_privacy_hint",
+            "cleanup.files_hint",
+            "cleanup.retention_hint",
+        )
+        forbidden_jargon = ("WGC", "Win10 2004", "SHA256SUMS.txt", "PetitPlanet.exe")
+        for lang in ("vi", "en"):
+            strings = load_locale_strings(lang)
+            for key in concise_keys:
+                val = strings[key].strip()
+                self.assertTrue(val, f"Empty {key} in {lang}")
+                words = val.split()
+                self.assertLessEqual(len(words), 14, f"Too wordy ({len(words)} words) {lang}.{key}: {val!r}")
+                for jargon in forbidden_jargon:
+                    self.assertNotIn(jargon, val, f"Technical jargon {jargon!r} found in {lang}.{key}: {val!r}")
+
+
 if __name__ == "__main__":
     unittest.main()

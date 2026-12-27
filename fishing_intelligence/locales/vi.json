@@ -662,7 +662,7 @@
       "origin": "app_ui"
     },
     "settings_subtitle": {
-      "value": "Điều chỉnh giao diện và cách PEP HUD hoạt động.",
+      "value": "Tùy chỉnh giao diện và HUD.",
       "origin": "app_ui"
     },
     "settings_search_placeholder": {
@@ -722,11 +722,11 @@
       "origin": "app_ui"
     },
     "exclude_from_capture": {
-      "value": "Ẩn HUD khỏi ảnh chụp màn hình / OBS",
+      "value": "Ẩn HUD khi quay màn hình / OBS",
       "origin": "app_ui"
     },
     "exclude_from_capture_hint": {
-      "value": "Loại trừ Status Bar và Activity Overlay khỏi ảnh chụp, quay màn hình và WGC (Win10 2004+).",
+      "value": "Ẩn HUD khỏi ảnh chụp màn hình và OBS.",
       "origin": "app_ui"
     },
     "streamer_mode": {
@@ -734,7 +734,7 @@
       "origin": "app_ui"
     },
     "streamer_mode_hint": {
-      "value": "Ẩn toàn bộ PEP HUD khỏi ảnh chụp/quay màn hình/livestream và che góc UID thành UID: ••••••••.",
+      "value": "Ẩn HUD khỏi OBS và che UID.",
       "origin": "app_ui"
     },
     "show_row3": {
@@ -866,7 +866,7 @@
       "origin": "app_ui"
     },
     "row3_hint": {
-      "value": "Chọn các nhóm tài nguyên hiển thị ở Hàng 3 trên thanh trạng thái.",
+      "value": "Chọn nhóm phần nhặt ở Hàng 3.",
       "origin": "app_ui"
     },
     "update_badge_new": {
@@ -882,7 +882,7 @@
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Xác minh chữ ký SHA256SUMS.txt và luôn giữ nguyên thư mục ./data/.",
+      "value": "Tự tải bản mới, luôn giữ nguyên dữ liệu.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1034,7 +1034,7 @@
       "origin": "app_ui"
     },
     "error_log_privacy_hint": {
-      "value": "Tổng hợp lỗi từ Manager, Overlay và Auto-Updater. Tự động che UID và tên người dùng Windows trước khi hiển thị hoặc sao chép.",
+      "value": "Lỗi gần đây (tự động che UID và tên máy).",
       "origin": "app_ui"
     },
     "error_log_empty": {
@@ -1082,7 +1082,7 @@
       "origin": "app_ui"
     },
     "game_language_hint": {
-      "value": "Ứng dụng tự đọc banner theo ngôn ngữ game và luôn hiển thị theo Ngôn ngữ ứng dụng.",
+      "value": "Khớp ngôn ngữ chữ trong game để nhận diện.",
       "origin": "app_ui"
     },
     "section_status_extras": {
@@ -1090,11 +1090,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "Nút tròn Tốc độ bên hông Status Bar",
+      "value": "Nút đo Tốc độ trên HUD",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Hiện nút tròn đồng hồ bấm giờ (bấm để bung 3 loại Cá · Sinh vật biển · Côn trùng, không mất focus game).",
+      "value": "Hiện nút bấm giờ đo tốc độ bắt.",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1102,7 +1102,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Bật 1, 2 hoặc cả 3 mục tiêu độc lập với số mục tiêu riêng; thanh tiến độ đổi xanh ngọc khi đạt 100%.",
+      "value": "Đặt mục tiêu riêng cho từng loại.",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1134,7 +1134,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Vị trí cụm 2 icon",
+      "value": "Vị trí nút Tốc độ & Mục tiêu",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1154,7 +1154,7 @@
       "origin": "app_ui"
     },
     "row3_auto_hide_hint": {
-      "value": "Ẩn Hàng 3 sau khoảng thời gian không nhặt thêm (vẫn cộng dồn nền).",
+      "value": "Tự ẩn Hàng 3 khi không nhặt thêm.",
       "origin": "app_ui"
     },
     "row3_auto_hide_always": {
@@ -1166,23 +1166,23 @@
       "origin": "app_ui"
     },
     "auto_start_with_game_hint": {
-      "value": "Khi phát hiện PetitPlanet.exe (chỉ đọc), tự khởi động Overlay và giữ nguyên nếu bạn đã chủ động tắt.",
+      "value": "Tự bật Overlay khi mở game.",
       "origin": "app_ui"
     },
     "show_farm_goal_button": {
-      "value": "Nút tròn Mục tiêu bên hông Status Bar",
+      "value": "Nút Mục tiêu trên HUD",
       "origin": "app_ui"
     },
     "show_farm_goal_button_hint": {
-      "value": "Hiện nút tròn Mục tiêu ngay dưới nút Tốc độ để bật/tắt nhanh mục tiêu Cá · Sinh vật biển · Côn trùng.",
+      "value": "Bật/tắt nhanh mục tiêu trên HUD.",
       "origin": "app_ui"
     },
     "status_auto_hide": {
-      "value": "Tự động thu gọn Status Bar khi rảnh",
+      "value": "Tự thu gọn thanh trạng thái khi rảnh",
       "origin": "app_ui"
     },
     "status_auto_hide_hint": {
-      "value": "Khi không có hoạt động mới, tự ẩn Hàng 2, Hàng 3, Mục tiêu và Tốc độ, chỉ giữ Hàng 1; tự bung lại khi có hoạt động hoặc bấm vào.",
+      "value": "Giữ Hàng 1 khi rảnh, tự mở lại khi chơi.",
       "origin": "app_ui"
     },
     "status_auto_hide_off": {
@@ -1222,31 +1222,31 @@
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Tùy chỉnh ngôn ngữ ứng dụng, đồng bộ ngôn ngữ trong game và giao diện sáng/tối.",
+      "value": "Ngôn ngữ và giao diện sáng/tối.",
       "origin": "app_ui"
     },
     "subtitle_row3": {
-      "value": "Chọn danh mục thu thập hiển thị ở Hàng 3 Thanh Trạng Thái và thời gian tự ẩn.",
+      "value": "Nhóm phần nhặt ở Hàng 3.",
       "origin": "app_ui"
     },
     "subtitle_farm_goal": {
-      "value": "Cấu hình vị trí nút đo tốc độ và mục tiêu phiên độc lập cho từng nhóm sinh vật.",
+      "value": "Nút đo tốc độ và mục tiêu phiên.",
       "origin": "app_ui"
     },
     "subtitle_system": {
-      "value": "Quản lý thư mục dữ liệu Portable, khởi động cùng Windows, sao lưu/khôi phục và đặt lại cài đặt.",
+      "value": "Thư mục dữ liệu, khởi động và sao lưu.",
       "origin": "app_ui"
     },
     "subtitle_updates": {
-      "value": "Kiểm tra bản phát hành GitHub, xem thông tin phiên bản và tùy chỉnh tự động cập nhật.",
+      "value": "Kiểm tra và tự động cập nhật.",
       "origin": "app_ui"
     },
     "subtitle_error_log": {
-      "value": "Xem chẩn đoán sức khỏe hệ thống chỉ đọc, nhật ký lỗi đã che thông tin và báo lỗi.",
+      "value": "Trạng thái ứng dụng, nhật ký và báo lỗi.",
       "origin": "app_ui"
     },
     "subtitle_about": {
-      "value": "Liên kết chính thức, giấy phép mã nguồn mở và hỗ trợ cộng đồng cho PEP HUD.",
+      "value": "Liên kết chính thức, giấy phép và ủng hộ.",
       "origin": "app_ui"
     },
     "settings_search_empty": {
@@ -1266,23 +1266,23 @@
       "origin": "app_ui"
     },
     "app_language_hint": {
-      "value": "Đổi ngôn ngữ hiển thị của cửa sổ quản lý và nhãn dự phòng trên Overlay.",
+      "value": "Ngôn ngữ hiển thị của ứng dụng.",
       "origin": "app_ui"
     },
     "theme_hint": {
-      "value": "Chuyển giữa Giao diện Tối, Sáng hoặc tự động theo giao diện Windows.",
+      "value": "Chọn nền Tối, Sáng hoặc theo Windows.",
       "origin": "app_ui"
     },
     "opacity_hint": {
-      "value": "Điều chỉnh độ trong suốt của Thanh Trạng Thái và Overlay hoạt động (20%–100%).",
+      "value": "Độ mờ của HUD trong game (20%–100%).",
       "origin": "app_ui"
     },
     "data_folder_hint": {
-      "value": "Toàn bộ hồ sơ, lịch sử phiên, cài đặt và nhật ký đều lưu gọn trong thư mục này.",
+      "value": "Nơi lưu hồ sơ, lịch sử và cài đặt.",
       "origin": "app_ui"
     },
     "start_with_windows_hint": {
-      "value": "Tự mở PEP HUD gọn vào khay hệ thống khi đăng nhập Windows.",
+      "value": "Mở gọn vào khay hệ thống khi bật máy.",
       "origin": "app_ui"
     },
     "section_backup_reset": {
@@ -1290,7 +1290,7 @@
       "origin": "app_ui"
     },
     "backup_reset_hint": {
-      "value": "Xuất hoặc khôi phục cài đặt dạng JSON an toàn (không chứa UID, tên, token hay cơ sở dữ liệu). Đặt lại cài đặt luôn giữ nguyên hồ sơ và lịch sử phiên.",
+      "value": "Không gồm UID. Đặt lại giữ nguyên lịch sử.",
       "origin": "app_ui"
     },
     "backup_export_btn": {
@@ -1334,7 +1334,7 @@
       "origin": "app_ui"
     },
     "diagnostics_hint": {
-      "value": "Trạng thái môi trường, cơ sở dữ liệu và tiến trình chỉ đọc, không chứa UID, tên hay bí mật.",
+      "value": "Chỉ đọc, không chứa UID hay thông tin cá nhân.",
       "origin": "app_ui"
     },
     "diagnostics_refresh": {
@@ -1386,7 +1386,7 @@
       "origin": "app_ui"
     },
     "subtitle_cleanup": {
-      "value": "Xóa bộ nhớ đệm/tệp tạm trong danh sách an toàn và đặt thời gian giữ nhật ký/lịch sử.",
+      "value": "Dọn tệp tạm và giới hạn lưu lịch sử.",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding": {
@@ -1414,7 +1414,7 @@
       "origin": "app_ui"
     },
     "subtitle_hud_overlay": {
-      "value": "Tùy chỉnh độ mờ, chế độ riêng tư, tự động thu gọn Status Bar và Hàng 3 (10 nhóm phần nhặt).",
+      "value": "Độ mờ, riêng tư và Hàng 3.",
       "origin": "app_ui"
     }
   },
@@ -1678,7 +1678,7 @@
       "origin": "app_ui"
     },
     "files_hint": {
-      "value": "Chỉ nhắm tới các thư mục/tệp tạm an toàn trong danh sách cho phép bên trong thư mục dữ liệu portable. Cài đặt, hồ sơ và cơ sở dữ liệu không bao giờ bị xóa ở đây. Luôn yêu cầu xác nhận.",
+      "value": "Chỉ xóa tệp đệm và tệp tạm, giữ nguyên dữ liệu.",
       "origin": "app_ui"
     },
     "cache_label": {
@@ -1706,7 +1706,7 @@
       "origin": "app_ui"
     },
     "retention_hint": {
-      "value": "Mặc định là Không xóa. Đổi lựa chọn này chỉ lưu thiết lập và không bao giờ tự động xóa dữ liệu.",
+      "value": "Chọn thời hạn rồi bấm Dọn để xóa thủ công.",
       "origin": "app_ui"
     },
     "retention_label": {
@@ -1884,7 +1884,7 @@
       "origin": "app_ui"
     },
     "status_active": {
-      "value": "Đang chạy",
+      "value": "Đang cày",
       "origin": "app_ui"
     },
     "status_paused": {
@@ -2077,6 +2077,50 @@
     },
     "confirm_cancel_body": {
       "value": "Hủy đơn {code} hiện tại? Thanh trạng thái và lịch sử phiên không bị ảnh hưởng.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Tạo đơn nhanh",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Hàng đợi ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "Lịch sử ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "Còn {count} đơn chờ",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "Chưa có đơn chờ",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Tên khách (tùy chọn)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (tùy chọn)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Số đơn",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Tạo & Bắt đầu",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Hàng đợi",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Hôm nay: {completed} xong",
       "origin": "app_ui"
     }
   }
