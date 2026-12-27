@@ -9,15 +9,29 @@ env:
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Expected PEP HUD version (e.g. 1.0.3). Leave blank to use APP_VERSION from source.'
+        required: false
+        type: string
+        default: ''
+      publish_release:
+        description: 'Publish/update GitHub Release for v<version> (leave false for dry-run artifact builds).'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   actions: read
+  id-token: write
+  attestations: write
 
 jobs:
   verify-and-build:
+    name: Build, Verify, Attest & Publish Portable Editions
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -28,16 +42,59 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Provision build environment & verified PP-OCRv5 models
+      - name: Resolve and validate release version metadata
+        id: release-meta
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $appVersion = (python -X utf8 -c "from fishing_intelligence.i18n import APP_VERSION; print(APP_VERSION)").Trim()
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appVersion)) {
+            throw 'Unable to read APP_VERSION from fishing_intelligence.i18n'
+          }
+          $scriptContent = Get-Content -Raw -LiteralPath 'tools/build_portable.ps1'
+          if ($scriptContent -notmatch ([regex]::Escape("`$version = '$appVersion'"))) {
+            throw "Version mismatch: tools/build_portable.ps1 does not match APP_VERSION ($appVersion)."
+          }
+
+          $targetVersion = $appVersion
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
+            $tagVersion = $Matches[1]
+            if ($tagVersion -ne $appVersion) {
+              throw "Git tag v$tagVersion does not match APP_VERSION ($appVersion)."
+            }
+            $targetVersion = $tagVersion
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
+            $reqVersion = $env:INPUT_VERSION.Trim().TrimStart('v')
+            if ($reqVersion -ne $appVersion) {
+              throw "Requested workflow_dispatch version '$reqVersion' does not match APP_VERSION ($appVersion)."
+            }
+            $targetVersion = $reqVersion
+          }
+
+          $targetTag = "v$targetVersion"
+          "version=$targetVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$targetTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Output "Resolved release version: $targetVersion (tag: $targetTag)"
+
+      - name: Provision build environment & verify tracked PP-OCRv5 models
         shell: pwsh
         run: |
+          # All 6 FP16-B PP-OCRv5 ONNX models (models/ocr/*.onnx) and SIL OFL 1.1 fonts
+          # (assets/fonts/*) are tracked in Git. setup_ocr.ps1 verifies every model's
+          # SHA-256 against models/ocr/manifest.json and installs pinned build wheels.
           .\setup_ocr.ps1 -IncludeCjk
           .\.ocr-venv\Scripts\python.exe -m pip install "pyinstaller>=6.10,<7"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run privacy gate, release checks & tests (if present)
+      - name: Run privacy gate, 15/15 locale parity & clean wheel verification
         shell: pwsh
         run: |
           .\verify_release.ps1
+          .\.ocr-venv\Scripts\python.exe -X utf8 -c "from fishing_intelligence.i18n import SUPPORTED_LANGUAGES, validate_all_locale_packs; assert len(SUPPORTED_LANGUAGES) == 15; r = validate_all_locale_packs(); assert r == {}, r; print('PASS 15/15 locale parity')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Latin & CJK Portable ZIPs + SHA256SUMS.txt
         shell: pwsh
@@ -120,23 +177,53 @@ jobs:
           }
           .\tools\build_portable.ps1 -Edition all -RepackageOnly -SignedRootDir $signedRoot
 
-      - name: Smoke-test both built portable EXEs
+      - name: Audit final built Portable ZIPs for privacy & copyright compliance
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $latinZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-latin-portable.zip"
+          $cjkZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-cjk-portable.zip"
+          foreach ($zp in @($latinZip, $cjkZip)) {
+            if (-not (Test-Path -LiteralPath $zp)) {
+              throw "Expected built portable archive missing: $zp"
+            }
+          }
+          .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\privacy_audit.py --root . --zip $latinZip --zip $cjkZip
+          if ($LASTEXITCODE -ne 0) { throw 'Post-build portable ZIP privacy audit failed' }
+
+      - name: Smoke-test both final Portable ZIP editions
         shell: pwsh
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: |
-          $zips = @(
-            (Get-ChildItem -LiteralPath dist -Filter 'PEP-HUD-*-win64-latin-portable.zip' | Select-Object -First 1).FullName,
-            (Get-ChildItem -LiteralPath dist -Filter 'PEP-HUD-*-win64-cjk-portable.zip' | Select-Object -First 1).FullName
-          )
-          .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py --zip $zips[0] --zip $zips[1]
+          .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py
           if ($LASTEXITCODE -ne 0) { throw 'Portable EXE smoke test failed' }
 
-      - name: Upload release artifacts
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Generate GitHub Build Provenance Attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/PEP-HUD-*-win64-latin-portable.zip
+            dist/PEP-HUD-*-win64-cjk-portable.zip
+            dist/SHA256SUMS.txt
+
+      - name: Upload portable build artifacts to workflow run
+        uses: actions/upload-artifact@v7
+        with:
+          name: pep-hud-v${{ steps.release-meta.outputs.version }}-portable
+          path: |
+            dist/PEP-HUD-*-win64-latin-portable.zip
+            dist/PEP-HUD-*-win64-cjk-portable.zip
+            dist/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.release-meta.outputs.tag }}
           files: |
             dist/PEP-HUD-*-win64-latin-portable.zip
             dist/PEP-HUD-*-win64-cjk-portable.zip

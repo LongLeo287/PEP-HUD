@@ -1,0 +1,137 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Continuous Integration
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Windows CI (Compile, Privacy, i18n, Headless Tests)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install CI verification dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install "setuptools>=68,<81" "wheel>=0.42,<1" "tzdata>=2024.1" "Pillow>=10,<14" "numpy>=1.26,<3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --no-deps --no-build-isolation .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile-check Python packages and tools
+        shell: pwsh
+        run: |
+          python -m compileall -q fishing_intelligence tools
+
+      - name: Enforce public privacy & copyright gate (PRIVACY_LEAKS=0)
+        shell: pwsh
+        run: |
+          python -X utf8 tools/privacy_audit.py --root .
+
+      - name: Verify 15/15 locale parity, offline catalog integrity & OCR model SHA-256
+        shell: pwsh
+        run: |
+          @'
+          import hashlib, json, pathlib, sqlite3
+          from fishing_intelligence.i18n import SUPPORTED_LANGUAGES, validate_all_locale_packs
+
+          assert len(SUPPORTED_LANGUAGES) == 15, f'Expected 15 locales, found {len(SUPPORTED_LANGUAGES)}'
+          missing = validate_all_locale_packs()
+          assert missing == {}, f'Locale parity mismatches: {missing}'
+          print(f'PASS 15/15 locale parity ({len(SUPPORTED_LANGUAGES)} languages)')
+
+          cat_dir = pathlib.Path('fishing_intelligence/catalog_data')
+          src_manifest = json.loads((cat_dir / 'source-manifest.json').read_text(encoding='utf-8'))
+          cat_bytes = (cat_dir / 'catalog.sqlite3').read_bytes()
+          assert hashlib.sha256(cat_bytes).hexdigest() == src_manifest['catalog_sha256'], 'catalog.sqlite3 SHA-256 mismatch'
+          with sqlite3.connect(cat_dir / 'catalog.sqlite3') as conn:
+              assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+          print('PASS offline catalog SHA-256 & SQLite integrity')
+
+          ocr_dir = pathlib.Path('models/ocr')
+          ocr_manifest = json.loads((ocr_dir / 'manifest.json').read_text(encoding='utf-8'))
+          artifacts = [ocr_manifest['artifacts']['detector'], *ocr_manifest['recognizers'].values()]
+          seen = set()
+          for art in artifacts:
+              fname = art['filename']
+              if fname in seen:
+                  continue
+              seen.add(fname)
+              fpath = ocr_dir / fname
+              assert fpath.is_file(), f'Missing tracked OCR model: {fpath}'
+              actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
+              assert actual == art['sha256'], f"SHA-256 mismatch for {fname}: {actual} != {art['sha256']}"
+          print(f'PASS {len(seen)} tracked FP16-B PP-OCRv5 ONNX model SHA-256 hashes')
+          '@ | python -X utf8 -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run headless-safe tracked unit tests
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          # Strictly headless-safe unit tests (no live game window, no Tkinter root
+          # creation, and no Win32 HWND message-pump/focus coupling).
+          #
+          # GUI/desktop-interactive suites in tools/ are verified separately on
+          # interactive Windows desktop sessions and are intentionally excluded here:
+          #   - tools/test_auto_crash_reporter.py      (ManagerWindow / Tk dialogs)
+          #   - tools/test_dpi_multimonitor_gate.py    (Tk DPI / multi-monitor geometry)
+          #   - tools/test_global_scrolling.py         (Tk + Win32 WM_MOUSEWHEEL routing)
+          #   - tools/test_hud_customization_and_i18n.py (ManagerWindow / Tk settings)
+          #   - tools/test_issue_reporter_relay.py     (ManagerWindow dialog flows)
+          #   - tools/test_onboarding_cleanup.py       (Tk onboarding wizard & cleanup UI)
+          #   - tools/test_orders_ui_overlay.py        (Tk Orders tab + Win32 WndProc hover)
+          #   - tools/test_part2_i18n_lockdown.py      (ManagerWindow i18n sweep)
+          #   - tools/test_qa24_live_fixes.py          (ManagerWindow + Win32 UIPI/WDA checks)
+          #   - tools/test_session_lifecycle_3mechanisms.py (ManagerWindow + Tk lifecycle)
+          #   - tools/test_settings_ui_polish.py       (ManagerWindow settings UX + Win32)
+          #   - tools/test_updater_unified_fallback.py (Tk UI primitive helpers)
+          #   - tools/test_v103_e2e_regression_gate.py (Full ManagerWindow E2E sweep)
+          $headlessTests = @(
+            'tools/test_banner_burst_and_pingpong.py',
+            'tools/test_banner_icon_backup.py',
+            'tools/test_issue_reporter_oauth.py',
+            'tools/test_live_audit_p0_fixes.py',
+            'tools/test_live_hardkill_crash_replay.py',
+            'tools/test_ocr_throughput_decimation.py',
+            'tools/test_orders.py',
+            'tools/test_overlay_alt_dock.py',
+            'tools/test_overlay_history_orphan.py',
+            'tools/test_post_harvest_p1_fixes.py',
+            'tools/test_row3_motion.py'
+          )
+          foreach ($testFile in $headlessTests) {
+            Write-Output "=== Running $testFile ==="
+            python -X utf8 -m unittest $testFile -v
+            if ($LASTEXITCODE -ne 0) {
+              throw "Headless CI unit test failed: $testFile"
+            }
+          }
