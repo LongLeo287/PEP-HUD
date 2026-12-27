@@ -1526,6 +1526,174 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
                 pkg_logger.setLevel(prev_level)
                 fh.close()
 
+    def test_flow_n_update_available_popup_tray_red_dot_balloon_and_dedup(self) -> None:
+        """v1.0.3 New Version Available notifications: Tray red dot, Windows balloon, Sidebar/Settings red dots, Cozy popup & dedup."""
+        import tkinter as tk
+        from pathlib import Path
+        from fishing_intelligence.i18n import validate_all_locale_packs
+        from fishing_intelligence.tray import build_tray_tooltip, compose_tray_icon_image
+        from fishing_intelligence.updater import ReleaseAsset, UpdateCheckResult
+
+        # 1. Locale parity & zero awkward phrasing
+        self.assertEqual(validate_all_locale_packs(), {})
+        vi_json_path = Path(__file__).resolve().parents[1] / "fishing_intelligence" / "locales" / "vi.json"
+        vi_blob = vi_json_path.read_text(encoding="utf-8").lower()
+        self.assertNotIn("chỉ đọc", vi_blob)
+        self.assertNotIn("đọc-only", vi_blob)
+
+        # 2. Tray icon compositor draws crisp red dot in top-right when has_update=True, clean when False
+        logo_ico = Path(__file__).resolve().parents[1] / "assets" / "branding" / "pep-hud.ico"
+        self.assertTrue(logo_ico.is_file(), f"Missing real Logo A1 icon at {logo_ico}")
+        clean_img = compose_tray_icon_image(logo_ico, has_update=False, size=32)
+        badged_img = compose_tray_icon_image(logo_ico, has_update=True, size=32)
+        self.assertEqual(clean_img.size, (32, 32))
+        self.assertEqual(badged_img.size, (32, 32))
+
+        def _count_top_right_red_pixels(im) -> int:
+            px = im.load()
+            hits = 0
+            for y in range(0, 16):
+                for x in range(16, 32):
+                    r, g, b, a = px[x, y]
+                    if a > 200 and r > 200 and g < 100 and b < 100:
+                        hits += 1
+            return hits
+
+        clean_red = _count_top_right_red_pixels(clean_img)
+        badged_red = _count_top_right_red_pixels(badged_img)
+        self.assertGreaterEqual(badged_red, clean_red + 15, f"Expected red dot cluster in top-right (clean={clean_red}, badged={badged_red})")
+
+        # 3. Localized tray tooltip announces new version when available and restores cleanly when up-to-date
+        tip_upd_vi = build_tray_tooltip(
+            attached=True, overlay_running=True, locale="vi",
+            update_available=True, latest_version="1.0.4",
+        )
+        self.assertIn("v1.0.4", tip_upd_vi)
+        tip_upd_en = build_tray_tooltip(
+            attached=True, overlay_running=True, locale="en",
+            update_available=True, latest_version="1.0.4",
+        )
+        self.assertIn("v1.0.4", tip_upd_en)
+        tip_clean = build_tray_tooltip(
+            attached=True, overlay_running=True, locale="vi",
+            update_available=False, latest_version=None,
+        )
+        self.assertNotIn("v1.0.4", tip_clean)
+
+        # 4. ManagerWindow: up-to-date -> 0 dots/balloons/popups; new version -> 1 balloon, red dots, deferred when hidden, deduped on repeat
+        class _FakeTray:
+            def __init__(self) -> None:
+                self.status_calls: list[dict] = []
+                self.balloons: list[tuple[str, str, bool]] = []
+
+            def update_status(self, **kw) -> None:
+                self.status_calls.append(dict(kw))
+
+            def show_balloon(self, title: str, message: str, *, silent: bool = True) -> bool:
+                self.balloons.append((title, message, silent))
+                return True
+
+            def stop(self) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            root = tk.Tk()
+            root.withdraw()
+            root.geometry("+20000+20000")
+            app = None
+            try:
+                app = PepHudManagerWindow(
+                    data_dir=Path(td),
+                    master=root,
+                    enable_tray=False,
+                    auto_check_on_startup=False,
+                    start_minimized=False,
+                    run_onboarding=False,
+                )
+                fake_tray = _FakeTray()
+                app.tray = fake_tray
+                app._hidden_to_tray = True  # Simulate minimized in tray during gameplay
+
+                # 4a. Up-to-date result -> 0 balloons, 0 popups, 0 red dots
+                res_ok = UpdateCheckResult(
+                    status="up_to_date",
+                    current_version="1.0.3",
+                    edition="latin",
+                    update_available=False,
+                    latest_version="1.0.3",
+                )
+                app._apply_update_result(res_ok, silent_on_error=True)
+                self.assertEqual(len(fake_tray.balloons), 0)
+                self.assertIsNone(app._update_available_dialog)
+                self.assertIsNone(app._pending_update_popup_result)
+                self.assertFalse(app._main_nav_badges.get(2, False))
+                upd_dot_canvas = app._settings_nav_rows["updates"][3]
+                self.assertEqual(len(upd_dot_canvas.find_all()), 0)
+                self.assertFalse(fake_tray.status_calls[-1]["update_available"])
+
+                # 4b. Newer version detected while hidden in tray -> balloon ONCE, red dots ON, popup deferred
+                res_new = UpdateCheckResult(
+                    status="update_available",
+                    current_version="1.0.3",
+                    edition="latin",
+                    update_available=True,
+                    latest_version="1.0.4",
+                    release_url="https://github.com/LongLeo287/PEP-HUD/releases/tag/v1.0.4",
+                    release_notes="## Highlights\n- Faster Win10 capture\n- Cozy new update alerts",
+                    asset=ReleaseAsset(
+                        name="PEP-HUD-v1.0.4-win64-latin.zip",
+                        download_url="https://example.invalid/pep.zip",
+                        size=1024,
+                    ),
+                    checksum_asset=ReleaseAsset(
+                        name="SHA256SUMS.txt",
+                        download_url="https://example.invalid/sums.txt",
+                        size=128,
+                    ),
+                )
+                app._apply_update_result(res_new, silent_on_error=True)
+                self.assertEqual(len(fake_tray.balloons), 1)
+                self.assertIn("v1.0.4", fake_tray.balloons[0][0])
+                self.assertTrue(app._main_nav_badges.get(2, False))
+                self.assertGreater(len(upd_dot_canvas.find_all()), 0)
+                self.assertTrue(fake_tray.status_calls[-1]["update_available"])
+                self.assertEqual(fake_tray.status_calls[-1]["latest_version"], "1.0.4")
+                self.assertIsNone(app._update_available_dialog, "Must NOT interrupt gameplay while hidden in tray")
+                self.assertIs(app._pending_update_popup_result, res_new)
+
+                # 4c. Second check returning same v1.0.4 -> deduped (still 1 balloon, no spam)
+                app._apply_update_result(res_new, silent_on_error=True)
+                self.assertEqual(len(fake_tray.balloons), 1)
+
+                # 4d. CozyUpdateAvailableDialog renders cleanly in BOTH Dark & Light themes with zero Z-order issues
+                for theme_name in ("dark", "light"):
+                    if app.theme != theme_name:
+                        app.toggle_theme()
+                    dlg = app.open_update_available_dialog(res_new, show=False)
+                    self.assertIsNotNone(dlg)
+                    self.assertTrue(dlg.winfo_exists())
+                    self.assertEqual(dlg._latest_version, "1.0.4")
+                    self.assertTrue(dlg._btn_update_now.winfo_exists())
+                    self.assertTrue(dlg._btn_view_details.winfo_exists())
+                    self.assertTrue(dlg._btn_later.winfo_exists())
+                    # Invoke "Later" button -> records dismissed version & closes dialog cleanly
+                    dlg._btn_later._command()
+                    self.assertIn("1.0.4", app._dismissed_update_popup_versions)
+                    self.assertIsNone(app._update_available_dialog)
+
+                # 4e. Returning to up-to-date clears red dots & tray badge cleanly
+                app._apply_update_result(res_ok, silent_on_error=True)
+                self.assertFalse(app._main_nav_badges.get(2, False))
+                self.assertEqual(len(upd_dot_canvas.find_all()), 0)
+                self.assertFalse(fake_tray.status_calls[-1]["update_available"])
+            finally:
+                if app is not None:
+                    app.exit_application(stop_running_overlay=False)
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
+
 
 if __name__ == "__main__":
     unittest.main()

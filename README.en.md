@@ -23,7 +23,7 @@ Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when 
 
 ### 🌐 [Official Website: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Download v1.0.3 (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
 
-[Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.3 Features](#features) · [Quick Start](#quick-start) · [Code Signing](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
+[Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.3 Features](#features) · [Quick Start](#quick-start) · [Code Signing & Security](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
 
 </div>
 
@@ -38,8 +38,9 @@ PEP HUD is engineered strictly as a **100% read-only**, local-first companion to
 - **NEVER** reads or writes game memory, **NEVER** injects DLLs, and **NEVER** hooks game processes.
 - **NEVER** performs packet sniffing and **NEVER** modifies Petit Planet files or assets.
 - **NEVER** sends synthetic mouse/keyboard input and **NEVER** automates gameplay.
-- **ZERO background telemetry:** All profiles, session history, orders, and settings live locally inside **`./data/`** right beside `PEP-HUD.exe`.
-- Strictly observes visible pixels via **Windows Graphics Capture (WGC)** (with automatic read-only `PrintWindow`/`BitBlt` fallback across Windows 10 & 11) and runs offline FP16-B PP-OCRv5 models locally on CPU (`~0% GPU` when idle/sleeping, ultra-light during gameplay).
+- **100% Local-Only Storage — ZERO telemetry, ZERO background data collection:** All profiles, session history, orders, and settings stay strictly local inside **`./data/`** right beside `PEP-HUD.exe` and are never uploaded automatically. The only outbound HTTPS calls are read-only GitHub Releases update checks and user-initiated, dual-redacted anonymous bug reports.
+- Strictly observes visible pixels via tiered **Windows Graphics Capture (WGC)** (covering Windows 11 24H2+, Windows 11 < 24H2, and Windows 10 1903–22H2 with automatic read-only `PrintWindow`/`BitBlt` fallback plus **`1024×768`** Windowed mode support) and runs offline FP16-B PP-OCRv5 models locally on CPU (`~0% GPU` when idle/sleeping, ultra-light during gameplay).
+- Review our security & local-privacy policy in [SECURITY.md](SECURITY.md) and our signing governance in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ---
 
@@ -122,22 +123,24 @@ Get-Content .\SHA256SUMS.txt
   - Reads the game's **2-slot left banner stack** and displays verified catches & gathers as **white / purple / gold tapering ribbons** with habitat, exclusive regions, season, time/weather, and crisp real game color icons.
   - Supports **1–3 recent banner burst summary (`×N`)**, **fail-closed visitor filtering** (ignores guest banners), **30s auto-hide**, plus **high-confidence icon-only backup** and **bounded backlog re-OCR** so rapid harvest bursts never stall or double-count.
 - 📦 **Standalone Orders (`Đơn hàng`) — NEW in v1.0.3**:
-  - **3-tab ManagerWindow `Orders` view (`Active | Queue | History`)**: 2-click inline Quick-Create, Active Hero card, multi-paused order switching, independent targets for **Fish / Shore Creatures / Bugs**, strict **no-carryover** between customers, **mid-order edits preserving progress**, and **multi-day pause/resume** across the `06:00` server daily reset.
-  - **Standalone minimal Orders Overlay (Full & Compact)**: Anchored on the right side (below the top-right game menu & above Activity Overlay) with **5-stage milestone progress bars** and zero button clutter at rest; UIPI-safe **`Alt+Hover`** reveals compact status/timer & controls with a **3-second inline confirm** for Reset/Cancel, **`Alt+Drag`** repositioning, and **auto-hide in NPC dialogs, cutscenes, and menus**.
-- 🖥️ **Zero-Flicker ManagerWindow & Pinned 3-Tab `Appearance & HUD` Settings**:
-  - Pure-native HoYoPlay-grade shell with **zero-flicker in-place updates**, sticky pinned 3-tab **`Appearance & HUD`** settings (`General | Status Bar | Noti & Orders`), themed **`CozyConfirmDialog`** (Dark & Light), draggable vertical splitter in **Session History**, native Windows tray minimize notification, redesigned **`Updates`** hero banner, diacritic-folded Settings search, and privacy-safe JSON Settings Backup/Restore.
-  - **First-Run Onboarding Wizard**: Pick your language and optionally create a non-admin Desktop shortcut on first launch.
+  - **Decluttered 3-tab ManagerWindow `Orders` view (`Active | Queue | History`)**: Clean **`+ Add Order` (`+ Thêm đơn`)** creation modal, **`Recipient` (`Người nhận`)** tracking, 1-click **`✓ Complete` (`✓ Hoàn thành`)**, clear Active Hero card, multi-paused order switching, independent targets for **Fish / Shore Creatures / Bugs**, strict **no-carryover** between customers, **mid-order edits preserving progress**, and **multi-day pause/resume** across the `06:00` server daily reset.
+  - **Standalone minimal Orders Overlay (Full & Compact) — 100% manual-next**: Anchored on the right side (below the top-right game menu & above Activity Overlay) with **5-stage milestone progress bars** and **zero automatic jumping to the next order** so you stay in full control; UIPI-safe **`Alt+Hover`** reveals compact status/timer & controls with a **3-second inline confirm** for Reset/Cancel, **`Alt+Drag`** repositioning, and **auto-hide in NPC dialogs, cutscenes, and menus**.
+- 🖥️ **Zero-Flicker ManagerWindow, Proactive Update Alerts & Pinned 3-Tab `Appearance & HUD` Settings**:
+  - Pure-native HoYoPlay-grade shell with **zero-flicker in-place updates**, sticky pinned 3-tab **`Appearance & HUD`** settings (`General | Status Bar | Noti & Orders`), themed **`CozyConfirmDialog`** (Dark & Light), draggable vertical splitter in **Session History**, native Windows tray minimize notification, redesigned **`Updates`** & **`About`** hero banners with crisp **GitHub / Releases / Bug** action icons, diacritic-folded Settings search, and privacy-safe JSON Settings Backup/Restore.
+  - **Proactive New-Version Alerts**: Displays a cozy **Update Available popup** when a newer GitHub release is detected, lights up a crisp **red indicator dot on the System Tray icon and Settings/Updates sidebar**, and sends a deduplicated native **Windows tray balloon** without interrupting active gameplay.
+  - **First-Run Onboarding Wizard**: Pick your language with **country-flag selector cards**, toggle **`Auto-start when game opens` (`Tự động bật khi mở game`)**, and optionally create a non-admin Desktop shortcut on first launch.
   - **Safe Local Cleanup**: Defaults to *Do not delete*; targets only allowlisted cache/temp/log/expired-history artifacts (`7 / 15 / 30`-day retention) inside `./data/` and always requires explicit confirmation.
   - **One-Click Safe Updates**: Chunked streaming download with live progress UI, mandatory `SHA256SUMS.txt` verification, and guaranteed `./data/` preservation.
-- 🛡️ **Unified Streamer Mode (`WDA_NONE` Default) & 100% Read-Only Privacy**:
-  - Defaults to **OFF** (`WDA_NONE`) so OBS Display Capture, screen recording, and Windows Snipping Tool (`Win+Shift+S`) capture PEP HUD normally; turning it **ON** enables **`WDA_EXCLUDEFROMCAPTURE`** across Overlay & Manager windows, overlays an opaque **`UID: ••••••••`** mask, and masks customer UIDs/names across both Orders and Orders Overlay.
+- 🛡️ **Unified Streamer Mode (`WDA_NONE` Default), Win10/11 Compatibility & `1024×768` Windowed Support**:
+  - Defaults to **OFF** (`WDA_NONE`) so OBS Display Capture, screen recording, and Windows Snipping Tool (`Win+Shift+S`) capture PEP HUD normally; turning it **ON** enables **`WDA_EXCLUDEFROMCAPTURE`** across Overlay & Manager windows, overlays an opaque **`UID: ••••••••`** mask, and masks recipient UIDs/names across both Orders and Orders Overlay.
+  - Full **Windows 10 & Windows 11 < 24H2** support via the tiered WGC + `PrintWindow`/`BitBlt` fallback ladder, plus verified **`1024×768`** Windowed mode scaling & UID detection.
   - Automatic read-only multi-UID tracking with a **3-mechanism session lifecycle** (`06:00` server-time daily rollover, crash/network-drop preserve & same-day resume, and manual save on clean exit or Stop Overlay).
-- 🧱 **Crash-Safe Event Ledger & 1-Click Anonymous Bug Reporter**:
+- 🧱 **Crash-Safe Event Ledger, Health Snapshot & 1-Click Anonymous Bug Reporter**:
   - Canonical SQLite **Event Ledger** + durable **FIFO outbox replay** and atomic **`.bak` store recovery** ensure hard kills or crashes never lose or duplicate records, paired with WGC self-recovery on Windows 10 & 11.
-  - **1-Click Anonymous Bug & Crash Reporter (No GitHub Account Required)**: Unified in-app dialog with dual-layer privacy redaction preview (strips UIDs, player names, star codes, local paths, and tokens; never attaches game frames, screenshots, or SQLite DBs) and a guaranteed **offline redacted `.zip` export** fallback.
-- 🌍 **15-Language Offline Catalog & Bundled Open-Source Fonts**:
-  - Bundles **3,175 synced active items & creatures** (`42,285` localized rows across **15 official game languages**), **2,474 real `64×64` game color icons**, and decoupled App/Game language auto-detect hot-reload.
-  - Ships **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (`SIL OFL 1.1`) locally — never reads fonts from your game installation.
+  - **1-Click Anonymous Bug & Crash Reporter + Zero-PII Health Snapshot (No GitHub Account Required)**: Unified in-app dialog with dual-layer privacy redaction preview, automatic **Health Snapshot** header, and **silent-fault diagnostic codes** (`[CAPTURE_NO_FRAMES_10S]`, `[UID_STUCK_15S]`, `[CAPTURE_FALLBACK_GDI]`) — strips UIDs, player names, star codes, local paths, and tokens; never attaches game frames, screenshots, or SQLite DBs — with a guaranteed **offline redacted `.zip` export** fallback.
+- 🌍 **15-Language Offline Catalog, 1-Shot `[E] Backpack` Detection & Open-Source Fonts**:
+  - Resolves **15-language localization gaps (Issue #3)** and adds **1-shot `[E] Ba Lô / Backpack` in-game language auto-detection** with instant hot-reload across all overlay surfaces without restarting Overlay.
+  - Bundles **3,175 synced active items & creatures** (`42,285` localized rows across **15 official game languages**), **2,474 real `64×64` game color icons**, and ships **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (`SIL OFL 1.1`) locally — never reads fonts from your game installation.
 
 <a id="languages"></a>
 
@@ -192,12 +195,13 @@ Get-Content .\SHA256SUMS.txt
 
 <a id="code-signing"></a>
 
-## Code Signing
+## Code Signing, Build Provenance & Security Policy
 
 Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
-- **Rollout Transparency:** Automated Authenticode code signing via **SignPath.io** (built on public GitHub Actions runners directly from this repository) is enabled for official releases starting from **`v1.1.0`** onwards. Releases in the **`v1.0.x`** series are distributed with **`SHA256SUMS.txt`** for integrity verification.
-- **Signing Policy:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing scope, maintainer approval controls, verification commands, and security reporting procedures.
+- **Public Reproducible Builds (GitHub Actions CI/Release + Build Provenance Attestation):** Official portable builds are compiled publicly on GitHub Actions directly from this repository with **GitHub Build Provenance Attestation** and verifiable **`SHA256SUMS.txt`** checksums.
+- **Rollout Transparency:** Automated Authenticode code signing via **SignPath.io** is enabled for official releases starting from **`v1.1.0`** onwards. Releases in the **`v1.0.x`** series ship with **`SHA256SUMS.txt`** and GitHub Build Provenance Attestation.
+- **Signing & Security Policies:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing scope, maintainer approval controls, and verification commands, and [SECURITY.md](SECURITY.md) for our local-only privacy guarantees and vulnerability reporting process.
 
 ---
 

@@ -1715,6 +1715,18 @@
     "minimized_notice": {
       "value": "PEP HUD has been minimized to the system tray",
       "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD — New version v{latest} available",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — New version v{latest} available",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
     }
   },
   "controls": {
@@ -2524,6 +2536,36 @@
     },
     "cancel": {
       "value": "Cancel",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "New version v{latest} available",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Current: v{current}  →  Latest: v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "What is new",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "A new release is ready with improvements and bug fixes.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Update Now",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "View Details",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Later",
       "origin": "app_ui"
     }
   }

@@ -37,6 +37,7 @@ _WM_TRAYICON = _WM_USER + 20
 _WM_LBUTTONDBLCLK = 0x0203
 _WM_RBUTTONUP = 0x0205
 _WM_CONTEXTMENU = 0x007B
+_NIN_BALLOONUSERCLICK = 0x0405
 
 _NIM_ADD = 0x00000000
 _NIM_MODIFY = 0x00000001
@@ -181,9 +182,15 @@ def build_tray_tooltip(
     status_error: bool = False,
     locale: str = DEFAULT_LANGUAGE,
     version: str = APP_VERSION,
+    update_available: bool = False,
+    latest_version: str | None = None,
 ) -> str:
     """Return the localized tooltip/header text (clamped cleanly for Win32 ``szTip``)."""
     lang = normalize_language(locale)
+    if update_available and latest_version:
+        clean_latest = str(latest_version).strip().lstrip("vV")
+        if clean_latest:
+            return t("tray.tooltip_update_available", lang, latest=clean_latest)[:127]
     if status_error:
         return t("tray.status_error", lang, version=version)[:127]
     if overlay_running is None:
@@ -713,9 +720,72 @@ def _configure_win32_apis():
     return user32, kernel32, shell32
 
 
-def _load_tray_hicon(user32, icon_path: Path | None) -> tuple[int, bool]:
-    """Return ``(hicon, owns_handle)`` from PNG/ICO asset or default app icon."""
+def compose_tray_icon_image(
+    icon_path: Path | None,
+    *,
+    has_update: bool = False,
+    size: int = 32,
+):
+    """Compose a crisp RGBA tray icon image, optionally adding a top-right red update dot."""
+    from PIL import Image, ImageDraw
+
+    sz = max(16, int(size))
+    resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
+    base = None
     if icon_path is not None and Path(icon_path).is_file():
+        try:
+            with Image.open(Path(icon_path)) as raw:
+                base = raw.convert("RGBA").resize((sz, sz), resampling)
+        except Exception:
+            base = None
+    if base is None:
+        base = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+        d0 = ImageDraw.Draw(base)
+        d0.ellipse((2, 2, sz - 3, sz - 3), fill=(52, 138, 167, 255), outline=(245, 196, 81, 255), width=max(1, sz // 16))
+    if not has_update:
+        return base
+
+    # 4x-supersampled high-contrast red dot + crisp white outer halo on top-right
+    sc = 4
+    w = h = sz * sc
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    r_outer = max(4 * sc, round(sz * 0.22 * sc))
+    r_inner = max(3 * sc, round(r_outer * 0.72))
+    cx = w - r_outer - max(1, round(sz * 0.03 * sc))
+    cy = r_outer + max(1, round(sz * 0.03 * sc))
+    # Subtle dark outer shadow for light taskbars + bright white ring for dark taskbars + vibrant red dot
+    draw.ellipse((cx - r_outer - sc, cy - r_outer - sc, cx + r_outer + sc, cy + r_outer + sc), fill=(20, 20, 20, 145))
+    draw.ellipse((cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer), fill=(255, 255, 255, 255))
+    draw.ellipse((cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner), fill=(239, 68, 68, 255))
+    dot_layer = overlay.resize((sz, sz), resampling)
+    return Image.alpha_composite(base, dot_layer)
+
+
+def _load_tray_hicon(user32, icon_path: Path | None, *, has_update: bool = False) -> tuple[int, bool]:
+    """Load tray HICON (clean Logo A1 or dynamically badged with top-right red update dot)."""
+    if has_update:
+        try:
+            fd, tmp_name = tempfile.mkstemp(prefix="pep_hud_tray_upd_", suffix=".ico")
+            os.close(fd)
+            tmp_path = Path(tmp_name)
+            try:
+                img32 = compose_tray_icon_image(icon_path, has_update=True, size=32)
+                img16 = compose_tray_icon_image(icon_path, has_update=True, size=16)
+                img32.save(tmp_path, format="ICO", append_images=[img16], sizes=[(32, 32), (16, 16)])
+                handle = user32.LoadImageW(
+                    None, str(tmp_path), _IMAGE_ICON, 0, 0, _LR_LOADFROMFILE | _LR_DEFAULTSIZE,
+                )
+                if handle:
+                    return int(handle), True
+            finally:
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+        except Exception:
+            _LOG.debug("tray badged icon composition fell back to clean icon", exc_info=True)
+    if icon_path is not None and icon_path.is_file():
         src = Path(icon_path)
         if src.suffix.lower() == ".ico":
             handle = user32.LoadImageW(None, str(src), _IMAGE_ICON, 0, 0, _LR_LOADFROMFILE | _LR_DEFAULTSIZE)
@@ -788,6 +858,7 @@ class Win32SystemTray:
         self._overlay_running: bool | None = overlay_running
         self._status_error = bool(status_error)
         self._update_available = bool(update_available)
+        self._latest_version: str | None = None
         self._version = version
 
         self._lock = threading.Lock()
@@ -830,6 +901,8 @@ class Win32SystemTray:
                 status_error=self._status_error,
                 locale=self._locale,
                 version=self._version,
+                update_available=self._update_available,
+                latest_version=self._latest_version,
             )
 
     def handle_command(self, command_id: int) -> bool:
@@ -864,10 +937,12 @@ class Win32SystemTray:
         status_error: bool | None = None,
         locale: str | None = None,
         update_available: bool | None = None,
+        latest_version: str | None = None,
     ) -> None:
-        """Update live attachment/overlay status, update badge, and/or locale."""
+        """Update live attachment/overlay status, update red dot/tooltip, and/or locale."""
         with self._lock:
             changed = False
+            badge_changed = False
             if attached is not None and bool(attached) != self._attached:
                 self._attached = bool(attached)
                 changed = True
@@ -880,6 +955,15 @@ class Win32SystemTray:
             if update_available is not None and bool(update_available) != self._update_available:
                 self._update_available = bool(update_available)
                 changed = True
+                badge_changed = True
+            if update_available is False and self._latest_version is not None:
+                self._latest_version = None
+                changed = True
+            elif latest_version is not None:
+                clean_lv = str(latest_version).strip().lstrip("vV") or None
+                if clean_lv != self._latest_version:
+                    self._latest_version = clean_lv
+                    changed = True
             if locale is not None:
                 norm = normalize_language(locale)
                 if norm != self._locale:
@@ -887,12 +971,26 @@ class Win32SystemTray:
                     changed = True
             if not changed or not self._icon_added or not self._hwnd or self._shell32 is None:
                 return
+            if badge_changed and self._user32 is not None:
+                old_hicon, old_owned = self._hicon, self._owns_hicon
+                new_hicon, new_owned = _load_tray_hicon(
+                    self._user32, self._icon_path, has_update=self._update_available,
+                )
+                if new_hicon:
+                    self._hicon, self._owns_hicon = new_hicon, new_owned
+                    if old_owned and old_hicon and old_hicon != new_hicon:
+                        try:
+                            self._user32.DestroyIcon(wintypes.HICON(old_hicon))
+                        except Exception:
+                            pass
             tip = build_tray_tooltip(
                 attached=self._attached,
                 overlay_running=self._overlay_running,
                 status_error=self._status_error,
                 locale=self._locale,
                 version=self._version,
+                update_available=self._update_available,
+                latest_version=self._latest_version,
             )
             nid = self._make_nid(tip=tip)
             try:
@@ -1030,7 +1128,9 @@ class Win32SystemTray:
             self._user32, self._kernel32, self._shell32 = user32, kernel32, shell32
             hinstance = kernel32.GetModuleHandleW(None)
             self._taskbar_created_msg = int(user32.RegisterWindowMessageW("TaskbarCreated"))
-            self._hicon, self._owns_hicon = _load_tray_hicon(user32, self._icon_path)
+            self._hicon, self._owns_hicon = _load_tray_hicon(
+                user32, self._icon_path, has_update=self._update_available,
+            )
 
             @_WNDPROC
             def _wndproc(hwnd, msg, wparam, lparam):
@@ -1038,6 +1138,9 @@ class Win32SystemTray:
                     event = int(lparam) & 0xFFFF
                     if event == _WM_LBUTTONDBLCLK:
                         self.handle_command(CMD_OPEN_MANAGER)
+                        return 0
+                    if event == _NIN_BALLOONUSERCLICK:
+                        self.handle_command(CMD_CHECK_UPDATES if self._update_available else CMD_OPEN_MANAGER)
                         return 0
                     if event in (_WM_RBUTTONUP, _WM_CONTEXTMENU):
                         self._show_context_menu()
@@ -1123,5 +1226,6 @@ __all__ = [
     "Win32SystemTray",
     "build_tray_menu_items",
     "build_tray_tooltip",
+    "compose_tray_icon_image",
     "compute_popup_position",
 ]

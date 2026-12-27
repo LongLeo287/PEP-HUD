@@ -1686,6 +1686,18 @@
     "minimized_notice": {
       "value": "Chương trình đã được thu nhỏ vào khay hệ thống",
       "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD — Có bản mới v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — Có phiên bản mới v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Bấm để mở Cài đặt → Cập nhật và tải bản mới ngay.",
+      "origin": "app_ui"
     }
   },
   "controls": {
@@ -2495,6 +2507,36 @@
     },
     "cancel": {
       "value": "Hủy",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "Có phiên bản mới v{latest}",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Hiện tại: v{current}  →  Mới nhất: v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "Có gì mới",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "Bản cập nhật mới đã sẵn sàng với nhiều cải tiến và sửa lỗi.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Cập nhật ngay",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "Xem chi tiết",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Để sau",
       "origin": "app_ui"
     }
   }

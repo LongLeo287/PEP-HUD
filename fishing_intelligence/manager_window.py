@@ -5484,6 +5484,10 @@ class PepHudManagerWindow:
         self._staged_update: StagedUpdate | None = None
         self._pending_apply_payload: tuple[UpdateCheckResult, Path, Path, str] | None = None
         self._update_confirm_dialog = None
+        self._update_available_dialog = None
+        self._notified_update_versions: set[str] = set()
+        self._dismissed_update_popup_versions: set[str] = set()
+        self._pending_update_popup_result: UpdateCheckResult | None = None
         self._update_progress_visible = False
         self._selected_uid: str | None = None
         self._active_live_uid: str | None = None
@@ -5750,7 +5754,7 @@ class PepHudManagerWindow:
                 attached=bool(self._game_running_fn()),
                 overlay_running=bool(self._overlay_running_fn()),
                 status_error=self._live_status_error,
-                update_available=self._can_apply_update(self._last_update_result),
+                update_available=self._has_newer_version(self._last_update_result),
                 version=APP_VERSION,
             )
             self.tray.start()
@@ -12193,8 +12197,8 @@ class PepHudManagerWindow:
         ed_name = self._t(f"app.edition_{ed_key}")
         tagline = self._t("settings.updates_hero_tagline")
         meta_line = self._t("settings.updates_hero_meta", edition=ed_name)
-        can_apply = self._can_apply_update(self._last_update_result)
-        badge_new_txt = self._t("settings.update_badge_new") if can_apply else ""
+        has_upd = self._has_newer_version(self._last_update_result)
+        badge_new_txt = self._t("settings.update_badge_new") if has_upd else ""
 
         self._render_cozy_hero_banner_bg(canvas, w, h, photo_attr="_updates_hero_bg_photo")
 
@@ -12222,7 +12226,7 @@ class PepHudManagerWindow:
             fill=p.badge_fg,
             font=(p.font_family, 8, "bold"),
         )
-        if can_apply and badge_new_txt:
+        if has_upd and badge_new_txt:
             nx = ver_x + ver_w + 8
             nw = max(92, len(badge_new_txt) * 7 + 22)
             _draw_canvas_rounded_box(
@@ -14163,7 +14167,7 @@ class PepHudManagerWindow:
 
     def _refresh_settings_nav_styles(self) -> None:
         p = self._palette
-        has_upd = self._can_apply_update(self._last_update_result)
+        has_upd = self._has_newer_version(self._last_update_result)
         for hdr in getattr(self, "_settings_nav_group_headers", {}).values():
             try:
                 hdr.configure(bg=p.card_bg, fg=p.muted)
@@ -16199,6 +16203,14 @@ class PepHudManagerWindow:
         return res
 
     @staticmethod
+    def _has_newer_version(result: UpdateCheckResult | None) -> bool:
+        return bool(
+            result is not None
+            and result.update_available
+            and str(result.latest_version or "").strip()
+        )
+
+    @staticmethod
     def _can_apply_update(result: UpdateCheckResult | None) -> bool:
         return bool(
             result is not None
@@ -16207,6 +16219,255 @@ class PepHudManagerWindow:
             and result.asset is not None
             and result.checksum_asset is not None
         )
+
+    @staticmethod
+    def _format_update_notes_preview(notes: str | None, *, fallback: str) -> str:
+        raw = str(notes or "").replace("\r\n", "\n").strip()
+        if not raw:
+            return fallback
+        lines: list[str] = []
+        for line in raw.splitlines():
+            clean = line.strip()
+            if not clean:
+                continue
+            if clean.startswith("#"):
+                clean = clean.lstrip("#").strip()
+                if not clean:
+                    continue
+            elif clean.startswith(("- ", "* ")):
+                clean = f"• {clean[2:].strip()}"
+            clean = clean.replace("**", "").replace("`", "")
+            lines.append(clean)
+            if len(lines) >= 6:
+                break
+        if not lines:
+            return fallback
+        preview = "\n".join(lines)
+        if len(preview) > 380:
+            preview = preview[:377].rstrip() + "…"
+        return preview
+
+    def _close_update_available_dialog(self) -> None:
+        dlg = getattr(self, "_update_available_dialog", None)
+        self._update_available_dialog = None
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    try:
+                        dlg.grab_release()
+                    except Exception:
+                        pass
+                    dlg.destroy()
+            except Exception:
+                pass
+
+    def _is_manager_visible_for_popup(self) -> bool:
+        if self._closed or self._hidden_to_tray:
+            return False
+        try:
+            if not self.window.winfo_exists():
+                return False
+            if str(self.window.state()) != "normal":
+                return False
+            return bool(self.window.winfo_viewable())
+        except Exception:
+            return False
+
+    def open_update_available_dialog(
+        self,
+        result: UpdateCheckResult,
+        *,
+        show: bool = True,
+    ):
+        """Show a cozy Dark/Light popup announcing a newer PEP HUD version."""
+        if self._closed or not self._has_newer_version(result):
+            return None
+        self._close_update_available_dialog()
+        tk = self._tk
+        p = self._palette
+        clean_latest = str(result.latest_version or "").strip().lstrip("vV")
+        clean_current = str(result.current_version or APP_VERSION).strip().lstrip("vV")
+        notes_preview = self._format_update_notes_preview(
+            result.release_notes,
+            fallback=self._t("update_popup.notes_fallback"),
+        )
+
+        dlg = tk.Toplevel(self.window)
+        self._update_available_dialog = dlg
+        dlg.withdraw()
+        dlg.title(self._t("update_popup.title", latest=clean_latest))
+        dlg.configure(bg=p.window_bg)
+        dlg.resizable(False, False)
+        dlg.transient(self.window)
+        try:
+            ico = self._branding_ico or resolve_branding_icon(self._asset_root)
+            if ico is not None and ico.is_file():
+                dlg.iconbitmap(default=str(ico))
+        except Exception:
+            pass
+
+        def _dismiss_later() -> None:
+            if clean_latest:
+                self._dismissed_update_popup_versions.add(clean_latest)
+            self._close_update_available_dialog()
+
+        def _view_details() -> None:
+            if clean_latest:
+                self._dismissed_update_popup_versions.add(clean_latest)
+            self._close_update_available_dialog()
+            try:
+                self.notebook.select(self.tab_settings)
+            except Exception:
+                pass
+            self.select_settings_section("updates")
+
+        def _update_now() -> None:
+            if clean_latest:
+                self._dismissed_update_popup_versions.add(clean_latest)
+            self._close_update_available_dialog()
+            try:
+                self.notebook.select(self.tab_settings)
+            except Exception:
+                pass
+            self.select_settings_section("updates")
+            if self._can_apply_update(result):
+                self.apply_update_async()
+            elif result.release_url:
+                try:
+                    webbrowser.open(result.release_url)
+                except Exception:
+                    pass
+
+        dlg.protocol("WM_DELETE_WINDOW", _dismiss_later)
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=20, pady=18)
+
+        header = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        header.pack(fill="x", pady=(0, 12))
+
+        logo_photo = None
+        if self._branding_logo is not None and pil_available():
+            try:
+                from PIL import Image, ImageTk
+
+                with Image.open(self._branding_logo) as raw_img:
+                    im = raw_img.convert("RGBA").resize((42, 42), Image.Resampling.LANCZOS)
+                    logo_photo = ImageTk.PhotoImage(im, master=dlg)
+            except Exception:
+                logo_photo = None
+        if logo_photo is not None:
+            ico_lbl = tk.Label(header, image=logo_photo, bg=p.window_bg, bd=0, highlightthickness=0)
+            ico_lbl._photo = logo_photo
+            ico_lbl.pack(side="left", padx=(0, 12), anchor="center")
+
+        title_col = tk.Frame(header, bg=p.window_bg, bd=0, highlightthickness=0)
+        title_col.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            title_col,
+            text=self._t("update_popup.title", latest=clean_latest),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 12, "bold"),
+            anchor="w",
+            justify="left",
+        ).pack(anchor="w")
+        badge_wrap = tk.Frame(title_col, bg=p.window_bg, bd=0, highlightthickness=0)
+        badge_wrap.pack(anchor="w", pady=(4, 0))
+        tk.Label(
+            badge_wrap,
+            text=self._t("update_popup.subtitle", current=clean_current, latest=clean_latest),
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=9,
+            pady=2,
+        ).pack(side="left")
+
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
+        card.pack(fill="both", expand=True, pady=(0, 16))
+        tk.Label(
+            card.body,
+            text=self._t("update_popup.notes_label"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 6))
+        tk.Label(
+            card.body,
+            text=notes_preview,
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9),
+            wraplength=440,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", fill="x")
+
+        footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x")
+
+        later_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("update_popup.btn_later"),
+            command=_dismiss_later,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=94,
+            padx=14,
+        )
+        later_btn.pack(side="left")
+
+        update_now_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("update_popup.btn_update_now"),
+            command=_update_now,
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=136,
+            padx=16,
+            bold=True,
+        )
+        update_now_btn.pack(side="right")
+
+        details_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("update_popup.btn_view_details"),
+            command=_view_details,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=36,
+            min_width=112,
+            padx=14,
+        )
+        details_btn.pack(side="right", padx=(0, 8))
+
+        dlg._btn_later = later_btn
+        dlg._btn_view_details = details_btn
+        dlg._btn_update_now = update_now_btn
+        dlg._latest_version = clean_latest
+        dlg.bind("<Escape>", lambda _e: _dismiss_later())
+
+        if show:
+            self._present_modal_dialog(
+                dlg,
+                min_width=500,
+                min_height=290,
+                pad_w=12,
+                pad_h=10,
+                hide_minmax=True,
+                modal=False,
+            )
+        else:
+            dlg.update_idletasks()
+            _lift_all_rounded_cards(dlg, redraw_cards=True)
+        return dlg
 
     @staticmethod
     def _format_transfer_mb(num_bytes: int) -> str:
@@ -16268,8 +16529,14 @@ class PepHudManagerWindow:
         self._sync_update_status_visibility()
 
     def _set_update_buttons_state(self, *, busy: bool) -> None:
+        has_upd = self._has_newer_version(self._last_update_result)
         can_apply = self._can_apply_update(self._last_update_result)
         has_staged = self._has_ready_staged_update()
+        latest_ver = (
+            self._last_update_result.latest_version
+            if (has_upd and self._last_update_result is not None)
+            else None
+        )
         if hasattr(self, "check_updates_btn"):
             try:
                 self.check_updates_btn.configure(
@@ -16317,13 +16584,13 @@ class PepHudManagerWindow:
         self._refresh_settings_nav_styles()
         if hasattr(self, "notebook") and hasattr(self.notebook, "set_tab_badge"):
             try:
-                self.notebook.set_tab_badge(2, can_apply)
+                self.notebook.set_tab_badge(2, has_upd)
             except Exception:
                 pass
-        self._set_main_nav_badge(2, can_apply)
+        self._set_main_nav_badge(2, has_upd)
         self._sync_update_status_visibility()
         if self.tray is not None:
-            self.tray.update_status(update_available=can_apply)
+            self.tray.update_status(update_available=has_upd, latest_version=latest_ver)
 
     def check_updates_async(
         self,
@@ -16367,25 +16634,51 @@ class PepHudManagerWindow:
     ) -> None:
         self._update_in_progress = False
         self._last_update_result = result
+        has_upd = self._has_newer_version(result)
         can_apply = self._can_apply_update(result)
         if result.status == "up_to_date":
+            self._pending_update_popup_result = None
             if not silent_on_error:
                 self._update_status_var.set(self._t("settings.up_to_date", version=result.current_version))
         elif can_apply and result.asset is not None:
             self._update_status_var.set(
                 self._t("settings.update_available", latest=result.latest_version, asset=result.asset.name)
             )
+        elif has_upd:
+            clean_latest = str(result.latest_version or "").strip().lstrip("vV")
+            self._update_status_var.set(self._t("update_popup.title", latest=clean_latest))
         else:
+            self._pending_update_popup_result = None
             if not silent_on_error:
                 self._update_status_var.set(self._t("settings.update_error"))
         self._set_update_buttons_state(busy=False)
-        if (
+
+        will_auto_apply = bool(
             can_apply
             and auto_apply_if_enabled
             and bool(self._auto_install_updates_var.get())
             and (getattr(sys, "frozen", False) or self._apply_update_fn is not None)
             and is_directory_writable(self.app_root)
-        ):
+        )
+        if has_upd:
+            ver_key = str(result.latest_version or "").strip().lstrip("vV")
+            if ver_key and ver_key not in self._notified_update_versions:
+                self._notified_update_versions.add(ver_key)
+                if self.tray is not None and hasattr(self.tray, "show_balloon"):
+                    try:
+                        self.tray.show_balloon(
+                            self._t("tray.update_balloon_title", latest=ver_key),
+                            self._t("tray.update_balloon_body"),
+                            silent=False,
+                        )
+                    except Exception:
+                        pass
+                if not will_auto_apply and ver_key not in self._dismissed_update_popup_versions:
+                    if self._is_manager_visible_for_popup():
+                        self.open_update_available_dialog(result, show=True)
+                    else:
+                        self._pending_update_popup_result = result
+        if will_auto_apply:
             self.apply_update_async()
 
     def _on_update_failed(self, error: str) -> None:
@@ -16642,6 +16935,7 @@ class PepHudManagerWindow:
     def _open_update_confirm_dialog(self, result: UpdateCheckResult):
         """Show a cozy Petit Planet confirmation dialog to Install & Restart Now or Later."""
         self._close_update_confirm_dialog()
+        self._close_update_available_dialog()
         tk = self._tk
         p = self._palette
         latest = str(result.latest_version or "")
@@ -16737,6 +17031,7 @@ class PepHudManagerWindow:
     def defer_staged_update(self) -> None:
         """Close the install prompt while keeping the verified staged update ready for later."""
         self._close_update_confirm_dialog()
+        self._close_update_available_dialog()
         self._set_update_buttons_state(busy=False)
 
     def _handle_tk_exception(self, exc_type, exc_value, exc_tb) -> None:
@@ -16887,6 +17182,7 @@ class PepHudManagerWindow:
     def confirm_install_staged_update(self) -> bool:
         """Launch the detached PowerShell helper for the verified staged update and exit cleanly."""
         self._close_update_confirm_dialog()
+        self._close_update_available_dialog()
         if self._closed or not self._has_ready_staged_update():
             return False
         if not is_directory_writable(self.app_root):
@@ -17306,6 +17602,7 @@ class PepHudManagerWindow:
 
     def open_updates_from_tray(self) -> None:
         """Bring manager to front on Settings -> Updates and trigger update check."""
+        self._pending_update_popup_result = None
         self.show_window()
         try:
             self.notebook.select(self.tab_settings)
@@ -17343,7 +17640,7 @@ class PepHudManagerWindow:
             status_error=self._live_status_error,
             locale=self.language,
             version=APP_VERSION,
-            update_available=self._can_apply_update(self._last_update_result),
+            update_available=self._has_newer_version(self._last_update_result),
         )
         return self._tray_popup.show(x, y, items=items, theme=self.theme)
 
@@ -17428,12 +17725,18 @@ class PepHudManagerWindow:
         self._sync_overlay_toggle_button(overlay_on)
         self._draw_account_pill()
         if self.tray is not None:
+            has_upd = self._has_newer_version(self._last_update_result)
             self.tray.update_status(
                 attached=attached,
                 overlay_running=overlay_on,
                 status_error=self._live_status_error,
                 locale=self.language,
-                update_available=self._can_apply_update(self._last_update_result),
+                update_available=has_upd,
+                latest_version=(
+                    self._last_update_result.latest_version
+                    if (has_upd and self._last_update_result is not None)
+                    else None
+                ),
             )
 
     def _schedule_poll(self) -> None:
@@ -17748,6 +18051,22 @@ class PepHudManagerWindow:
             pass
         if not self._closed and getattr(self, "_pending_crash_record", None) is not None:
             self._schedule_pending_crash_prompt()
+        pending_upd = getattr(self, "_pending_update_popup_result", None)
+        if not self._closed and self._has_newer_version(pending_upd):
+            ver_key = str(pending_upd.latest_version or "").strip().lstrip("vV")
+            self._pending_update_popup_result = None
+            if ver_key and ver_key not in self._dismissed_update_popup_versions:
+                try:
+                    self.window.after(
+                        180,
+                        lambda r=pending_upd: (
+                            not self._closed
+                            and self._is_manager_visible_for_popup()
+                            and self.open_update_available_dialog(r, show=True)
+                        ),
+                    )
+                except Exception:
+                    pass
 
     def handle_close_button(self) -> None:
         """Show the close choice once, then honor the remembered action."""
@@ -17773,6 +18092,7 @@ class PepHudManagerWindow:
             self._update_cancel_event.set()
             self._update_cancel_event = None
         self._close_update_confirm_dialog()
+        self._close_update_available_dialog()
         if cleanup_staged_update:
             self._cleanup_staged_update()
         self._close_donate_dialog()
