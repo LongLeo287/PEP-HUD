@@ -1,29 +1,30 @@
 <div align="center">
 
-<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD — Official Logo A1" width="144" />
+<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD — Official Logo A1" width="136" />
 
 # PEP HUD
 
-**Tiếng Việt** · [English](README.en.md)
-
 Overlay hiển thị chỉ số, theo dõi **Đơn hàng** & nhật ký phiên chơi siêu nhẹ, an toàn 100% (không can thiệp game) cho **Petit Planet** (Windows)
 
-[![Release](https://img.shields.io/github/v/release/LongLeo287/PEP-HUD?include_prereleases&label=Release&color=2f7d57)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Website](https://img.shields.io/badge/Website-pep--hud.vercel.app-1f7a5c)](https://pep-hud.vercel.app)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20Portable-237483)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Languages](https://img.shields.io/badge/Languages-15%20Official-3a6ea5)](#languages)
-[![Safety](https://img.shields.io/badge/Mode-100%25%20Read--Only-2d8659)](#safety)
-[![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-54665e)](LICENSE)
+<p>
+  <a href="https://pep-hud.vercel.app/"><img src="https://img.shields.io/badge/pep--hud.vercel.app-E6B84C?style=for-the-badge&logo=vercel&logoColor=2E2620" alt="Trang chủ chính thức PEP HUD" /></a>
+  <a href="https://github.com/LongLeo287/PEP-HUD/releases/latest"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t-2EA043?style=for-the-badge&logo=github&logoColor=white" alt="Tải bản mới nhất trên GitHub Releases" /></a>
+  <a href="https://pep-hud.vercel.app/docs"><img src="https://img.shields.io/badge/T%C3%A0i%20li%E1%BB%87u-5C4D40?style=for-the-badge&logo=readthedocs&logoColor=FAF4DC" alt="Tài liệu hướng dẫn PEP HUD" /></a>
+  <a href="README.en.md"><img src="https://img.shields.io/badge/English-2E2620?style=for-the-badge&logo=googletranslate&logoColor=E6B84C" alt="Switch to English README" /></a>
+</p>
 
-[![Stars](https://img.shields.io/github/stars/LongLeo287/PEP-HUD?color=d6a24a)](https://github.com/LongLeo287/PEP-HUD/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?color=4a9f76)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/release.yml?branch=main&label=Release%20CI)](https://github.com/LongLeo287/PEP-HUD/actions/workflows/release.yml)
+<p>
+  <a href="https://github.com/LongLeo287/PEP-HUD/releases/latest"><img src="https://img.shields.io/github/v/release/LongLeo287/PEP-HUD?include_prereleases&style=flat-square&label=Release&labelColor=2E2620&color=2EA043" alt="Latest Release" /></a>
+  <a href="https://github.com/LongLeo287/PEP-HUD/releases"><img src="https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?style=flat-square&label=Downloads&labelColor=2E2620&color=3B8C6E" alt="Total Downloads" /></a>
+  <a href="https://github.com/LongLeo287/PEP-HUD/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/ci.yml?branch=main&style=flat-square&label=CI&labelColor=2E2620" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-8C6D46?style=flat-square&labelColor=2E2620" alt="License AGPL-3.0" /></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-4E7A94?style=flat-square&labelColor=2E2620" alt="Platform Windows 10/11" /></a>
+  <a href="#languages"><img src="https://img.shields.io/badge/Languages-15-D4A13E?style=flat-square&labelColor=2E2620" alt="15 Official Languages" /></a>
+</p>
 
 Thuần Native Windows (không Electron, không WebView2) — `~0% GPU` khi nghỉ/chờ và siêu nhẹ khi đang chơi. Chỉ quan sát khung hình hiển thị bằng **Windows Graphics Capture (WGC)** và OCR ngoại tuyến trên CPU để theo dõi câu cá, bắt sinh vật biển, bắt côn trùng, 10 nhóm thu thập, thể lực, xu, **Đơn hàng (`Orders`)** và lịch sử phiên chơi trên **15 ngôn ngữ chính thức**.
 
-### 🌐 [Trang chủ chính thức: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Tải bản v1.0.3 mới nhất (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
-
-[Cam kết an toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.3](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số & Bảo mật](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
+[An toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng](#features) · [Hướng dẫn](#quick-start) · [Bảo mật & Bản quyền](#code-signing)
 
 <br />
 

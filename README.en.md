@@ -1,29 +1,30 @@
 <div align="center">
 
-<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD — Official Logo A1" width="144" />
+<img src="assets/branding/pep-hud-logo.png" alt="PEP HUD — Official Logo A1" width="136" />
 
 # PEP HUD
 
-[Tiếng Việt](README.md) · **English**
-
 Ultra-lightweight, 100% read-only native HUD overlay, **Orders** tracker & session companion for **Petit Planet** (Windows)
 
-[![Release](https://img.shields.io/github/v/release/LongLeo287/PEP-HUD?include_prereleases&label=Release&color=2f7d57)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Website](https://img.shields.io/badge/Website-pep--hud.vercel.app-1f7a5c)](https://pep-hud.vercel.app)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20Portable-237483)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Languages](https://img.shields.io/badge/Languages-15%20Official-3a6ea5)](#languages)
-[![Safety](https://img.shields.io/badge/Mode-100%25%20Read--Only-2d8659)](#safety)
-[![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-54665e)](LICENSE)
+<p>
+  <a href="https://pep-hud.vercel.app/"><img src="https://img.shields.io/badge/pep--hud.vercel.app-E6B84C?style=for-the-badge&logo=vercel&logoColor=2E2620" alt="PEP HUD Official Website" /></a>
+  <a href="https://github.com/LongLeo287/PEP-HUD/releases/latest"><img src="https://img.shields.io/badge/Download%20Latest-2EA043?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest on GitHub Releases" /></a>
+  <a href="https://pep-hud.vercel.app/docs"><img src="https://img.shields.io/badge/Docs-5C4D40?style=for-the-badge&logo=readthedocs&logoColor=FAF4DC" alt="PEP HUD Documentation" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Ti%E1%BA%BFng%20Vi%E1%BB%87t-2E2620?style=for-the-badge&logo=googletranslate&logoColor=E6B84C" alt="Chuyển sang Tiếng Việt" /></a>
+</p>
 
-[![Stars](https://img.shields.io/github/stars/LongLeo287/PEP-HUD?color=d6a24a)](https://github.com/LongLeo287/PEP-HUD/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?color=4a9f76)](https://github.com/LongLeo287/PEP-HUD/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/release.yml?branch=main&label=Release%20CI)](https://github.com/LongLeo287/PEP-HUD/actions/workflows/release.yml)
+<p>
+  <a href="https://github.com/LongLeo287/PEP-HUD/releases/latest"><img src="https://img.shields.io/github/v/release/LongLeo287/PEP-HUD?include_prereleases&style=flat-square&label=Release&labelColor=2E2620&color=2EA043" alt="Latest Release" /></a>
+  <a href="https://github.com/LongLeo287/PEP-HUD/releases"><img src="https://img.shields.io/github/downloads/LongLeo287/PEP-HUD/total?style=flat-square&label=Downloads&labelColor=2E2620&color=3B8C6E" alt="Total Downloads" /></a>
+  <a href="https://github.com/LongLeo287/PEP-HUD/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/LongLeo287/PEP-HUD/ci.yml?branch=main&style=flat-square&label=CI&labelColor=2E2620" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-8C6D46?style=flat-square&labelColor=2E2620" alt="License AGPL-3.0" /></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-4E7A94?style=flat-square&labelColor=2E2620" alt="Platform Windows 10/11" /></a>
+  <a href="#languages"><img src="https://img.shields.io/badge/Languages-15-D4A13E?style=flat-square&labelColor=2E2620" alt="15 Official Languages" /></a>
+</p>
 
 Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when idle/sleeping and ultra-light during gameplay. Strictly observes visible frames via **Windows Graphics Capture (WGC)** and offline CPU OCR to track fish, shore creatures, bugs, 10 gathering groups, stamina, coins, standalone **Orders**, and per-UID session history across **15 official game languages**.
 
-### 🌐 [Official Website: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Download v1.0.3 (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
-
-[Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.3 Features](#features) · [Quick Start](#quick-start) · [Code Signing & Security](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
+[Safety](#safety) · [Download](#download) · [Preview](#preview) · [Features](#features) · [Quick Start](#quick-start) · [Security & License](#code-signing)
 
 <br />
 
