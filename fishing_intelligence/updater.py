@@ -46,6 +46,7 @@ GITHUB_LATEST_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHU
 USER_AGENT = f"PEP-HUD/{APP_VERSION}"
 CHECKSUM_ASSET_NAME = "SHA256SUMS.txt"
 
+UNIFIED_ASSET_SUFFIX = "-win64-portable.zip"
 EDITION_ASSET_SUFFIXES: Mapping[str, str] = {
     "latin": "-win64-latin-portable.zip",
     "cjk": "-win64-cjk-portable.zip",
@@ -194,16 +195,31 @@ class UpdateCheckResult:
 
 
 def match_edition_asset(assets: Sequence[Mapping[str, Any]], edition: str) -> ReleaseAsset | None:
-    """Find the portable ZIP asset matching ``edition`` (``latin`` or ``cjk``)."""
+    """Find the portable ZIP asset matching ``edition`` (``latin`` or ``cjk``).
+
+    Matches the edition-specific archive (``*-win64-latin-portable.zip`` or
+    ``*-win64-cjk-portable.zip``) first. When a future unified release (v1.0.4+)
+    ships a single ``*-win64-portable.zip`` without per-edition archives, falls
+    back cleanly to ``*-win64-portable.zip`` while strictly excluding add-on
+    language packs (``pep-hud-lang-*.zip``) and ``SHA256SUMS.txt``.
+    """
     norm_edition = normalize_edition(edition)
-    suffix = EDITION_ASSET_SUFFIXES[norm_edition]
-    for item in assets:
-        if not isinstance(item, Mapping):
-            continue
-        name = str(item.get("name") or "").strip()
-        url = str(item.get("browser_download_url") or "").strip()
-        if name.casefold().endswith(suffix) and url.startswith("https://"):
-            return ReleaseAsset(name=name, download_url=url, size=int(item.get("size") or 0))
+    edition_suffix = EDITION_ASSET_SUFFIXES[norm_edition]
+    for suffix in (edition_suffix, UNIFIED_ASSET_SUFFIX):
+        for item in assets:
+            if not isinstance(item, Mapping):
+                continue
+            name = str(item.get("name") or "").strip()
+            url = str(item.get("browser_download_url") or "").strip()
+            lower_name = name.casefold()
+            if (
+                not lower_name
+                or lower_name == CHECKSUM_ASSET_NAME.casefold()
+                or lower_name.startswith("pep-hud-lang-")
+            ):
+                continue
+            if lower_name.endswith(suffix) and url.startswith("https://"):
+                return ReleaseAsset(name=name, download_url=url, size=int(item.get("size") or 0))
     return None
 
 
@@ -955,6 +971,7 @@ __all__ = [
     "ReleaseAsset",
     "SemVer",
     "StagedUpdate",
+    "UNIFIED_ASSET_SUFFIX",
     "USER_AGENT",
     "UnsafeArchiveError",
     "UpdateCancelledError",

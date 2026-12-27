@@ -3880,39 +3880,29 @@ def _build_ui_primitives(tk_mod):
             actual_row_h = max(24, round(total_items_h / max(1, len(row_widgets))))
 
             work_left, work_top, work_right, work_bottom = self._popup_work_area(self)
-            # Also prefer staying within the top-level parent window's bottom when practical
-            try:
-                top_win = self.winfo_toplevel()
-                top_bottom = int(top_win.winfo_rooty()) + int(top_win.winfo_height())
-                if top_win.winfo_ismapped() and work_top < top_bottom <= work_bottom:
-                    bound_bottom = min(work_bottom - 8, top_bottom - 6)
-                else:
-                    bound_bottom = work_bottom - 8
-            except Exception:
-                bound_bottom = work_bottom - 8
 
             chrome_h = (border_px + list_pad_y) * 2
             anchor_x = int(self.winfo_rootx())
             anchor_top = int(self.winfo_rooty())
             anchor_bot = anchor_top + int(self.winfo_height())
             gap_y = 4
-            avail_below_win = max(0, bound_bottom - (anchor_bot + gap_y) - chrome_h)
+            # Always evaluate against the full monitor work area (rcWork), NEVER the
+            # parent dialog height, so dropdowns inside short dialogs (e.g. Onboarding)
+            # open cleanly DOWNWARD instead of flipping over the dialog titlebar/logo.
             avail_below_scr = max(0, (work_bottom - 8) - (anchor_bot + gap_y) - chrome_h)
             avail_above_scr = max(0, (anchor_top - gap_y) - (work_top + 8) - chrome_h)
 
             desired_rows = min(len(self._values), self._MAX_VISIBLE_ROWS)
             needed_h = desired_rows * actual_row_h
             open_upward = False
-            if avail_below_win >= needed_h:
+            if avail_below_scr >= needed_h:
                 visible_rows = desired_rows
-            elif avail_below_scr >= needed_h and avail_below_scr >= avail_above_scr:
-                visible_rows = desired_rows
-            elif avail_above_scr >= needed_h or avail_above_scr > avail_below_scr:
+            elif avail_above_scr > avail_below_scr:
                 open_upward = True
                 max_fit = max(1, avail_above_scr // actual_row_h)
                 visible_rows = min(desired_rows, max_fit)
             else:
-                max_fit = max(1, max(avail_below_scr, avail_below_win) // actual_row_h)
+                max_fit = max(1, avail_below_scr // actual_row_h)
                 visible_rows = min(desired_rows, max_fit)
 
             # Exact integer multiple of actual_row_h -> zero half-sliced row at bottom edge!
@@ -3921,15 +3911,114 @@ def _build_ui_primitives(tk_mod):
             scrollbar_w = 0
             popup_sb = None
             if scrollable:
-                popup_sb = _ttk.Scrollbar(
-                    list_holder,
-                    orient="vertical",
-                    command=scroll_canvas.yview,
-                    style="PEP.Vertical.TScrollbar",
-                )
-                popup_sb.pack(side="right", fill="y", padx=(2, 0))
+                # Slim arrowless theme-styled Canvas scrollbar (never classic Win95 gray
+                # ttk.Scrollbar arrows, even before ManagerWindow ttk.Style is configured).
+                sb_w = 10
+                trough_col = p.popup_bg
+                thumb_col = "#5E5245" if p.is_dark else "#C6BCB0"
+                thumb_hover_col = p.accent_gold if p.is_dark else "#9E9284"
+
+                class _CozyPopupScrollbar(tk_mod.Canvas):
+                    def __init__(self, parent_widget):
+                        super().__init__(
+                            parent_widget,
+                            width=sb_w,
+                            height=list_h,
+                            bg=trough_col,
+                            bd=0,
+                            highlightthickness=0,
+                            cursor="hand2",
+                        )
+                        self._lo = 0.0
+                        self._hi = 1.0
+                        self._hover = False
+                        self._dragging = False
+                        self._drag_offset = 0.0
+                        self.bind("<Enter>", self._on_enter)
+                        self.bind("<Leave>", self._on_leave)
+                        self.bind("<ButtonPress-1>", self._on_press)
+                        self.bind("<B1-Motion>", self._on_drag)
+                        self.bind("<ButtonRelease-1>", self._on_release)
+                        self.bind("<Configure>", lambda _e: self._draw())
+
+                    def set(self, lo, hi) -> None:
+                        try:
+                            self._lo = max(0.0, min(1.0, float(lo)))
+                            self._hi = max(self._lo, min(1.0, float(hi)))
+                        except (TypeError, ValueError):
+                            self._lo, self._hi = 0.0, 1.0
+                        self._draw()
+
+                    def _thumb_bounds(self) -> tuple[float, float, float]:
+                        h = max(24.0, float(self.winfo_height() or list_h))
+                        pad = 2.0
+                        usable = max(12.0, h - pad * 2.0)
+                        frac = max(0.12, self._hi - self._lo)
+                        th = max(22.0, min(usable, usable * frac))
+                        span = max(1.0, usable - th)
+                        ratio = self._lo / max(1e-6, 1.0 - (self._hi - self._lo)) if (self._hi - self._lo) < 0.999 else 0.0
+                        y0 = pad + span * max(0.0, min(1.0, ratio))
+                        return y0, y0 + th, usable
+
+                    def _draw(self) -> None:
+                        self.delete("all")
+                        if (self._hi - self._lo) >= 0.999:
+                            return
+                        y0, y1, _usable = self._thumb_bounds()
+                        col = thumb_hover_col if (self._hover or self._dragging) else thumb_col
+                        x0, x1 = 2.0, float(sb_w - 2)
+                        r = max(2.0, (x1 - x0) / 2.0)
+                        # Pill-shaped slim thumb
+                        self.create_oval(x0, y0, x1, y0 + r * 2, fill=col, outline="")
+                        self.create_oval(x0, y1 - r * 2, x1, y1, fill=col, outline="")
+                        if y1 - y0 > r * 2:
+                            self.create_rectangle(x0, y0 + r, x1, y1 - r, fill=col, outline="")
+
+                    def _on_enter(self, _e) -> None:
+                        self._hover = True
+                        self._draw()
+
+                    def _on_leave(self, _e) -> None:
+                        self._hover = False
+                        self._draw()
+
+                    def _on_press(self, e) -> None:
+                        y0, y1, usable = self._thumb_bounds()
+                        y = float(e.y)
+                        th = y1 - y0
+                        if y0 <= y <= y1:
+                            self._dragging = True
+                            self._drag_offset = y - y0
+                        else:
+                            self._dragging = True
+                            self._drag_offset = th / 2.0
+                            self._scroll_to_y(y - self._drag_offset, th, usable)
+                        self._draw()
+
+                    def _on_drag(self, e) -> None:
+                        if not self._dragging:
+                            return
+                        y0, y1, usable = self._thumb_bounds()
+                        self._scroll_to_y(float(e.y) - self._drag_offset, y1 - y0, usable)
+
+                    def _on_release(self, _e) -> None:
+                        self._dragging = False
+                        self._draw()
+
+                    def _scroll_to_y(self, top_y: float, th: float, usable: float) -> None:
+                        span = max(1.0, usable - th)
+                        ratio = max(0.0, min(1.0, (top_y - 2.0) / span))
+                        visible_frac = max(0.01, min(1.0, self._hi - self._lo))
+                        target_lo = ratio * max(0.0, 1.0 - visible_frac)
+                        try:
+                            scroll_canvas.yview_moveto(target_lo)
+                        except Exception:
+                            pass
+
+                popup_sb = _CozyPopupScrollbar(list_holder)
+                popup_sb.pack(side="right", fill="y", padx=(2, 1))
                 scroll_canvas.configure(yscrollcommand=popup_sb.set)
-                scrollbar_w = 14
+                scrollbar_w = sb_w + 3
 
             canvas_w = max(120, w - scrollbar_w)
             scroll_canvas.configure(width=canvas_w, height=list_h)
