@@ -3,6 +3,18 @@
 All notable changes to **PEP HUD** are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.0.4] - 2026-12-28
+
+### Added
+- **Unified Single Portable Package (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Replaced the separate Standard (Latin) and Extended (CJK) builds with a single portable Windows x64 package featuring **Vietnamese (`vi`)** and **English (`en`)** built in offline (`latin` PP-OCRv5 recognizer, `Be Vietnam Pro` SIL OFL 1.1 fonts, and the full 15-language offline catalog).
+- **13 On-Demand Language Packs with Strict SHA-256 Verification (`data/lang_packs/`)**: Moved the remaining 13 official game languages (`es`, `fr`, `de`, `pt`, `it`, `tr`, `id`, `zh-CN`, `zh-TW`, `ja`, `ko`, `ru`, `th`) to HTTPS-streamed on-demand packs (`PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json`) installed atomically into `./data/lang_packs/` with SHA-256 verification, zip-slip & forbidden-asset guards, clean rollback on cancel or network failure, and deduplicated reference-counted shared OCR/font packs (`cjk-ocr`, `cjk-font`, `ko-ocr`) that survive auto-updates.
+- **Dimmed Language Dropdowns with Inline Download Progress (Onboarding & Settings)**: Updated language pickers in both **First-Run Onboarding** and **Settings** to display uninstalled languages dimmed with a download icon and pack size, streaming downloads with an inline progress bar and live UI/OCR/font hot-reload upon completion.
+- **Settings Language Pack Manager**: Added a dedicated Language Pack Manager section in Settings to inspect installed vs. available languages, view `./data/lang_packs/` disk usage, install or safely uninstall packs (protecting built-in `vi`/`en` and active UI/Game languages), and refresh the remote manifest, localized across all 15 languages (15/15 parity).
+- **Seamless Automatic Migration from `v1.0.3` (Latin & CJK)**: Automatically detects active non-VI/EN languages from `v1.0.3` installations, copies verified local locale/OCR/font assets into `./data/lang_packs/` without re-downloading when available, or queues a non-blocking background restore with safe fallback while preserving `./data/`.
+
+### Changed
+- **Packaging, Auto-Updater & Release Workflows**: Updated `tools/build_portable.ps1`, `packaging/pep_hud.spec`, `packaging/signpath-artifact-config.xml`, `fishing_intelligence/updater.py`, and `.github/workflows/release.yml` to build, verify, and distribute the single unified Portable archive alongside versioned Language Packs, `lang-packs-manifest.json`, and `SHA256SUMS.txt`.
+
 ## [1.0.3] - 2026-12-27
 
 ### Added

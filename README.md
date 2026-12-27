@@ -21,9 +21,9 @@ Overlay hiển thị chỉ số, theo dõi **Đơn hàng** & nhật ký phiên c
 
 Thuần Native Windows (không Electron, không WebView2) — `~0% GPU` khi nghỉ/chờ và siêu nhẹ khi đang chơi. Chỉ quan sát khung hình hiển thị bằng **Windows Graphics Capture (WGC)** và OCR ngoại tuyến trên CPU để theo dõi câu cá, bắt sinh vật biển, bắt côn trùng, 10 nhóm thu thập, thể lực, xu, **Đơn hàng (`Orders`)** và lịch sử phiên chơi trên **15 ngôn ngữ chính thức**.
 
-### 🌐 [Trang chủ chính thức: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Tải bản v1.0.3 mới nhất (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
+### 🌐 [Trang chủ chính thức: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Tải bản v1.0.4 mới nhất (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
 
-[Cam kết an toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.3](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số & Bảo mật](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
+[Cam kết an toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.4](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số & Bảo mật](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
 
 </div>
 
@@ -38,7 +38,7 @@ PEP HUD chỉ quan sát màn hình hiển thị, **tuyệt đối không can thi
 - **KHÔNG** đọc hoặc ghi bộ nhớ game, **KHÔNG** chèn DLL, **KHÔNG** hook tiến trình game.
 - **KHÔNG** bắt gói tin mạng (packet sniffing) và **KHÔNG** chỉnh sửa tệp hay tài nguyên của Petit Planet.
 - **KHÔNG** gửi thao tác chuột/bàn phím giả lập và **KHÔNG** tự động hóa việc chơi game.
-- **100% lưu trữ cục bộ — KHÔNG telemetry, KHÔNG thu thập dữ liệu ngầm:** Toàn bộ hồ sơ, lịch sử, đơn hàng và cài đặt nằm gọn trong thư mục di động **`./data/`** ngay cạnh `PEP-HUD.exe` và **không bao giờ tự động gửi ra ngoài**. Kết nối mạng duy nhất là kiểm tra cập nhật chính thức từ GitHub Releases (hoặc khi chính bạn chủ động bấm gửi báo lỗi ẩn danh đã che mờ 2 lớp).
+- **100% lưu trữ cục bộ — KHÔNG telemetry, KHÔNG thu thập dữ liệu ngầm:** Toàn bộ hồ sơ, lịch sử, đơn hàng, cài đặt và gói ngôn ngữ đã tải nằm gọn trong thư mục di động **`./data/`** ngay cạnh `PEP-HUD.exe` và **không bao giờ tự động gửi ra ngoài**. Kết nối mạng duy nhất là kiểm tra cập nhật chính thức, tải gói ngôn ngữ theo yêu cầu có kiểm tra SHA-256 từ GitHub Releases (hoặc khi chính bạn chủ động bấm gửi báo lỗi ẩn danh đã che mờ 2 lớp).
 - Chỉ quan sát khung hình hiển thị qua **Windows Graphics Capture (WGC)** phân tầng (tương thích đầy đủ Windows 11 24H2+, Windows 11 < 24H2 và Windows 10 1903–22H2 kèm phương án dự phòng không can thiệp `PrintWindow`/`BitBlt`, hỗ trợ cả chế độ cửa sổ **`1024×768`**) và nhận diện chữ ngoại tuyến bằng mô hình PP-OCRv5 nén FP16-B trên CPU (`~0% GPU` khi nghỉ/chờ, siêu nhẹ khi chơi).
 - Xem chính sách bảo mật & quy trình báo cáo lỗ hổng tại [SECURITY.md](SECURITY.md) và chính sách chữ ký số tại [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
@@ -46,24 +46,24 @@ PEP HUD chỉ quan sát màn hình hiển thị, **tuyệt đối không can thi
 
 <a id="download"></a>
 
-## Tải xuống & Chọn phiên bản Portable (v1.0.3)
+## Tải xuống bản Portable duy nhất (v1.0.4)
 
-Tải gói **Portable `.zip`** phù hợp với ngôn ngữ trong game Petit Planet tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) hoặc xem hướng dẫn trực quan tại [pep-hud.vercel.app](https://pep-hud.vercel.app). Giải nén là chạy ngay, không cần cài đặt hay quyền Quản trị viên.
+Từ **v1.0.4**, PEP HUD hợp nhất thành **một gói Portable `.zip` duy nhất** tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) (không còn phải chọn giữa bản Thường hay bản Mở Rộng). Tải về, giải nén là chạy ngay — không cần cài đặt hay quyền Quản trị viên.
 
-| Phiên bản | Tệp phát hành v1.0.3 | Ngôn ngữ game hỗ trợ | Mô hình OCR tích hợp (PP-OCRv5 · FP16-B · Apache-2.0) |
-| --- | --- | --- | --- |
-| **Bản Thường (Standard — Latin)** *(Khuyên dùng cho Tiếng Việt & Tiếng Anh)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 ngôn ngữ Latin:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
-| **Bản Mở Rộng (Extended — CJK/TH/RU)** | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 ngôn ngữ:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + bộ nhận diện `ch`, `korean`, `eslav`, `th` |
+| Thành phần | Tệp phát hành v1.0.4 | Ngôn ngữ & Tài nguyên |
+| --- | --- | --- |
+| **Gói Portable hợp nhất (Tất cả trong một)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Tích hợp sẵn **Tiếng Việt (`vi`)** & **English (`en`)** ngoại tuyến (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, font mở `Be Vietnam Pro`, danh mục 15 ngôn ngữ) |
+| **13 Gói ngôn ngữ tải theo nhu cầu** *(tự tải ngay trong ứng dụng)* | `PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json` | Tải từng ngôn ngữ còn lại trực tiếp từ **Trình hướng dẫn lần đầu** hoặc **Cài đặt → Quản lý gói ngôn ngữ** vào **`./data/lang_packs/`** với xác thực **SHA-256** nghiêm ngặt; tài nguyên OCR/font dùng chung (`CJK`, `KO`) được chống trùng lặp và đếm tham chiếu khi xóa |
 
 ### Kiểm tra toàn vẹn tệp bằng `SHA256SUMS.txt` (PowerShell)
 
 ```powershell
 # Đối chiếu mã SHA-256 của tệp ZIP đã tải với tệp SHA256SUMS.txt trên GitHub Releases
-Get-FileHash .\PEP-HUD-v1.0.3-win64-latin-portable.zip -Algorithm SHA256
+Get-FileHash .\PEP-HUD-v1.0.4-win64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-> **Lưu trữ di động 100% (`./data/`):** Toàn bộ lịch sử phiên, hồ sơ UID, đơn hàng và cài đặt được lưu gọn trong **`./data/`** ngay cạnh `PEP-HUD.exe` (không ghi rác vào `%LOCALAPPDATA%`). Khi cập nhật 1-Click lên bản mới, thư mục `./data/` luôn được giữ nguyên. Bạn có thể đổi vị trí thư mục dữ liệu bất kỳ lúc nào trong **Cài đặt → Thư mục dữ liệu**.
+> **Lưu trữ di động 100% (`./data/`) & Nâng cấp tự động từ v1.0.3:** Toàn bộ lịch sử phiên, hồ sơ UID, đơn hàng, cài đặt và gói ngôn ngữ (**`./data/lang_packs/`**) được lưu gọn trong **`./data/`** ngay cạnh `PEP-HUD.exe` (không ghi rác vào `%LOCALAPPDATA%`). Khi cập nhật từ **v1.0.3** (cả bản Latin lẫn CJK) lên **v1.0.4**, PEP HUD tự động di chuyển ngôn ngữ đang dùng sang `./data/lang_packs/` hoặc khôi phục nền tự động mà không mất dữ liệu. Bạn có thể đổi vị trí thư mục dữ liệu bất kỳ lúc nào trong **Cài đặt → Thư mục dữ liệu**.
 
 ---
 
@@ -112,7 +112,14 @@ Get-Content .\SHA256SUMS.txt
 
 <a id="features"></a>
 
-## Tính năng nổi bật & Điểm mới trong v1.0.3
+## Tính năng nổi bật & Điểm mới trong v1.0.4
+
+- 🌐 **Gói Portable hợp nhất & Trình quản lý gói ngôn ngữ tải theo nhu cầu — MỚI ở v1.0.4**:
+  - **Một gói tải duy nhất (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Tích hợp sẵn **Tiếng Việt** & **English** chạy ngoại tuyến 100%, giúp bản cài cơ bản gọn nhẹ cho đa số người chơi.
+  - **13 gói ngôn ngữ tải theo nhu cầu có xác thực SHA-256**: Tải theo luồng HTTPS trực tiếp vào **`./data/lang_packs/`**, đối chiếu mã **SHA-256** nghiêm ngặt, chống path-traversal, hoàn tác sạch nếu hủy hoặc lỗi mạng, đồng thời chia sẻ thông minh các gói OCR/font dùng chung (`CJK`, `KO`) với cơ chế đếm tham chiếu khi gỡ bỏ.
+  - **Dropdown làm mờ + thanh tiến trình trực tiếp**: Trong **Trình hướng dẫn lần đầu (Onboarding)** và **Cài đặt**, các ngôn ngữ chưa tải hiển thị làm mờ kèm biểu tượng tải & dung lượng; chọn ngôn ngữ sẽ tải và áp dụng nóng (hot-reload) giao diện, OCR và font ngay lập tức không cần khởi động lại ứng dụng.
+  - **Quản lý gói ngôn ngữ trong Cài đặt**: Xem trạng thái từng ngôn ngữ, dung lượng đã dùng trong `./data/lang_packs/`, cài đặt, gỡ bỏ an toàn (bảo vệ `vi`/`en` và ngôn ngữ đang dùng) và làm mới danh sách gói.
+  - **Nâng cấp tự động từ v1.0.3**: Tự động nhận diện cấu hình cũ từ cả bản v1.0.3 Latin và CJK, di chuyển tài nguyên ngôn ngữ cục bộ sang `./data/lang_packs/` hoặc tự động khôi phục ở nền.
 
 - 📊 **Thanh trạng thái 3 hàng linh hoạt (Status Bar)**:
   - **Hàng 1**: Đồng hồ thời gian thực, thời gian chơi thuần của phiên, thể lực hiện tại & tổng thể lực đã dùng trong ngày (`<1ms`), tổng xu kiếm được.
@@ -147,23 +154,23 @@ Get-Content .\SHA256SUMS.txt
 <details>
 <summary>🌐 Xem danh sách đầy đủ 15 ngôn ngữ hỗ trợ</summary>
 
-| Mã | Ngôn ngữ | Phiên bản Portable | Ghi chú danh mục & giao diện |
+| Mã | Ngôn ngữ | Cài đặt / Gói ngôn ngữ | Ghi chú danh mục, OCR & font |
 | --- | --- | --- | --- |
-| `vi` | Tiếng Việt | Bản Thường (Latin) | Giao diện & danh mục đầy đủ 100% |
-| `en` | English | Bản Thường (Latin) | Giao diện & danh mục đầy đủ 100% |
-| `es` | Español | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `id` | Bahasa Indonesia | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `fr` | Français | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `de` | Deutsch | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `pt` | Português | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `tr` | Türkçe | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `it` | Italiano | Bản Thường (Latin) | Đầy đủ UI + danh mục đồng bộ (dự phòng `en` chuẩn cho 21 mục thu thập bổ sung) |
-| `zh-CN` | 简体中文 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `ch` |
-| `zh-TW` | 繁體中文 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `ch` |
-| `ja` | 日本語 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `ch` |
-| `ko` | 한국어 | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `korean` |
-| `ru` | Русский | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `eslav` |
-| `th` | ภาษาไทย | Bản Mở Rộng (CJK/TH/RU) | Đầy đủ UI + danh mục đồng bộ + bộ nhận diện `th` |
+| `vi` | Tiếng Việt | **Tích hợp sẵn** | Giao diện, danh mục, `latin` OCR & `Be Vietnam Pro` sẵn sàng ngoại tuyến |
+| `en` | English | **Tích hợp sẵn** | Giao diện, danh mục, `latin` OCR & `Be Vietnam Pro` sẵn sàng ngoại tuyến |
+| `es` | Español | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `id` | Bahasa Indonesia | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `fr` | Français | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `de` | Deutsch | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `pt` | Português | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `tr` | Türkçe | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `it` | Italiano | Tải theo nhu cầu (`./data/lang_packs/`) | Gói giao diện nhẹ + dùng chung `latin` OCR & `Be Vietnam Pro` |
+| `zh-CN` | 简体中文 | Tải theo nhu cầu (`./data/lang_packs/`) | Tự tải gói giao diện + dùng chung `cjk-ocr` (`ch`) & `cjk-font` (`Noto Sans CJK`) |
+| `zh-TW` | 繁體中文 | Tải theo nhu cầu (`./data/lang_packs/`) | Tự tải gói giao diện + dùng chung `cjk-ocr` (`ch`) & `cjk-font` (`Noto Sans CJK`) |
+| `ja` | 日本語 | Tải theo nhu cầu (`./data/lang_packs/`) | Tự tải gói giao diện + dùng chung `cjk-ocr` (`ch`) & `cjk-font` (`Noto Sans CJK`) |
+| `ko` | 한국어 | Tải theo nhu cầu (`./data/lang_packs/`) | Tự tải gói giao diện + `ko-ocr` (`korean`) & dùng chung `cjk-font` |
+| `ru` | Русский | Tải theo nhu cầu (`./data/lang_packs/`) | Gói đầy đủ gồm giao diện, `eslav` OCR & `Noto Sans` |
+| `th` | ภาษาไทย | Tải theo nhu cầu (`./data/lang_packs/`) | Gói đầy đủ gồm giao diện, `th` OCR & `Noto Sans Thai` |
 
 </details>
 
@@ -173,9 +180,9 @@ Get-Content .\SHA256SUMS.txt
 
 ## Hướng dẫn nhanh
 
-1. Tải `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(hoặc bản `-cjk-portable.zip`)* tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Tải gói duy nhất `PEP-HUD-v1.0.4-win64-portable.zip` tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Giải nén vào một thư mục có quyền ghi (ví dụ: `D:\Games\PEP-HUD\`).
-3. Mở **`PEP-HUD.exe`** — trình hướng dẫn lần đầu giúp bạn chọn ngôn ngữ và tạo lối tắt Desktop (tùy chọn), sau đó mở Cửa sổ Quản lý & Khay hệ thống.
+3. Mở **`PEP-HUD.exe`** — trình hướng dẫn lần đầu giúp bạn chọn ngôn ngữ (có sẵn Tiếng Việt & English, hoặc tải nhanh 1 trong 13 gói ngôn ngữ khác ngay trong danh sách) và tạo lối tắt Desktop (tùy chọn), sau đó mở Cửa sổ Quản lý & Khay hệ thống.
 4. Nhấn **Bắt đầu Overlay** (hoặc bật tự động chạy cùng game trong **Cài đặt → HUD & Overlay**), rồi vào chơi **Petit Planet** như bình thường.
 
 > Đóng Cửa sổ Quản lý sẽ thu gọn ứng dụng xuống Khay hệ thống mà **không** làm gián đoạn Overlay hay bộ đếm phiên đang chạy.
@@ -184,8 +191,8 @@ Get-Content .\SHA256SUMS.txt
 <summary>⌨️ Tham số dòng lệnh nâng cao (tùy chọn)</summary>
 
 ```powershell
-.\PEP-HUD.exe --version       # Xem phiên bản & gói ngôn ngữ (latin / cjk)
-.\PEP-HUD.exe --self-check    # Kiểm tra danh mục ngoại tuyến, mô hình OCR, font & ./data/
+.\PEP-HUD.exe --version       # Xem phiên bản & gói Portable hợp nhất (unified)
+.\PEP-HUD.exe --self-check    # Kiểm tra danh mục ngoại tuyến, mô hình OCR, gói ngôn ngữ, font & ./data/
 .\PEP-HUD.exe --minimized     # Khởi động thu gọn xuống Khay hệ thống
 ```
 
@@ -264,10 +271,8 @@ Yêu cầu **Windows 10/11 (x64)** và **Python 3.11+**:
 # 2. Chạy cổng kiểm tra quyền riêng tư, danh mục ngoại tuyến & kiểm thử phát hành
 .\verify_release.ps1
 
-# 3. Đóng gói 2 bản Portable ZIP (Thường & Mở Rộng) kèm SHA256SUMS.txt
-.\tools\build_portable.ps1 -Edition latin
-.\tools\build_portable.ps1 -Edition cjk
-.\tools\build_portable.ps1 -WriteChecksumsOnly
+# 3. Đóng gói bản Portable hợp nhất + 13 gói ngôn ngữ + lang-packs-manifest.json & SHA256SUMS.txt
+.\tools\build_portable.ps1
 ```
 
 ---

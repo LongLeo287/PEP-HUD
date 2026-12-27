@@ -21,9 +21,9 @@ Ultra-lightweight, 100% read-only native HUD overlay, **Orders** tracker & sessi
 
 Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when idle/sleeping and ultra-light during gameplay. Strictly observes visible frames via **Windows Graphics Capture (WGC)** and offline CPU OCR to track fish, shore creatures, bugs, 10 gathering groups, stamina, coins, standalone **Orders**, and per-UID session history across **15 official game languages**.
 
-### 🌐 [Official Website: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Download v1.0.3 (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
+### 🌐 [Official Website: pep-hud.vercel.app](https://pep-hud.vercel.app) · 📦 [Download v1.0.4 (GitHub Releases)](https://github.com/LongLeo287/PEP-HUD/releases)
 
-[Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.3 Features](#features) · [Quick Start](#quick-start) · [Code Signing & Security](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
+[Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.4 Features](#features) · [Quick Start](#quick-start) · [Code Signing & Security](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
 
 </div>
 
@@ -38,7 +38,7 @@ PEP HUD is engineered strictly as a **100% read-only**, local-first companion to
 - **NEVER** reads or writes game memory, **NEVER** injects DLLs, and **NEVER** hooks game processes.
 - **NEVER** performs packet sniffing and **NEVER** modifies Petit Planet files or assets.
 - **NEVER** sends synthetic mouse/keyboard input and **NEVER** automates gameplay.
-- **100% Local-Only Storage — ZERO telemetry, ZERO background data collection:** All profiles, session history, orders, and settings stay strictly local inside **`./data/`** right beside `PEP-HUD.exe` and are never uploaded automatically. The only outbound HTTPS calls are read-only GitHub Releases update checks and user-initiated, dual-redacted anonymous bug reports.
+- **100% Local-Only Storage — ZERO telemetry, ZERO background data collection:** All profiles, session history, orders, settings, and downloaded language packs stay strictly local inside **`./data/`** right beside `PEP-HUD.exe` and are never uploaded automatically. The only outbound HTTPS calls are read-only GitHub Releases update checks, user-requested SHA-256-verified language pack downloads, and user-initiated dual-redacted anonymous bug reports.
 - Strictly observes visible pixels via tiered **Windows Graphics Capture (WGC)** (covering Windows 11 24H2+, Windows 11 < 24H2, and Windows 10 1903–22H2 with automatic read-only `PrintWindow`/`BitBlt` fallback plus **`1024×768`** Windowed mode support) and runs offline FP16-B PP-OCRv5 models locally on CPU (`~0% GPU` when idle/sleeping, ultra-light during gameplay).
 - Review our security & local-privacy policy in [SECURITY.md](SECURITY.md) and our signing governance in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
@@ -46,24 +46,24 @@ PEP HUD is engineered strictly as a **100% read-only**, local-first companion to
 
 <a id="download"></a>
 
-## Download & Portable Editions (v1.0.3)
+## Download — Single Unified Portable Package (v1.0.4)
 
-Download the **Portable `.zip`** matching your Petit Planet in-game language from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) or browse the showcase at [pep-hud.vercel.app](https://pep-hud.vercel.app). Unzip and run immediately — no installer or administrator rights required.
+Starting in **v1.0.4**, PEP HUD ships as **one unified Portable `.zip`** on [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) — no more choosing between Standard (Latin) and Extended (CJK) builds. Unzip and run immediately with no installer or administrator rights required.
 
-| Edition | v1.0.3 Release Archive | Supported In-Game Languages | Bundled PP-OCRv5 ONNX Models (FP16-B · Apache-2.0) |
-| --- | --- | --- | --- |
-| **Standard (Latin)** *(Recommended for English & Vietnamese)* | `PEP-HUD-v1.0.3-win64-latin-portable.zip` | **9 Latin languages:** Tiếng Việt · English · Español · Français · Deutsch · Português · Bahasa Indonesia · Türkçe · Italiano | `ch_PP-OCRv5_det_mobile.onnx` + `latin_PP-OCRv5_rec_mobile.onnx` |
-| **Extended (CJK / TH / RU)** | `PEP-HUD-v1.0.3-win64-cjk-portable.zip` | **6 Non-Latin languages:** 简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский | `ch_PP-OCRv5_det_mobile.onnx` + `ch`, `korean`, `eslav`, `th` recognizers |
+| Component | v1.0.4 Release Artifact | Included Languages & Assets |
+| --- | --- | --- |
+| **Unified Portable Package (All-in-One)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Built-in offline **Vietnamese (`vi`)** & **English (`en`)** (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, `Be Vietnam Pro` SIL OFL 1.1 fonts, 15-language offline catalog) |
+| **13 On-Demand Language Packs** *(downloaded in-app)* | `PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json` | Installed directly from **First-Run Onboarding** or **Settings → Language Pack Manager** into **`./data/lang_packs/`** with strict **SHA-256** verification; shared OCR/font blobs (`CJK`, `KO`) are deduplicated and reference-counted |
 
 ### Verify Archive Integrity with `SHA256SUMS.txt` (PowerShell)
 
 ```powershell
 # Compare the SHA-256 hash of your downloaded ZIP against SHA256SUMS.txt on GitHub Releases
-Get-FileHash .\PEP-HUD-v1.0.3-win64-latin-portable.zip -Algorithm SHA256
+Get-FileHash .\PEP-HUD-v1.0.4-win64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-> **100% Portable Storage (`./data/`):** All session history, UID profiles, orders, and settings stay cleanly inside **`./data/`** beside `PEP-HUD.exe` (never polluting `%LOCALAPPDATA%`). Updating via 1-Click Safe Updates always preserves `./data/`, and you can relocate it anytime from **Settings → Data Folder**.
+> **100% Portable Storage (`./data/`) & Automatic v1.0.3 Migration:** All session history, UID profiles, orders, settings, and downloaded language packs (**`./data/lang_packs/`**) live cleanly inside **`./data/`** beside `PEP-HUD.exe` (never polluting `%LOCALAPPDATA%`). Upgrading from **v1.0.3** (both Latin & CJK editions) automatically migrates active language assets into `./data/lang_packs/` or queues a non-blocking background restore while preserving `./data/`. You can relocate your data folder anytime from **Settings → Data Folder**.
 
 ---
 
@@ -112,7 +112,14 @@ Get-Content .\SHA256SUMS.txt
 
 <a id="features"></a>
 
-## Key Highlights & What's New in v1.0.3
+## Key Highlights & What's New in v1.0.4
+
+- 🌐 **Unified Single Portable Package & On-Demand Language Pack Manager — NEW in v1.0.4**:
+  - **One Portable Download (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Ships with **Vietnamese (`vi`)** and **English (`en`)** built in for 100% offline use while keeping the base download lean.
+  - **13 On-Demand Language Packs with SHA-256 Verification**: Streamed over HTTPS into **`./data/lang_packs/`** with strict **SHA-256** verification, zip-slip protection, clean rollback on cancel/failure, and deduplicated reference-counted shared OCR/font packs (`cjk-ocr`, `cjk-font`, `ko-ocr`) that survive auto-updates.
+  - **Dimmed Dropdowns with Inline Download Progress**: Both **First-Run Onboarding** and **Settings** display uninstalled languages dimmed with a download icon and exact pack size; selecting one streams, verifies, and hot-reloads UI translations, OCR recognizers, and fonts in place without restarting.
+  - **Settings Language Pack Manager**: Inspect installed vs. available languages, view `./data/lang_packs/` disk usage, install or safely uninstall packs (protecting built-in `vi`/`en` and active languages), and refresh the release manifest.
+  - **Automatic v1.0.3 Upgrade Migration**: Detects existing v1.0.3 Latin or CJK settings, migrates matching local locale/OCR/font files into `./data/lang_packs/` with zero re-download when present, or queues a non-blocking background restore with safe fallback.
 
 - 📊 **3-Row Adaptive Status Bar**:
   - **Row 1**: Live clock, pure session playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.
@@ -147,23 +154,23 @@ Get-Content .\SHA256SUMS.txt
 <details>
 <summary>🌐 View all 15 supported game languages</summary>
 
-| Code | Language | Portable Edition | Catalog & UI Notes |
+| Code | Language | Delivery | Catalog, OCR & Font Notes |
 | --- | --- | --- | --- |
-| `vi` | Tiếng Việt | Standard (Latin) | Complete UI & offline catalog |
-| `en` | English | Standard (Latin) | Complete UI & offline catalog |
-| `es` | Español | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `id` | Bahasa Indonesia | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `fr` | Français | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `de` | Deutsch | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `pt` | Português | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `tr` | Türkçe | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `it` | Italiano | Standard (Latin) | Complete UI + synced catalog (verified `en` fallback for 21 extra gather items) |
-| `zh-CN` | 简体中文 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `ch` recognizer |
-| `zh-TW` | 繁體中文 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `ch` recognizer |
-| `ja` | 日本語 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `ch` recognizer |
-| `ko` | 한국어 | Extended (CJK/TH/RU) | Complete UI + synced catalog + `korean` recognizer |
-| `ru` | Русский | Extended (CJK/TH/RU) | Complete UI + synced catalog + `eslav` recognizer |
-| `th` | ภาษาไทย | Extended (CJK/TH/RU) | Complete UI + synced catalog + `th` recognizer |
+| `vi` | Tiếng Việt | **Built-in** | Offline UI, catalog, `latin` OCR & `Be Vietnam Pro` |
+| `en` | English | **Built-in** | Offline UI, catalog, `latin` OCR & `Be Vietnam Pro` |
+| `es` | Español | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `id` | Bahasa Indonesia | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `fr` | Français | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `de` | Deutsch | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `pt` | Português | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `tr` | Türkçe | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `it` | Italiano | On-demand (`./data/lang_packs/`) | Lightweight locale pack + built-in `latin` OCR & `Be Vietnam Pro` |
+| `zh-CN` | 简体中文 | On-demand (`./data/lang_packs/`) | Locale pack + shared `cjk-ocr` (`ch`) & `cjk-font` (`Noto Sans CJK`) |
+| `zh-TW` | 繁體中文 | On-demand (`./data/lang_packs/`) | Locale pack + shared `cjk-ocr` (`ch`) & `cjk-font` (`Noto Sans CJK`) |
+| `ja` | 日本語 | On-demand (`./data/lang_packs/`) | Locale pack + shared `cjk-ocr` (`ch`) & `cjk-font` (`Noto Sans CJK`) |
+| `ko` | 한국어 | On-demand (`./data/lang_packs/`) | Locale pack + `ko-ocr` (`korean`) & shared `cjk-font` |
+| `ru` | Русский | On-demand (`./data/lang_packs/`) | Complete bundle: locale, `eslav` OCR & `Noto Sans` |
+| `th` | ภาษาไทย | On-demand (`./data/lang_packs/`) | Complete bundle: locale, `th` OCR & `Noto Sans Thai` |
 
 </details>
 
@@ -173,9 +180,9 @@ Get-Content .\SHA256SUMS.txt
 
 ## Quick Start
 
-1. Download `PEP-HUD-v1.0.3-win64-latin-portable.zip` *(or `-cjk-portable.zip`)* from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Download the single unified archive `PEP-HUD-v1.0.4-win64-portable.zip` from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Extract to any writable folder (e.g. `D:\Games\PEP-HUD\`).
-3. Double-click **`PEP-HUD.exe`** — the First-Run Onboarding wizard lets you choose your language and an optional non-admin Desktop shortcut, then opens the Management Window and System Tray.
+3. Double-click **`PEP-HUD.exe`** — the First-Run Onboarding wizard lets you choose Vietnamese/English immediately or download any of the 13 additional language packs inline, plus an optional non-admin Desktop shortcut, then opens the Management Window and System Tray.
 4. Click **Start Overlay** (or enable auto-start with game under **Settings → HUD & Overlay**) and play **Petit Planet** normally.
 
 > Closing the Management Window minimizes PEP HUD to the System Tray without interrupting your active Overlay or session counters.
@@ -184,8 +191,8 @@ Get-Content .\SHA256SUMS.txt
 <summary>⌨️ Optional CLI Flags</summary>
 
 ```powershell
-.\PEP-HUD.exe --version       # Print version & portable edition (latin / cjk)
-.\PEP-HUD.exe --self-check    # Verify offline catalog, OCR models, fonts & portable ./data/
+.\PEP-HUD.exe --version       # Print version & unified portable edition
+.\PEP-HUD.exe --self-check    # Verify offline catalog, OCR models, language packs, fonts & ./data/
 .\PEP-HUD.exe --minimized     # Start minimized to System Tray
 ```
 
@@ -264,10 +271,8 @@ Requires **Windows 10/11 (x64)** and **Python 3.11+**:
 # 2. Run privacy gate, offline catalog checks & release verification
 .\verify_release.ps1
 
-# 3. Build both Portable ZIP editions (Standard & Extended) + SHA256SUMS.txt
-.\tools\build_portable.ps1 -Edition latin
-.\tools\build_portable.ps1 -Edition cjk
-.\tools\build_portable.ps1 -WriteChecksumsOnly
+# 3. Build the unified Portable ZIP + 13 on-demand Language Packs + lang-packs-manifest.json & SHA256SUMS.txt
+.\tools\build_portable.ps1
 ```
 
 ---
