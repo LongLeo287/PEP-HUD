@@ -33,9 +33,9 @@ from .database import BUNDLED_CATALOG
 from .error_log import collect_error_log_entries, redact_log_text
 from .i18n import APP_VERSION
 from .issue_reporter import (
-    GITHUB_OAUTH_CLIENT_ID_ENV,
     collect_sensitive_terms,
     redact_issue_text,
+    resolve_github_oauth_client_id,
 )
 from .overlay_history import OverlayHistory
 from .overlay_settings import OverlaySettings, OverlaySettingsStore, StatusBarSettingsStore, StatusSettings
@@ -731,7 +731,7 @@ def collect_settings_diagnostics(
         except Exception:
             err_count = 0
 
-    oauth_ready = bool(os.environ.get(GITHUB_OAUTH_CLIENT_ID_ENV, "").strip())
+    oauth_ready = bool(resolve_github_oauth_client_id())
     return SettingsDiagnosticsSnapshot(
         app_version=str(app_version),
         edition=str(edition),

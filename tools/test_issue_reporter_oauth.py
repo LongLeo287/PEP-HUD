@@ -304,6 +304,14 @@ class IssueReporterOAuthConfigTests(unittest.TestCase):
             store.clear()
             self.assertFalse(store.has_token())
 
+    def test_settings_diagnostics_detects_default_oauth_client_id(self) -> None:
+        from fishing_intelligence.settings_ia import collect_settings_diagnostics
+
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(GITHUB_OAUTH_CLIENT_ID_ENV, None)
+            snap = collect_settings_diagnostics(data_dir=Path(td))
+            self.assertTrue(snap.oauth_client_configured)
+
 
 if __name__ == "__main__":
     unittest.main()
