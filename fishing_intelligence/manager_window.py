@@ -5685,6 +5685,9 @@ class PepHudManagerWindow:
             wh = int(self.window.winfo_height())
             px = wx + max(0, (ww - dw) // 2)
             py = wy + max(0, (wh - dh) // 2)
+            wa_l, wa_t, wa_r, wa_b = self._ui["CozyDropdown"]._popup_work_area(self.window)
+            px = max(wa_l + 8, min(px, wa_r - dw - 8))
+            py = max(wa_t + 8, min(py, wa_b - dh - 8))
         except Exception:
             px, py = 200, 200
         dlg.geometry(f"{dw}x{dh}+{px}+{py}")
@@ -12707,6 +12710,13 @@ class PepHudManagerWindow:
             self._report_auth_cancel = None
         dlg = getattr(self, "_report_issue_dialog", None)
         self._report_issue_dialog = None
+        was_crash = bool(getattr(dlg, "_is_crash_notice", False)) if dlg is not None else False
+        if was_crash:
+            self._pending_crash_record = None
+            try:
+                clear_pending_crash_report(self.data_dir, archive=True)
+            except Exception:
+                pass
         if dlg is not None:
             try:
                 dlg.destroy()
@@ -12859,6 +12869,7 @@ class PepHudManagerWindow:
                 pass
 
         dlg = tk.Toplevel(self.window)
+        dlg._is_crash_notice = bool(crash_notice)
         self._report_issue_dialog = dlg
         self._report_auth_cancel = None
         dlg.withdraw()
@@ -13153,6 +13164,12 @@ class PepHudManagerWindow:
                             f"#{res.issue_number} — {res.issue_url}" if res.issue_number else res.issue_url
                         )
                         dlg._issue_link_url = res.issue_url
+                        if crash_notice:
+                            self._pending_crash_record = None
+                            try:
+                                clear_pending_crash_report(self.data_dir, archive=True)
+                            except Exception:
+                                pass
                         self._status_bar_var.set(msg)
                         if not getattr(self, "_closed", False):
                             try:
@@ -16164,6 +16181,14 @@ class PepHudManagerWindow:
                 cutoff = now_mono - 60.0
                 for k in [key for key, ts in dedup_map.items() if ts < cutoff]:
                     dedup_map.pop(k, None)
+            existing_dlg = getattr(self, "_report_issue_dialog", None)
+            if existing_dlg is not None:
+                try:
+                    if existing_dlg.winfo_exists():
+                        log_unhandled_exception("tk", exc_type, exc_value, exc_tb, data_dir=self.data_dir)
+                        return
+                except Exception:
+                    pass
             record = record_exception_crash(
                 self.data_dir,
                 source="tk",
@@ -16174,13 +16199,6 @@ class PepHudManagerWindow:
                 app_root=self.app_root,
                 started_monotonic=getattr(self, "_started_mono", None),
             )
-            existing_dlg = getattr(self, "_report_issue_dialog", None)
-            if existing_dlg is not None:
-                try:
-                    if existing_dlg.winfo_exists():
-                        return
-                except Exception:
-                    pass
             self._dispatch_to_ui(lambda r=record: self._trigger_auto_crash_report(r))
         except Exception:
             try:
@@ -17116,7 +17134,7 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
                 setattr(self, attr, None)
-        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_crash_prompt_job", "_kpi_reflow_job", "_resize_repaint_job"):
+        for attr in ("_poll_job", "_queue_job", "_startup_update_job", "_crash_prompt_job", "_kpi_reflow_job", "_resize_repaint_job", "_status_bar_clear_job"):
             job = getattr(self, attr, None)
             if job is not None:
                 try:

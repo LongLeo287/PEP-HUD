@@ -116,25 +116,25 @@ Get-Content .\SHA256SUMS.txt
 - 📊 **3-Row Adaptive Status Bar**:
   - **Row 1**: Live clock, pure session playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.
   - **Row 2**: **Fish → Shore Creatures → Bugs** counters with separate **Purple** & **Gold** rarity highlights.
-  - **Row 3**: **10 toggleable gather groups** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**, **Crop**) with **smooth cubic ease-out auto-hide** and **3-level auto height shift** when idle.
-  - **Alt+Click Speed / Goal Dock**: Opt-in side stopwatches (`s/catch`) for Fish / Shore Creatures / Bugs and a multi-select Session Goal bar — triggered via `Alt+Click` without stealing game focus, with menu auto-collapse and a first-use hint.
+  - **Row 3**: **10 toggleable gather groups** (**Wood**, **Sap**, **Ore**, **Fruit**, **Flower**, **Shell**, **Coral**, **Mushroom**, **Weed**, **Crop**) with balanced **2-line wrap** (`>5` groups), **Precision Farming (tools 1/2/3)** Row-1-only lock with smooth eating-food exit hysteresis, **Master Auto-Hide** override, and a single **Motion Effects** toggle.
+  - **Alt+Click Speed / Goal Dock**: Opt-in side stopwatches (`s/catch`) for Fish / Shore Creatures / Bugs and a multi-select Session Goal bar — UIPI-safe `Alt+Click` without stealing game focus, with instant submenu auto-collapse on Alt release.
 - 🎴 **Activity Overlay**:
   - Reads the game's **2-slot left banner stack** and displays verified catches & gathers as **white / purple / gold tapering ribbons** with habitat, exclusive regions, season, time/weather, and crisp real game color icons.
   - Supports **1–3 recent banner burst summary (`×N`)**, **fail-closed visitor filtering** (ignores guest banners), **30s auto-hide**, plus **high-confidence icon-only backup** and **bounded backlog re-OCR** so rapid harvest bursts never stall or double-count.
 - 📦 **Standalone Orders (`Đơn hàng`) — NEW in v1.0.3**:
-  - **1-glance ManagerWindow `Orders` tab**: 2-click inline Quick-Create, Active Hero card, segmented **Queue | History** tabs, independent targets for **Fish / Shore Creatures / Bugs**, strict **no-carryover** between customers, **mid-order edits preserving progress**, and **multi-day pause/resume** across the `06:00` server daily reset.
-  - **Standalone minimal Orders Overlay**: Anchored on the right side (below the top-right game menu & above Activity Overlay) with zero button clutter at rest; **`Alt+Hover`** reveals compact status/timer & controls with a **3-second inline confirm** for Reset/Cancel, **`Alt+Drag`** repositioning, and **auto-hide in NPC dialogs, cutscenes, and menus**.
-- 🖥️ **Zero-Flicker ManagerWindow & `HUD & Overlay` Settings**:
-  - Pure-native HoYoPlay-grade shell with **zero-flicker in-place updates**, consolidated **`HUD & Overlay`** settings, diacritic-folded full-content Settings search, and privacy-safe JSON Settings Backup/Restore.
+  - **3-tab ManagerWindow `Orders` view (`Active | Queue | History`)**: 2-click inline Quick-Create, Active Hero card, multi-paused order switching, independent targets for **Fish / Shore Creatures / Bugs**, strict **no-carryover** between customers, **mid-order edits preserving progress**, and **multi-day pause/resume** across the `06:00` server daily reset.
+  - **Standalone minimal Orders Overlay (Full & Compact)**: Anchored on the right side (below the top-right game menu & above Activity Overlay) with **5-stage milestone progress bars** and zero button clutter at rest; UIPI-safe **`Alt+Hover`** reveals compact status/timer & controls with a **3-second inline confirm** for Reset/Cancel, **`Alt+Drag`** repositioning, and **auto-hide in NPC dialogs, cutscenes, and menus**.
+- 🖥️ **Zero-Flicker ManagerWindow & Pinned 3-Tab `Appearance & HUD` Settings**:
+  - Pure-native HoYoPlay-grade shell with **zero-flicker in-place updates**, sticky pinned 3-tab **`Appearance & HUD`** settings (`General | Status Bar | Noti & Orders`), themed **`CozyConfirmDialog`** (Dark & Light), draggable vertical splitter in **Session History**, native Windows tray minimize notification, redesigned **`Updates`** hero banner, diacritic-folded Settings search, and privacy-safe JSON Settings Backup/Restore.
   - **First-Run Onboarding Wizard**: Pick your language and optionally create a non-admin Desktop shortcut on first launch.
   - **Safe Local Cleanup**: Defaults to *Do not delete*; targets only allowlisted cache/temp/log/expired-history artifacts (`7 / 15 / 30`-day retention) inside `./data/` and always requires explicit confirmation.
   - **One-Click Safe Updates**: Chunked streaming download with live progress UI, mandatory `SHA256SUMS.txt` verification, and guaranteed `./data/` preservation.
-- 🛡️ **Streamer Mode & 100% Read-Only Privacy**:
-  - Enables **`WDA_EXCLUDEFROMCAPTURE`** across Overlay & Manager windows, overlays an opaque **`UID: ••••••••`** mask, and masks customer UIDs/names across both the Orders tab and Orders Overlay.
-  - Automatic read-only multi-UID tracking with accurate **`06:00` server-time** daily reset splitting (`Asia`, `America`, `Europe`, `TW / HK / MO`).
-- 🧱 **Crash-Safe Event Ledger & Automatic Crash Reporter (OAuth Device Flow)**:
+- 🛡️ **Unified Streamer Mode (`WDA_NONE` Default) & 100% Read-Only Privacy**:
+  - Defaults to **OFF** (`WDA_NONE`) so OBS Display Capture, screen recording, and Windows Snipping Tool (`Win+Shift+S`) capture PEP HUD normally; turning it **ON** enables **`WDA_EXCLUDEFROMCAPTURE`** across Overlay & Manager windows, overlays an opaque **`UID: ••••••••`** mask, and masks customer UIDs/names across both Orders and Orders Overlay.
+  - Automatic read-only multi-UID tracking with a **3-mechanism session lifecycle** (`06:00` server-time daily rollover, crash/network-drop preserve & same-day resume, and manual save on clean exit or Stop Overlay).
+- 🧱 **Crash-Safe Event Ledger & 1-Click Anonymous Bug Reporter**:
   - Canonical SQLite **Event Ledger** + durable **FIFO outbox replay** and atomic **`.bak` store recovery** ensure hard kills or crashes never lose or duplicate records, paired with WGC self-recovery on Windows 10 & 11.
-  - **Built-in Redacted Issue Reporter & Automatic Crash-Report Prompt**: Transparent privacy preview (strips UIDs, player names, star codes, local paths, and tokens; never attaches game frames, screenshots, or SQLite DBs), optional **GitHub OAuth Device Flow** (public non-secret `Client ID` only, Windows DPAPI encrypted local token, zero embedded secrets), or guaranteed **offline redacted ZIP export** + pre-filled GitHub issue URL.
+  - **1-Click Anonymous Bug & Crash Reporter (No GitHub Account Required)**: Unified in-app dialog with dual-layer privacy redaction preview (strips UIDs, player names, star codes, local paths, and tokens; never attaches game frames, screenshots, or SQLite DBs) and a guaranteed **offline redacted `.zip` export** fallback.
 - 🌍 **15-Language Offline Catalog & Bundled Open-Source Fonts**:
   - Bundles **3,175 synced active items & creatures** (`42,285` localized rows across **15 official game languages**), **2,474 real `64×64` game color icons**, and decoupled App/Game language auto-detect hot-reload.
   - Ships **Be Vietnam Pro** & **Noto Sans / Noto Sans CJK** (`SIL OFL 1.1`) locally — never reads fonts from your game installation.

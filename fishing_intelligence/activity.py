@@ -661,7 +661,7 @@ class ActivityEvent:
             return None
         stamp = event_time(event.captured_at)
         name = event.canonical_name or event.display_name
-        if not (event.canonical_id and name and stamp and event.category in CHANGE_CATEGORIES):
+        if not (event.canonical_id and name and stamp and event.category in (CHANGE_CATEGORIES | {"insect"})):
             return None
         signals = []
         if (event.ocr_confidence or 0) >= .5:
@@ -678,8 +678,13 @@ class ActivityEvent:
             source = "Banner · Re-OCR Backup"
         else:
             source = f"Banner · {' + '.join(signals)}" if signals else "Banner kết quả"
+        default_event_type = (
+            "catch"
+            if event.category == "fish"
+            else ("insect_catch" if event.category == "insect" else "shellfish_pickup")
+        )
         return cls(
-            event.activity_type or ("catch" if event.category == "fish" else "shellfish_pickup"), event.category,
+            event.activity_type or default_event_type, event.category,
             event.canonical_id, name, stamp, event.frame_id, event.confidence, event.ownership,
             event.ownership_evidence or "", source, event.catalog_status,
             observed_quantity(event.catch_count), banner_id, event, source_roi=event.roi,

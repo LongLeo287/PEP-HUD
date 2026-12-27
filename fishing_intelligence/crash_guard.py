@@ -543,21 +543,41 @@ def clear_pending_crash_report(
     expected_crash_id: str | None = None,
     archive: bool = True,
 ) -> bool:
-    """Consume (archive + delete) ``pending-crash-report.json`` safely."""
-    pending = pending_crash_report_path(data_dir)
-    if not pending.is_file():
-        return False
-    raw = _read_json_dict(pending)
-    rec = CrashReportRecord.from_mapping(raw) if raw is not None else None
-    if expected_crash_id is not None and rec is not None and rec.crash_id != expected_crash_id:
-        return False
-    if archive and rec is not None:
-        _archive_crash_record(data_dir, rec)
-    try:
-        pending.unlink()
-        return True
-    except OSError:
-        return False
+    """Consume (archive + delete) ``pending-crash-report.json`` and stale dead-PID sentinel."""
+    resolved_data = Path(data_dir).resolve()
+    cleared = False
+    pending = pending_crash_report_path(resolved_data)
+    if pending.is_file():
+        raw = _read_json_dict(pending)
+        rec = CrashReportRecord.from_mapping(raw) if raw is not None else None
+        if expected_crash_id is None or rec is None or rec.crash_id == expected_crash_id:
+            if archive and rec is not None:
+                _archive_crash_record(resolved_data, rec)
+            try:
+                pending.unlink()
+                cleared = True
+            except OSError:
+                pass
+    # Also mark any stale dead-PID crash-sentinel as consumed so dismissing a crash
+    # dialog can never leave behind a fallback unclean_prior_exit marker.
+    sentinel = crash_sentinel_path(resolved_data)
+    raw_sent = _read_json_dict(sentinel)
+    if (
+        raw_sent is not None
+        and raw_sent.get("clean_exit") is False
+        and not raw_sent.get("consumed")
+    ):
+        recorded_pid = raw_sent.get("pid")
+        my_pid = int(os.getpid())
+        if isinstance(recorded_pid, int) and not isinstance(recorded_pid, bool) and recorded_pid != my_pid:
+            if not is_pid_alive(recorded_pid):
+                raw_sent["consumed"] = True
+                try:
+                    _atomic_write_json(sentinel, raw_sent)
+                    cleared = True
+                except OSError:
+                    pass
+    return cleared
 
 
 def consume_pending_crash_report(
@@ -595,6 +615,16 @@ def consume_pending_crash_report(
             except OSError:
                 pass
         if rec is not None:
+            # Non-fatal live Tk UI callback exceptions from an older session (>10 min)
+            # are already archived above; never nag again on a clean launch.
+            if rec.reason == "tk_callback_exception" and rec.timestamp_utc:
+                try:
+                    ts = datetime.fromisoformat(rec.timestamp_utc.replace("Z", "+00:00"))
+                    age_s = (datetime.now(timezone.utc) - ts).total_seconds()
+                    if age_s > 600.0:
+                        return None
+                except Exception:
+                    pass
             return rec
 
     # 2. Fallback: stale crash-sentinel.json (clean_exit == false and recorded PID dead)

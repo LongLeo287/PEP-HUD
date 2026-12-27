@@ -2748,14 +2748,66 @@ class _CURSORINFO(ctypes.Structure):
     ]
 
 
-def _win32_cursor_showing(user32=None) -> bool:
-    """Return True when the OS mouse cursor is globally visible (not hidden by game camera).
+_SCREEN_CAPTURE_EXES = frozenset({"screenclippinghost.exe", "snippingtool.exe"})
 
-    Read-only ``GetCursorInfo`` query that remains unaffected by Windows UIPI
-    even when an elevated (High-IL) game such as ``PetitPlanet.exe`` holds
-    foreground focus and blocks ``GetAsyncKeyState(VK_MENU)`` for Medium-IL
-    overlays. In Petit Planet, the OS cursor is hidden during gameplay and
-    becomes visible strictly while the player holds Alt (``Alt Show Cursor``).
+
+def _win32_hwnd_is_screen_capture_tool(hwnd: int | None = None, user32=None) -> bool:
+    """Return True when ``hwnd`` (or the current foreground window) is Windows Snipping Tool.
+
+    Used ONLY when Streamer Mode is OFF so pressing ``Win+Shift+S`` or ``PrintScreen``
+    does not hide PEP HUD before Windows captures the screenshot.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        u32 = user32 or _private_win32_dll("user32")
+        if hwnd is None:
+            fn_fg = getattr(u32, "GetForegroundWindow", None)
+            if fn_fg is None:
+                return False
+            fn_fg.restype = wintypes.HWND
+            hwnd = int(fn_fg() or 0)
+        if not hwnd:
+            return False
+        pid = wintypes.DWORD(0)
+        u32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+        u32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        u32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        if not pid.value:
+            return False
+        kernel32 = _private_win32_dll("kernel32")
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        kernel32.QueryFullProcessImageNameW.argtypes = (
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+        )
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        h_proc = kernel32.OpenProcess(0x1000, False, pid.value)
+        if not h_proc:
+            return False
+        try:
+            buf = ctypes.create_unicode_buffer(512)
+            size = wintypes.DWORD(len(buf))
+            if not kernel32.QueryFullProcessImageNameW(h_proc, 0, buf, ctypes.byref(size)):
+                return False
+            exe = os.path.basename(buf.value).casefold()
+            return exe in _SCREEN_CAPTURE_EXES
+        finally:
+            kernel32.CloseHandle(h_proc)
+    except Exception:
+        return False
+
+
+def _win32_cursor_showing(user32=None) -> bool:
+    """Return True when the OS mouse cursor is globally visible (not hidden or locked by game camera).
+
+    Read-only ``GetCursorInfo`` + ``GetClipCursor`` query that remains unaffected by
+    Windows UIPI even when an elevated (High-IL) game such as ``PetitPlanet.exe`` holds
+    foreground focus and blocks ``GetAsyncKeyState(VK_MENU)`` for Medium-IL overlays.
+    In Petit Planet, the OS cursor is hidden/locked during gameplay and becomes free &
+    visible while the player holds Alt (``Alt Show Cursor``).
     """
     if sys.platform != "win32":
         return False
@@ -2774,7 +2826,28 @@ def _win32_cursor_showing(user32=None) -> bool:
         ci.cbSize = ctypes.sizeof(_CURSORINFO)
         if not fn(ctypes.byref(ci)):
             return False
-        return bool((int(ci.flags) & _CURSOR_SHOWING) and bool(ci.hCursor))
+        if not ((int(ci.flags) & _CURSOR_SHOWING) and bool(ci.hCursor)):
+            return False
+        # Unity CursorLockMode.Locked can clip the cursor to a tiny center box even if
+        # CURSOR_SHOWING briefly reports set; treat tightly clipped cursor as locked.
+        clip_fn = getattr(u32, "GetClipCursor", None)
+        if clip_fn is not None:
+            try:
+                try:
+                    if getattr(clip_fn, "argtypes", None) != (ctypes.c_void_p,):
+                        clip_fn.argtypes = (ctypes.c_void_p,)
+                        clip_fn.restype = wintypes.BOOL
+                except AttributeError:
+                    pass
+                clip = wintypes.RECT()
+                if clip_fn(ctypes.byref(clip)):
+                    cw = int(clip.right) - int(clip.left)
+                    ch = int(clip.bottom) - int(clip.top)
+                    if cw > 0 and ch > 0 and cw <= 100 and ch <= 100:
+                        return False
+            except Exception:
+                pass
+        return True
     except Exception:
         return False
 
@@ -5776,6 +5849,8 @@ class DesktopOverlay:
         self._hide_status_watermark()
         self._hide_uid_mask()
         self._hide_orders_overlay()
+        self._orders_last_activity_at = None
+        self._orders_idle_hidden = False
 
     def _streamer_mode_active(self) -> bool:
         return bool(
@@ -7097,6 +7172,7 @@ class DesktopOverlay:
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._orders_native_hwnd, clickthrough=want_ct, user32=user32)
             self._orders_alt_clickthrough_state = want_ct
+            _LOG.debug("orders_overlay clickthrough=%s alt_down=%s dragging=%s", want_ct, alt_down, dragging)
         if ctrl is not None:
             if not want_ct and alt_down and not dragging:
                 pos = _win32_cursor_pos(user32)
@@ -10734,6 +10810,8 @@ class DesktopOverlay:
                     self._hide_farm_timer_dock()
                 if getattr(self, "_orders_visible", False):
                     self._hide_orders_overlay()
+                self._orders_last_activity_at = None
+                self._orders_idle_hidden = False
                 cur_fade = getattr(self, "_status_fade_anim", None)
                 if not (isinstance(cur_fade, dict) and cur_fade.get("hide_on_complete")):
                     cur_alpha = float(getattr(self, "_status_current_alpha", 0.0))
@@ -12623,6 +12701,7 @@ class DesktopOverlay:
         if prev_ct != want_ct:
             _set_farm_timer_clickthrough(self._farm_timer_native_hwnd, clickthrough=want_ct, user32=user32)
             self._farm_timer_alt_clickthrough_state = want_ct
+            _LOG.debug("farm_timer_dock clickthrough=%s", want_ct)
             if want_ct and (getattr(self, "_speed_menu_open", False) or getattr(self, "_goal_menu_open", False)):
                 self._speed_menu_open = False
                 self._goal_menu_open = False
@@ -12686,6 +12765,9 @@ class DesktopOverlay:
             return int(fg_hwnd) == int(target_hwnd)
 
         if validated is not None and not _is_target_fg(validated.hwnd):
+            if not self._streamer_mode_active() and _win32_hwnd_is_screen_capture_tool(fg_hwnd):
+                # Keep HUD visible for Windows Snipping Tool / PrintScreen when Streamer Mode is OFF.
+                return
             if getattr(self, "_focus_cutoff", None) is None:
                 self._focus_cutoff = self._clock()
             self._discard = True
@@ -12958,7 +13040,12 @@ class DesktopOverlay:
                 if getattr(self, "_focus_cutoff", None) is None:
                     self._focus_cutoff = self._clock()
                 self._discard = True
-                if (self._visible or self._status_visible
+                snipping_active = (
+                    not self._streamer_mode_active()
+                    and _win32_hwnd_is_screen_capture_tool()
+                )
+                if not snipping_active and (
+                        self._visible or self._status_visible
                         or getattr(self, "_uid_mask_visible", False)
                         or getattr(self, "_orders_visible", False)):
                     self._hide()
@@ -12993,7 +13080,12 @@ class DesktopOverlay:
             _LOG.exception("process lifecycle metadata unavailable")
             target = None
         if target is None:
-            if (self._visible
+            snipping_active = (
+                not self._streamer_mode_active()
+                and _win32_hwnd_is_screen_capture_tool()
+            )
+            if not snipping_active and (
+                    self._visible
                     or getattr(self, "_status_visible", False)
                     or getattr(self, "_uid_mask_visible", False)
                     or getattr(self, "_orders_visible", False)):
@@ -13100,6 +13192,11 @@ class DesktopOverlay:
                 if manual_stop:
                     history.finish(session, now_utc, now_mono, source="manual_stop")
                     _LOG.info("session_manual_stop=%s ended_at=%s", session.session_id, now_utc.isoformat())
+            except sqlite3.ProgrammingError as exc:
+                if "closed database" in str(exc).casefold():
+                    _LOG.debug("session finalization on stop skipped: history connection already closed")
+                else:
+                    _LOG.exception("session finalization on stop failed")
             except (OSError, sqlite3.Error):
                 _LOG.exception("session finalization on stop failed")
 
