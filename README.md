@@ -25,6 +25,12 @@ Thuần Native Windows (không Electron, không WebView2) — `~0% GPU` khi ngh�
 
 [Cam kết an toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.3](#features) · [Hướng dẫn nhanh](#quick-start) · [Chữ ký số & Bảo mật](#code-signing) · [Nhật ký cập nhật](CHANGELOG.md) · [Ủng hộ](#support) · [Bản quyền & DMCA](#license)
 
+<br />
+
+<img src="assets/previews/pep-hud-demo.gif" alt="PEP HUD — Live Overlay, Orders Tracker & Manager Demo for Petit Planet" width="840" />
+
+*Minh họa trực quan Overlay 3 hàng, theo dõi Đơn hàng 5 mốc, Thẻ hoạt động & cửa sổ quản lý thuần Native (100% dữ liệu mô phỏng, không chứa UID thật).*
+
 </div>
 
 ---

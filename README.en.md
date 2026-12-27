@@ -25,6 +25,12 @@ Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when 
 
 [Read-Only Safety](#safety) · [Download](#download) · [Visual Preview](#preview) · [v1.0.3 Features](#features) · [Quick Start](#quick-start) · [Code Signing & Security](#code-signing) · [Changelog](CHANGELOG.md) · [Support](#support) · [License & DMCA](#license)
 
+<br />
+
+<img src="assets/previews/pep-hud-demo.gif" alt="PEP HUD — Live Overlay, Orders Tracker & Manager Demo for Petit Planet" width="840" />
+
+*Live showcase of the 3-Row Status Bar, 5-stage Orders Overlay, tapering Activity Ribbons, Streamer Mode privacy mask, and Native Manager (100% synthetic demo data — zero real UIDs).*
+
 </div>
 
 ---
