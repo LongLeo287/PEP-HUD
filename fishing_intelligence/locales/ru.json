@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "Загрузка и удаление пакетов языков, шрифтов и OCR по требованию",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Горячие клавиши",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "Языковой пакет {language} удалён.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Повторная попытка {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Распаковка {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Повтор {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Обнаружен язык игры: {language} (пакет не установлен, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Скачать ~{size}",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Позже",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Обнаружен язык игры",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Игра запущена на {language} (пакет ~{size} не установлен). Откройте PEP HUD для загрузки.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Глобальные горячие клавиши",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Использует стандартные сочетания Windows без перехвата и вмешательства в игру.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Включить глобальные горячие клавиши",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Скрыть/Показать все оверлеи",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Переключает строку состояния, активность и заказы без остановки сессии.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Переключить режим стримера",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Мгновенно включает/выключает скрытие от захвата и маскировку UID.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Пересканировать UID и язык игры",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Запускает однократное повторное определение UID и языка игры.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Нажмите сочетание... (Esc — отмена)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Не назначено",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Сбросить по умолчанию",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Горячие клавиши сброшены к значениям по умолчанию.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Глобальные горячие клавиши активны.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Глобальные горячие клавиши отключены.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Требуется Ctrl, Alt или Shift (или F1–F12), чтобы не мешать управлению в игре.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Эта клавиша не поддерживается для глобального сочетания.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Сочетание совпадает с «{other}».",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} уже занято другим приложением в Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Видимость оверлеев переключена.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Режим стримера включён горячей клавишей.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Режим стримера выключен горячей клавишей.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Запрошено пересканирование UID и языка игры.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Резервное копирование и восстановление (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Безопасно сохраняет базы SQLite, профили, заказы и настройки в локальный .zip (без логов и кэша).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Автокопии: {count} (хранятся 3 последних) · Последняя: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Автокопии: пока нет (создаются автоматически перед обновлением или миграцией БД).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Создать копию",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Восстановить",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Резервная копия сохранена: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Данные восстановлены из {filename} (предварительно создана страховочная копия).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Восстановить резервную копию?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD проверит целостность {filename}, создаст страховочную копию текущих данных и восстановит сессии, профили, заказы и настройки.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Ошибка резервного копирования: {error}",
       "origin": "app_ui"
     }
   }

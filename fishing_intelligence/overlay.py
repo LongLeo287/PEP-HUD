@@ -132,7 +132,11 @@ from .orders_overlay_render import (
     screen_pos_to_orders_rel,
 )
 from .overlay_history import LocalClock, OverlayHistory, ProcessSession, default_history_path, os_local_time, utcnow
-from .overlay_control import overlay_stop_listener, overlay_uid_rescan_listener
+from .overlay_control import (
+    overlay_stop_listener,
+    overlay_uid_rescan_listener,
+    overlay_visibility_toggle_listener,
+)
 from .process_session import WindowsProcess
 from .status_notification import (
     StatusNotification,
@@ -4766,6 +4770,7 @@ class DesktopOverlay:
             )
         self._detected_game_language: str | None = None
         self._detected_game_language_source: str | None = None
+        self._hotkey_overlay_hidden: bool = False
         self._hud_lang_last_probe_mono: float = -999.0
         self._hud_lang_reprobe_needed: bool = True
         self._sampled_hud_lang: tuple[str, tuple[str, ...]] | None = None
@@ -5851,6 +5856,41 @@ class DesktopOverlay:
         self._orders_last_activity_at = None
         self._orders_idle_hidden = False
 
+    def toggle_overlay_visibility(self) -> bool:
+        """Toggle visibility of Status Bar, Activity Overlay, and Orders Overlay without stopping tracking.
+
+        Returns True when overlays are now visible, False when hidden.
+        """
+        now_hidden = not bool(getattr(self, "_hotkey_overlay_hidden", False))
+        self._hotkey_overlay_hidden = now_hidden
+        if now_hidden:
+            self._cancel_activity_anim()
+            self._cancel_status_slide_anim()
+            self._cancel_status_fade_anim()
+            self._cancel_row3_anim()
+            try:
+                self._withdraw(self.root, self._native_hwnd)
+            finally:
+                self._visible = False
+            if hasattr(self, "status_root"):
+                try:
+                    self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
+                finally:
+                    self._status_visible = False
+            self._hide_farm_timer_dock()
+            self._hide_status_watermark()
+            self._hide_orders_overlay()
+            _LOG.info("overlay_visibility_toggled visible=False")
+            return False
+        self._activity_draw_key = None
+        self._status_draw_key = None
+        self._status_layered_key = None
+        self._activity_layered_key = None
+        self._orders_layered_key = None
+        self._rerender_visible_surfaces_for_settings()
+        _LOG.info("overlay_visibility_toggled visible=True")
+        return True
+
     def _streamer_mode_active(self) -> bool:
         return bool(
             getattr(getattr(self, "status_settings", None), "streamer_mode", False)
@@ -6049,6 +6089,9 @@ class DesktopOverlay:
 
     def _sync_status_watermark(self, layout: OverlayLayout | None = None) -> None:
         """Render and atomically position/show/hide the slim ``[Logo A1] LongLeo`` watermark."""
+        if getattr(self, "_hotkey_overlay_hidden", False):
+            self._hide_status_watermark()
+            return
         wm_root = getattr(self, "_watermark_root", None)
         if wm_root is None or getattr(self, "_stopped", False):
             return
@@ -7381,6 +7424,9 @@ class DesktopOverlay:
 
     def _sync_orders_overlay(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
         """Render and atomically position/show/hide the dedicated Orders Overlay."""
+        if getattr(self, "_hotkey_overlay_hidden", False):
+            self._hide_orders_overlay()
+            return
         orders_root = getattr(self, "_orders_root", None)
         mgr = getattr(self, "_order_manager", None)
         ctrl = getattr(self, "_orders_controller", None)
@@ -7934,6 +7980,8 @@ class DesktopOverlay:
         )
 
     def _position(self, layout: OverlayLayout) -> None:
+        if getattr(self, "_hotkey_overlay_hidden", False):
+            return
         if not layout.panel.width or not layout.panel.height:
             return
         origin_x, origin_y = layout.origin
@@ -7996,6 +8044,8 @@ class DesktopOverlay:
             apply_rounded_window_region(hwnd, w, h, radius)
 
     def _position_status_bar(self, layout: OverlayLayout) -> None:
+        if getattr(self, "_hotkey_overlay_hidden", False):
+            return
         self._status_rect = None
         origin_x, origin_y = layout.origin
         lane = layout.status_bar
@@ -8768,6 +8818,8 @@ class DesktopOverlay:
 
     def _rerender_visible_surfaces_for_settings(self) -> None:
         """Hot-reload visible Activity Overlay and Status Bar immediately after a settings change."""
+        if getattr(self, "_hotkey_overlay_hidden", False):
+            return
         last = getattr(self, "_last_view", None)
         if last is None:
             return
@@ -11129,8 +11181,9 @@ class DesktopOverlay:
         if clear_lock:
             self._active_uid = None
             self._active_player_name = None
-            self._hud_lang_reprobe_needed = True
-            self._hud_lang_last_probe_mono = -999.0
+        # Always re-arm 1-shot game-language detection on explicit UID/language rescan
+        self._hud_lang_reprobe_needed = True
+        self._hud_lang_last_probe_mono = -999.0
         self._background_uid_rescan_pending = True
         self._last_background_uid_probe_mono = -999.0
         if getattr(self, "_uid_mask_visible", False):
@@ -13909,6 +13962,7 @@ def run_overlay(
     with (_single_overlay(kernel32, user32),
           overlay_stop_listener() as stop_requested,
           overlay_uid_rescan_listener() as uid_rescan_requested,
+          overlay_visibility_toggle_listener() as visibility_toggle_requested,
           LocalDatabase(catalog_path, read_only=read_only_catalog) as database,
           OverlayHistory(history_file) as history, ExitStack() as startup):
         capture = WindowsWindowCaptureProvider(
@@ -14031,13 +14085,16 @@ def run_overlay(
             if stop_requested():
                 overlay.stop(manual_stop=True)
                 return
+            if visibility_toggle_requested():
+                _LOG.info("overlay_visibility_toggle_requested_via_ipc")
+                overlay.toggle_overlay_visibility()
             if uid_rescan_requested():
                 _LOG.info("uid_rescan_requested_via_ipc")
                 overlay.trigger_uid_rescan(allow_prefix_switch=True)
             if not overlay._stopped:
-                overlay.root.after(250, check_stop_request)
+                overlay.root.after(120, check_stop_request)
 
-        overlay.root.after(250, check_stop_request)
+        overlay.root.after(120, check_stop_request)
         if duration_seconds:
             overlay.root.after(round(duration_seconds * 1000), overlay.stop)
         overlay.run()

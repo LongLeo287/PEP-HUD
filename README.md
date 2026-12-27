@@ -116,10 +116,15 @@ Get-Content .\SHA256SUMS.txt
 
 - 🌐 **Gói Portable hợp nhất & Trình quản lý gói ngôn ngữ tải theo nhu cầu — MỚI ở v1.0.4**:
   - **Một gói tải duy nhất (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Tích hợp sẵn **Tiếng Việt** & **English** chạy ngoại tuyến 100%, giúp bản cài cơ bản gọn nhẹ cho đa số người chơi.
-  - **13 gói ngôn ngữ tải theo nhu cầu có xác thực SHA-256**: Tải theo luồng HTTPS trực tiếp vào **`./data/lang_packs/`**, đối chiếu mã **SHA-256** nghiêm ngặt, chống path-traversal, hoàn tác sạch nếu hủy hoặc lỗi mạng, đồng thời chia sẻ thông minh các gói OCR/font dùng chung (`CJK`, `KO`) với cơ chế đếm tham chiếu khi gỡ bỏ.
-  - **Dropdown làm mờ + thanh tiến trình trực tiếp**: Trong **Trình hướng dẫn lần đầu (Onboarding)** và **Cài đặt**, các ngôn ngữ chưa tải hiển thị làm mờ kèm biểu tượng tải & dung lượng; chọn ngôn ngữ sẽ tải và áp dụng nóng (hot-reload) giao diện, OCR và font ngay lập tức không cần khởi động lại ứng dụng.
-  - **Quản lý gói ngôn ngữ trong Cài đặt**: Xem trạng thái từng ngôn ngữ, dung lượng đã dùng trong `./data/lang_packs/`, cài đặt, gỡ bỏ an toàn (bảo vệ `vi`/`en` và ngôn ngữ đang dùng) và làm mới danh sách gói.
-  - **Nâng cấp tự động từ v1.0.3**: Tự động nhận diện cấu hình cũ từ cả bản v1.0.3 Latin và CJK, di chuyển tài nguyên ngôn ngữ cục bộ sang `./data/lang_packs/` hoặc tự động khôi phục ở nền.
+  - **13 gói ngôn ngữ tải theo nhu cầu có xác thực SHA-256 & Tự thử lại bền bỉ**: Tải theo luồng HTTPS trực tiếp vào **`./data/lang_packs/`** với **tự thử lại tối đa 3 lần** (`1s → 2s → 4s`), hỗ trợ **tiếp tục tải HTTP `Range` (206)**, hiển thị **tốc độ `MB/s` & thời gian còn lại (ETA)**, đối chiếu mã **SHA-256** nghiêm ngặt, hoàn tác sạch nếu hủy/lỗi mạng và chia sẻ đếm tham chiếu các gói OCR/font dùng chung (`CJK`, `KO`).
+  - **Tự gợi ý tải gói theo ngôn ngữ game & Dropdown trực quan**: Khi 1-shot phát hiện game đang chạy một ngôn ngữ chưa cài gói, PEP HUD hiện **thanh gợi ý tải 1 chạm** gọn gàng trong cửa sổ Quản lý (hoặc 1 thông báo khay nhẹ nhàng không làm phiền), tải xong tự chuyển `Ngôn ngữ game` và áp dụng nóng OCR/font; Onboarding & Cài đặt hiển thị ngôn ngữ chưa tải dạng làm mờ kèm thanh tiến trình trực tiếp.
+  - **Quản lý gói ngôn ngữ & Nâng cấp tự động từ v1.0.3**: Xem dung lượng `./data/lang_packs/`, cài/gỡ an toàn (bảo vệ `vi`/`en` và ngôn ngữ đang dùng), đồng thời tự di chuyển tài nguyên cũ từ v1.0.3 Latin & CJK sang `./data/lang_packs/`.
+- ⌨️ **Phím tắt toàn cục tùy chỉnh (`Win32 RegisterHotKey`) — MỚI ở v1.0.4**:
+  - Sử dụng thuần chuẩn Windows **`RegisterHotKey` / `UnregisterHotKey`** (tuyệt đối không hook bàn phím hay chèn thao tác game) với 3 thao tác mặc định: **`Ctrl+Shift+H`** (Ẩn/Hiện nhanh toàn bộ Overlay không dừng phiên), **`Ctrl+Shift+S`** (Bật/Tắt nhanh Chế độ Streamer), và **`Ctrl+Shift+R`** (Quét lại UID & Ngôn ngữ game 1 lượt).
+  - Tùy chỉnh, hủy gán (`×`) hoặc **Khôi phục mặc định** ngay trong **Cài đặt → HUD & Overlay → Phím tắt**, tự chặn phím đơn (`WASD`/`E`...) để bảo vệ thao tác game và cảnh báo trùng lặp / xung đột phím với ứng dụng khác.
+- 💾 **Sao lưu tự động `data/` & Sao lưu/Khôi phục 1-Click — MỚI ở v1.0.4**:
+  - Tự động sao lưu an toàn bằng **`sqlite3.Connection.backup()`** trước khi cập nhật ứng dụng hoặc nâng cấp lược đồ dữ liệu (giữ **3 bản mới nhất** trong `./data/backups/`).
+  - Nút **Sao lưu ngay** (`.zip` cục bộ gồm SQLite phiên, hồ sơ, đơn hàng và cài đặt — không gồm log/cache) và **Khôi phục sao lưu** (kiểm tra `PRAGMA integrity_check` & tự tạo bản sao lưu an toàn trước khi khôi phục) ngay trong **Cài đặt → Hệ thống & Dữ liệu**.
 
 - 📊 **Thanh trạng thái 3 hàng linh hoạt (Status Bar)**:
   - **Hàng 1**: Đồng hồ thời gian thực, thời gian chơi thuần của phiên, thể lực hiện tại & tổng thể lực đã dùng trong ngày (`<1ms`), tổng xu kiếm được.

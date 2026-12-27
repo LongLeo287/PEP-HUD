@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 import gc
 from hashlib import sha256
+import inspect
 import json
 import logging
 import math
@@ -103,6 +104,8 @@ from .i18n import (
 )
 from .lang_packs import (
     BUILTIN_LANGUAGES,
+    DOWNLOADABLE_LANGUAGES,
+    DownloadProgress,
     LanguagePackActiveError,
     LanguagePackCancelledError,
     LanguagePackChecksumError,
@@ -111,6 +114,7 @@ from .lang_packs import (
     clear_pending_migration_language,
     delete_language_pack,
     fetch_remote_manifest,
+    format_download_progress_meta,
     format_pack_size,
     get_language_pack_status,
     install_language_pack,
@@ -119,6 +123,30 @@ from .lang_packs import (
     load_manifest as load_lang_packs_manifest,
     migrate_from_v103,
     total_installed_disk_bytes,
+)
+from .backup_manager import (
+    BackupError,
+    BackupResult,
+    RestoreResult,
+    create_auto_backup,
+    export_full_backup,
+    list_auto_backups,
+    restore_full_backup,
+)
+from .hotkeys import (
+    DEFAULT_HOTKEYS_ENABLED,
+    DEFAULT_HOTKEY_BINDINGS,
+    GlobalHotkeyManager,
+    HOTKEY_ACTIONS,
+    HOTKEY_ACTION_RESCAN_UID_LANG,
+    HOTKEY_ACTION_TOGGLE_OVERLAY,
+    HOTKEY_ACTION_TOGGLE_STREAMER,
+    HotkeyRegistrationReport,
+    default_hotkey_bindings,
+    detect_duplicate_bindings,
+    format_tk_keypress_to_combo,
+    normalize_hotkey_bindings,
+    parse_hotkey_combo,
 )
 from .launcher_profiles import (
     LauncherProfile,
@@ -211,6 +239,7 @@ from .overlay_control import (
     is_overlay_running,
     request_overlay_stop,
     request_overlay_uid_rescan,
+    request_overlay_visibility_toggle,
 )
 from .overlay_history import OverlayHistory, os_local_time
 from .orders import (
@@ -5459,6 +5488,9 @@ class PepHudManagerWindow:
         lang_pack_manifest: Mapping[str, Any] | None = None,
         lang_pack_installer: Callable[..., Any] | None = None,
         lang_pack_confirm_fn: Callable[[str, str], bool] | None = None,
+        toggle_overlay_visibility_fn: Callable[[], bool] | None = None,
+        enable_hotkeys: bool = True,
+        hotkey_manager: GlobalHotkeyManager | None = None,
         pid_alive_fn: Callable[[int], bool] | None = None,
         crash_prompt_delay_ms: int = 400,
     ) -> None:
@@ -5490,6 +5522,7 @@ class PepHudManagerWindow:
         self._game_running_fn = game_running_fn or is_game_running
         self._overlay_running_fn = overlay_running_fn or is_overlay_running
         self._rescan_uid_fn = rescan_uid_fn or request_overlay_uid_rescan
+        self._toggle_overlay_visibility_fn = toggle_overlay_visibility_fn or request_overlay_visibility_toggle
         self._stop_overlay_fn = stop_overlay_fn or request_overlay_stop
         self._start_overlay_fn = start_overlay_fn
         self._startup_getter = startup_getter or get_start_with_windows
@@ -5526,6 +5559,19 @@ class PepHudManagerWindow:
         self._lang_pack_dl_error: str = ""
         self._lang_pack_row_widgets: dict[str, dict[str, Any]] = {}
         self._lang_pack_flag_refs: list[Any] = []
+        self._lang_autoprompt_code: str | None = None
+        self._lang_autoprompt_dismissed: set[str] = set()
+        self._lang_autoprompt_tray_notified: set[str] = set()
+        self._enable_hotkeys = bool(enable_hotkeys)
+        self._injected_hotkey_manager = hotkey_manager
+        self._hotkey_recording_action: str | None = None
+        self._hotkey_keypress_bind_id: str | None = None
+        self._hotkey_inline_errors: dict[str, str] = {}
+        self._hotkey_row_widgets: dict[str, dict[str, Any]] = {}
+        self._hotkey_report: HotkeyRegistrationReport = HotkeyRegistrationReport(
+            enabled=DEFAULT_HOTKEYS_ENABLED, registered={}, conflicts={},
+        )
+        self._hotkey_manager: GlobalHotkeyManager | None = None
         self._pending_migration_ui_language: str | None = None
         self._pending_migration_game_language: str | None = None
         self._migration_report = migrate_from_v103(
@@ -5910,6 +5956,15 @@ class PepHudManagerWindow:
         self._error_log_status_var = tk.StringVar(value="")
         self._error_log_raw_text: str = ""
         self._settings_backup_status_var = tk.StringVar(value="")
+        self._data_backup_summary_var = tk.StringVar(value="")
+        self._data_backup_status_var = tk.StringVar(value="")
+        self._hotkeys_enabled_var = tk.BooleanVar(
+            value=bool(getattr(self.overlay_settings, "hotkeys_enabled", DEFAULT_HOTKEYS_ENABLED)),
+        )
+        self._hotkey_bindings: dict[str, str] = normalize_hotkey_bindings(
+            getattr(self.overlay_settings, "hotkey_bindings", None)
+        )
+        self._hotkeys_status_var = tk.StringVar(value="")
         self._settings_search_status_var = tk.StringVar(value="")
         self._diagnostics_status_var = tk.StringVar(value="")
         self._diag_app_var = tk.StringVar(value="—")
@@ -5938,6 +5993,7 @@ class PepHudManagerWindow:
                 self._run_first_run_onboarding(start_minimized=False)
 
         self._build_ui()
+        self._init_global_hotkeys()
         self._apply_theme_styles()
         self._refresh_status_indicators()
         self.refresh_profiles()
@@ -6628,6 +6684,10 @@ class PepHudManagerWindow:
             font=(p.font_family, 9),
         )
         self._footer_status_lbl.pack(side="left", fill="x", expand=True)
+
+        # Dismissible Auto-Prompt Banner for detected uninstalled game language (hidden by default)
+        self._lang_autoprompt_host = tk.Frame(self._main_column, bg=p.window_bg, bd=0, highlightthickness=0)
+        self._build_lang_autoprompt_banner()
 
         # Main workspace area fills exact remaining space inside main column
         self._container = tk.Frame(self._main_column, bg=p.window_bg, bd=0, highlightthickness=0)
@@ -10583,11 +10643,11 @@ class PepHudManagerWindow:
                 pass
 
     def select_hud_subtab(self, tab_key: str) -> None:
-        """Switch inner tab inside ``HUD & Overlay`` atomically (Thanh trạng thái | Noti & Đơn hàng)."""
+        """Switch inner tab inside ``HUD & Overlay`` atomically (Thanh trạng thái | Noti & Đơn hàng | Phím tắt)."""
         if tab_key == "general":
             self.select_settings_section("general")
             return
-        if tab_key not in ("status_bar", "noti_orders"):
+        if tab_key not in ("status_bar", "noti_orders", "hotkeys"):
             tab_key = "status_bar"
         self._active_hud_subtab = tab_key
         panes = getattr(self, "_hud_subtab_panes", {})
@@ -10605,12 +10665,14 @@ class PepHudManagerWindow:
                 pass
         if tab_key == "status_bar":
             self._reflow_row3_grid()
+        elif tab_key == "hotkeys":
+            self._sync_hotkey_ui()
         self._refresh_settings_scrollregion(reset_top=True)
 
     def _build_settings_hud_overlay_panel(self) -> None:
         """Build the two clean OVERLAY & HUD sections:
         (1) ``general`` (Chung & Giao diện — single clean page, no inner tabs)
-        (2) ``hud_overlay`` (HUD & Overlay — pinned 2-tab bar: Thanh trạng thái | Noti & Đơn hàng).
+        (2) ``hud_overlay`` (HUD & Overlay — pinned 3-tab bar: Thanh trạng thái | Noti & Đơn hàng | Phím tắt).
         """
         tk = self._tk
         p = self._palette
@@ -10623,16 +10685,17 @@ class PepHudManagerWindow:
         self._hud_mode_pill_groups: dict[str, tuple[Any, Any]] = {}
         self._hud_transition_btns: dict[int, Any] = {}
 
-        # Top 2-tab horizontal pill bar PINNED above the scrollable area for HUD & Overlay
+        # Top 3-tab horizontal pill bar PINNED above the scrollable area for HUD & Overlay
         pinned_parent = getattr(self, "_settings_pinned_bar_host", panel)
         tab_bar = tk.Frame(pinned_parent, bg=p.window_bg, bd=0, highlightthickness=0)
         self._hud_pinned_tab_bar = tab_bar
-        cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("status_bar", "noti_orders") else "status_bar"
+        cur_tab = self._active_hud_subtab if self._active_hud_subtab in ("status_bar", "noti_orders", "hotkeys") else "status_bar"
         self._active_hud_subtab = cur_tab
         self._hud_subtab_btns: dict[str, Any] = {}
         for tkey, i18n_key, min_w in (
-            ("status_bar", "settings.tab_status_bar", 136),
-            ("noti_orders", "settings.tab_noti_orders", 140),
+            ("status_bar", "settings.tab_status_bar", 132),
+            ("noti_orders", "settings.tab_noti_orders", 136),
+            ("hotkeys", "settings.tab_hotkeys", 106),
         ):
             is_act = cur_tab == tkey
             btn = self._ui["CozyCapsuleButton"](
@@ -10656,9 +10719,11 @@ class PepHudManagerWindow:
         subtab_host.pack(fill="x")
         pane_status = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
         pane_noti = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
+        pane_hotkeys = tk.Frame(subtab_host, bg=p.window_bg, bd=0, highlightthickness=0)
         self._hud_subtab_panes: dict[str, Any] = {
             "status_bar": pane_status,
             "noti_orders": pane_noti,
+            "hotkeys": pane_hotkeys,
         }
 
         # =====================================================================
@@ -11549,9 +11614,429 @@ class PepHudManagerWindow:
             inner_tab="noti_orders",
         )
 
+        # =====================================================================
+        # SUBTAB 3 — PHÍM TẮT TOÀN CỤC (Global Hotkeys — Win32 RegisterHotKey)
+        # =====================================================================
+        self._build_hotkeys_subtab(pane_hotkeys)
+
         # Apply initial subtab & Master Auto-Hide lock state
         self._sync_master_auto_hide_lock_ui()
         self.select_hud_subtab(cur_tab)
+
+    def _build_hotkeys_subtab(self, parent) -> None:
+        """Build the Settings -> HUD & Overlay -> Phím tắt (Global Hotkeys) card."""
+        tk = self._tk
+        p = self._palette
+        self._hotkey_row_widgets = {}
+
+        hk_card = self._ui["RoundedCard"](parent, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        hk_card.pack(fill="x", pady=(0, 8))
+        self._themed_cards.append(hk_card)
+
+        hdr = tk.Frame(hk_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x", pady=(0, 4))
+        hdr_left = tk.Frame(hdr, bg=p.card_bg, bd=0, highlightthickness=0)
+        hdr_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        tk.Label(
+            hdr_left,
+            text=self._t("hotkeys.section_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+            anchor="w",
+        ).pack(anchor="w")
+        self._hotkeys_hint_lbl = tk.Label(
+            hdr_left,
+            text=self._t("hotkeys.section_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=460,
+            justify="left",
+            anchor="w",
+        )
+        self._hotkeys_hint_lbl.pack(anchor="w", pady=(2, 0))
+        self._about_wrap_labels.append(self._hotkeys_hint_lbl)
+
+        self.hotkeys_enabled_toggle = self._ui["CozyToggleSwitch"](
+            hdr,
+            variable=self._hotkeys_enabled_var,
+            command=self._on_hotkeys_master_toggled,
+            palette=p,
+            parent_bg=p.card_bg,
+            on_text=self._t("settings.toggle_on"),
+            off_text=self._t("settings.toggle_off"),
+        )
+        self.hotkeys_enabled_toggle.pack(side="right", anchor="center")
+        self._themed_controls.append(self.hotkeys_enabled_toggle)
+        self._register_settings_row(
+            "hud_overlay",
+            "hotkeys_master",
+            hdr,
+            ("hotkeys.section_title", "hotkeys.section_hint", "hotkeys.master_enable"),
+            ("hotkey", "hotkeys", "shortcut", "phim tat"),
+            inner_tab="hotkeys",
+        )
+
+        action_specs = (
+            (HOTKEY_ACTION_TOGGLE_OVERLAY, "hotkeys.action_toggle_overlay", "hotkeys.desc_toggle_overlay"),
+            (HOTKEY_ACTION_TOGGLE_STREAMER, "hotkeys.action_toggle_streamer_mode", "hotkeys.desc_toggle_streamer_mode"),
+            (HOTKEY_ACTION_RESCAN_UID_LANG, "hotkeys.action_rescan_uid_language", "hotkeys.desc_rescan_uid_language"),
+        )
+        for action, title_key, desc_key in action_specs:
+            tk.Frame(hk_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=8)
+            row_wrap = tk.Frame(hk_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+            row_wrap.pack(fill="x")
+
+            top_row = tk.Frame(row_wrap, bg=p.card_bg, bd=0, highlightthickness=0)
+            top_row.pack(fill="x")
+
+            text_col = tk.Frame(top_row, bg=p.card_bg, bd=0, highlightthickness=0)
+            text_col.pack(side="left", fill="x", expand=True, padx=(0, 12))
+            title_lbl = tk.Label(
+                text_col,
+                text=self._t(title_key),
+                bg=p.card_bg,
+                fg=p.fg,
+                font=(p.font_family, 10, "bold"),
+                anchor="w",
+            )
+            title_lbl.pack(anchor="w")
+            desc_lbl = tk.Label(
+                text_col,
+                text=self._t(desc_key),
+                bg=p.card_bg,
+                fg=p.muted,
+                font=(p.font_family, 8),
+                wraplength=330,
+                justify="left",
+                anchor="w",
+            )
+            desc_lbl.pack(anchor="w", pady=(1, 0))
+            self._about_wrap_labels.append(desc_lbl)
+
+            ctrl_col = tk.Frame(top_row, bg=p.card_bg, bd=0, highlightthickness=0)
+            ctrl_col.pack(side="right", anchor="center")
+
+            cur_combo = str(self._hotkey_bindings.get(action, "") or "").strip()
+            pill_btn = self._ui["CozyCapsuleButton"](
+                ctrl_col,
+                text=cur_combo or self._t("hotkeys.unbound"),
+                command=lambda a=action: self._begin_hotkey_recording(a),
+                palette=p,
+                variant="secondary",
+                parent_bg=p.card_bg,
+                height=30,
+                min_width=136,
+                padx=12,
+                font_size=9,
+                bold=bool(cur_combo),
+            )
+            pill_btn.pack(side="left", padx=(0, 6))
+            self._themed_controls.append(pill_btn)
+
+            clear_btn = self._ui["CozyCapsuleButton"](
+                ctrl_col,
+                text="×",
+                command=lambda a=action: self.clear_hotkey_binding(a),
+                palette=p,
+                variant="secondary",
+                parent_bg=p.card_bg,
+                height=30,
+                min_width=30,
+                padx=8,
+                font_size=10,
+                bold=True,
+            )
+            clear_btn.pack(side="left")
+            self._themed_controls.append(clear_btn)
+
+            err_lbl = tk.Label(
+                row_wrap,
+                text="",
+                bg=p.card_bg,
+                fg=p.danger_fg,
+                font=(p.font_family, 8),
+                wraplength=500,
+                justify="left",
+                anchor="w",
+            )
+            self._hotkey_row_widgets[action] = {
+                "pill": pill_btn,
+                "clear": clear_btn,
+                "error": err_lbl,
+                "title": title_lbl,
+                "desc": desc_lbl,
+            }
+            self._register_settings_row(
+                "hud_overlay",
+                f"hotkey_{action}",
+                row_wrap,
+                (title_key, desc_key),
+                ("hotkey", "shortcut", "keybind", "phim tat", action),
+                inner_tab="hotkeys",
+            )
+
+        tk.Frame(hk_card.body, bg=p.divider, height=1, bd=0, highlightthickness=0).pack(fill="x", pady=(10, 8))
+        footer = tk.Frame(hk_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x")
+        self._hotkeys_status_lbl = tk.Label(
+            footer,
+            textvariable=self._hotkeys_status_var,
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+            wraplength=360,
+            justify="left",
+        )
+        self._hotkeys_status_lbl.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.hotkeys_reset_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("hotkeys.reset_defaults"),
+            command=self.reset_hotkeys_to_defaults,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=30,
+            min_width=136,
+            padx=12,
+            font_size=8,
+        )
+        self.hotkeys_reset_btn.pack(side="right")
+        self._themed_controls.append(self.hotkeys_reset_btn)
+        self._sync_hotkey_ui()
+
+    def _init_global_hotkeys(self) -> None:
+        if not self._enable_hotkeys:
+            return
+        if self._hotkey_manager is not None:
+            self._hotkey_report = self._hotkey_manager.update(
+                enabled=bool(self._hotkeys_enabled_var.get()),
+                bindings=self._hotkey_bindings,
+            )
+            self._sync_hotkey_ui()
+            return
+        if self._injected_hotkey_manager is not None:
+            self._hotkey_manager = self._injected_hotkey_manager
+            self._hotkey_manager._on_trigger = self._on_global_hotkey_triggered
+            self._hotkey_report = self._hotkey_manager.update(
+                enabled=bool(self._hotkeys_enabled_var.get()),
+                bindings=self._hotkey_bindings,
+            )
+        else:
+            self._hotkey_manager = GlobalHotkeyManager(
+                on_trigger=self._on_global_hotkey_triggered,
+                enabled=bool(self._hotkeys_enabled_var.get()),
+                bindings=self._hotkey_bindings,
+            )
+            self._hotkey_report = self._hotkey_manager.start()
+        self._sync_hotkey_ui()
+
+    def _on_global_hotkey_triggered(self, action: str) -> None:
+        """Handle a Win32 ``WM_HOTKEY`` callback safely on the Tk UI thread."""
+        def _run() -> None:
+            if self._closed:
+                return
+            if action == HOTKEY_ACTION_TOGGLE_OVERLAY:
+                try:
+                    self._toggle_overlay_visibility_fn()
+                except Exception:
+                    pass
+                self._status_bar_var.set(self._t("hotkeys.toast_toggle_overlay"))
+            elif action == HOTKEY_ACTION_TOGGLE_STREAMER:
+                new_val = not bool(self._streamer_mode_var.get())
+                self._streamer_mode_var.set(new_val)
+                self._on_streamer_mode_changed()
+                self._status_bar_var.set(
+                    self._t("hotkeys.toast_streamer_on" if new_val else "hotkeys.toast_streamer_off")
+                )
+            elif action == HOTKEY_ACTION_RESCAN_UID_LANG:
+                self.trigger_uid_rescan()
+                self._status_bar_var.set(self._t("hotkeys.toast_rescan"))
+
+        self._dispatch_to_ui(_run)
+
+    def _on_hotkeys_master_toggled(self) -> None:
+        self._cancel_hotkey_recording()
+        self._hotkey_inline_errors.clear()
+        self._apply_and_persist_hotkeys()
+
+    def _begin_hotkey_recording(self, action: str) -> None:
+        if action not in HOTKEY_ACTIONS:
+            return
+        self._cancel_hotkey_recording()
+        self._hotkey_recording_action = action
+        self._hotkey_inline_errors.pop(action, None)
+        self._sync_hotkey_ui()
+        try:
+            self.window.focus_force()
+            self._hotkey_keypress_bind_id = self.window.bind("<KeyPress>", self._on_hotkey_keypress, add="+")
+        except Exception:
+            self._hotkey_keypress_bind_id = None
+
+    def _cancel_hotkey_recording(self) -> None:
+        self._hotkey_recording_action = None
+        bid = getattr(self, "_hotkey_keypress_bind_id", None)
+        if bid:
+            try:
+                self.window.unbind("<KeyPress>", bid)
+            except Exception:
+                pass
+            self._hotkey_keypress_bind_id = None
+        self._sync_hotkey_ui()
+
+    def _on_hotkey_keypress(self, event=None) -> str | None:
+        action = self._hotkey_recording_action
+        if not action or event is None:
+            return None
+        combo, err = format_tk_keypress_to_combo(
+            str(getattr(event, "keysym", "") or ""),
+            int(getattr(event, "state", 0) or 0),
+        )
+        if err == "cancel":
+            self._cancel_hotkey_recording()
+            return "break"
+        if err == "modifier_only":
+            return "break"
+        if err is not None or combo is None:
+            if err == "require_modifier":
+                self._hotkey_inline_errors[action] = self._t("hotkeys.err_require_modifier")
+            else:
+                self._hotkey_inline_errors[action] = self._t("hotkeys.err_unsupported_key")
+            self._cancel_hotkey_recording()
+            return "break"
+        self.set_hotkey_binding(action, combo)
+        return "break"
+
+    def set_hotkey_binding(self, action: str, combo: str) -> bool:
+        """Validate, assign, persist, and hot-apply a single hotkey binding."""
+        if action not in HOTKEY_ACTIONS:
+            return False
+        self._hotkey_recording_action = None
+        bid = getattr(self, "_hotkey_keypress_bind_id", None)
+        if bid:
+            try:
+                self.window.unbind("<KeyPress>", bid)
+            except Exception:
+                pass
+            self._hotkey_keypress_bind_id = None
+
+        clean = str(combo or "").strip()
+        if clean:
+            parsed, err = parse_hotkey_combo(clean)
+            if err is not None or parsed is None:
+                self._hotkey_inline_errors[action] = self._t(
+                    "hotkeys.err_require_modifier" if err == "require_modifier" else "hotkeys.err_unsupported_key"
+                )
+                self._sync_hotkey_ui()
+                return False
+            candidate = dict(self._hotkey_bindings)
+            candidate[action] = parsed.canonical
+            dups = detect_duplicate_bindings(candidate)
+            if action in dups:
+                other = dups[action]
+                other_lbl = self._t(f"hotkeys.action_{other}")
+                self._hotkey_inline_errors[action] = self._t("hotkeys.err_duplicate", other=other_lbl)
+                self._sync_hotkey_ui()
+                return False
+            self._hotkey_bindings[action] = parsed.canonical
+        else:
+            self._hotkey_bindings[action] = ""
+
+        self._hotkey_inline_errors.pop(action, None)
+        self._apply_and_persist_hotkeys()
+        return True
+
+    def clear_hotkey_binding(self, action: str) -> None:
+        """Unbind (disable) an individual hotkey action."""
+        self.set_hotkey_binding(action, "")
+
+    def reset_hotkeys_to_defaults(self) -> None:
+        """Restore default global hotkeys (Ctrl+Shift+H / S / R) and hot-apply immediately."""
+        self._cancel_hotkey_recording()
+        self._hotkey_inline_errors.clear()
+        self._hotkey_bindings = default_hotkey_bindings()
+        self._hotkeys_enabled_var.set(True)
+        self._apply_and_persist_hotkeys()
+        self._hotkeys_status_var.set(self._t("hotkeys.reset_done"))
+        self._status_bar_var.set(self._t("hotkeys.reset_done"))
+
+    def _apply_and_persist_hotkeys(self) -> None:
+        enabled = bool(self._hotkeys_enabled_var.get())
+        if self._hotkey_manager is not None:
+            self._hotkey_report = self._hotkey_manager.update(
+                enabled=enabled,
+                bindings=self._hotkey_bindings,
+            )
+        else:
+            self._hotkey_report = HotkeyRegistrationReport(
+                enabled=enabled,
+                registered=dict(self._hotkey_bindings) if enabled else {},
+                conflicts={},
+            )
+        self._persist_overlay_and_status_settings()
+        self._sync_hotkey_ui()
+
+    def _sync_hotkey_ui(self) -> None:
+        rows = getattr(self, "_hotkey_row_widgets", {})
+        if not rows:
+            return
+        enabled = bool(self._hotkeys_enabled_var.get())
+        conflicts = getattr(self._hotkey_report, "conflicts", {}) or {}
+        p = self._palette
+        for action, widgets in rows.items():
+            pill = widgets.get("pill")
+            clear_btn = widgets.get("clear")
+            err_lbl = widgets.get("error")
+            title_lbl = widgets.get("title")
+            combo = str(self._hotkey_bindings.get(action, "") or "").strip()
+            is_rec = self._hotkey_recording_action == action
+            try:
+                if title_lbl is not None and title_lbl.winfo_exists():
+                    title_lbl.configure(fg=p.fg if enabled else p.muted)
+                if pill is not None and pill.winfo_exists():
+                    if is_rec:
+                        pill.configure(
+                            text=self._t("hotkeys.recording_prompt"),
+                            variant="primary",
+                            bold=True,
+                            state="normal",
+                        )
+                    else:
+                        pill.configure(
+                            text=combo or self._t("hotkeys.unbound"),
+                            variant="secondary",
+                            bold=bool(combo),
+                            state="normal" if enabled else "disabled",
+                        )
+                if clear_btn is not None and clear_btn.winfo_exists():
+                    clear_btn.configure(state=("normal" if (enabled and bool(combo)) else "disabled"))
+                if err_lbl is not None and err_lbl.winfo_exists():
+                    msg = self._hotkey_inline_errors.get(action, "")
+                    if not msg and enabled and action in conflicts:
+                        code = conflicts[action]
+                        if code == "os_conflict":
+                            msg = self._t("hotkeys.err_os_conflict", combo=combo)
+                        elif code.startswith("duplicate:"):
+                            other = code.split(":", 1)[1]
+                            msg = self._t("hotkeys.err_duplicate", other=self._t(f"hotkeys.action_{other}"))
+                        else:
+                            msg = self._t("hotkeys.err_unsupported_key")
+                    if msg:
+                        err_lbl.configure(text=msg, fg=p.danger_fg)
+                        if not err_lbl.winfo_manager():
+                            err_lbl.pack(anchor="w", pady=(4, 0))
+                    else:
+                        err_lbl.configure(text="")
+                        if err_lbl.winfo_manager():
+                            err_lbl.pack_forget()
+            except Exception:
+                pass
+        if not self._hotkeys_status_var.get().strip():
+            self._hotkeys_status_var.set(
+                self._t("hotkeys.status_enabled" if enabled else "hotkeys.status_disabled")
+            )
 
     def _build_settings_farm_goal_panel(self) -> None:
         tk = self._tk
@@ -12307,6 +12792,252 @@ class PepHudManagerWindow:
                 return
             self.start_lang_pack_download(code, target_slot="game")
 
+    def _build_lang_autoprompt_banner(self) -> None:
+        """Build the non-intrusive dismissible banner for detected uninstalled game languages."""
+        host = getattr(self, "_lang_autoprompt_host", None)
+        if host is None:
+            return
+        tk = self._tk
+        p = self._palette
+        for child in list(host.winfo_children()):
+            child.destroy()
+
+        card = self._ui["RoundedCard"](host, palette=p, parent_bg=p.window_bg, radius=12, padx=14, pady=9)
+        card.pack(fill="x", padx=18, pady=(10, 0))
+        self._themed_cards.append(card)
+        self._autoprompt_card = card
+
+        top_row = tk.Frame(card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        top_row.pack(fill="x")
+        self._autoprompt_top_row = top_row
+
+        self._autoprompt_flag_photo = None
+        self._autoprompt_badge = tk.Label(
+            top_row,
+            text="",
+            bg=p.card_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 9, "bold"),
+            bd=0,
+            highlightthickness=0,
+        )
+        self._autoprompt_badge.pack(side="left", padx=(0, 10), anchor="center")
+
+        self._autoprompt_msg_var = tk.StringVar(value="")
+        self._autoprompt_msg_lbl = tk.Label(
+            top_row,
+            textvariable=self._autoprompt_msg_var,
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+            justify="left",
+            wraplength=420,
+        )
+        self._autoprompt_msg_lbl.pack(side="left", fill="x", expand=True, padx=(0, 10))
+
+        self._autoprompt_later_btn = self._ui["CozyCapsuleButton"](
+            top_row,
+            text=self._t("lang_packs.autoprompt_later_btn"),
+            command=self.dismiss_detected_language_prompt,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=28,
+            min_width=76,
+            padx=12,
+            font_size=8,
+        )
+        self._autoprompt_later_btn.pack(side="right", anchor="center")
+        self._themed_controls.append(self._autoprompt_later_btn)
+
+        self._autoprompt_download_btn = self._ui["CozyCapsuleButton"](
+            top_row,
+            text=self._t("lang_packs.autoprompt_download_btn", size=""),
+            command=self.accept_detected_language_prompt,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=28,
+            min_width=142,
+            padx=12,
+            font_size=8,
+            bold=True,
+        )
+        self._autoprompt_download_btn.pack(side="right", padx=(0, 6), anchor="center")
+        self._themed_controls.append(self._autoprompt_download_btn)
+
+        # Inline progress sub-row shown when downloading from the auto-prompt banner
+        prog_box = tk.Frame(card.body, bg=p.card_alt, bd=0, highlightthickness=1, highlightbackground=p.card_border)
+        p_in = tk.Frame(prog_box, bg=p.card_alt, padx=10, pady=7)
+        p_in.pack(fill="x")
+        p_hdr = tk.Frame(p_in, bg=p.card_alt)
+        p_hdr.pack(fill="x", pady=(0, 4))
+        tk.Label(
+            p_hdr,
+            textvariable=self._lang_dl_status_var,
+            bg=p.card_alt,
+            fg=p.fg,
+            font=(p.font_family, 8, "bold"),
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+        cancel_btn = self._ui["CozyCapsuleButton"](
+            p_hdr,
+            text=self._t("lang_packs.cancel_btn"),
+            command=self.cancel_lang_pack_download,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_alt,
+            height=22,
+            min_width=58,
+            padx=8,
+            font_size=8,
+        )
+        cancel_btn.pack(side="right", padx=(8, 0))
+        self._themed_controls.append(cancel_btn)
+        self._autoprompt_progress_bar = self._ui["CozyProgressBar"](p_in, palette=p, parent_bg=p.card_alt, height=10)
+        self._autoprompt_progress_bar.pack(fill="x", pady=(0, 3))
+        tk.Label(
+            p_in,
+            textvariable=self._lang_dl_meta_var,
+            bg=p.card_alt,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            anchor="w",
+        ).pack(anchor="w")
+        self._autoprompt_progress_box = prog_box
+        self._sync_autoprompt_banner()
+
+    def _sync_autoprompt_banner(self) -> None:
+        host = getattr(self, "_lang_autoprompt_host", None)
+        if host is None:
+            return
+        try:
+            if not host.winfo_exists():
+                return
+        except Exception:
+            return
+        code = self._lang_autoprompt_code
+        if not code or is_language_installed(code, data_dir=self.data_dir, manifest=self._lang_pack_manifest):
+            self._lang_autoprompt_code = None
+            if host.winfo_manager():
+                host.pack_forget()
+            return
+
+        info = get_locale_info(code)
+        status = get_language_pack_status(code, data_dir=self.data_dir, manifest=self._lang_pack_manifest)
+        size_txt = format_pack_size(status.download_bytes)
+        flag_photo = self._render_lang_flag_photo(code, dimmed=False)
+        if flag_photo is not None:
+            self._autoprompt_flag_photo = flag_photo
+            try:
+                self._autoprompt_badge.configure(image=flag_photo, text="", bg=self._palette.card_bg, padx=0, pady=0)
+            except Exception:
+                pass
+        else:
+            try:
+                self._autoprompt_badge.configure(
+                    image="",
+                    text=code.upper(),
+                    bg=self._palette.badge_bg,
+                    fg=self._palette.badge_fg,
+                    padx=7,
+                    pady=3,
+                )
+            except Exception:
+                pass
+        self._autoprompt_msg_var.set(
+            self._t("lang_packs.autoprompt_banner", language=info.native_name, size=size_txt)
+        )
+        is_dl = self._lang_pack_dl_in_progress and self._lang_pack_dl_code == code
+        try:
+            self._autoprompt_download_btn.configure(
+                text=self._t("lang_packs.autoprompt_download_btn", size=size_txt),
+                state="disabled" if self._lang_pack_dl_in_progress else "normal",
+            )
+            self._autoprompt_later_btn.configure(
+                state="disabled" if is_dl else "normal",
+            )
+        except Exception:
+            pass
+        pbox = getattr(self, "_autoprompt_progress_box", None)
+        if pbox is not None:
+            if is_dl:
+                if not pbox.winfo_manager():
+                    pbox.pack(fill="x", pady=(8, 0))
+            elif pbox.winfo_manager():
+                pbox.pack_forget()
+        if not host.winfo_manager():
+            try:
+                host.pack(side="top", fill="x", before=self._container)
+            except Exception:
+                host.pack(side="top", fill="x")
+
+    def evaluate_detected_game_language_prompt(self, detected_code: str | None = None) -> bool:
+        """Evaluate 1-shot detected game language and prompt download if uninstalled.
+
+        Returns True when the auto-prompt banner is active for an uninstalled language.
+        Rate-limits gentle tray notification to at most once per language per session.
+        """
+        raw = detected_code if detected_code is not None else getattr(self, "_detected_game_language", None)
+        norm = normalize_language(raw, default="") if raw else ""
+        if not norm or norm not in DOWNLOADABLE_LANGUAGES:
+            if self._lang_autoprompt_code is not None and not self._lang_pack_dl_in_progress:
+                self._lang_autoprompt_code = None
+                self._sync_autoprompt_banner()
+            return False
+        if is_language_installed(norm, data_dir=self.data_dir, manifest=self._lang_pack_manifest):
+            if self._lang_autoprompt_code == norm:
+                self._lang_autoprompt_code = None
+                self._sync_autoprompt_banner()
+            return False
+        if norm in self._lang_autoprompt_dismissed:
+            return False
+
+        self._lang_autoprompt_code = norm
+        self._sync_autoprompt_banner()
+
+        # If ManagerWindow is hidden in tray, emit at most 1 gentle notification per language per session
+        if (
+            self._hidden_to_tray
+            and norm not in self._lang_autoprompt_tray_notified
+            and self.tray is not None
+            and hasattr(self.tray, "show_balloon")
+        ):
+            self._lang_autoprompt_tray_notified.add(norm)
+            info = get_locale_info(norm)
+            status = get_language_pack_status(norm, data_dir=self.data_dir, manifest=self._lang_pack_manifest)
+            try:
+                self.tray.show_balloon(
+                    self._t("lang_packs.autoprompt_tray_title"),
+                    self._t(
+                        "lang_packs.autoprompt_tray_body",
+                        language=info.native_name,
+                        size=format_pack_size(status.download_bytes),
+                    ),
+                    silent=True,
+                )
+            except Exception:
+                pass
+        return True
+
+    def accept_detected_language_prompt(self) -> bool:
+        """Start downloading the detected uninstalled game language pack and switch game_language on finish."""
+        code = self._lang_autoprompt_code
+        if not code or self._lang_pack_dl_in_progress:
+            return False
+        self.start_lang_pack_download(code, target_slot="game")
+        self._sync_autoprompt_banner()
+        return True
+
+    def dismiss_detected_language_prompt(self) -> None:
+        """Dismiss the auto-prompt banner for the detected language in the current session."""
+        code = self._lang_autoprompt_code
+        if code:
+            self._lang_autoprompt_dismissed.add(code)
+        self._lang_autoprompt_code = None
+        self._sync_autoprompt_banner()
+
     def start_lang_pack_download(self, code: str, *, target_slot: str = "manager") -> None:
         """Start an async, SHA-256-verified on-demand language pack download with inline progress."""
         if self._lang_pack_dl_in_progress:
@@ -12330,11 +13061,18 @@ class PepHudManagerWindow:
         self._lang_dl_meta_var.set("0%")
         self._lang_dl_error_var.set("")
         self._sync_general_lang_dl_visibility()
+        self._sync_autoprompt_banner()
         self._refresh_lang_packs_panel()
 
         cancel_ev = self._lang_pack_dl_cancel_event
 
-        def _on_progress(phase: str, downloaded: int, total: int, pct: float) -> None:
+        def _apply_progress(
+            phase: str,
+            downloaded: int,
+            total: int,
+            pct: float,
+            detail: DownloadProgress | None = None,
+        ) -> None:
             def _ui_tick() -> None:
                 if self._closed:
                     return
@@ -12342,27 +13080,51 @@ class PepHudManagerWindow:
                 self._lang_pack_dl_downloaded = downloaded
                 self._lang_pack_dl_total = total
                 self._lang_pack_dl_pct = pct
-                phase_key = {
-                    "downloading": "lang_packs.phase_downloading",
-                    "verifying": "lang_packs.phase_verifying",
-                    "installing": "lang_packs.phase_installing",
-                    "done": "lang_packs.phase_done",
-                }.get(phase, "lang_packs.phase_downloading")
-                self._lang_dl_status_var.set(self._t(phase_key, language=info.native_name))
-                if total > 0:
+                if detail is not None and detail.stage == "retrying":
+                    status_txt = self._t(
+                        "lang_packs.phase_retrying",
+                        language=info.native_name,
+                        attempt=detail.attempt,
+                        max_attempts=detail.max_attempts,
+                    )
+                else:
+                    phase_key = {
+                        "downloading": "lang_packs.phase_downloading",
+                        "retrying": "lang_packs.phase_retrying",
+                        "verifying": "lang_packs.phase_verifying",
+                        "extracting": "lang_packs.phase_extracting",
+                        "installing": "lang_packs.phase_installing",
+                        "done": "lang_packs.phase_done",
+                    }.get(phase, "lang_packs.phase_downloading")
+                    status_txt = self._t(
+                        phase_key,
+                        language=info.native_name,
+                        attempt=(detail.attempt if detail is not None else 1),
+                        max_attempts=(detail.max_attempts if detail is not None else 3),
+                    )
+                self._lang_dl_status_var.set(status_txt)
+                if detail is not None:
+                    meta_txt = format_download_progress_meta(detail)
+                    if detail.stage == "retrying":
+                        meta_txt = f"{meta_txt} · {self._t('lang_packs.retry_badge', attempt=detail.attempt, max_attempts=detail.max_attempts)}"
+                    self._lang_dl_meta_var.set(meta_txt)
+                elif total > 0:
                     self._lang_dl_meta_var.set(
                         f"{int(round(pct))}% · {format_pack_size(downloaded)} / {format_pack_size(total)}"
                     )
                 else:
                     self._lang_dl_meta_var.set(f"{int(round(pct))}%")
-                indet = phase in ("verifying", "installing")
+                indet = phase in ("verifying", "extracting", "installing", "retrying")
                 frac = max(0.0, min(1.0, pct / 100.0))
-                bar = getattr(self, "_general_lang_dl_bar", None)
-                if bar is not None:
-                    try:
-                        bar.set_progress(frac, indeterminate=indet)
-                    except Exception:
-                        pass
+                for bar in (
+                    getattr(self, "_general_lang_dl_bar", None),
+                    getattr(self, "_autoprompt_progress_bar", None),
+                ):
+                    if bar is not None:
+                        try:
+                            bar.set_progress(frac, indeterminate=indet)
+                        except Exception:
+                            pass
                 row_w = self._lang_pack_row_widgets.get(norm)
                 if row_w and row_w.get("progress_bar") is not None:
                     try:
@@ -12372,17 +13134,41 @@ class PepHudManagerWindow:
 
             self._dispatch_to_ui(_ui_tick)
 
+        def _on_progress(phase: str, downloaded: int, total: int, pct: float) -> None:
+            _apply_progress(phase, downloaded, total, pct, detail=None)
+
+        def _on_progress_detail(detail: DownloadProgress) -> None:
+            _apply_progress(
+                detail.stage,
+                detail.bytes_downloaded,
+                detail.total_bytes,
+                detail.percent,
+                detail=detail,
+            )
+
         def _worker() -> None:
             err_msg: str | None = None
             cancelled = False
             try:
-                self._lang_pack_installer(
-                    norm,
-                    data_dir=self.data_dir,
-                    manifest=self._lang_pack_manifest,
-                    progress_callback=_on_progress,
-                    cancel_event=cancel_ev,
-                )
+                kwargs: dict[str, Any] = {
+                    "data_dir": self.data_dir,
+                    "manifest": self._lang_pack_manifest,
+                    "cancel_event": cancel_ev,
+                }
+                supports_detail = False
+                try:
+                    sig = inspect.signature(self._lang_pack_installer)
+                    supports_detail = (
+                        "progress_detail_callback" in sig.parameters
+                        or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+                    )
+                except (TypeError, ValueError):
+                    supports_detail = False
+                if supports_detail:
+                    kwargs["progress_detail_callback"] = _on_progress_detail
+                else:
+                    kwargs["progress_callback"] = _on_progress
+                self._lang_pack_installer(norm, **kwargs)
             except LanguagePackCancelledError:
                 cancelled = True
             except LanguagePackChecksumError:
@@ -12407,6 +13193,7 @@ class PepHudManagerWindow:
                     self._lang_pack_dl_retry_slot = target_slot
                     self._lang_dl_error_var.set(self._lang_pack_dl_error)
                     self._sync_general_lang_dl_visibility()
+                    self._sync_autoprompt_banner()
                     self._refresh_language_dropdowns_meta()
                     self._refresh_lang_packs_panel()
                     return
@@ -12416,6 +13203,7 @@ class PepHudManagerWindow:
                     self._lang_pack_dl_retry_slot = target_slot
                     self._lang_dl_error_var.set(err_msg)
                     self._sync_general_lang_dl_visibility()
+                    self._sync_autoprompt_banner()
                     self._refresh_language_dropdowns_meta()
                     self._refresh_lang_packs_panel()
                     return
@@ -12428,6 +13216,7 @@ class PepHudManagerWindow:
                 except Exception:
                     pass
                 self._sync_general_lang_dl_visibility()
+                self._sync_autoprompt_banner()
                 self._refresh_language_dropdowns_meta()
 
                 if target_slot == "ui":
@@ -12767,7 +13556,114 @@ class PepHudManagerWindow:
             ("auto-start", "game", "overlay"),
         )
 
-        # Card 3: Privacy-Safe Settings Backup, Restore & Reset to Defaults
+        # Card 3: 1-Click Full Data Backup & Restore (SQLite + Config ZIP + Auto-Backup rotation)
+        data_bak_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
+        data_bak_card.pack(fill="x", pady=(10, 0))
+        self._themed_cards.append(data_bak_card)
+
+        tk.Label(
+            data_bak_card.body,
+            text=self._t("backup.section_title"),
+            bg=p.card_bg,
+            fg=p.fg,
+            font=(p.font_family, 11, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+
+        self._data_backup_hint_lbl = tk.Label(
+            data_bak_card.body,
+            text=self._t("backup.section_hint"),
+            bg=p.card_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+            anchor="w",
+        )
+        self._data_backup_hint_lbl.pack(anchor="w", pady=(0, 8))
+        self._about_wrap_labels.append(self._data_backup_hint_lbl)
+
+        self._data_backup_auto_lbl = tk.Label(
+            data_bak_card.body,
+            textvariable=self._data_backup_summary_var,
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=10,
+            pady=4,
+            anchor="w",
+            justify="left",
+        )
+        self._data_backup_auto_lbl.pack(anchor="w", pady=(0, 10))
+
+        data_bak_btn_row = tk.Frame(data_bak_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
+        data_bak_btn_row.pack(fill="x")
+
+        self.data_backup_export_btn = self._ui["CozyCapsuleButton"](
+            data_bak_btn_row,
+            text=self._t("backup.export_btn"),
+            command=self.export_full_data_backup_dialog,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=126,
+            padx=14,
+            bold=True,
+        )
+        self.data_backup_export_btn.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.data_backup_export_btn)
+
+        self.data_backup_restore_btn = self._ui["CozyCapsuleButton"](
+            data_bak_btn_row,
+            text=self._t("backup.restore_btn"),
+            command=self.restore_full_data_backup_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=136,
+            padx=14,
+        )
+        self.data_backup_restore_btn.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.data_backup_restore_btn)
+
+        self._data_backup_status_lbl = tk.Label(
+            data_bak_card.body,
+            textvariable=self._data_backup_status_var,
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 8),
+            wraplength=540,
+            justify="left",
+            anchor="w",
+        )
+        self._about_wrap_labels.append(self._data_backup_status_lbl)
+
+        def _sync_data_backup_status_lbl(*_args) -> None:
+            try:
+                if not self._data_backup_status_lbl.winfo_exists():
+                    return
+                if self._data_backup_status_var.get().strip():
+                    if not self._data_backup_status_lbl.winfo_manager():
+                        self._data_backup_status_lbl.pack(anchor="w", pady=(6, 0))
+                else:
+                    self._data_backup_status_lbl.pack_forget()
+                self._refresh_settings_scrollregion(reset_top=False)
+            except Exception:
+                pass
+
+        self._data_backup_status_var.trace_add("write", _sync_data_backup_status_lbl)
+        _sync_data_backup_status_lbl()
+        self._refresh_data_backup_summary()
+        self._register_settings_row(
+            "system",
+            "full_data_backup",
+            data_bak_card.body,
+            ("backup.section_title", "backup.section_hint", "backup.export_btn", "backup.restore_btn", "backup.auto_status_label"),
+            ("backup", "restore", "export", "zip", "sqlite", "sao luu", "khoi phuc", "auto-backup"),
+        )
+
+        # Card 4: Privacy-Safe Settings Backup, Restore & Reset to Defaults
         backup_card = self._ui["RoundedCard"](panel, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
         backup_card.pack(fill="x", pady=(10, 0))
         self._themed_cards.append(backup_card)
@@ -14987,6 +15883,9 @@ class PepHudManagerWindow:
         elif section == "noti_orders":
             section = "hud_overlay"
             requested_subtab = "noti_orders"
+        elif section == "hotkeys":
+            section = "hud_overlay"
+            requested_subtab = "hotkeys"
         if section not in self._settings_panels:
             section = "general"
         prev_section = getattr(self, "_active_settings_section", None)
@@ -15031,6 +15930,8 @@ class PepHudManagerWindow:
                 self.refresh_error_log()
             elif section == "cleanup":
                 self.refresh_cleanup_preview()
+            elif section == "system":
+                self._refresh_data_backup_summary()
             self._refresh_settings_scrollregion(reset_top=True)
             self._refresh_settings_nav_styles()
             self._apply_settings_search_highlights(scroll_to_first=True)
@@ -16491,6 +17392,8 @@ class PepHudManagerWindow:
             orders_auto_hide_seconds=orders_auto_hide_seconds,
             orders_overlay_rel_x=orders_rel_x,
             orders_overlay_rel_y=orders_rel_y,
+            hotkeys_enabled=bool(self._hotkeys_enabled_var.get()),
+            hotkey_bindings=dict(self._hotkey_bindings),
         )
         self.close_to_tray = close_tray
         self.start_with_windows = start_win
@@ -16866,13 +17769,102 @@ class PepHudManagerWindow:
             self._auto_start_game_var.set(bool(ov.auto_start_overlay_with_game))
             self._auto_check_updates_var.set(bool(ov.auto_check_updates))
             self._auto_install_updates_var.set(bool(ov.auto_install_updates))
+            self._hotkeys_enabled_var.set(bool(getattr(ov, "hotkeys_enabled", DEFAULT_HOTKEYS_ENABLED)))
+            self._hotkey_bindings = normalize_hotkey_bindings(getattr(ov, "hotkey_bindings", None))
         finally:
             self._suppress_settings_events = False
 
+        if self._hotkey_manager is not None:
+            self._hotkey_report = self._hotkey_manager.update(
+                enabled=bool(self._hotkeys_enabled_var.get()),
+                bindings=self._hotkey_bindings,
+            )
         self._apply_manager_display_affinity()
         self._rebuild_preserving_state()
         self.select_settings_section(self._active_settings_section)
         self._refresh_status_indicators()
+
+    def _refresh_data_backup_summary(self) -> None:
+        """Refresh the Auto-Backup count & latest timestamp badge in Settings -> Data & System."""
+        entries = list_auto_backups(self.data_dir)
+        if not entries:
+            self._data_backup_summary_var.set(self._t("backup.auto_status_empty"))
+            return
+        latest = entries[0]
+        ts = latest.created_at_utc.replace("T", " ").rstrip("Z")
+        self._data_backup_summary_var.set(
+            self._t("backup.auto_status_label", count=len(entries), latest=ts)
+        )
+
+    def export_full_data_backup_to(self, target_path: str | Path) -> BackupResult:
+        """Export an atomic full data backup ZIP directly to ``target_path``."""
+        res = export_full_backup(self.data_dir, Path(target_path))
+        self._refresh_data_backup_summary()
+        msg = self._t("backup.export_success", filename=res.zip_path.name)
+        self._data_backup_status_var.set(msg)
+        self._status_bar_var.set(msg)
+        return res
+
+    def export_full_data_backup_dialog(self) -> BackupResult | None:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        chosen = self._filedialog.asksaveasfilename(
+            parent=self.window,
+            initialdir=str(self.data_dir),
+            initialfile=f"pep-hud-backup-{stamp}.zip",
+            defaultextension=".zip",
+            filetypes=[("ZIP archives", "*.zip")],
+            title=self._t("backup.export_btn"),
+        )
+        if not chosen:
+            return None
+        try:
+            return self.export_full_data_backup_to(chosen)
+        except (OSError, BackupError, ValueError) as exc:
+            err = self._t("backup.error", error=redact_log_text(str(exc)))
+            self._data_backup_status_var.set(err)
+            self._status_bar_var.set(err)
+            return None
+
+    def restore_full_data_backup_from(self, source_path: str | Path) -> RestoreResult:
+        """Validate, safely backup live data, restore ZIP into ``data_dir``, and reload all UI state."""
+        res = restore_full_backup(self.data_dir, Path(source_path), create_safety_backup=True)
+        self._bind_stores(self.data_dir)
+        ov = self._overlay_store.load()
+        st = self._status_store.load()
+        self._apply_loaded_settings_to_ui(ov, st)
+        self.refresh_profiles()
+        self.refresh_history()
+        self.refresh_orders()
+        self._refresh_data_backup_summary()
+        msg = self._t("backup.restore_success", filename=Path(source_path).name)
+        self._data_backup_status_var.set(msg)
+        self._status_bar_var.set(msg)
+        return res
+
+    def restore_full_data_backup_dialog(self) -> RestoreResult | None:
+        chosen = self._filedialog.askopenfilename(
+            parent=self.window,
+            initialdir=str(self.data_dir),
+            filetypes=[("ZIP archives", "*.zip")],
+            title=self._t("backup.restore_btn"),
+        )
+        if not chosen:
+            return None
+        ok = bool(self._show_cozy_confirm(
+            self._t("backup.restore_confirm_title"),
+            self._t("backup.restore_confirm_body", filename=Path(chosen).name),
+            confirm_text=self._t("backup.restore_btn"),
+            danger=False,
+        ))
+        if not ok:
+            return None
+        try:
+            return self.restore_full_data_backup_from(chosen)
+        except (OSError, BackupError, ValueError) as exc:
+            err = self._t("backup.error", error=redact_log_text(str(exc)))
+            self._data_backup_status_var.set(err)
+            self._status_bar_var.set(err)
+            return None
 
     def export_settings_backup_to(self, target_path: str | Path) -> SettingsBackupResult:
         """Export privacy-safe settings JSON backup directly to ``target_path``."""
@@ -18820,6 +19812,7 @@ class PepHudManagerWindow:
                     self._game_lang_hint_lbl.configure(text=hint_txt)
             except Exception:
                 pass
+        self.evaluate_detected_game_language_prompt(self._detected_game_language)
         return self._detected_game_language
 
     def _refresh_status_indicators(self) -> None:
@@ -19227,6 +20220,13 @@ class PepHudManagerWindow:
         if self._lang_pack_dl_cancel_event is not None:
             self._lang_pack_dl_cancel_event.set()
             self._lang_pack_dl_cancel_event = None
+        self._cancel_hotkey_recording()
+        if self._hotkey_manager is not None:
+            try:
+                self._hotkey_manager.stop()
+            except Exception:
+                pass
+            self._hotkey_manager = None
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
         if cleanup_staged_update:

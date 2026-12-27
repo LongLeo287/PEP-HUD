@@ -23,6 +23,11 @@ from .app_paths import (
     default_overlay_settings_path,
     default_status_bar_settings_path,
 )
+from .hotkeys import (
+    DEFAULT_HOTKEYS_ENABLED,
+    default_hotkey_bindings,
+    normalize_hotkey_bindings,
+)
 from .i18n import (
     DEFAULT_EDITION,
     DEFAULT_GAME_LANGUAGE,
@@ -596,6 +601,8 @@ class OverlaySettings:
     orders_auto_hide_seconds: int = DEFAULT_ORDERS_AUTO_HIDE_SECONDS
     orders_overlay_rel_x: float | None = None
     orders_overlay_rel_y: float | None = None
+    hotkeys_enabled: bool = DEFAULT_HOTKEYS_ENABLED
+    hotkey_bindings: dict[str, str] = field(default_factory=default_hotkey_bindings)
 
     @property
     def gather_row_enabled(self) -> bool:
@@ -700,6 +707,8 @@ class OverlaySettings:
             orders_auto_hide_seconds=normalize_orders_auto_hide_seconds(self.orders_auto_hide_seconds),
             orders_overlay_rel_x=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_x),
             orders_overlay_rel_y=normalize_orders_overlay_rel_coord(self.orders_overlay_rel_y),
+            hotkeys_enabled=bool(self.hotkeys_enabled),
+            hotkey_bindings=normalize_hotkey_bindings(self.hotkey_bindings),
         )
 
     @classmethod
@@ -779,6 +788,13 @@ class OverlaySettings:
             activity_enabled = raw_visible
 
         streamer_flag = value.get("streamer_mode", default.streamer_mode) is True
+        raw_hotkeys = value.get("hotkeys")
+        if isinstance(raw_hotkeys, dict):
+            hk_enabled = raw_hotkeys.get("enabled", default.hotkeys_enabled) is not False
+            hk_bindings = normalize_hotkey_bindings(raw_hotkeys.get("bindings"))
+        else:
+            hk_enabled = value.get("hotkeys_enabled", default.hotkeys_enabled) is not False
+            hk_bindings = normalize_hotkey_bindings(value.get("hotkey_bindings"))
         settings = cls(
             x=_int_value(value.get("x"), default.x),
             y=_int_value(value.get("y"), default.y),
@@ -848,6 +864,8 @@ class OverlaySettings:
             ),
             orders_overlay_rel_x=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_x")),
             orders_overlay_rel_y=normalize_orders_overlay_rel_coord(value.get("orders_overlay_rel_y")),
+            hotkeys_enabled=hk_enabled,
+            hotkey_bindings=hk_bindings,
         )
         return settings.clamped()
 
@@ -928,6 +946,10 @@ class OverlaySettings:
             "orders_overlay_rel_y": (
                 None if settings.orders_overlay_rel_y is None else round(settings.orders_overlay_rel_y, 4)
             ),
+            "hotkeys": {
+                "enabled": bool(settings.hotkeys_enabled),
+                "bindings": dict(settings.hotkey_bindings),
+            },
         }
 
 

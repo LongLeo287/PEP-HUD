@@ -1681,6 +1681,10 @@
     "subtitle_lang_packs": {
       "value": "Download or remove on-demand language, font, and OCR packs",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Hotkeys",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2708,6 +2712,178 @@
     },
     "deleted_toast": {
       "value": "Deleted {language} language pack.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Retrying {language} (attempt {attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Extracting {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Retry {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Detected game running in {language} (pack not installed, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Download ~{size} now",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Later",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Game Language Detected",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Game is running in {language} (~{size} pack not installed). Open PEP HUD to download.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Global Hotkeys",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Uses standard Windows shortcuts while playing without hooking or injecting game input.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Enable global hotkeys",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Quick Hide/Show All Overlays",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Toggles Status Bar, Activity Overlay, and Orders Overlay without stopping tracking.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Quick Toggle Streamer Mode",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Live-toggles capture exclusion and UID masking across Overlay and Manager.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Rescan UID & Game Language",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Triggers a single 1-shot UID and in-game language rescan.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Press key combo... (Esc to cancel)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Unbound",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Reset Defaults",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Global hotkeys restored to defaults.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Global hotkeys are active.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Global hotkeys are disabled.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Requires Ctrl, Alt, or Shift (standalone F1–F12 allowed) so game controls stay protected.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "This key is not supported as a global hotkey.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Shortcut conflicts with \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} is already registered by another app on Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Toggled overlay visibility.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Streamer Mode enabled via hotkey.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Streamer Mode disabled via hotkey.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Triggered 1-shot UID & game language rescan.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Data Backup & Restore (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Atomically packages SQLite history, profiles, orders, and settings into a local .zip archive (excludes logs/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Auto-backups: {count} saved (keeps 3 newest) · Latest: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Auto-backups: None yet (created automatically before updates or database migrations).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Backup Now",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Restore Backup",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Exported full data backup: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Restored data from {filename} (a safety auto-backup was created first).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Restore Data Backup?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD will verify {filename} integrity, create a safety backup of your current data, then restore sessions, profiles, orders, and settings.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Backup operation failed: {error}",
       "origin": "app_ui"
     }
   }

@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "按需下载或删除语言、字体与文字识别包",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "快捷键",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "已删除 {language} 语言包。",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "正在重试下载 {language}（第 {attempt}/{max_attempts} 次）...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "正在解压 {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "重试 {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "检测到游戏正在使用 {language}（未安装语言包，约 {size}）",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "立即下载约 {size}",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "稍后",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — 检测到游戏语言",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "检测到游戏正在使用 {language}（语言包约 {size} 未安装）。打开 PEP HUD 即可下载。",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "全局快捷键",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "仅使用标准 Windows 快捷键，不钩取键盘或向游戏注入输入。",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "启用全局快捷键",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "快速隐藏/显示全部悬浮窗",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "切换状态栏、动态卡片和订单悬浮窗显示，不中断会话记录。",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "快速切换主播模式",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "实时切换防录屏捕获保护与 UID 遮挡。",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "重新扫描 UID 与游戏语言",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "触发一次单次 UID 与游戏语言检测。",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "请按下组合键...（按 Esc 取消）",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "未设置",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "恢复默认",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "已恢复全部默认全局快捷键。",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "全局快捷键已启用。",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "全局快捷键已关闭。",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "需搭配 Ctrl、Alt 或 Shift（F1–F12 可单独使用），避免影响游戏按键。",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "不支持将该按键设为全局快捷键。",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "该快捷键与“{other}”冲突。",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} 已被 Windows 上的其他应用占用。",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "已切换悬浮窗显示状态。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "已通过快捷键开启主播模式。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "已通过快捷键关闭主播模式。",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "已触发 UID 与游戏语言重新扫描。",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "数据备份与恢复 (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "安全打包 SQLite 历史、档案、订单和设置为本地 .zip 文件（不含日志和缓存）。",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "自动备份：已保存 {count} 份（最多保留 3 份）· 最新：{latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "自动备份：暂无（更新应用或迁移数据库前会自动创建）。",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "立即备份",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "恢复备份",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "已导出完整数据备份：{filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "已从 {filename} 恢复数据（恢复前已自动创建安全备份）。",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "确认恢复数据备份？",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD 将先校验 {filename} 完整性并自动备份当前数据，随后恢复会话历史、档案、订单与设置。",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "备份操作失败：{error}",
       "origin": "app_ui"
     }
   }

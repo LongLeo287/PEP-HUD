@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "言語・フォント・OCR パックのダウンロードと管理",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "ショートカット",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "{language} 言語パックを削除しました。",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "{language} を再試行中 ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "{language} を展開中...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "再試行 {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "ゲーム言語「{language}」を検出しました（パック未導入・約 {size}）",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "今すぐ約 {size} を入手",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "あとで",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — ゲーム言語を検出",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "ゲームが {language} で動作中です（約 {size} のパック未導入）。PEP HUD を開いてダウンロードできます。",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "グローバルショートカット",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "標準の Windows ショートカットのみを使用し、ゲーム入力には干渉しません。",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "グローバルショートカットを有効化",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "すべてのオーバーレイを表示/非表示",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "記録を止めずにステータスバー・通知・注文オーバーレイを切り替えます。",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "配信者モードを素早く切替",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "キャプチャ除外と UID マスクを即座に切り替えます。",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "UID・ゲーム言語を再スキャン",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "UID とゲーム言語を 1 回だけ再検出します。",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "キーを押してください... (Esc で中止)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "未割り当て",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "初期設定に戻す",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "ショートカットを初期設定に戻しました。",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "グローバルショートカットは有効です。",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "グローバルショートカットは無効です。",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "ゲーム操作保護のため Ctrl / Alt / Shift（または F1–F12）が必要です。",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "このキーはショートカットに割り当てできません。",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "「{other}」と同じキーが設定されています。",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} は Windows の別アプリで使用中です。",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "オーバーレイの表示を切り替えました。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "ショートカットで配信者モードをオンにしました。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "ショートカットで配信者モードをオフにしました。",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "UID とゲーム言語の再スキャンを要求しました。",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "データバックアップと復元 (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "SQLite 履歴・プロフィール・注文・設定を安全にローカル .zip へ保存します（ログ・キャッシュ除外）。",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "自動バックアップ: {count} 件保存（最新 3 件保持）・最新: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "自動バックアップ: まだありません（更新やDB移行前に自動作成されます）。",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "今すぐバックアップ",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "バックアップを復元",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "バックアップを保存しました: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "{filename} からデータを復元しました（事前に安全バックアップを作成済み）。",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "データバックアップを復元しますか？",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "{filename} の整合性を確認し、現在のデータを自動バックアップしてから履歴・プロフィール・注文・設定を復元します。",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "バックアップ処理に失敗しました: {error}",
       "origin": "app_ui"
     }
   }

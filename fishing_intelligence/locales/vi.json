@@ -1652,6 +1652,10 @@
     "subtitle_lang_packs": {
       "value": "Tải thêm hoặc gỡ gói ngôn ngữ, phông chữ và bộ nhận diện chữ",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Phím tắt",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2679,6 +2683,178 @@
     },
     "deleted_toast": {
       "value": "Đã xóa gói ngôn ngữ {language}.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Đang thử lại {language} (lần {attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Đang giải nén {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Thử lại {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Phát hiện game đang chạy {language} (chưa cài gói ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Tải gói ~{size} ngay",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Để sau",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Phát hiện ngôn ngữ game",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Game đang chạy {language} (chưa cài gói ~{size}). Mở PEP HUD để tải ngay.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Phím tắt toàn cục",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Hoạt động khi đang chơi game bằng phím tắt chuẩn Windows, không can thiệp thao tác game.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Bật phím tắt toàn cục",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Ẩn/Hiện nhanh toàn bộ Overlay",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Ẩn hoặc hiện Thanh trạng thái, Thẻ hoạt động và Đơn hàng mà không dừng phiên.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Bật/Tắt nhanh Chế độ Streamer",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Bật/tắt ẩn cửa sổ khỏi OBS và che UID ngay lập tức.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Quét lại UID & Ngôn ngữ game",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Chạy 1 lượt quét mới để nhận diện UID và ngôn ngữ trong game.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Nhấn tổ hợp phím... (Esc để hủy)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Chưa gán",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Khôi phục mặc định",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Đã khôi phục toàn bộ phím tắt mặc định.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Phím tắt toàn cục đang hoạt động.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Phím tắt toàn cục đang tắt.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Cần ít nhất 1 phím bổ trợ (Ctrl, Alt hoặc Shift) trừ phím F1–F12 để tránh ảnh hưởng điều khiển game.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Phím này chưa được hỗ trợ làm phím tắt toàn cục.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Tổ hợp phím đang trùng với \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "Tổ hợp {combo} đang được ứng dụng khác sử dụng trên Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Đã chuyển ẩn/hiện nhanh toàn bộ Overlay.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Đã BẬT Chế độ Streamer qua phím tắt.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Đã TẮT Chế độ Streamer qua phím tắt.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Đã gửi yêu cầu quét lại UID & ngôn ngữ game.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Sao lưu & Khôi phục dữ liệu (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Đóng gói an toàn cơ sở dữ liệu phiên, hồ sơ, đơn hàng và cài đặt thành tệp .zip cục bộ (không gồm log/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Sao lưu tự động: {count} bản (giữ tối đa 3 bản) · Mới nhất: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Sao lưu tự động: Chưa có bản nào (tự tạo trước khi cập nhật hoặc nâng cấp dữ liệu).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Sao lưu ngay",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Khôi phục sao lưu",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Đã xuất bản sao lưu dữ liệu thành công: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Đã khôi phục dữ liệu từ {filename} (đã tạo bản sao lưu an toàn trước đó).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Khôi phục bản sao lưu dữ liệu?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD sẽ kiểm tra toàn vẹn tệp {filename}, tự động sao lưu dữ liệu hiện tại trước rồi mới khôi phục phiên chơi, hồ sơ, đơn hàng và cài đặt.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Không thể xử lý sao lưu: {error}",
       "origin": "app_ui"
     }
   }

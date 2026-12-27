@@ -87,6 +87,12 @@ class ProfileStore:
         try:
             if self.path.stat().st_size == 0:
                 return None
+            try:
+                from .backup_manager import create_auto_backup
+
+                create_auto_backup(self.path.parent, reason=f"pre_schema_migration_profiles_v{from_version}")
+            except Exception:
+                pass
             bak = self.path.with_name(f"{self.path.name}.pre-migrate-v{from_version}.bak")
             if not bak.exists():
                 bak.write_bytes(self.path.read_bytes())

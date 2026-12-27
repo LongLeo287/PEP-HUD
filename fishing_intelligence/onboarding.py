@@ -17,6 +17,7 @@ import ctypes
 import ctypes.wintypes as wintypes
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import inspect
 import json
 import os
 from pathlib import Path
@@ -40,9 +41,11 @@ from .i18n import (
     t,
 )
 from .lang_packs import (
+    DownloadProgress,
     LanguagePackCancelledError,
     LanguagePackChecksumError,
     LanguagePackError,
+    format_download_progress_meta,
     format_pack_size,
     get_language_pack_status,
     install_language_pack,
@@ -900,23 +903,50 @@ class OnboardingWizardDialog:
         cancel_ev = self._dl_cancel_event
         self._start_dl_queue_pump()
 
-        def _on_progress(phase: str, downloaded: int, total: int, pct: float) -> None:
+        def _apply_progress_ui(
+            phase: str,
+            downloaded: int,
+            total: int,
+            pct: float,
+            detail: DownloadProgress | None = None,
+        ) -> None:
             def _apply() -> None:
                 try:
                     if not self.dialog.winfo_exists():
                         return
                 except Exception:
                     return
-                phase_key = {
-                    "downloading": "lang_packs.phase_downloading",
-                    "verifying": "lang_packs.phase_verifying",
-                    "installing": "lang_packs.phase_installing",
-                    "done": "lang_packs.phase_done",
-                }.get(phase, "lang_packs.phase_downloading")
-                self._dl_status_var.set(self._t(phase_key, language=info.native_name))
-                indet = phase in ("verifying", "installing")
+                if detail is not None and detail.stage == "retrying":
+                    status_txt = self._t(
+                        "lang_packs.phase_retrying",
+                        language=info.native_name,
+                        attempt=detail.attempt,
+                        max_attempts=detail.max_attempts,
+                    )
+                else:
+                    phase_key = {
+                        "downloading": "lang_packs.phase_downloading",
+                        "retrying": "lang_packs.phase_retrying",
+                        "verifying": "lang_packs.phase_verifying",
+                        "extracting": "lang_packs.phase_extracting",
+                        "installing": "lang_packs.phase_installing",
+                        "done": "lang_packs.phase_done",
+                    }.get(phase, "lang_packs.phase_downloading")
+                    status_txt = self._t(
+                        phase_key,
+                        language=info.native_name,
+                        attempt=(detail.attempt if detail is not None else 1),
+                        max_attempts=(detail.max_attempts if detail is not None else 3),
+                    )
+                self._dl_status_var.set(status_txt)
+                indet = phase in ("verifying", "extracting", "installing", "retrying")
                 self._dl_progress_bar.set_progress(max(0.0, min(1.0, pct / 100.0)), indeterminate=indet)
-                if total > 0:
+                if detail is not None:
+                    meta_txt = format_download_progress_meta(detail)
+                    if detail.stage == "retrying":
+                        meta_txt = f"{meta_txt} · {self._t('lang_packs.retry_badge', attempt=detail.attempt, max_attempts=detail.max_attempts)}"
+                    self._dl_meta_var.set(meta_txt)
+                elif total > 0:
                     self._dl_meta_var.set(
                         f"{int(round(pct))}% · {format_pack_size(downloaded)} / {format_pack_size(total)}"
                     )
@@ -925,17 +955,35 @@ class OnboardingWizardDialog:
 
             self._dl_ui_queue.put(_apply)
 
+        def _on_progress(phase: str, downloaded: int, total: int, pct: float) -> None:
+            _apply_progress_ui(phase, downloaded, total, pct, detail=None)
+
+        def _on_progress_detail(detail: DownloadProgress) -> None:
+            _apply_progress_ui(detail.stage, detail.bytes_downloaded, detail.total_bytes, detail.percent, detail=detail)
+
         def _worker() -> None:
             err_msg: str | None = None
             cancelled = False
             try:
-                self._lang_pack_installer(
-                    code,
-                    data_dir=self._data_dir,
-                    manifest=self._lang_pack_manifest,
-                    progress_callback=_on_progress,
-                    cancel_event=cancel_ev,
-                )
+                kwargs: dict[str, Any] = {
+                    "data_dir": self._data_dir,
+                    "manifest": self._lang_pack_manifest,
+                    "cancel_event": cancel_ev,
+                }
+                supports_detail = False
+                try:
+                    sig = inspect.signature(self._lang_pack_installer)
+                    supports_detail = (
+                        "progress_detail_callback" in sig.parameters
+                        or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+                    )
+                except (TypeError, ValueError):
+                    supports_detail = False
+                if supports_detail:
+                    kwargs["progress_detail_callback"] = _on_progress_detail
+                else:
+                    kwargs["progress_callback"] = _on_progress
+                self._lang_pack_installer(code, **kwargs)
             except LanguagePackCancelledError:
                 cancelled = True
             except LanguagePackChecksumError:

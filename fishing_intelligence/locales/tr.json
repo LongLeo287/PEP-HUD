@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "İsteğe bağlı dil, yazı tipi ve OCR paketlerini indir veya kaldır",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Kısayollar",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "{language} dil paketi silindi.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "{language} yeniden deneniyor ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "{language} çıkarılıyor...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Deneme {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Oyunun {language} dilinde çalıştığı algılandı (paket kurulu değil, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Şimdi ~{size} indir",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Sonra",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Oyun Dili Algılandı",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Oyun {language} dilinde (~{size} paketi kurulu değil). İndirmek için PEP HUD'u açın.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Genel Kısayollar",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Oyun kontrollerine müdahale etmeden standart Windows kısayollarını kullanır.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Genel kısayolları etkinleştir",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Tüm Arayüzü Hızlı Gizle/Göster",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Oturumu durdurmadan Durum Çubuğu, Etkinlik ve Siparişleri gizler/gösterir.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Yayıncı Modunu Hızlı Aç/Kapat",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Yakalama gizleme ve UID maskelemesini anında değiştirir.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "UID ve Oyun Dilini Yeniden Tara",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Tek seferlik UID ve oyun dili taraması başlatır.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Tuş kombinasyonuna basın... (İptal: Esc)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Atanmamış",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Varsayılanları Sıfırla",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Genel kısayollar varsayılanlara döndürüldü.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Genel kısayollar etkin.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Genel kısayollar devre dışı.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Oyun tuşlarını korumak için Ctrl, Alt veya Shift (veya F1–F12) gerekir.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Bu tuş genel kısayol olarak desteklenmiyor.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Kısayol \"{other}\" ile çakışıyor.",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} Windows'ta başka bir uygulama tarafından kullanılıyor.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Arayüz görünürlüğü değiştirildi.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Yayıncı Modu kısayolla açıldı.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Yayıncı Modu kısayolla kapatıldı.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "UID ve oyun dili taraması istendi.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Veri Yedekleme ve Geri Yükleme (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "SQLite geçmişini, profilleri, siparişleri ve ayarları güvenli yerel .zip arşivine paketler (log/önbellek hariç).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Otomatik yedekler: {count} kayıt (en yeni 3) · Son: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Otomatik yedekler: Henüz yok (güncelleme veya veritabanı geçişinden önce oluşur).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Şimdi Yedekle",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Yedeği Geri Yükle",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Tam veri yedeği dışa aktarıldı: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Veriler {filename} dosyasından geri yüklendi (önce güvenlik yedeği alındı).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Veri Yedeği Geri Yüklensin mi?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD {filename} bütünlüğünü doğrulayacak, mevcut verilerinizin güvenlik yedeğini alacak ve ardından oturumları, profilleri, siparişleri ve ayarları geri yükleyecek.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Yedekleme işlemi başarısız: {error}",
       "origin": "app_ui"
     }
   }

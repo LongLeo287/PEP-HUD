@@ -355,8 +355,30 @@ class OverlayHistory:
                 ON uncertain_events(session_id, status, queue_id);
         """)
         # Old receipts remain readable without guessing which day/session/UID owned them.
+        event_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(accepted_events)")}
+        banner_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(banner_continuity)")}
+        proc_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(process_sessions)")}
+        status_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(status_sessions)")}
+        uid_profile_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(uid_profiles)")}
+        needs_col_migration = (
+            "status_session_id" not in event_cols
+            or "uid" not in event_cols
+            or "active_banners" not in banner_cols
+            or "uid" not in proc_cols
+            or "accumulated_seconds" not in proc_cols
+            or "last_heartbeat_at" not in proc_cols
+            or "uid" not in status_cols
+            or "server_region" not in uid_profile_cols
+            or "star_code" not in uid_profile_cols
+        )
+        if needs_col_migration and tables and self.path != ":memory:":
+            try:
+                from .backup_manager import create_auto_backup
+
+                create_auto_backup(Path(self.path).parent, reason="pre_schema_migration_history")
+            except Exception:
+                pass
         with self.connection:
-            event_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(accepted_events)")}
             if "status_session_id" not in event_cols:
                 self.connection.execute(
                     "ALTER TABLE accepted_events ADD COLUMN status_session_id TEXT REFERENCES status_sessions"
@@ -369,9 +391,8 @@ class OverlayHistory:
             self.connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_history_uid ON accepted_events(uid, session_id, status_session_id)"
             )
-            if "active_banners" not in {r[1] for r in self.connection.execute("PRAGMA table_info(banner_continuity)")}:
+            if "active_banners" not in banner_cols:
                 self.connection.execute("ALTER TABLE banner_continuity ADD COLUMN active_banners TEXT")
-            proc_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(process_sessions)")}
             if "uid" not in proc_cols:
                 self.connection.execute("ALTER TABLE process_sessions ADD COLUMN uid TEXT")
             if "accumulated_seconds" not in proc_cols:
@@ -380,9 +401,8 @@ class OverlayHistory:
                 )
             if "last_heartbeat_at" not in proc_cols:
                 self.connection.execute("ALTER TABLE process_sessions ADD COLUMN last_heartbeat_at TEXT")
-            if "uid" not in {r[1] for r in self.connection.execute("PRAGMA table_info(status_sessions)")}:
+            if "uid" not in status_cols:
                 self.connection.execute("ALTER TABLE status_sessions ADD COLUMN uid TEXT")
-            uid_profile_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(uid_profiles)")}
             if "server_region" not in uid_profile_cols:
                 self.connection.execute(
                     f"ALTER TABLE uid_profiles ADD COLUMN server_region TEXT NOT NULL DEFAULT '{DEFAULT_SERVER_REGION}'"

@@ -599,9 +599,15 @@ def apply_staged_update_files(staging_root: Path, app_root: Path) -> list[str]:
     src_root = Path(staging_root).resolve()
     dst_root = Path(app_root).resolve()
     dst_root.mkdir(parents=True, exist_ok=True)
-    # Pre-migrate active v1.0.3 language assets into preserved data/lang_packs/ before overwrite.
+    # Auto-backup ./data/ (3-snapshot rotation) and pre-migrate v1.0.3 language assets before overwrite.
     data_candidate = dst_root / PORTABLE_DATA_DIR_NAME
     if data_candidate.is_dir():
+        try:
+            from .backup_manager import create_auto_backup
+
+            create_auto_backup(data_candidate, reason="pre_update")
+        except Exception:
+            pass
         try:
             from .lang_packs import migrate_from_v103
 
@@ -959,10 +965,16 @@ def stage_portable_update(
             progress_callback=progress_callback,
             cancel_event=cancel_event,
         )
-        # Preserve/migrate any active language assets from the current installation into data/lang_packs/
+        # Auto-backup ./data/ (3-snapshot rotation) and preserve/migrate active language assets
         # before the detached helper swaps _internal/.
         data_candidate = Path(app_root).resolve() / PORTABLE_DATA_DIR_NAME
         if data_candidate.is_dir():
+            try:
+                from .backup_manager import create_auto_backup
+
+                create_auto_backup(data_candidate, reason="pre_update")
+            except Exception:
+                pass
             try:
                 from .lang_packs import migrate_from_v103
 

@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "Descarga o elimina paquetes de idioma, fuentes y OCR bajo demanda",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Atajos",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "Paquete de idioma {language} eliminado.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Reintentando {language} (intento {attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Extrayendo {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Reintento {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Juego detectado en {language} (paquete sin instalar, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Descargar ~{size} ahora",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Más tarde",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Idioma del juego detectado",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "El juego está en {language} (paquete ~{size} sin instalar). Abre PEP HUD para descargarlo.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Atajos globales",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Usa atajos estándar de Windows sin interferir con los controles del juego.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Activar atajos globales",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Ocultar/Mostrar todo el Overlay",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Alterna Barra de estado, Actividad y Pedidos sin detener la sesión.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Alternar Modo Streamer",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Activa o desactiva al instante la exclusión de captura y el ocultamiento de UID.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Reescanear UID e idioma del juego",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Ejecuta un único reescaneo de UID e idioma del juego.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Pulsa una combinación... (Esc para cancelar)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Sin asignar",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Restablecer valores",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Atajos globales restablecidos a los valores predeterminados.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Los atajos globales están activos.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Los atajos globales están desactivados.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Requiere Ctrl, Alt o Shift (o F1–F12) para no bloquear controles del juego.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Esta tecla no es compatible como atajo global.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "El atajo coincide con \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} ya está en uso por otra aplicación de Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Visibilidad del Overlay alternada.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Modo Streamer activado por atajo.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Modo Streamer desactivado por atajo.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Reescaneo de UID e idioma solicitado.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Copia de seguridad y restauración (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Empaqueta de forma segura bases SQLite, perfiles, pedidos y ajustes en un .zip local (sin registros ni caché).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Copias automáticas: {count} guardadas (máx. 3) · Última: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Copias automáticas: Ninguna todavía (se crean antes de actualizar o migrar datos).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Hacer copia ahora",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Restaurar copia",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Copia de seguridad exportada: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Datos restaurados desde {filename} (se creó una copia de seguridad previa).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "¿Restaurar copia de seguridad?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD verificará la integridad de {filename}, hará una copia de seguridad de tus datos actuales y restaurará sesiones, perfiles, pedidos y ajustes.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Error en la copia de seguridad: {error}",
       "origin": "app_ui"
     }
   }

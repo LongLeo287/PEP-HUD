@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import http.client
 import json
 import os
 from pathlib import Path
@@ -239,6 +240,69 @@ class LanguagePackStatus:
     shared_packs: tuple[str, ...]
     ocr_recognizer: str
     font_key: str
+
+
+DEFAULT_DOWNLOAD_MAX_ATTEMPTS = 3
+DEFAULT_RETRY_BACKOFF_SECONDS: tuple[float, ...] = (1.0, 2.0, 4.0)
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadProgress:
+    """Rich streaming download telemetry emitted during language pack install."""
+
+    bytes_downloaded: int
+    total_bytes: int
+    percent: float
+    speed_bps: float = 0.0
+    eta_seconds: float | None = None
+    attempt: int = 1
+    max_attempts: int = DEFAULT_DOWNLOAD_MAX_ATTEMPTS
+    stage: str = "downloading"
+
+
+def format_speed_bps(speed_bps: float) -> str:
+    """Format bytes/second as human-readable throughput (e.g. ``3.2 MB/s``)."""
+    bps = max(0.0, float(speed_bps or 0.0))
+    if bps <= 0.0:
+        return ""
+    if bps >= 1024.0 * 1024.0:
+        return f"{bps / (1024.0 * 1024.0):.1f} MB/s"
+    if bps >= 1024.0:
+        return f"{bps / 1024.0:.0f} KB/s"
+    return f"{int(round(bps))} B/s"
+
+
+def format_eta_seconds(eta_seconds: float | None) -> str:
+    """Format remaining download ETA cleanly (e.g. ``~2s`` or ``~1m 15s``)."""
+    if eta_seconds is None:
+        return ""
+    secs = max(0, int(round(float(eta_seconds))))
+    if secs < 60:
+        return f"~{secs}s"
+    mins, rem = divmod(secs, 60)
+    if mins < 60:
+        return f"~{mins}m {rem:02d}s"
+    hrs, rem_m = divmod(mins, 60)
+    return f"~{hrs}h {rem_m:02d}m"
+
+
+def format_download_progress_meta(progress: DownloadProgress) -> str:
+    """Format crisp inline progress metadata (``64% · 9.4 / 14.8 MB · 3.2 MB/s · ~2s``)."""
+    parts: list[str] = [f"{int(round(max(0.0, min(100.0, progress.percent))))}%"]
+    if progress.total_bytes > 0:
+        parts.append(
+            f"{format_pack_size(progress.bytes_downloaded)} / {format_pack_size(progress.total_bytes)}"
+        )
+    elif progress.bytes_downloaded > 0:
+        parts.append(format_pack_size(progress.bytes_downloaded))
+    if progress.stage == "downloading" and progress.speed_bps > 0.0:
+        speed_txt = format_speed_bps(progress.speed_bps)
+        if speed_txt:
+            parts.append(speed_txt)
+        eta_txt = format_eta_seconds(progress.eta_seconds)
+        if eta_txt:
+            parts.append(eta_txt)
+    return " · ".join(parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -897,6 +961,60 @@ def _extract_pack_zip_safely(zip_path: Path, dest_dir: Path, *, expected_files: 
     return extracted_rels
 
 
+def _is_retryable_download_error(exc: BaseException) -> bool:
+    """Return True when ``exc`` is a transient network/stream error eligible for retry."""
+    if isinstance(exc, LanguagePackCancelledError):
+        return False
+    if isinstance(exc, HTTPError):
+        return int(getattr(exc, "code", 0) or 0) in (408, 425, 429, 500, 502, 503, 504)
+    return isinstance(exc, (URLError, TimeoutError, OSError, http.client.HTTPException))
+
+
+def _sleep_cancellable(
+    delay: float,
+    cancel_event: Any | None,
+    sleep_fn: Callable[[float], None] | None = None,
+) -> None:
+    """Wait ``delay`` seconds while waking immediately if ``cancel_event`` is set."""
+    _check_cancelled(cancel_event)
+    wait_s = max(0.0, float(delay))
+    if wait_s <= 0.0:
+        return
+    if sleep_fn is not None:
+        sleep_fn(wait_s)
+        _check_cancelled(cancel_event)
+        return
+    wait_method = getattr(cancel_event, "wait", None) if cancel_event is not None else None
+    if callable(wait_method):
+        if wait_method(wait_s):
+            raise LanguagePackCancelledError("language pack installation cancelled")
+        _check_cancelled(cancel_event)
+        return
+    deadline = time.monotonic() + wait_s
+    while True:
+        _check_cancelled(cancel_event)
+        rem = deadline - time.monotonic()
+        if rem <= 0.0:
+            break
+        time.sleep(min(0.05, rem))
+
+
+def _response_status_code(resp: Any) -> int:
+    for attr in ("status", "code"):
+        val = getattr(resp, attr, None)
+        if isinstance(val, int) and val > 0:
+            return val
+    getcode = getattr(resp, "getcode", None)
+    if callable(getcode):
+        try:
+            code = getcode()
+            if isinstance(code, int) and code > 0:
+                return code
+        except Exception:
+            pass
+    return 200
+
+
 def _stream_download_file(
     url: str,
     dest_tmp: Path,
@@ -905,40 +1023,107 @@ def _stream_download_file(
     opener: Callable[[Request], Any] | None,
     cancel_event: Any | None,
     on_chunk: Callable[[int], None] | None,
+    on_reset: Callable[[int], None] | None = None,
+    on_retry: Callable[[int, int, float], None] | None = None,
+    expected_size: int = 0,
+    max_attempts: int = DEFAULT_DOWNLOAD_MAX_ATTEMPTS,
+    retry_delays: Sequence[float] = DEFAULT_RETRY_BACKOFF_SECONDS,
+    sleep_fn: Callable[[float], None] | None = None,
     chunk_size: int = 65536,
 ) -> tuple[str, int]:
-    """Stream an HTTPS archive into ``dest_tmp`` returning ``(sha256_hex, bytes_written)``."""
+    """Stream an HTTPS archive into ``dest_tmp`` with retry + HTTP Range resume.
+
+    - Retries transient network/stream failures up to ``max_attempts`` times
+      with exponential backoff (default ``1s -> 2s -> 4s``).
+    - Sends ``Range: bytes=<offset>-`` when partial bytes already exist in
+      ``dest_tmp``; appends cleanly on HTTP ``206 Partial Content`` and
+      restarts cleanly from byte 0 on HTTP ``200 OK``.
+    - Respects ``cancel_event`` immediately both during streaming and during
+      retry backoff sleeps.
+    """
     if not isinstance(url, str) or not url.startswith("https://"):
         raise LanguagePackError(f"refusing non-HTTPS language pack URL: {url!r}")
-    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/octet-stream"})
-    cm = opener(req) if opener is not None else urlopen(req, timeout=timeout)
-    hasher = hashlib.sha256()
-    written = 0
+    attempts = max(1, int(max_attempts))
+    delays = tuple(float(d) for d in retry_delays) if retry_delays else DEFAULT_RETRY_BACKOFF_SECONDS
     read_sz = max(4096, int(chunk_size))
-    with cm as resp, dest_tmp.open("wb") as handle:
-        supports_chunk = True
-        while True:
-            _check_cancelled(cancel_event)
-            if supports_chunk:
-                try:
-                    chunk = resp.read(read_sz)
-                except TypeError:
-                    supports_chunk = False
-                    chunk = resp.read()
-            else:
-                chunk = b""
-            if not chunk:
-                break
-            data = bytes(chunk)
-            handle.write(data)
-            hasher.update(data)
-            written += len(data)
-            if on_chunk is not None:
-                on_chunk(len(data))
-            if not supports_chunk:
-                break
-        handle.flush()
-    return hasher.hexdigest().lower(), written
+    last_exc: Exception | None = None
+
+    for attempt in range(1, attempts + 1):
+        _check_cancelled(cancel_event)
+        existing_size = dest_tmp.stat().st_size if dest_tmp.is_file() else 0
+        headers: dict[str, str] = {
+            "User-Agent": USER_AGENT,
+            "Accept": "application/octet-stream",
+        }
+        if existing_size > 0:
+            headers["Range"] = f"bytes={existing_size}-"
+        req = Request(url, headers=headers)
+
+        try:
+            cm = opener(req) if opener is not None else urlopen(req, timeout=timeout)
+            with cm as resp:
+                status_code = _response_status_code(resp)
+                resuming = existing_size > 0 and status_code == 206
+                if existing_size > 0 and not resuming:
+                    # Server ignored Range and returned full 200 OK -> restart cleanly
+                    if on_reset is not None:
+                        on_reset(existing_size)
+                    existing_size = 0
+                mode = "ab" if resuming else "wb"
+                written = existing_size
+                attempt_bytes = 0
+                raw_cl = None
+                hdrs_obj = getattr(resp, "headers", None)
+                if hdrs_obj is not None and hasattr(hdrs_obj, "get"):
+                    raw_cl = hdrs_obj.get("Content-Length")
+                promised_attempt_bytes = 0
+                if raw_cl is not None:
+                    try:
+                        promised_attempt_bytes = max(0, int(str(raw_cl).strip()))
+                    except ValueError:
+                        promised_attempt_bytes = 0
+                with dest_tmp.open(mode) as handle:
+                    supports_chunk = True
+                    while True:
+                        _check_cancelled(cancel_event)
+                        if supports_chunk:
+                            try:
+                                chunk = resp.read(read_sz)
+                            except TypeError:
+                                supports_chunk = False
+                                chunk = resp.read()
+                        else:
+                            chunk = b""
+                        if not chunk:
+                            break
+                        data = bytes(chunk)
+                        handle.write(data)
+                        written += len(data)
+                        attempt_bytes += len(data)
+                        if on_chunk is not None:
+                            on_chunk(len(data))
+                        if not supports_chunk:
+                            break
+                    handle.flush()
+
+            if promised_attempt_bytes > 0 and attempt_bytes < promised_attempt_bytes:
+                raise OSError(
+                    f"incomplete language pack stream ({attempt_bytes}/{promised_attempt_bytes} bytes)"
+                )
+            return _sha256_file(dest_tmp), written
+        except LanguagePackCancelledError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if attempt >= attempts or not _is_retryable_download_error(exc):
+                raise
+            delay = delays[min(attempt - 1, len(delays) - 1)]
+            if on_retry is not None:
+                on_retry(attempt + 1, attempts, delay)
+            _sleep_cancellable(delay, cancel_event, sleep_fn=sleep_fn)
+
+    assert last_exc is not None
+    raise last_exc
 
 
 def _clear_runtime_caches() -> None:
@@ -960,22 +1145,45 @@ def install_language_pack(
     opener: Callable[[Request], Any] | None = None,
     timeout: float = 60.0,
     progress_callback: Callable[[str, int, int, float], None] | None = None,
+    progress_detail_callback: Callable[[DownloadProgress], None] | None = None,
     cancel_event: Any | None = None,
     local_archives_dir: Path | None = None,
     chunk_size: int = 65536,
+    max_attempts: int = DEFAULT_DOWNLOAD_MAX_ATTEMPTS,
+    retry_delays: Sequence[float] = DEFAULT_RETRY_BACKOFF_SECONDS,
+    sleep_fn: Callable[[float], None] | None = None,
+    clock_fn: Callable[[], float] | None = None,
 ) -> LanguagePackStatus:
     """Download, verify SHA-256, and atomically install all packs needed for ``code``.
 
     ``progress_callback(phase, downloaded_bytes, total_bytes, percent)`` receives
-    phases ``"downloading"``, ``"verifying"``, ``"installing"``, and ``"done"``.
+    phases ``"downloading"``, ``"retrying"``, ``"verifying"``, ``"extracting"``,
+    ``"installing"``, and ``"done"``.
+    ``progress_detail_callback(DownloadProgress)`` receives full live telemetry
+    including ``speed_bps``, ``eta_seconds``, ``attempt``, ``max_attempts``, and
+    ``stage``.
     Rolls back cleanly on cancel, network failure, zip-slip, or SHA-256 mismatch.
     """
     norm = normalize_language(code, default="")
     if not norm or norm not in ALL_OFFICIAL_LANGUAGES:
         raise LanguagePackError(f"unsupported language code: {code!r}")
+    eff_attempts = max(1, int(max_attempts))
     if norm in BUILTIN_LANGUAGES:
         if progress_callback is not None:
             progress_callback("done", 0, 0, 100.0)
+        if progress_detail_callback is not None:
+            progress_detail_callback(
+                DownloadProgress(
+                    bytes_downloaded=0,
+                    total_bytes=0,
+                    percent=100.0,
+                    speed_bps=0.0,
+                    eta_seconds=0.0,
+                    attempt=1,
+                    max_attempts=eff_attempts,
+                    stage="done",
+                )
+            )
         return get_language_pack_status(norm, data_dir=data_dir, manifest=manifest)
 
     mf = validate_manifest(manifest) if manifest is not None else load_manifest(data_dir=data_dir)
@@ -988,11 +1196,59 @@ def install_language_pack(
     req_packs = tuple(lang_entry["packs"])
     missing_packs = tuple(pid for pid in req_packs if not _pack_files_present(pid, state, mf, lp_dir))
 
-    def _emit(phase: str, dl: int, total: int) -> None:
-        if progress_callback is None:
-            return
-        pct = 100.0 if (total <= 0 and phase == "done") else (min(100.0, (dl / total) * 100.0) if total > 0 else 0.0)
-        progress_callback(phase, dl, total, pct)
+    now_fn = clock_fn or time.monotonic
+    dl_start_mono: float | None = None
+    stream_bytes_total = 0
+    ewma_speed_bps = 0.0
+    last_speed_mono: float | None = None
+    last_speed_bytes = 0
+    current_attempt = 1
+
+    def _compute_speed_and_eta(dl: int, total: int, stage: str) -> tuple[float, float | None]:
+        nonlocal dl_start_mono, ewma_speed_bps, last_speed_mono, last_speed_bytes
+        if stage != "downloading":
+            return (0.0, 0.0 if stage == "done" else None)
+        now = float(now_fn())
+        if dl_start_mono is None:
+            dl_start_mono = now
+            last_speed_mono = now
+            last_speed_bytes = stream_bytes_total
+            return (0.0, None)
+        dt_window = now - (last_speed_mono if last_speed_mono is not None else dl_start_mono)
+        if dt_window >= 0.15 and stream_bytes_total > last_speed_bytes:
+            inst_bps = (stream_bytes_total - last_speed_bytes) / dt_window
+            ewma_speed_bps = inst_bps if ewma_speed_bps <= 0.0 else (0.35 * inst_bps + 0.65 * ewma_speed_bps)
+            last_speed_mono = now
+            last_speed_bytes = stream_bytes_total
+        elif ewma_speed_bps <= 0.0 and stream_bytes_total > 0:
+            total_dt = now - dl_start_mono
+            if total_dt > 1e-4:
+                ewma_speed_bps = stream_bytes_total / total_dt
+        speed = max(0.0, ewma_speed_bps)
+        eta: float | None = None
+        if speed > 0.0 and total > 0:
+            remaining = max(0, total - dl)
+            eta = remaining / speed
+        return (speed, eta)
+
+    def _emit(stage: str, dl: int, total: int, *, attempt: int | None = None) -> None:
+        pct = 100.0 if (total <= 0 and stage == "done") else (min(100.0, (dl / total) * 100.0) if total > 0 else 0.0)
+        if progress_callback is not None:
+            progress_callback(stage, dl, total, pct)
+        if progress_detail_callback is not None:
+            speed_bps, eta_s = _compute_speed_and_eta(dl, total, stage)
+            progress_detail_callback(
+                DownloadProgress(
+                    bytes_downloaded=max(0, int(dl)),
+                    total_bytes=max(0, int(total)),
+                    percent=pct,
+                    speed_bps=speed_bps,
+                    eta_seconds=eta_s,
+                    attempt=int(attempt if attempt is not None else current_attempt),
+                    max_attempts=eff_attempts,
+                    stage=stage,
+                )
+            )
 
     total_bytes = sum(int(packs_map[pid].get("size") or 0) for pid in missing_packs)
     downloaded_so_far = 0
@@ -1011,11 +1267,16 @@ def install_language_pack(
             pack_meta = packs_map[pid]
             archive_name = str(pack_meta["archive"])
             expected_sha = str(pack_meta.get("sha256") or "").strip().lower()
+            expected_pack_size = int(pack_meta.get("size") or 0)
             if not _SHA256_RE.fullmatch(expected_sha):
                 raise LanguagePackChecksumError(f"manifest lacks valid SHA-256 for pack {pid!r}")
 
-            tmp_zip = staging_root / f"{pid}.zip.tmp"
-            _emit("downloading", downloaded_so_far, total_bytes)
+            tmp_zip = staging_root / f"{pid}.zip.part"
+            current_attempt = 1
+            if dl_start_mono is None:
+                dl_start_mono = float(now_fn())
+                last_speed_mono = dl_start_mono
+            _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
 
             if local_archives_dir is not None:
                 local_zip = Path(local_archives_dir) / archive_name
@@ -1033,22 +1294,34 @@ def install_language_pack(
                         hasher.update(chunk)
                         written += len(chunk)
                         downloaded_so_far += len(chunk)
-                        now = time.monotonic()
+                        stream_bytes_total += len(chunk)
+                        now = float(now_fn())
                         if (now - last_emit) >= 0.05:
                             last_emit = now
-                            _emit("downloading", downloaded_so_far, total_bytes)
+                            _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
                 actual_sha = hasher.hexdigest().lower()
                 zip_bytes = written
             else:
                 pack_url = str(pack_meta.get("url") or f"{base_url}/{archive_name}")
 
                 def _on_chunk(n: int) -> None:
-                    nonlocal downloaded_so_far, last_emit
+                    nonlocal downloaded_so_far, stream_bytes_total, last_emit
                     downloaded_so_far += n
-                    now = time.monotonic()
+                    stream_bytes_total += n
+                    now = float(now_fn())
                     if (now - last_emit) >= 0.05:
                         last_emit = now
-                        _emit("downloading", downloaded_so_far, total_bytes)
+                        _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
+
+                def _on_reset(discarded_bytes: int) -> None:
+                    nonlocal downloaded_so_far
+                    downloaded_so_far = max(0, downloaded_so_far - max(0, int(discarded_bytes)))
+                    _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
+
+                def _on_retry(next_attempt: int, max_att: int, _delay: float) -> None:
+                    nonlocal current_attempt
+                    current_attempt = next_attempt
+                    _emit("retrying", downloaded_so_far, total_bytes, attempt=next_attempt)
 
                 try:
                     actual_sha, zip_bytes = _stream_download_file(
@@ -1058,9 +1331,17 @@ def install_language_pack(
                         opener=opener,
                         cancel_event=cancel_event,
                         on_chunk=_on_chunk,
+                        on_reset=_on_reset,
+                        on_retry=_on_retry,
+                        expected_size=expected_pack_size,
+                        max_attempts=eff_attempts,
+                        retry_delays=retry_delays,
+                        sleep_fn=sleep_fn,
                         chunk_size=chunk_size,
                     )
-                except (HTTPError, URLError, OSError, TimeoutError) as exc:
+                except LanguagePackCancelledError:
+                    raise
+                except (HTTPError, URLError, OSError, TimeoutError, http.client.HTTPException) as exc:
                     raise LanguagePackError(f"failed to download language pack {pid!r}: {exc}") from exc
 
             _emit("verifying", min(downloaded_so_far, max(downloaded_so_far, total_bytes)), max(downloaded_so_far, total_bytes))
@@ -1070,6 +1351,7 @@ def install_language_pack(
                     f"SHA-256 verification failed for {archive_name}"
                 )
 
+            _emit("extracting", max(downloaded_so_far, total_bytes), max(downloaded_so_far, total_bytes))
             extract_dir = staging_root / f"extract-{pid}"
             rel_files = _extract_pack_zip_safely(
                 tmp_zip,
@@ -1585,7 +1867,10 @@ def clear_pending_migration_language(code: str, *, data_dir: Path | None = None)
 __all__ = [
     "ALL_OFFICIAL_LANGUAGES",
     "BUILTIN_LANGUAGES",
+    "DEFAULT_DOWNLOAD_MAX_ATTEMPTS",
+    "DEFAULT_RETRY_BACKOFF_SECONDS",
     "DOWNLOADABLE_LANGUAGES",
+    "DownloadProgress",
     "INSTALLED_STATE_FILENAME",
     "LANG_PACKS_DIR_NAME",
     "LANG_PACKS_SCHEMA_VERSION",
@@ -1606,7 +1891,10 @@ __all__ = [
     "clear_pending_migration_language",
     "delete_language_pack",
     "fetch_remote_manifest",
+    "format_download_progress_meta",
+    "format_eta_seconds",
     "format_pack_size",
+    "format_speed_bps",
     "get_language_pack_status",
     "install_language_pack",
     "installed_ocr_recognizers",

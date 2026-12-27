@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "Téléchargez ou supprimez les packs de langue, polices et OCR à la demande",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Raccourcis",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "Pack de langue {language} supprimé.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Nouvelle tentative {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Extraction de {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Essai {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Jeu détecté en {language} (pack non installé, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Télécharger ~{size}",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Plus tard",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Langue du jeu détectée",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Le jeu tourne en {language} (pack ~{size} non installé). Ouvrez PEP HUD pour le télécharger.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Raccourcis globaux",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Utilise les raccourcis Windows standard sans hook ni injection dans le jeu.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Activer les raccourcis globaux",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Masquer/Afficher tous les Overlays",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Bascule Barre d'état, Activité et Commandes sans arrêter la session.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Basculer le Mode Streamer",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Active ou désactive immédiatement l'exclusion de capture et le masquage UID.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Rescanner UID et langue du jeu",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Lance un rescan unique de l'UID et de la langue du jeu.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Appuyez sur une combinaison... (Échap pour annuler)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Non défini",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Réinitialiser",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Raccourcis globaux réinitialisés par défaut.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Les raccourcis globaux sont actifs.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Les raccourcis globaux sont désactivés.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Nécessite Ctrl, Alt ou Maj (ou F1–F12 seul) pour protéger les touches du jeu.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Cette touche n'est pas prise en charge comme raccourci global.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Ce raccourci est déjà utilisé par « {other} ».",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} est déjà utilisé par une autre application Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Visibilité de l'Overlay basculée.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Mode Streamer activé par raccourci.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Mode Streamer désactivé par raccourci.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Rescan UID et langue du jeu demandé.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Sauvegarde et restauration (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Archive en toute sécurité SQLite, profils, commandes et paramètres dans un .zip local (sans journaux ni cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Sauvegardes auto : {count} conservées (max 3) · Dernière : {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Sauvegardes auto : Aucune pour le moment (créées avant chaque mise à jour ou migration).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Sauvegarder",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Restaurer",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Sauvegarde exportée : {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Données restaurées depuis {filename} (sauvegarde de sécurité créée au préalable).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Restaurer la sauvegarde ?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD vérifiera l'intégrité de {filename}, créera une sauvegarde de sécurité de vos données actuelles puis restaurera sessions, profils, commandes et paramètres.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Échec de la sauvegarde : {error}",
       "origin": "app_ui"
     }
   }

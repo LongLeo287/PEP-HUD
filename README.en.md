@@ -114,12 +114,17 @@ Get-Content .\SHA256SUMS.txt
 
 ## Key Highlights & What's New in v1.0.4
 
-- 🌐 **Unified Single Portable Package & On-Demand Language Pack Manager — NEW in v1.0.4**:
+- 🌐 **Unified Single Portable Package & Resilient On-Demand Language Packs — NEW in v1.0.4**:
   - **One Portable Download (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Ships with **Vietnamese (`vi`)** and **English (`en`)** built in for 100% offline use while keeping the base download lean.
-  - **13 On-Demand Language Packs with SHA-256 Verification**: Streamed over HTTPS into **`./data/lang_packs/`** with strict **SHA-256** verification, zip-slip protection, clean rollback on cancel/failure, and deduplicated reference-counted shared OCR/font packs (`cjk-ocr`, `cjk-font`, `ko-ocr`) that survive auto-updates.
-  - **Dimmed Dropdowns with Inline Download Progress**: Both **First-Run Onboarding** and **Settings** display uninstalled languages dimmed with a download icon and exact pack size; selecting one streams, verifies, and hot-reloads UI translations, OCR recognizers, and fonts in place without restarting.
-  - **Settings Language Pack Manager**: Inspect installed vs. available languages, view `./data/lang_packs/` disk usage, install or safely uninstall packs (protecting built-in `vi`/`en` and active languages), and refresh the release manifest.
-  - **Automatic v1.0.3 Upgrade Migration**: Detects existing v1.0.3 Latin or CJK settings, migrates matching local locale/OCR/font files into `./data/lang_packs/` with zero re-download when present, or queues a non-blocking background restore with safe fallback.
+  - **13 On-Demand Language Packs with 3× Auto-Retry, HTTP Range Resume & SHA-256**: Streamed over HTTPS into **`./data/lang_packs/`** with **3× exponential-backoff retry** (`1s → 2s → 4s`), **HTTP `Range` (206) resume** with clean `200 OK` fallback, live **MB/s speed & ETA**, strict **SHA-256** verification, zip-slip protection, clean rollback on cancel/failure, and reference-counted shared OCR/font packs (`cjk-ocr`, `cjk-font`, `ko-ocr`).
+  - **Auto-Prompt on Detected Game Language & Dimmed Dropdowns**: When 1-shot detection spots an uninstalled game language, PEP HUD displays a clean dismissible 1-click download banner (or a single rate-limited tray notice when minimized) that streams, verifies, switches `game_language`, and hot-reloads OCR/fonts automatically; Onboarding & Settings dropdowns show uninstalled packs dimmed with inline download progress.
+  - **Settings Language Pack Manager & Automatic v1.0.3 Migration**: Inspect `./data/lang_packs/` disk usage, install or safely delete packs (protecting `vi`/`en` and active languages), and automatically migrate v1.0.3 Latin/CJK setups.
+- ⌨️ **Configurable Global Hotkeys (`Win32 RegisterHotKey`) — NEW in v1.0.4**:
+  - Built strictly on standard Windows **`RegisterHotKey` / `UnregisterHotKey`** (zero keyboard hooks or input injection) with 3 customizable shortcuts: **`Ctrl+Shift+H`** (Quick Hide/Show All Overlays without stopping tracking), **`Ctrl+Shift+S`** (Quick Toggle Streamer Mode), and **`Ctrl+Shift+R`** (1-shot Rescan UID & Game Language).
+  - Rebind via interactive Recorder Pill, unbind (`×`), or **Reset Defaults** in **Settings → HUD & Overlay → Hotkeys**, blocking bare game keys (`WASD`/`E`) and reporting duplicate or OS shortcut conflicts inline.
+- 💾 **Auto-Backup `data/` & 1-Click Backup/Restore — NEW in v1.0.4**:
+  - Lock-safe atomic SQLite snapshots via **`sqlite3.Connection.backup()`** run automatically before updates and database schema migrations, keeping the **3 newest auto-backups** in `./data/backups/`.
+  - **Backup Now** (local `.zip` of SQLite DBs + settings/orders JSON, excluding logs/cache) and **Restore Backup** (validates ZIP + `PRAGMA integrity_check`, creates a safety auto-backup first, then restores and refreshes live UI) in **Settings → Data & System**.
 
 - 📊 **3-Row Adaptive Status Bar**:
   - **Row 1**: Live clock, pure session playtime, current stamina & stamina spent today (`<1ms` fast-path), and coins earned.

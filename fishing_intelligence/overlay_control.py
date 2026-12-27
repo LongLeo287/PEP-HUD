@@ -40,6 +40,10 @@ def _uid_rescan_event_name() -> str:
     return f"Local\\PEPTools.OverlayUidRescan.{_scope_key()}"
 
 
+def _visibility_toggle_event_name() -> str:
+    return f"Local\\PEPTools.OverlayVisibilityToggle.{_scope_key()}"
+
+
 def _kernel32():
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     for name, result, args in (
@@ -122,6 +126,41 @@ def request_overlay_uid_rescan() -> bool:
         return False
     kernel = _kernel32()
     handle = kernel.OpenEventW(_EVENT_MODIFY_STATE | _SYNCHRONIZE, False, _uid_rescan_event_name())
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 2:
+            return False
+        raise ctypes.WinError(error)
+    try:
+        if not kernel.SetEvent(handle):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return True
+    finally:
+        kernel.CloseHandle(handle)
+
+
+@contextmanager
+def overlay_visibility_toggle_listener():
+    """Auto-reset Win32 event allowing global hotkeys to hide/show overlays without stopping tracking."""
+    if sys.platform != "win32":
+        yield lambda: False
+        return
+    kernel = _kernel32()
+    handle = kernel.CreateEventW(None, False, False, _visibility_toggle_event_name())
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield lambda: kernel.WaitForSingleObject(handle, 0) == 0
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def request_overlay_visibility_toggle() -> bool:
+    """Signal the running overlay process to toggle visibility of all overlay surfaces."""
+    if sys.platform != "win32":
+        return False
+    kernel = _kernel32()
+    handle = kernel.OpenEventW(_EVENT_MODIFY_STATE | _SYNCHRONIZE, False, _visibility_toggle_event_name())
     if not handle:
         error = ctypes.get_last_error()
         if error == 2:

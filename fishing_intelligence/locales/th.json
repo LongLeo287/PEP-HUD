@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "ดาวน์โหลดหรือลบชุดภาษา ฟอนต์ และตัวรู้จำข้อความตามต้องการ",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "ปุ่มลัด",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "ลบชุดภาษา {language} แล้ว",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "กำลังลองใหม่ {language} (ครั้งที่ {attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "กำลังแตกไฟล์ {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "ลองใหม่ {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "ตรวจพบเกมใช้ภาษา {language} (ยังไม่ได้ติดตั้งแพ็ก ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "ดาวน์โหลด ~{size} เลย",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "ไว้ทีหลัง",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — ตรวจพบภาษาเกม",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "เกมกำลังใช้ภาษา {language} (ยังไม่ได้ติดตั้งแพ็ก ~{size}) เปิด PEP HUD เพื่อดาวน์โหลด",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "ปุ่มลัดส่วนกลาง",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "ใช้ปุ่มลัดมาตรฐานของ Windows โดยไม่รบกวนการควบคุมในเกม",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "เปิดใช้ปุ่มลัดส่วนกลาง",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "ซ่อน/แสดงโอเวอร์เลย์ทั้งหมดอย่างรวดเร็ว",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "สลับการแสดงแถบสถานะ กิจกรรม และคำสั่งซื้อโดยไม่หยุดบันทึกเซสชัน",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "สลับโหมดสตรีมเมอร์อย่างรวดเร็ว",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "เปิด/ปิดการซ่อนจากการบันทึกหน้าจอและการบัง UID ทันที",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "สแกน UID และภาษาเกมใหม่",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "สั่งสแกน UID และภาษาในเกมใหม่ 1 ครั้ง",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "กดปุ่มลัดที่ต้องการ... (Esc ยกเลิก)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "ยังไม่ตั้งค่า",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "รีเซ็ตค่าเริ่มต้น",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "คืนค่าปุ่มลัดเริ่มต้นเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "ปุ่มลัดส่วนกลางเปิดใช้งานอยู่",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "ปุ่มลัดส่วนกลางปิดอยู่",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "ต้องมี Ctrl, Alt หรือ Shift (หรือใช้ F1–F12 เดี่ยวได้) เพื่อไม่ให้ชนปุ่มเกม",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "ไม่รองรับปุ่มนี้สำหรับปุ่มลัดส่วนกลาง",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "ปุ่มลัดซ้ำกับ \"{other}\"",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} ถูกใช้งานโดยแอปอื่นบน Windows อยู่แล้ว",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "สลับการแสดงผลโอเวอร์เลย์แล้ว",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "เปิดโหมดสตรีมเมอร์ด้วยปุ่มลัดแล้ว",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "ปิดโหมดสตรีมเมอร์ด้วยปุ่มลัดแล้ว",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "ส่งคำขอสแกน UID และภาษาเกมใหม่แล้ว",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "สำรองและกู้คืนข้อมูล (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "บีบอัดฐานข้อมูล SQLite โปรไฟล์ คำสั่งซื้อ และการตั้งค่าเป็นไฟล์ .zip ในเครื่องอย่างปลอดภัย (ไม่รวม log/cache)",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "สำรองอัตโนมัติ: {count} ไฟล์ (เก็บล่าสุด 3 ไฟล์) · ล่าสุด: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "สำรองอัตโนมัติ: ยังไม่มี (สร้างอัตโนมัติก่อนอัปเดตหรือย้ายโครงสร้างฐานข้อมูล)",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "สำรองข้อมูลทันที",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "กู้คืนข้อมูล",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "ส่งออกไฟล์สำรองข้อมูลเรียบร้อย: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "กู้คืนข้อมูลจาก {filename} แล้ว (สร้างไฟล์สำรองความปลอดภัยไว้ก่อนหน้าแล้ว)",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "ยืนยันการกู้คืนข้อมูลสำรอง?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD จะตรวจสอบความสมบูรณ์ของ {filename} สำรองข้อมูลปัจจุบันไว้ก่อน แล้วจึงกู้คืนประวัติ โปรไฟล์ คำสั่งซื้อ และการตั้งค่า",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "ดำเนินการสำรองข้อมูลไม่สำเร็จ: {error}",
       "origin": "app_ui"
     }
   }

@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "Scarica o rimuovi pacchetti lingua, font e OCR su richiesta",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Scorciatoie",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "Pacchetto lingua {language} eliminato.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Nuovo tentativo {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Estrazione di {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Tentativo {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Gioco rilevato in {language} (pacchetto non installato, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Scarica ~{size} ora",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Più tardi",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Lingua di gioco rilevata",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Il gioco è in {language} (pacchetto ~{size} non installato). Apri PEP HUD per scaricarlo.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Scorciatoie globali",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Usa scorciatoie standard di Windows senza interferire con i controlli di gioco.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Attiva scorciatoie globali",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Nascondi/Mostra tutti gli Overlay",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Alterna Barra di stato, Attività e Ordini senza interrompere la sessione.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Attiva/Disattiva Modalità Streamer",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Attiva o disattiva all'istante protezione cattura e mascheramento UID.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Riscansiona UID e lingua di gioco",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Avvia una singola riscansione di UID e lingua del gioco.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Premi combinazione... (Esc annulla)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Non assegnato",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Ripristina predefiniti",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Scorciatoie globali ripristinate ai valori predefiniti.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Le scorciatoie globali sono attive.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Le scorciatoie globali sono disattivate.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Richiede Ctrl, Alt o Maiusc (oppure F1–F12) per non bloccare i tasti di gioco.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Questo tasto non è supportato come scorciatoia globale.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Scorciatoia in conflitto con \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} è già in uso da un'altra app su Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Visibilità Overlay alternata.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Modalità Streamer attivata da scorciatoia.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Modalità Streamer disattivata da scorciatoia.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Riscansione di UID e lingua richiesta.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Backup e Ripristino dati (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Archivia in sicurezza database SQLite, profili, ordini e impostazioni in uno .zip locale (esclusi log/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Backup automatici: {count} salvati (max 3) · Ultimo: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Backup automatici: Nessuno ancora (creati prima di aggiornamenti o migrazioni).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Esegui backup",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Ripristina backup",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Backup completo esportato: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Dati ripristinati da {filename} (creato prima un backup di sicurezza).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Ripristinare il backup dei dati?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD verificherà l'integrità di {filename}, creerà un backup di sicurezza dei dati attuali e ripristinerà sessioni, profili, ordini e impostazioni.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Errore di backup: {error}",
       "origin": "app_ui"
     }
   }

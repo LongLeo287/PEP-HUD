@@ -1702,6 +1702,10 @@
     "subtitle_lang_packs": {
       "value": "Sprach-, Schriftart- und OCR-Pakete bei Bedarf herunterladen oder entfernen",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Tastenkürzel",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2729,6 +2733,178 @@
     },
     "deleted_toast": {
       "value": "Sprachpaket {language} gelöscht.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Erneuter Versuch {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "{language} wird entpackt...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Versuch {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Spielsprache {language} erkannt (Paket nicht installiert, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "~{size} jetzt laden",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Später",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Spielsprache erkannt",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Das Spiel läuft auf {language} (Paket ~{size} nicht installiert). Öffne PEP HUD zum Herunterladen.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Globale Tastenkürzel",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Nutzt Standard-Windows-Tastenkürzel ohne Eingriffe in die Spielsteuerung.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Globale Tastenkürzel aktivieren",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Alle Overlays ein-/ausblenden",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Blendet Statusleiste, Aktivität und Aufträge um, ohne die Sitzung zu stoppen.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Streamer-Modus umschalten",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Schaltet Aufnahmeschutz und UID-Maskierung sofort um.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "UID & Spielsprache neu scannen",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Startet einen einmaligen Neu-Scan für UID und Spielsprache.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Tastenkombination drücken... (Esc abbrechen)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Nicht belegt",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Standard wiederherstellen",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Globale Tastenkürzel auf Standard zurückgesetzt.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Globale Tastenkürzel sind aktiv.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Globale Tastenkürzel sind deaktiviert.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Benötigt Strg, Alt oder Umschalt (oder F1–F12), um Spieltasten zu schützen.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Diese Taste wird nicht als globales Kürzel unterstützt.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Konflikt mit „{other}“.",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} wird bereits von einer anderen Windows-App verwendet.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Overlay-Sichtbarkeit umgeschaltet.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Streamer-Modus per Kürzel aktiviert.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Streamer-Modus per Kürzel deaktiviert.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Neu-Scan von UID & Spielsprache ausgelöst.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Datensicherung & Wiederherstellung (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Sichert SQLite-Datenbanken, Profile, Aufträge und Einstellungen atomar als lokale .zip-Datei (ohne Logs/Cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Auto-Backups: {count} gespeichert (max. 3) · Neuestes: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Auto-Backups: Noch keines vorhanden (wird vor Updates oder Migrationen erstellt).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Jetzt sichern",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Backup wiederherstellen",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Datensicherung exportiert: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Daten aus {filename} wiederhergestellt (Sicherheitsbackup wurde erstellt).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Datensicherung wiederherstellen?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD prüft die Integrität von {filename}, sichert zuerst deine aktuellen Daten und stellt dann Sitzungen, Profile, Aufträge und Einstellungen wieder her.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Sicherung fehlgeschlagen: {error}",
       "origin": "app_ui"
     }
   }

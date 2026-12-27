@@ -1703,6 +1703,10 @@
     "subtitle_lang_packs": {
       "value": "Unduh atau hapus paket bahasa, font, dan OCR sesuai kebutuhan",
       "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Pintasan",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -2730,6 +2734,178 @@
     },
     "deleted_toast": {
       "value": "Paket bahasa {language} dihapus.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Mencoba lagi {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Mengekstrak {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Coba lagi {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Game terdeteksi berbahasa {language} (paket belum terpasang, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Unduh ~{size} sekarang",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Nanti",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Bahasa Game Terdeteksi",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Game berjalan dalam {language} (paket ~{size} belum terpasang). Buka PEP HUD untuk mengunduh.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Pintasan Global",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Menggunakan pintasan standar Windows tanpa mengganggu kontrol game.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Aktifkan pintasan global",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Sembunyikan/Tampilkan Semua Overlay",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Mengalihkan Bilah Status, Aktivitas, dan Pesanan tanpa menghentikan sesi.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Alihkan Mode Streamer Cepat",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Mengaktifkan/menonaktifkan proteksi tangkapan layar dan penyamaran UID secara langsung.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Pindai Ulang UID & Bahasa Game",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Menjalankan satu kali pemindaian ulang UID dan bahasa game.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Tekan kombinasi tombol... (Esc batal)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Belum diatur",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Atur Ulang Default",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Pintasan global dikembalikan ke default.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Pintasan global aktif.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Pintasan global nonaktif.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Memerlukan Ctrl, Alt, atau Shift (atau F1–F12) agar tombol game tetap aman.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Tombol ini tidak didukung sebagai pintasan global.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Pintasan bentrok dengan \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} sudah digunakan oleh aplikasi lain di Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Tampilan Overlay dialihkan.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Mode Streamer diaktifkan lewat pintasan.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Mode Streamer dinonaktifkan lewat pintasan.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Pemindaian ulang UID & bahasa game diminta.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Cadangan & Pemulihan Data (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Mengemas basis data SQLite, profil, pesanan, dan pengaturan secara aman ke arsip .zip lokal (tanpa log/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Cadangan otomatis: {count} tersimpan (maks. 3) · Terbaru: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Cadangan otomatis: Belum ada (dibuat otomatis sebelum pembaruan atau migrasi data).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Cadangkan Sekarang",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Pulihkan Cadangan",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Cadangan data lengkap diekspor: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Data dipulihkan dari {filename} (cadangan pengaman telah dibuat sebelumnya).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Pulihkan Cadangan Data?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD akan memeriksa integritas {filename}, membuat cadangan pengaman data saat ini, lalu memulihkan sesi, profil, pesanan, dan pengaturan.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Operasi cadangan gagal: {error}",
       "origin": "app_ui"
     }
   }
