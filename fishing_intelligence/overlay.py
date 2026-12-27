@@ -126,6 +126,7 @@ from .orders_overlay_render import (
     OrdersOverlayRenderResult,
     OrdersOverlayViewState,
     build_orders_overlay_view_state,
+    clamp_orders_overlay_pos,
     plan_orders_overlay_rect,
     render_orders_overlay_image,
     screen_pos_to_orders_rel,
@@ -2592,6 +2593,8 @@ _WM_LBUTTONUP = 0x0202
 _WM_CAPTURECHANGED = 0x0215
 _WM_MOUSELEAVE = 0x02A3
 _WM_DPICHANGED = 0x02E0
+_WM_MENUCHAR = 0x0120
+_MNC_CLOSE = 1
 _MA_NOACTIVATE = 3
 _TME_LEAVE = 0x00000002
 _VK_LBUTTON = 0x01
@@ -2604,9 +2607,10 @@ _WNDPROC_TYPE = ctypes.WINFUNCTYPE(
     ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
 )
 _NOACTIVATE_SUBCLASSES: dict[int, tuple[object, int]] = {}
+_ORDERS_SUBCLASSES: set[int] = set()
 _DISPLAY_CHANGE_CALLBACKS: dict[int, Callable[[], None]] = {}
 _CLICKABLE_HITTEST_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[int, int], None], bool]] = {}
-_ORDERS_EVENT_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[str, int, int, int, int], None]]] = {}
+_ORDERS_EVENT_HANDLERS: dict[int, tuple[Callable[[int, int], bool], Callable[[str, int, int, int, int], None], Callable[[], bool] | None]] = {}
 
 
 class _TRACKMOUSEEVENT(ctypes.Structure):
@@ -2926,23 +2930,26 @@ def _install_orders_wndproc(
     on_display_change: Callable[[], None] | None = None,
     hit_test_client: Callable[[int, int], bool] | None = None,
     on_event: Callable[[str, int, int, int, int], None] | None = None,
+    is_dragging: Callable[[], bool] | None = None,
 ) -> bool:
     """Subclass the dedicated Orders Overlay HWND for Alt-gated hover, drag, and clicks.
 
     - ``WM_MOUSEACTIVATE`` -> ``MA_NOACTIVATE`` (zero focus steal from Petit Planet)
     - ``WM_ERASEBKGND`` -> ``1``
-    - ``WM_NCHITTEST`` -> ``HTTRANSPARENT`` unless Alt is held over the card (normal
-      gameplay clicks/hovers pass 100% through to the game without ``WS_EX_TRANSPARENT``)
-    - ``WM_MOUSEMOVE`` + ``TrackMouseEvent(TME_LEAVE)`` gated by ``_win32_alt_is_down()``
-      for zero-polling Alt+Hover reveal and smooth Alt+Drag on the header.
+    - ``WM_NCHITTEST`` -> ``HTCLIENT`` unconditionally while dragging or when Alt is held
+      over the card; ``HTTRANSPARENT`` when Alt is released
+    - ``WM_LBUTTONDOWN`` / ``WM_LBUTTONUP`` / ``WM_CAPTURECHANGED`` manage ``SetCapture`` /
+      ``ReleaseCapture`` so Alt+Drag tracks smoothly at any mouse velocity
+    - Always replaces any generic ``_install_noactivate_wndproc`` previously installed on
+      the same HWND so Orders events never leak to Tk's canvas bindings.
     """
     if sys.platform != "win32" or not isinstance(hwnd, int) or hwnd <= 0:
         return False
     if on_display_change is not None:
         _DISPLAY_CHANGE_CALLBACKS[hwnd] = on_display_change
     if hit_test_client is not None and on_event is not None:
-        _ORDERS_EVENT_HANDLERS[hwnd] = (hit_test_client, on_event)
-    if hwnd in _NOACTIVATE_SUBCLASSES:
+        _ORDERS_EVENT_HANDLERS[hwnd] = (hit_test_client, on_event, is_dragging)
+    if hwnd in _ORDERS_SUBCLASSES and hwnd in _NOACTIVATE_SUBCLASSES:
         return True
     try:
         u32 = user32 or _private_win32_dll("user32")
@@ -2951,6 +2958,8 @@ def _install_orders_wndproc(
         screen_to_client = getattr(u32, "ScreenToClient", None)
         client_to_screen = getattr(u32, "ClientToScreen", None)
         track_mouse = getattr(u32, "TrackMouseEvent", None)
+        set_capture = getattr(u32, "SetCapture", None)
+        release_capture = getattr(u32, "ReleaseCapture", None)
         if set_ptr is None or call_prev is None:
             return False
         ptr_t = ctypes.c_ssize_t if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
@@ -2967,16 +2976,48 @@ def _install_orders_wndproc(
         if track_mouse is not None:
             track_mouse.argtypes = (ctypes.c_void_p,)
             track_mouse.restype = wintypes.BOOL
+        if set_capture is not None:
+            set_capture.argtypes = (wintypes.HWND,)
+            set_capture.restype = wintypes.HWND
+        if release_capture is not None:
+            release_capture.argtypes = ()
+            release_capture.restype = wintypes.BOOL
+
+        # If a generic no-activate WndProc was previously attached (e.g. by
+        # _show_windows_overlay), restore the original WndProc first so we
+        # cleanly replace it with the Orders WndProc instead of skipping install.
+        if hwnd in _NOACTIVATE_SUBCLASSES and hwnd not in _ORDERS_SUBCLASSES:
+            _old_cb, old_prev = _NOACTIVATE_SUBCLASSES.pop(hwnd)
+            try:
+                set_ptr(wintypes.HWND(hwnd), _GWLP_WNDPROC, int(old_prev))
+            except Exception:
+                pass
 
         holder: list[int] = [0]
         tracking_leave: list[bool] = [False]
+        captured: list[bool] = [False]
 
-        def _client_to_screen_xy(h_wnd, cx: int, cy: int) -> tuple[int, int]:
+        def _client_to_screen_xy(h_wnd, cx: int, cy: int, *, prefer_cursor_pos: bool = False) -> tuple[int, int]:
+            if prefer_cursor_pos:
+                pos = _win32_cursor_pos(u32)
+                if pos is not None:
+                    return pos
             if client_to_screen is not None:
                 pt = _Point(cx, cy)
                 if client_to_screen(wintypes.HWND(h_wnd), ctypes.byref(pt)):
                     return (int(pt.x), int(pt.y))
             return (cx, cy)
+
+        def _is_dragging_now(handlers) -> bool:
+            if captured[0]:
+                return True
+            drag_fn = handlers[2] if len(handlers) >= 3 else None
+            if callable(drag_fn):
+                try:
+                    return bool(drag_fn())
+                except Exception:
+                    return False
+            return False
 
         @_WNDPROC_TYPE
         def _wndproc(h, msg, wparam, lparam):
@@ -2984,26 +3025,33 @@ def _install_orders_wndproc(
                 return _MA_NOACTIVATE
             if msg == _WM_ERASEBKGND:
                 return 1
+            if msg == _WM_MENUCHAR:
+                return _MNC_CLOSE << 16
             if msg == _WM_NCHITTEST:
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
-                if handlers is not None and screen_to_client is not None:
-                    hit_fn, _evt_fn = handlers
+                if handlers is not None:
+                    if _is_dragging_now(handlers):
+                        return _HTCLIENT
                     if not _win32_alt_is_down(u32):
                         return _HTTRANSPARENT
-                    sx, sy = _unpack_lparam_xy(lparam)
-                    pt = _Point(sx, sy)
-                    if screen_to_client(wintypes.HWND(h), ctypes.byref(pt)):
-                        try:
-                            return _HTCLIENT if hit_fn(int(pt.x), int(pt.y)) else _HTTRANSPARENT
-                        except Exception:
-                            return _HTTRANSPARENT
+                    hit_fn = handlers[0]
+                    if screen_to_client is not None:
+                        sx, sy = _unpack_lparam_xy(lparam)
+                        pt = _Point(sx, sy)
+                        if screen_to_client(wintypes.HWND(h), ctypes.byref(pt)):
+                            try:
+                                return _HTCLIENT if hit_fn(int(pt.x), int(pt.y)) else _HTTRANSPARENT
+                            except Exception:
+                                return _HTTRANSPARENT
                 return _HTTRANSPARENT
             if msg == _WM_MOUSEMOVE:
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
                 if handlers is not None:
-                    _hit_fn, evt_fn = handlers
-                    if _win32_alt_is_down(u32):
-                        if not tracking_leave[0] and track_mouse is not None:
+                    evt_fn = handlers[1]
+                    dragging_now = _is_dragging_now(handlers)
+                    alt_now = _win32_alt_is_down(u32)
+                    if dragging_now or alt_now:
+                        if not dragging_now and not tracking_leave[0] and track_mouse is not None:
                             tme = _TRACKMOUSEEVENT(
                                 ctypes.sizeof(_TRACKMOUSEEVENT),
                                 _TME_LEAVE,
@@ -3013,7 +3061,7 @@ def _install_orders_wndproc(
                             if track_mouse(ctypes.byref(tme)):
                                 tracking_leave[0] = True
                         cx, cy = _unpack_lparam_xy(lparam)
-                        sx, sy = _client_to_screen_xy(h, cx, cy)
+                        sx, sy = _client_to_screen_xy(h, cx, cy, prefer_cursor_pos=dragging_now)
                         try:
                             evt_fn("move", cx, cy, sx, sy)
                         except Exception:
@@ -3030,6 +3078,8 @@ def _install_orders_wndproc(
                 tracking_leave[0] = False
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
                 if handlers is not None:
+                    if _is_dragging_now(handlers):
+                        return 0
                     try:
                         handlers[1]("leave", 0, 0, 0, 0)
                     except Exception:
@@ -3038,24 +3088,38 @@ def _install_orders_wndproc(
             if msg == _WM_LBUTTONDOWN:
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
                 if handlers is not None and _win32_alt_is_down(u32):
+                    if set_capture is not None:
+                        try:
+                            set_capture(wintypes.HWND(h))
+                            captured[0] = True
+                        except Exception:
+                            captured[0] = False
                     cx, cy = _unpack_lparam_xy(lparam)
-                    sx, sy = _client_to_screen_xy(h, cx, cy)
+                    sx, sy = _client_to_screen_xy(h, cx, cy, prefer_cursor_pos=True)
                     try:
                         handlers[1]("down", cx, cy, sx, sy)
                     except Exception:
                         pass
                 return 0
             if msg == _WM_LBUTTONUP:
+                if captured[0]:
+                    captured[0] = False
+                    if release_capture is not None:
+                        try:
+                            release_capture()
+                        except Exception:
+                            pass
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
                 if handlers is not None:
                     cx, cy = _unpack_lparam_xy(lparam)
-                    sx, sy = _client_to_screen_xy(h, cx, cy)
+                    sx, sy = _client_to_screen_xy(h, cx, cy, prefer_cursor_pos=True)
                     try:
                         handlers[1]("up", cx, cy, sx, sy)
                     except Exception:
                         pass
                 return 0
             if msg == _WM_CAPTURECHANGED:
+                captured[0] = False
                 handlers = _ORDERS_EVENT_HANDLERS.get(int(h))
                 if handlers is not None:
                     try:
@@ -3078,6 +3142,7 @@ def _install_orders_wndproc(
             return False
         holder[0] = prev
         _NOACTIVATE_SUBCLASSES[hwnd] = (_wndproc, prev)
+        _ORDERS_SUBCLASSES.add(hwnd)
         return True
     except Exception:
         _LOG.debug("Orders WndProc subclass skipped for hwnd=%s", hwnd, exc_info=True)
@@ -3091,6 +3156,7 @@ def _remove_noactivate_wndproc(hwnd: int | None, user32=None) -> bool:
     _DISPLAY_CHANGE_CALLBACKS.pop(hwnd, None)
     _CLICKABLE_HITTEST_HANDLERS.pop(hwnd, None)
     _ORDERS_EVENT_HANDLERS.pop(hwnd, None)
+    _ORDERS_SUBCLASSES.discard(hwnd)
     if hwnd not in _NOACTIVATE_SUBCLASSES:
         return False
     _cb, prev = _NOACTIVATE_SUBCLASSES.pop(hwnd)
@@ -3248,6 +3314,7 @@ def _show_windows_overlay(
     per_pixel_alpha: bool = False,
     show_window: bool = True,
     clickable: bool = False,
+    install_wndproc: bool = True,
 ) -> tuple[int, int]:
     """Style Tk's outer HWND while hidden, then optionally show it without activation.
 
@@ -3280,7 +3347,8 @@ def _show_windows_overlay(
     user32.SetWindowLongW(hwnd, _GWL_EXSTYLE, target_style)
     if user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & desired_bits != desired_bits:
         raise OverlayUnavailable("Windows did not apply the overlay input styles")
-    _install_noactivate_wndproc(hwnd, user32)
+    if install_wndproc:
+        _install_noactivate_wndproc(hwnd, user32)
 
     if opacity is not None and not per_pixel_alpha:
         user32.SetLayeredWindowAttributes.argtypes = (wintypes.HWND, wintypes.COLORREF, ctypes.c_ubyte, wintypes.DWORD)
@@ -4078,6 +4146,8 @@ class DesktopOverlay:
     _ACTIVITY_HIDE_SLIDE_PX = 12
     _STATUS_SLIDE_ANIM_S = 0.16
     _STATUS_FADE_ANIM_S = 0.14
+    _ROW3_MOTION_ANIM_S = 0.25
+    _ROW3_ANIM_TICK_MS = 28
     _ANIM_TICK_MS = 16
     _STATUS_CLOCK_TICK_MS = 200
     _DEFAULT_ACTIVITY_IDLE_HIDE_SECONDS = 30.0
@@ -4214,6 +4284,8 @@ class DesktopOverlay:
         self._orders_native_rect: tuple[int, int, int, int] | None = None
         self._orders_visible = False
         self._orders_per_pixel_active = False
+        self._orders_alt_clickthrough_state: bool | None = None
+        self._orders_hover_anchor: tuple[str, int, int] | None = None
         self._orders_header_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._orders_button_rects: dict[str, tuple[int, int, int, int]] = {}
         self._orders_last_tick_sec: int | None = None
@@ -4369,6 +4441,12 @@ class DesktopOverlay:
         self._row3_last_activity_at: float | None = None
         self._row3_auto_hide_active_val: int = 0
         self._row3_auto_hidden: bool = False
+        self._row3_anim: dict[str, Any] | None = None
+        self._row3_anim_after_id: Any = None
+        self._row3_anim_progress: float = 1.0
+        self._row3_target_progress: float = 1.0
+        self._row3_motion_initialized: bool = False
+        self._status_row3_last_alpha: float = 1.0
         self._status_idle_last_counts_snapshot: tuple[tuple[str, int], ...] | None = None
         self._status_idle_last_activity_at: float | None = None
         self._status_idle_auto_hide_active_val: int = 0
@@ -4530,39 +4608,55 @@ class DesktopOverlay:
         self._orders_canvas.pack(fill="both", expand=True)
         self._orders_canvas.bind(
             "<Motion>",
-            lambda ev: self._handle_orders_event(
-                "move",
-                int(getattr(ev, "x", 0)),
-                int(getattr(ev, "y", 0)),
-                int(getattr(ev, "x_root", 0)),
-                int(getattr(ev, "y_root", 0)),
-                alt_down=_tk_alt_is_down(ev),
+            lambda ev: (
+                None
+                if (sys.platform == "win32" and getattr(self, "_orders_per_pixel_active", False))
+                else self._handle_orders_event(
+                    "move",
+                    int(getattr(ev, "x", 0)),
+                    int(getattr(ev, "y", 0)),
+                    int(getattr(ev, "x_root", 0)),
+                    int(getattr(ev, "y_root", 0)),
+                    alt_down=_tk_alt_is_down(ev),
+                )
             ),
         )
         self._orders_canvas.bind(
             "<Leave>",
-            lambda _ev: self._handle_orders_event("leave", 0, 0, 0, 0, alt_down=False),
+            lambda ev: (
+                None
+                if (sys.platform == "win32" and getattr(self, "_orders_per_pixel_active", False))
+                else self._handle_orders_event("leave", 0, 0, 0, 0, alt_down=_tk_alt_is_down(ev))
+            ),
         )
         self._orders_canvas.bind(
             "<ButtonPress-1>",
-            lambda ev: self._handle_orders_event(
-                "down",
-                int(getattr(ev, "x", 0)),
-                int(getattr(ev, "y", 0)),
-                int(getattr(ev, "x_root", 0)),
-                int(getattr(ev, "y_root", 0)),
-                alt_down=_tk_alt_is_down(ev),
+            lambda ev: (
+                None
+                if (sys.platform == "win32" and getattr(self, "_orders_per_pixel_active", False))
+                else self._handle_orders_event(
+                    "down",
+                    int(getattr(ev, "x", 0)),
+                    int(getattr(ev, "y", 0)),
+                    int(getattr(ev, "x_root", 0)),
+                    int(getattr(ev, "y_root", 0)),
+                    alt_down=_tk_alt_is_down(ev),
+                )
             ),
         )
         self._orders_canvas.bind(
             "<ButtonRelease-1>",
-            lambda ev: self._handle_orders_event(
-                "up",
-                int(getattr(ev, "x", 0)),
-                int(getattr(ev, "y", 0)),
-                int(getattr(ev, "x_root", 0)),
-                int(getattr(ev, "y_root", 0)),
-                alt_down=_tk_alt_is_down(ev),
+            lambda ev: (
+                None
+                if (sys.platform == "win32" and getattr(self, "_orders_per_pixel_active", False))
+                else self._handle_orders_event(
+                    "up",
+                    int(getattr(ev, "x", 0)),
+                    int(getattr(ev, "y", 0)),
+                    int(getattr(ev, "x_root", 0)),
+                    int(getattr(ev, "y_root", 0)),
+                    alt_down=_tk_alt_is_down(ev),
+                )
             ),
         )
         return canvas
@@ -4768,12 +4862,15 @@ class DesktopOverlay:
                             apply_rounded_window_region(self._status_native_hwnd, sw, sh, radius)
                             self._status_applied_region = (sw, sh, radius)
                     self._status_visible = True
+                    self._row3_motion_initialized = True
                     self._start_status_fade_anim(0.0, status_opacity, hide_on_complete=False)
                 elif not self.status_root.winfo_ismapped():
                     self.status_root.deiconify()
                     self._status_visible = True
+                    self._row3_motion_initialized = True
                 else:
                     self._status_visible = True
+                    self._row3_motion_initialized = True
             else:
                 cur_fade = getattr(self, "_status_fade_anim", None)
                 status_rect = getattr(self, "_status_native_rect", None)
@@ -4797,11 +4894,13 @@ class DesktopOverlay:
         elif getattr(self, "_status_visible", False):
             self._cancel_status_slide_anim()
             self._cancel_status_fade_anim()
+            self._cancel_row3_anim()
             self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
             self._status_visible = False
             self._status_anim_bottom_y = None
             self._status_applied_region = None
             self._status_current_alpha = 0.0
+            self._row3_motion_initialized = False
         self._sync_farm_timer_dock()
         self._sync_status_watermark()
         self._sync_uid_mask()
@@ -4829,6 +4928,78 @@ class DesktopOverlay:
     def _cancel_status_fade_anim(self) -> None:
         self._cancel_after("_status_fade_after_id")
         self._status_fade_anim = None
+
+    def _cancel_row3_anim(self) -> None:
+        self._cancel_after("_row3_anim_after_id")
+        self._row3_anim = None
+
+    def _start_row3_anim(self, target_progress: float, *, now: float | None = None) -> bool:
+        """Start a smooth cubic ease-out height + opacity transition for Status Bar Row 3."""
+        self._cancel_after("_row3_anim_after_id")
+        target_p = max(0.0, min(1.0, float(target_progress)))
+        cur_p = max(0.0, min(1.0, float(getattr(self, "_row3_anim_progress", 1.0))))
+        self._row3_target_progress = target_p
+        delta = abs(target_p - cur_p)
+        if delta < 1e-4 or getattr(self, "_stopped", False):
+            self._row3_anim_progress = target_p
+            self._row3_anim = None
+            return False
+        start_time = self._now_monotonic() if now is None else float(now)
+        duration = max(0.08, float(self._ROW3_MOTION_ANIM_S) * delta)
+        self._row3_anim = {
+            "started_at": start_time,
+            "duration": duration,
+            "start_progress": cur_p,
+            "target_progress": target_p,
+        }
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            try:
+                self._row3_anim_after_id = root.after(self._ROW3_ANIM_TICK_MS, self._step_row3_anim)
+            except Exception:
+                self._row3_anim_after_id = None
+        return True
+
+    def _step_row3_anim(self, *, now: float | None = None) -> bool:
+        """Advance one smooth cubic ease-out Row 3 reveal/collapse frame (~36 FPS, 0% GPU)."""
+        self._row3_anim_after_id = None
+        anim = getattr(self, "_row3_anim", None)
+        if (
+            not isinstance(anim, dict)
+            or getattr(self, "_stopped", False)
+            or not getattr(self, "_status_visible", False)
+        ):
+            self._row3_anim = None
+            return False
+        last = getattr(self, "_last_view", None)
+        if last is None or last[0] is None or last[1] is None:
+            self._row3_anim = None
+            return False
+        layout, view = last
+        cur = self._now_monotonic() if now is None else float(now)
+        duration = max(0.01, float(anim["duration"]))
+        t = max(0.0, min(1.0, (cur - float(anim["started_at"])) / duration))
+        eased = _ease_out_cubic(t)
+        start_p = float(anim["start_progress"])
+        target_p = float(anim["target_progress"])
+        p = target_p if t >= 1.0 else (start_p + (target_p - start_p) * eased)
+        self._row3_anim_progress = max(0.0, min(1.0, p))
+        if t >= 1.0:
+            self._row3_anim = None
+        render = self._render_status_model(layout, view, update_row3_anim=False)
+        self._draw_status(render, row3_progress=self._row3_anim_progress)
+        self._position_status_bar(layout)
+        self._sync_status_watermark(layout)
+        self._sync_farm_timer_dock(layout, now=cur)
+        if t >= 1.0:
+            return False
+        root = getattr(self, "root", None)
+        if root is not None and hasattr(root, "after"):
+            try:
+                self._row3_anim_after_id = root.after(self._ROW3_ANIM_TICK_MS, self._step_row3_anim)
+            except Exception:
+                self._row3_anim_after_id = None
+        return True
 
     def _now_monotonic(self) -> float:
         clock = getattr(self, "_clock", None)
@@ -5174,6 +5345,7 @@ class DesktopOverlay:
             self._status_fade_anim = None
             if anim.get("hide_on_complete"):
                 self._cancel_status_slide_anim()
+                self._cancel_row3_anim()
                 if hasattr(self, "status_root"):
                     self._withdraw(self.status_root, hwnd)
                 self._status_visible = False
@@ -5181,6 +5353,7 @@ class DesktopOverlay:
                 self._status_anim_bottom_y = None
                 self._status_applied_region = None
                 self._status_current_alpha = 0.0
+                self._row3_motion_initialized = False
                 self._hide_status_watermark()
                 self._hide_orders_overlay()
             return False
@@ -5205,6 +5378,8 @@ class DesktopOverlay:
         self._cancel_activity_anim()
         self._cancel_status_slide_anim()
         self._cancel_status_fade_anim()
+        self._cancel_row3_anim()
+        self._row3_motion_initialized = False
         self._published_snapshot = None
         self._published_scene_stamp = None
         self._status_content_size = (0, 0)
@@ -6297,6 +6472,25 @@ class DesktopOverlay:
         self._sync_orders_overlay()
         return True
 
+    @property
+    def _orders_drag_active(self) -> bool:
+        ctrl = getattr(self, "_orders_controller", None)
+        return bool(ctrl is not None and ctrl.dragging)
+
+    def _capture_orders_hover_anchor(self) -> None:
+        """Pin the current Orders Overlay anchor so minimal -> expanded never shifts under the cursor."""
+        rect = getattr(self, "_orders_native_rect", None)
+        if rect is None or int(rect[2]) <= 0 or int(rect[3]) <= 0:
+            return
+        status_cfg = getattr(self, "status_settings", None)
+        rel_x = normalize_orders_overlay_rel_coord(getattr(status_cfg, "orders_overlay_rel_x", None))
+        rel_y = normalize_orders_overlay_rel_coord(getattr(status_cfg, "orders_overlay_rel_y", None))
+        rx, ry, rw, _rh = int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3])
+        if rel_x is not None and rel_y is not None:
+            self._orders_hover_anchor = ("top_left", rx, ry)
+        else:
+            self._orders_hover_anchor = ("top_right", rx + rw, ry)
+
     def _handle_orders_event(
         self,
         kind: str,
@@ -6325,7 +6519,12 @@ class DesktopOverlay:
                 self._commit_orders_drag_pos()
                 self._sync_orders_overlay(now=now_mono)
                 return "drag_end"
+            promoted = ctrl.maybe_promote_button_drag(sx, sy, alt_down=is_alt)
+            if promoted is not None:
+                self._sync_orders_overlay(now=now_mono)
+                return "drag_move"
             self._cancel_after("_orders_leave_after_id")
+            was_hover = bool(ctrl.alt_hover)
             if ctrl.on_alt_hover_move(
                 cx,
                 cy,
@@ -6333,6 +6532,10 @@ class DesktopOverlay:
                 alt_down=is_alt,
                 now=now_mono,
             ):
+                if not was_hover and ctrl.alt_hover:
+                    self._capture_orders_hover_anchor()
+                elif not ctrl.alt_hover:
+                    self._orders_hover_anchor = None
                 self._sync_orders_overlay(now=now_mono)
                 return "hover"
             return None
@@ -6350,6 +6553,7 @@ class DesktopOverlay:
             if ctrl.schedule_hover_leave(now_mono, alt_down=is_alt):
                 self._cancel_after("_orders_leave_after_id")
                 self._cancel_after("_orders_confirm_after_id")
+                self._orders_hover_anchor = None
                 self._sync_orders_overlay(now=now_mono)
                 return "leave"
             if ctrl.leave_pending_until is not None:
@@ -6369,8 +6573,10 @@ class DesktopOverlay:
                 button_rects=getattr(self, "_orders_button_rects", {}),
                 alt_down=is_alt,
                 now=now_mono,
+                card_rect=(0, 0, int(rect[2]), int(rect[3])),
             )
             if res == "drag_start":
+                self._orders_hover_anchor = ("top_left", int(rect[0]), int(rect[1]))
                 self._sync_orders_overlay(now=now_mono)
             return res
 
@@ -6381,6 +6587,8 @@ class DesktopOverlay:
                 button_rects=getattr(self, "_orders_button_rects", {}),
                 alt_down=is_alt,
                 now=now_mono,
+                sx=sx,
+                sy=sy,
             )
             if outcome == "drag_end":
                 self._commit_orders_drag_pos()
@@ -6397,6 +6605,12 @@ class DesktopOverlay:
             return outcome
 
         if kind == "cancel_drag":
+            if ctrl.dragging:
+                if getattr(ctrl, "drag_moved", False) and ctrl.drag_preview_pos is not None:
+                    self._commit_orders_drag_pos()
+                ctrl.cancel_drag()
+                self._sync_orders_overlay(now=now_mono)
+                return "cancel_drag"
             if ctrl.cancel_drag():
                 self._sync_orders_overlay(now=now_mono)
                 return "cancel_drag"
@@ -6414,7 +6628,7 @@ class DesktopOverlay:
         cw = int(rect[2]) if rect is not None else 240
         ch = int(rect[3]) if rect is not None else 80
         ctx = self._orders_layout_context()
-        rel_x, rel_y = screen_pos_to_orders_rel(
+        cx, cy = clamp_orders_overlay_pos(
             px,
             py,
             client_origin=ctx["origin"],
@@ -6426,7 +6640,66 @@ class DesktopOverlay:
             scene_rect=ctx["scene_rect"],
             work_rect=ctx["work_rect"],
         )
+        if ctrl.alt_hover:
+            self._orders_hover_anchor = ("top_left", cx, cy)
+        rel_x, rel_y = screen_pos_to_orders_rel(
+            cx,
+            cy,
+            client_origin=ctx["origin"],
+            client_width=ctx["screen_width"],
+            client_height=ctx["screen_height"],
+            card_width=cw,
+            card_height=ch,
+            scale=ctx["scale"],
+            scene_rect=ctx["scene_rect"],
+            work_rect=ctx["work_rect"],
+        )
         self._persist_orders_overlay_position(rel_x, rel_y)
+
+    def _sync_orders_alt_state(self, user32=None) -> bool | None:
+        """Toggle ``WS_EX_TRANSPARENT`` on Orders Overlay strictly on Alt transitions.
+
+        When Alt is released (and not dragging), enables true cross-process
+        click-through to Petit Planet. When Alt is held, clears ``WS_EX_TRANSPARENT``
+        so ``_orders_wndproc`` receives ``WM_NCHITTEST``, ``WM_MOUSEMOVE``, and
+        ``WM_LBUTTONDOWN`` cleanly without stealing focus, and expands immediately if
+        the pointer is already resting over the card.
+        """
+        if (
+            sys.platform != "win32"
+            or not getattr(self, "_orders_visible", False)
+            or not isinstance(getattr(self, "_orders_native_hwnd", None), int)
+            or self._orders_native_hwnd <= 0
+        ):
+            return None
+        alt_down = _win32_alt_is_down(user32)
+        ctrl = getattr(self, "_orders_controller", None)
+        dragging = bool(ctrl is not None and ctrl.dragging)
+        want_ct = not (alt_down or dragging)
+        prev_ct = getattr(self, "_orders_alt_clickthrough_state", None)
+        if prev_ct != want_ct:
+            _set_farm_timer_clickthrough(self._orders_native_hwnd, clickthrough=want_ct, user32=user32)
+            self._orders_alt_clickthrough_state = want_ct
+            if ctrl is not None:
+                if not want_ct and alt_down and not ctrl.alt_hover:
+                    pos = _win32_cursor_pos(user32)
+                    if pos is not None and self._orders_pointer_in_expanded_rect(pos):
+                        rect = getattr(self, "_orders_native_rect", None) or (0, 0, 0, 0)
+                        self._handle_orders_event(
+                            "move",
+                            pos[0] - int(rect[0]),
+                            pos[1] - int(rect[1]),
+                            pos[0],
+                            pos[1],
+                            alt_down=True,
+                        )
+                elif want_ct and not dragging and ctrl.alt_hover:
+                    if ctrl.on_hover_leave(self._now_monotonic()):
+                        self._cancel_after("_orders_leave_after_id")
+                        self._cancel_after("_orders_confirm_after_id")
+                        self._orders_hover_anchor = None
+                        self._sync_orders_overlay()
+        return want_ct
 
     def _process_orders_events(self) -> None:
         """Drain deferred Orders Overlay WndProc events; zero polling when idle."""
@@ -6449,6 +6722,7 @@ class DesktopOverlay:
                     self._commit_orders_drag_pos()
                     if not is_alt:
                         ctrl.on_hover_leave(self._now_monotonic())
+                        self._orders_hover_anchor = None
                     self._sync_orders_overlay()
                 else:
                     pos = _win32_cursor_pos()
@@ -6463,12 +6737,14 @@ class DesktopOverlay:
                     if ctrl.on_hover_leave(self._now_monotonic()):
                         self._cancel_after("_orders_leave_after_id")
                         self._cancel_after("_orders_confirm_after_id")
+                        self._orders_hover_anchor = None
                         self._sync_orders_overlay()
                 elif ctrl.leave_pending_until is not None:
                     inside = self._orders_pointer_in_expanded_rect()
                     if ctrl.poll_hover_leave(self._now_monotonic(), pointer_inside=inside, alt_down=True):
                         self._cancel_after("_orders_leave_after_id")
                         self._cancel_after("_orders_confirm_after_id")
+                        self._orders_hover_anchor = None
                         self._sync_orders_overlay()
 
     def _hide_orders_overlay(self) -> None:
@@ -6477,8 +6753,7 @@ class DesktopOverlay:
         self._cancel_after("_orders_leave_after_id")
         ctrl = getattr(self, "_orders_controller", None)
         if ctrl is not None:
-            ctrl.dragging = False
-            ctrl.drag_preview_pos = None
+            ctrl.cancel_drag()
             ctrl.alt_hover = False
             ctrl.hovered_button = None
             ctrl.cancel_hover_leave()
@@ -6491,6 +6766,8 @@ class DesktopOverlay:
                 pass
         self._orders_visible = False
         self._orders_committed_state = None
+        self._orders_alt_clickthrough_state = None
+        self._orders_hover_anchor = None
 
     def _sync_orders_overlay(self, layout: OverlayLayout | None = None, *, now: float | None = None) -> None:
         """Render and atomically position/show/hide the dedicated Orders Overlay."""
@@ -6566,7 +6843,11 @@ class DesktopOverlay:
             round(scale, 3),
             ui_locale,
         )
-        if cache_key != getattr(self, "_orders_layered_key", None) or getattr(self, "_orders_layered_image", None) is None:
+        content_changed = (
+            cache_key != getattr(self, "_orders_layered_key", None)
+            or getattr(self, "_orders_layered_image", None) is None
+        )
+        if content_changed:
             rendered = render_orders_overlay_image(
                 view_state,
                 status_tokens,
@@ -6593,7 +6874,9 @@ class DesktopOverlay:
                 ow, oh = 240, 80
 
         if ctrl.dragging and ctrl.drag_preview_pos is not None:
-            rel_x, rel_y = screen_pos_to_orders_rel(
+            # While dragging, NEVER overwrite (ox, oy) from saved rel_x/rel_y:
+            # clamp the live dragged coordinates directly inside visible bounds.
+            ox, oy = clamp_orders_overlay_pos(
                 ctrl.drag_preview_pos[0],
                 ctrl.drag_preview_pos[1],
                 client_origin=ctx["origin"],
@@ -6605,25 +6888,43 @@ class DesktopOverlay:
                 scene_rect=ctx["scene_rect"],
                 work_rect=ctx["work_rect"],
             )
+            self._orders_hover_anchor = ("top_left", ox, oy)
+        elif ctrl.alt_hover and getattr(self, "_orders_hover_anchor", None) is not None:
+            # Pin top-right (default anchor) or top-left (custom dragged anchor)
+            # during hover expansion so the card NEVER shifts out from under the cursor.
+            anchor_kind, ax, ay = self._orders_hover_anchor
+            raw_x = (ax - ow) if anchor_kind == "top_right" else ax
+            ox, oy = clamp_orders_overlay_pos(
+                raw_x,
+                ay,
+                client_origin=ctx["origin"],
+                client_width=ctx["screen_width"],
+                client_height=ctx["screen_height"],
+                card_width=ow,
+                card_height=oh,
+                scale=scale,
+                scene_rect=ctx["scene_rect"],
+                work_rect=ctx["work_rect"],
+            )
         else:
+            self._orders_hover_anchor = None
             rel_x = normalize_orders_overlay_rel_coord(getattr(status_cfg, "orders_overlay_rel_x", None))
             rel_y = normalize_orders_overlay_rel_coord(getattr(status_cfg, "orders_overlay_rel_y", None))
-
-        ox, oy, ow, oh = plan_orders_overlay_rect(
-            client_origin=ctx["origin"],
-            client_width=ctx["screen_width"],
-            client_height=ctx["screen_height"],
-            card_width=ow,
-            card_height=oh,
-            scale=scale,
-            rel_x=rel_x,
-            rel_y=rel_y,
-            scene_rect=ctx["scene_rect"],
-            work_rect=ctx["work_rect"],
-            top_right_menu_bottom=ctx.get("top_right_menu_bottom"),
-            activity_area_top=ctx["activity_area_top"],
-            activity_area_right=ctx.get("activity_area_right"),
-        )
+            ox, oy, ow, oh = plan_orders_overlay_rect(
+                client_origin=ctx["origin"],
+                client_width=ctx["screen_width"],
+                client_height=ctx["screen_height"],
+                card_width=ow,
+                card_height=oh,
+                scale=scale,
+                rel_x=rel_x,
+                rel_y=rel_y,
+                scene_rect=ctx["scene_rect"],
+                work_rect=ctx["work_rect"],
+                top_right_menu_bottom=ctx.get("top_right_menu_bottom"),
+                activity_area_top=ctx["activity_area_top"],
+                activity_area_right=ctx.get("activity_area_right"),
+            )
         self._orders_native_rect = (int(ox), int(oy), int(ow), int(oh))
 
         img = getattr(self, "_orders_layered_image", None)
@@ -6639,8 +6940,15 @@ class DesktopOverlay:
             user32 = _private_win32_dll("user32")
             surface = getattr(self, "_orders_layered_surface", None)
             if not getattr(self, "_orders_visible", False):
+                want_ct = not (_win32_alt_is_down(user32) or ctrl.dragging)
                 hwnd, _ = _show_windows_overlay(
-                    orders_root, user32, None, per_pixel_alpha=True, show_window=False, clickable=True,
+                    orders_root,
+                    user32,
+                    None,
+                    per_pixel_alpha=True,
+                    show_window=False,
+                    clickable=not want_ct,
+                    install_wndproc=False,
                 )
                 _install_orders_wndproc(
                     hwnd,
@@ -6648,6 +6956,7 @@ class DesktopOverlay:
                     on_display_change=self._on_display_change,
                     hit_test_client=self._orders_hit_test,
                     on_event=self._enqueue_orders_event,
+                    is_dragging=lambda: self._orders_drag_active,
                 )
                 _apply_display_affinity(
                     hwnd,
@@ -6659,13 +6968,19 @@ class DesktopOverlay:
                 if surface is not None:
                     surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
                 _reveal_windows_overlay(orders_root, hwnd, user32, clickable=True)
+                _set_farm_timer_clickthrough(hwnd, clickthrough=want_ct, user32=user32)
+                self._orders_alt_clickthrough_state = want_ct
                 self._orders_visible = True
                 self._orders_committed_state = commit_sig
             else:
                 hwnd = getattr(self, "_orders_native_hwnd", None)
                 if surface is not None and isinstance(hwnd, int) and hwnd > 0:
-                    surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
+                    if not content_changed and surface.ready and surface.size == (int(ow), int(oh)):
+                        surface.update_transform(hwnd, int(ox), int(oy), alpha=master_alpha)
+                    else:
+                        surface.commit(hwnd, img, int(ox), int(oy), alpha=master_alpha, content_key=cache_key)
                     self._orders_committed_state = commit_sig
+                    self._sync_orders_alt_state(user32)
         else:
             orders_root.geometry(f"{ow}x{oh}+{int(ox)}+{int(oy)}")
             if hasattr(self, "_orders_canvas"):
@@ -6989,6 +7304,7 @@ class DesktopOverlay:
                 self._status_draw_key = None
             self._cancel_status_slide_anim()
             self._cancel_status_fade_anim()
+            self._cancel_row3_anim()
             self._status_content_size = (0, 0)
             self._status_geometry = None
             self._status_native_rect = None
@@ -7050,12 +7366,12 @@ class DesktopOverlay:
             elif (not viewport_changed
                   and getattr(self, "_status_visible", False)
                   and height_changed and per_pixel):
-                # Smooth row expand/collapse glide + soft alpha settle (bottom-anchored).
+                # Keep the bottom edge of Status Bar anchored rock-solid while
+                # Row 2/Row 3 smoothly expand upward or collapse downward with
+                # zero bottom-edge bounce and zero Row 1/Row 2 opacity blink.
                 self._cancel_status_slide_anim()
-                start_bottom = float(target_bottom) + (8.0 if height > prev_h else -6.0) * layout.scale
-                self._commit_status_surface(x, round(start_bottom) - height, target_opacity * 0.78, upload=True)
-                self._start_status_slide_anim(start_bottom, float(target_bottom))
-                self._start_status_fade_anim(target_opacity * 0.78, target_opacity, hide_on_complete=False)
+                self._status_anim_bottom_y = float(target_bottom)
+                self._commit_status_surface(x, y, target_opacity, upload=True)
             else:
                 self._cancel_status_slide_anim()
                 if viewport_changed:
@@ -7907,7 +8223,36 @@ class DesktopOverlay:
             }
         return None
 
-    def _render_status_model(self, layout: OverlayLayout, view: OverlayViewModel) -> OverlayRender:
+    def _has_enabled_gather_counts(
+        self,
+        status_cfg: OverlaySettings | None,
+        gather_counts: Mapping[str, Any] | None,
+    ) -> bool:
+        if not isinstance(gather_counts, Mapping) or not gather_counts:
+            return False
+        enabled_map = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
+        for raw_k, raw_v in gather_counts.items():
+            raw_key = str(raw_k)
+            stripped = raw_key.removeprefix("gather_")
+            norm_k = self._GATHER_CATEGORY_ALIASES.get(
+                raw_key,
+                self._GATHER_CATEGORY_ALIASES.get(stripped, stripped),
+            )
+            if isinstance(enabled_map, Mapping) and enabled_map.get(norm_k, True) is False:
+                continue
+            if isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool) and int(raw_v) > 0:
+                return True
+            if isinstance(raw_v, str) and raw_v.strip().isdigit() and int(raw_v.strip()) > 0:
+                return True
+        return False
+
+    def _render_status_model(
+        self,
+        layout: OverlayLayout,
+        view: OverlayViewModel,
+        *,
+        update_row3_anim: bool = True,
+    ) -> OverlayRender:
         status_cfg = getattr(self, "status_settings", None)
         clock_fn = getattr(self, "_clock", None)
         now_mono = float(clock_fn()) if callable(clock_fn) else time.monotonic()
@@ -7916,11 +8261,35 @@ class DesktopOverlay:
             counts=self._view_all_counts(view),
             now_mono=now_mono,
         )
+        gather_counts = self._view_gather_counts(view)
         show_gather = self._effective_show_gather_row(
             status_cfg,
-            gather_counts=self._view_gather_counts(view),
+            gather_counts=gather_counts,
             now_mono=now_mono,
         )
+        has_gather_chips = (not idle_collapsed) and self._has_enabled_gather_counts(status_cfg, gather_counts)
+        if update_row3_anim:
+            if not has_gather_chips:
+                self._cancel_row3_anim()
+                self._row3_anim_progress = 0.0
+                self._row3_target_progress = 0.0
+                self._row3_motion_initialized = bool(getattr(self, "_status_visible", False))
+            else:
+                target_p = 1.0 if show_gather else 0.0
+                if (
+                    getattr(self, "_status_visible", False)
+                    and getattr(self, "_row3_motion_initialized", False)
+                ):
+                    prev_target = float(getattr(self, "_row3_target_progress", target_p))
+                    if abs(target_p - prev_target) >= 1e-4:
+                        self._start_row3_anim(target_p, now=now_mono)
+                else:
+                    self._cancel_row3_anim()
+                    self._row3_anim_progress = target_p
+                    self._row3_target_progress = target_p
+                    self._row3_motion_initialized = bool(getattr(self, "_status_visible", False))
+        r3_progress = float(getattr(self, "_row3_anim_progress", 1.0 if show_gather else 0.0))
+        render_gather = bool((show_gather or r3_progress > 0.0) and not idle_collapsed)
         gather_cats = getattr(status_cfg, "status_gather_categories", None) if status_cfg is not None else None
         farm_goals = getattr(status_cfg, "farm_goals", None) if status_cfg is not None else None
         goal_enabled = bool(getattr(status_cfg, "session_goal_enabled", False)) if status_cfg is not None else False
@@ -7929,7 +8298,7 @@ class DesktopOverlay:
         lang = self._active_app_language()
         return StatusBarRenderer(layout).render(
             view,
-            show_gather_row=show_gather,
+            show_gather_row=render_gather,
             gather_categories=gather_cats,
             locale=lang,
             session_goal_enabled=goal_enabled,
@@ -7939,7 +8308,7 @@ class DesktopOverlay:
             idle_collapsed=idle_collapsed,
         )
 
-    def _draw_status(self, render: OverlayRender) -> None:
+    def _draw_status(self, render: OverlayRender, *, row3_progress: float | None = None) -> None:
         if not hasattr(self, "_status_canvas"):
             return
         from tkinter.font import Font
@@ -7956,9 +8325,23 @@ class DesktopOverlay:
         # resolve to any purple color even if an unexpected accent is supplied.
         safe_accent = None if is_purple_hex(render.accent) else render.accent
         goal_items = render.goal_progresses or ((render.goal_progress,) if render.goal_progress is not None else ())
+        if row3_progress is None:
+            r3_p = float(getattr(self, "_row3_anim_progress", 1.0)) if getattr(self, "_row3_anim", None) is not None else 1.0
+        else:
+            r3_p = float(row3_progress)
+        r3_p = max(0.0, min(1.0, r3_p))
+        has_gather_in_rows = bool(
+            len(bar_rows) >= 2
+            and bar_rows[-1]
+            and all(
+                str(item[0]).startswith("gather_") or str(item[0]).endswith("_harvest")
+                for item in bar_rows[-1]
+            )
+        )
+        r3_p_key = (round(r3_p, 3) if r3_p < 1.0 else 1.0) if has_gather_in_rows else None
         cache_key = (
             lane.width, lane.height, render.scale, bar_rows, safe_accent,
-            status_tokens, ui_font, ui_locale, goal_items,
+            status_tokens, ui_font, ui_locale, goal_items, r3_p_key,
         )
         if cache_key == getattr(self, "_status_draw_key", None):
             return
@@ -8116,6 +8499,47 @@ class DesktopOverlay:
         measure_text = self._status_metrics[sel_fonts][0]
 
         width, height, bar_planned = bar_plan
+        last_row_is_gather = (
+            len(bar_planned) >= 2
+            and bool(bar_planned[-1][0])
+            and all(
+                str(k).startswith("gather_") or str(k).endswith("_harvest")
+                for k, *_ in bar_planned[-1][0]
+            )
+        )
+        animating_row3 = bool(last_row_is_gather and (0.0 < r3_p < 1.0))
+        row3_alpha = 1.0 if last_row_is_gather else 0.0
+        row3_slide_dy = 0
+        row3_clip_bottom: int | None = None
+        if last_row_is_gather and r3_p <= 0.0:
+            # Fully collapsed sentinel: drop Row 3 cleanly to steady-state base size.
+            r3_items_drop, r3_h_drop = bar_planned[-1]
+            bar_planned = bar_planned[:-1]
+            height = max(outer_pad * 2 + 12, height - (r3_h_drop + row_gap))
+            non_r3_widths = []
+            for n_items, _nh in bar_planned:
+                rk = {k for k, *_ in n_items}
+                ig = fauna_gap if (rk and rk <= {"fish", "shellfish", "insect"}) else gap
+                non_r3_widths.append(sum(slot for _, _, _, slot, _ in n_items) + ig * max(0, len(n_items) - 1))
+            if non_r3_widths:
+                width = min(lane.width, max(non_r3_widths) + 2 * outer_pad)
+            last_row_is_gather = False
+            row3_alpha = 0.0
+        elif animating_row3:
+            _r3_items, r3_row_h = bar_planned[-1]
+            base_h = max(outer_pad * 2 + 12, height - (r3_row_h + row_gap))
+            non_r3_widths = []
+            for n_items, _nh in bar_planned[:-1]:
+                rk = {k for k, *_ in n_items}
+                ig = fauna_gap if (rk and rk <= {"fish", "shellfish", "insect"}) else gap
+                non_r3_widths.append(sum(slot for _, _, _, slot, _ in n_items) + ig * max(0, len(n_items) - 1))
+            base_w = min(lane.width, max(non_r3_widths) + 2 * outer_pad) if non_r3_widths else width
+            height = max(base_h, round(base_h + (height - base_h) * r3_p))
+            width = max(min(base_w, width), round(base_w + (width - base_w) * r3_p))
+            row3_alpha = max(0.0, min(1.0, (r3_p - 0.10) / 0.90))
+            row3_slide_dy = round((1.0 - r3_p) * min(r3_row_h * 0.35, 8.0 * scale))
+            row3_clip_bottom = max(outer_pad + 1, height - outer_pad)
+        self._status_row3_last_alpha = row3_alpha
         goal_bar_specs: list[StatusGoalBarSpec] = []
         if goal_items:
             goal_strip_h = max(14, round(17.0 * scale))
@@ -8237,7 +8661,10 @@ class DesktopOverlay:
 
         pill_specs: list[StatusPillSpec] = []
         layered_text_runs: list[StatusTextRun] = []
+        row3_pill_specs: list[StatusPillSpec] = []
+        row3_layered_text_runs: list[StatusTextRun] = []
         row_dividers: list[int] = []
+        row3_divider_y: int | None = None
         draw_entries: list[tuple[str, int, int, int, int, str, str, int,
                                  tuple[int, int, int, int] | None,
                                  list[tuple[str, int, str]]]] = []
@@ -8245,8 +8672,13 @@ class DesktopOverlay:
         # Strictly 3 independent functional rows, each centered horizontally
         top_cursor = outer_pad
         for row_idx, (items, row_height) in enumerate(bar_planned):
+            is_anim_r3_row = bool(animating_row3 and row_idx == len(bar_planned) - 1)
             if row_idx > 0:
-                row_dividers.append(top_cursor - row_gap // 2)
+                div_pos = top_cursor - row_gap // 2
+                if is_anim_r3_row:
+                    row3_divider_y = div_pos
+                else:
+                    row_dividers.append(div_pos)
             row_keys = {k for k, *_ in items}
             if row_keys and row_keys <= {"fish", "shellfish", "insect"}:
                 item_gap = fauna_gap
@@ -8256,12 +8688,15 @@ class DesktopOverlay:
                 item_gap = gap
             row_w = sum(slot for _, _, _, slot, _ in items) + item_gap * max(0, len(items) - 1)
             left_cursor = max(outer_pad, (width - row_w) // 2)
+            row_top = top_cursor + (row3_slide_dy if is_anim_r3_row else 0)
+            target_pills = row3_pill_specs if is_anim_r3_row else pill_specs
+            target_runs = row3_layered_text_runs if is_anim_r3_row else layered_text_runs
             for key, content, icon, slot, icon_width in items:
                 sprite_box = None
                 inline_charms: list[tuple[str, int, int, int]] = []
                 tier_gems: list[tuple[str, int, int, int]] = []
                 text_runs: list[tuple[str, int, str]] = []
-                cy = top_cursor + row_height / 2.0
+                cy = row_top + row_height / 2.0
                 cy_int = round(cy)
 
                 if use_cute_pil and key == "system" and charm_px > 0 and "\n" not in content:
@@ -8282,7 +8717,7 @@ class DesktopOverlay:
                             else:
                                 text_x = cursor_x
                             text_runs.append((seg_kind, text_x, seg_text))
-                            layered_text_runs.append(StatusTextRun(
+                            target_runs.append(StatusTextRun(
                                 x=text_x, cy=cy, text=seg_text,
                                 color_role=seg_kind if seg_kind in {"stamina", "coins"} else "foreground",
                                 tabular_digits=True,
@@ -8291,13 +8726,13 @@ class DesktopOverlay:
                 elif use_cute_pil and icon and icon_width > 0 and sprite_px > 0:
                     diam = min(row_height - 2, sprite_px)
                     sx1 = left_cursor + max(3, bar_pad_x - 1)
-                    sy1 = top_cursor + (row_height - diam) // 2
+                    sy1 = row_top + (row_height - diam) // 2
                     sprite_box = (sx1, sy1, sx1 + diam, sy1 + diam)
                     text_x = sprite_box[2] + icon_text_gap
                     if key in {"fish", "shellfish", "insect"} and "\x1f" in content and gem_px > 0:
                         base_text, tiers = _parse_fauna_display(content)
                         text_runs.append(("foreground", text_x, base_text))
-                        layered_text_runs.append(StatusTextRun(
+                        target_runs.append(StatusTextRun(
                             x=text_x, cy=cy, text=base_text, color_role="foreground", tabular_digits=True,
                         ))
                         cur_x = text_x + _stable_text_width(base_text, measure_text) + total_tier_gap
@@ -8309,32 +8744,33 @@ class DesktopOverlay:
                             num_x = cur_x + gem_px + gem_gap
                             role = "tier_purple" if tk == "purple" else "tier_gold"
                             text_runs.append((role, num_x, cnt))
-                            layered_text_runs.append(StatusTextRun(
+                            target_runs.append(StatusTextRun(
                                 x=num_x, cy=cy, text=cnt, color_role=role, tabular_digits=True,
                             ))
                             cur_x = num_x + _stable_text_width(cnt, measure_text)
                     else:
                         plain_text = _plain_fauna_display(content)
                         text_runs.append(("foreground", text_x, plain_text))
-                        layered_text_runs.append(StatusTextRun(
+                        target_runs.append(StatusTextRun(
                             x=text_x, cy=cy, text=plain_text, color_role="foreground", tabular_digits=True,
                         ))
                 else:
                     plain_text = _plain_fauna_display(content)
                     tx = left_cursor + bar_pad_x + icon_width
-                    layered_text_runs.append(StatusTextRun(
+                    target_runs.append(StatusTextRun(
                         x=tx, cy=cy, text=plain_text, color_role="foreground", tabular_digits=True,
                     ))
 
-                pill_specs.append(StatusPillSpec(
-                    key=key, left=left_cursor, top=top_cursor, width=slot, height=row_height,
+                target_pills.append(StatusPillSpec(
+                    key=key, left=left_cursor, top=row_top, width=slot, height=row_height,
                     sprite_box=sprite_box, inline_charms=tuple(inline_charms),
                     tier_gems=tuple(tier_gems),
                 ))
-                draw_entries.append((
-                    key, left_cursor, top_cursor, slot, row_height, content, icon, icon_width,
-                    sprite_box, text_runs,
-                ))
+                if not is_anim_r3_row or row3_alpha > 0.05:
+                    draw_entries.append((
+                        key, left_cursor, row_top, slot, row_height, content, icon, icon_width,
+                        sprite_box, text_runs,
+                    ))
                 left_cursor += slot + item_gap
             top_cursor += row_height + row_gap
 
@@ -8356,6 +8792,11 @@ class DesktopOverlay:
                 text_px=text_px,
                 locale=ui_locale,
                 goal_bars=tuple(goal_bar_specs),
+                row3_pills=tuple(row3_pill_specs),
+                row3_text_runs=tuple(row3_layered_text_runs),
+                row3_divider_y=row3_divider_y,
+                row3_alpha=row3_alpha,
+                row3_clip_bottom=row3_clip_bottom,
             )
             self._status_layered_key = cache_key
             if (sys.platform == "win32"
@@ -8379,6 +8820,10 @@ class DesktopOverlay:
                 asset_root=asset_root,
                 row_dividers=tuple(row_dividers),
                 goal_bars=tuple(goal_bar_specs),
+                row3_pills=tuple(row3_pill_specs),
+                row3_divider_y=row3_divider_y,
+                row3_alpha=row3_alpha,
+                row3_clip_bottom=row3_clip_bottom,
             )
             bg_photo = pil_to_photoimage(bg_pil, master=getattr(self, "status_root", None))
         else:
@@ -11457,6 +11902,7 @@ class DesktopOverlay:
             for cx, cy in batch:
                 self._handle_farm_timer_client_click(cx, cy)
         self._process_orders_events()
+        self._sync_orders_alt_state()
         self._sync_farm_timer_alt_state()
         root = getattr(self, "root", None)
         if not getattr(self, "_stopped", False) and root is not None and hasattr(root, "after"):

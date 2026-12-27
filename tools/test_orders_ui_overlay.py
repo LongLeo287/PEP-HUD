@@ -32,6 +32,7 @@ from fishing_intelligence.orders_overlay_render import (
     CONFIRM_TIMEOUT_SECONDS,
     OrdersOverlayController,
     build_orders_overlay_view_state,
+    format_orders_footer_text,
     plan_orders_overlay_rect,
     render_orders_overlay_image,
     resolve_overlay_buttons,
@@ -73,23 +74,69 @@ class _FakeWinFunc:
 class _FakeUser32:
     def __init__(self, *, alt_down: bool = False) -> None:
         self.alt_down = alt_down
+        self.lbutton_down = False
+        self.cursor_pos: tuple[int, int] | None = None
         self.tme_calls: int = 0
+        self.set_capture_calls: int = 0
+        self.release_capture_calls: int = 0
         self.affinity_calls: list[tuple[int, int]] = []
-        self.GetAsyncKeyState = _FakeWinFunc(self._get_alt)
-        self.GetKeyState = _FakeWinFunc(self._get_alt)
+        self.exstyle: int = ov._EX_LAYERED | ov._EX_TOOLWINDOW | ov._EX_NOACTIVATE | ov._EX_TOPMOST
+        self.GetAsyncKeyState = _FakeWinFunc(self._get_key)
+        self.GetKeyState = _FakeWinFunc(self._get_key)
+        self.GetWindowLongW = _FakeWinFunc(lambda _h, _i: self.exstyle)
         self.SetWindowLongPtrW = _FakeWinFunc(lambda _h, _i, _v: 54321)
-        self.SetWindowLongW = _FakeWinFunc(lambda _h, _i, _v: 54321)
+        self.SetWindowLongW = _FakeWinFunc(self._set_window_long)
         self.CallWindowProcW = _FakeWinFunc(lambda _p, _h, _m, _w, _l: 0)
-        self.ScreenToClient = _FakeWinFunc(lambda _h, _pt: 1)
-        self.ClientToScreen = _FakeWinFunc(lambda _h, _pt: 1)
+        self.ScreenToClient = _FakeWinFunc(self._screen_to_client)
+        self.ClientToScreen = _FakeWinFunc(self._client_to_screen)
         self.TrackMouseEvent = _FakeWinFunc(self._track_mouse)
+        self.SetCapture = _FakeWinFunc(self._set_capture)
+        self.ReleaseCapture = _FakeWinFunc(self._release_capture)
+        self.GetCursorPos = _FakeWinFunc(self._get_cursor_pos)
         self.IsWindow = _FakeWinFunc(lambda _h: 1)
         self.SetWindowDisplayAffinity = _FakeWinFunc(self._set_affinity)
+        self.win_origin: tuple[int, int] = (0, 0)
 
-    def _get_alt(self, vk: int) -> int:
+    def _get_key(self, vk: int) -> int:
         if int(vk) == ov._VK_MENU and self.alt_down:
             return -32768
+        if int(vk) == ov._VK_LBUTTON and self.lbutton_down:
+            return -32768
         return 0
+
+    def _set_window_long(self, _h, idx, val) -> int:
+        if int(idx) == ov._GWL_EXSTYLE:
+            prev = self.exstyle
+            self.exstyle = int(val)
+            return prev
+        return 54321
+
+    def _screen_to_client(self, _h, pt_ref) -> int:
+        pt = pt_ref._obj
+        pt.x = int(pt.x) - int(self.win_origin[0])
+        pt.y = int(pt.y) - int(self.win_origin[1])
+        return 1
+
+    def _client_to_screen(self, _h, pt_ref) -> int:
+        pt = pt_ref._obj
+        pt.x = int(pt.x) + int(self.win_origin[0])
+        pt.y = int(pt.y) + int(self.win_origin[1])
+        return 1
+
+    def _get_cursor_pos(self, pt_ref) -> int:
+        if self.cursor_pos is None:
+            return 0
+        pt = pt_ref._obj
+        pt.x, pt.y = int(self.cursor_pos[0]), int(self.cursor_pos[1])
+        return 1
+
+    def _set_capture(self, _h) -> int:
+        self.set_capture_calls += 1
+        return 1
+
+    def _release_capture(self) -> int:
+        self.release_capture_calls += 1
+        return 1
 
     def _track_mouse(self, _ptr) -> int:
         self.tme_calls += 1
@@ -629,11 +676,253 @@ class TestOrdersOverlayAltHoverConfirmAndWndProc(unittest.TestCase):
                 self.assertEqual(wndproc(hwnd, ov._WM_MOUSEMOVE, 0, _pack_lparam(25, 25)), 0)
                 self.assertEqual(u32.tme_calls, 1)  # Armed once per hover session
                 self.assertEqual(wndproc(hwnd, ov._WM_LBUTTONDOWN, 0, _pack_lparam(25, 25)), 0)
+                self.assertEqual(u32.set_capture_calls, 1)
                 self.assertEqual(wndproc(hwnd, ov._WM_LBUTTONUP, 0, _pack_lparam(25, 25)), 0)
+                self.assertEqual(u32.release_capture_calls, 1)
                 self.assertEqual(wndproc(hwnd, ov._WM_MOUSELEAVE, 0, 0), 0)
                 self.assertEqual([e[0] for e in events], ["move", "move", "down", "up", "leave"])
             finally:
                 ov._remove_noactivate_wndproc(hwnd, u32)
+
+    def test_orders_wndproc_replaces_generic_noactivate_subclass_zero_flicker_and_alt_drag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            overlay, mgr, store, _root, mono = _make_stub_overlay(Path(tmp))
+            mgr.create_order(
+                customer_name="Linh",
+                targets={"fish": 20, "shore_creature": 10},
+                start_immediately=True,
+            )
+            mgr.create_order(customer_name="Minh", targets={"fish": 15})
+            mgr.create_order(customer_name="Nam", targets={"bug": 10})
+
+            hwnd = 888456
+            u32 = _FakeUser32(alt_down=False)
+            cb_refs: list[object] = []
+
+            def _fake_cast(fn, _t):
+                cb_refs.append(fn)
+                return SimpleNamespace(value=len(cb_refs))
+
+            class _FakeSurface:
+                def __init__(self) -> None:
+                    self.ready = False
+                    self.size = (0, 0)
+                    self.commits: list[tuple[int, int, int, int]] = []
+                    self.transforms: list[tuple[int, int]] = []
+
+                def commit(self, _h, img, x, y, *, alpha=1.0, content_key=None):
+                    self.ready = True
+                    self.size = img.size
+                    self.commits.append((x, y, img.width, img.height))
+                    u32.win_origin = (x, y)
+                    return True
+
+                def update_transform(self, _h, x, y, *, alpha=1.0):
+                    self.transforms.append((x, y))
+                    u32.win_origin = (x, y)
+                    return True
+
+            surface = _FakeSurface()
+            overlay._orders_layered_surface = surface
+            overlay._orders_native_hwnd = hwnd
+            overlay._orders_per_pixel_active = True
+            overlay._orders_alt_clickthrough_state = True
+            overlay._orders_hover_anchor = None
+
+            with (
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(ov.ctypes, "cast", side_effect=_fake_cast),
+                mock.patch.object(ov, "_private_win32_dll", return_value=u32),
+            ):
+                # Regression: even if generic _install_noactivate_wndproc ran first
+                # (the exact live Windows root cause!), _install_orders_wndproc MUST
+                # replace it with the real Orders WndProc instead of returning early!
+                self.assertTrue(ov._install_noactivate_wndproc(hwnd, u32))
+                self.assertTrue(
+                    ov._install_orders_wndproc(
+                        hwnd,
+                        u32,
+                        hit_test_client=overlay._orders_hit_test,
+                        on_event=overlay._enqueue_orders_event,
+                        is_dragging=lambda: overlay._orders_drag_active,
+                    )
+                )
+                self.assertEqual(len(cb_refs), 2)
+                self.assertIn(hwnd, ov._ORDERS_SUBCLASSES)
+                wndproc = cb_refs[1]
+
+                try:
+                    # Show initial minimal card on Win32 via _sync_orders_overlay
+                    overlay._orders_visible = True
+                    overlay._sync_orders_overlay(now=mono[0])
+                    min_rect = overlay._orders_native_rect
+                    self.assertIsNotNone(min_rect)
+                    self.assertEqual(len(surface.commits), 1)
+                    u32.win_origin = (min_rect[0], min_rect[1])
+
+                    # 1) Alt+Hover interleaved with WM_NCHITTEST, UpdateLayeredWindow expand,
+                    #    spurious WM_MOUSELEAVE, and repeated _sync_orders_overlay ticks -> ZERO flicker!
+                    u32.alt_down = True
+                    overlay._sync_orders_alt_state(u32)
+                    self.assertFalse(u32.exstyle & ov._EX_TRANSPARENT)
+
+                    hover_sx = min_rect[0] + 30
+                    hover_sy = min_rect[1] + 14
+                    u32.cursor_pos = (hover_sx, hover_sy)
+                    self.assertEqual(wndproc(hwnd, ov._WM_NCHITTEST, 0, _pack_lparam(hover_sx, hover_sy)), ov._HTCLIENT)
+                    self.assertEqual(wndproc(hwnd, ov._WM_MOUSEMOVE, 0, _pack_lparam(30, 14)), 0)
+                    overlay._process_orders_events()
+                    self.assertTrue(overlay._orders_controller.alt_hover)
+                    exp_rect = overlay._orders_native_rect
+                    self.assertGreater(exp_rect[3], min_rect[3])
+                    # Top-right stays rock-solid on expand so cursor stays strictly inside!
+                    self.assertEqual(exp_rect[0] + exp_rect[2], min_rect[0] + min_rect[2])
+                    self.assertEqual(exp_rect[1], min_rect[1])
+                    commits_after_expand = len(surface.commits)
+
+                    hover_states: list[bool] = []
+                    for tick in range(10):
+                        mono[0] += 0.03
+                        # Simulate Windows firing spurious WM_MOUSELEAVE after UpdateLayeredWindow resize
+                        wndproc(hwnd, ov._WM_MOUSELEAVE, 0, 0)
+                        ht = wndproc(hwnd, ov._WM_NCHITTEST, 0, _pack_lparam(hover_sx, hover_sy))
+                        self.assertEqual(ht, ov._HTCLIENT)
+                        cx = hover_sx - exp_rect[0]
+                        cy = hover_sy - exp_rect[1]
+                        wndproc(hwnd, ov._WM_MOUSEMOVE, 0, _pack_lparam(cx, cy))
+                        overlay._process_orders_events()
+                        overlay._sync_orders_overlay(now=mono[0])
+                        hover_states.append(bool(overlay._orders_controller.alt_hover))
+                    self.assertTrue(all(hover_states), f"Hover oscillated during Win32 ticks: {hover_states}")
+                    self.assertEqual(len(surface.commits), commits_after_expand)
+
+                    # 2) Full Alt+Drag starting on card BODY (outside buttons & below header!)
+                    #    with interleaved _sync_orders_overlay ticks -> smooth movement, ZERO snap-back!
+                    body_cx = 35
+                    body_cy = overlay._orders_header_rect[3] + 15
+                    start_sx = exp_rect[0] + body_cx
+                    start_sy = exp_rect[1] + body_cy
+                    u32.lbutton_down = True
+                    u32.cursor_pos = (start_sx, start_sy)
+                    wndproc(hwnd, ov._WM_LBUTTONDOWN, 0, _pack_lparam(body_cx, body_cy))
+                    self.assertEqual(u32.set_capture_calls, 1)
+                    overlay._process_orders_events()
+                    self.assertTrue(overlay._orders_drag_active)
+
+                    prev_x, prev_y = exp_rect[0], exp_rect[1]
+                    for step in range(1, 6):
+                        mono[0] += 0.02
+                        cur_sx = start_sx - step * 40
+                        cur_sy = start_sy + step * 30
+                        u32.cursor_pos = (cur_sx, cur_sy)
+                        # WM_NCHITTEST stays HTCLIENT even if cursor outruns window
+                        self.assertEqual(wndproc(hwnd, ov._WM_NCHITTEST, 0, _pack_lparam(cur_sx, cur_sy)), ov._HTCLIENT)
+                        wndproc(hwnd, ov._WM_MOUSEMOVE, 0, _pack_lparam(body_cx, body_cy))
+                        overlay._process_orders_events()
+                        # Interleaved _sync_orders_overlay MUST NOT snap position back to old anchor!
+                        overlay._sync_orders_overlay(now=mono[0])
+                        cur_rect = overlay._orders_native_rect
+                        self.assertLess(cur_rect[0], prev_x)
+                        self.assertGreater(cur_rect[1], prev_y)
+                        prev_x, prev_y = cur_rect[0], cur_rect[1]
+
+                    # Release mouse button -> ReleaseCapture + persist rel_x/rel_y atomically
+                    dropped_x, dropped_y = overlay._orders_native_rect[0], overlay._orders_native_rect[1]
+                    u32.lbutton_down = False
+                    wndproc(hwnd, ov._WM_LBUTTONUP, 0, _pack_lparam(body_cx, body_cy))
+                    self.assertEqual(u32.release_capture_calls, 1)
+                    overlay._process_orders_events()
+                    self.assertFalse(overlay._orders_drag_active)
+                    persisted = store.load()
+                    self.assertIsNotNone(persisted.orders_overlay_rel_x)
+                    self.assertIsNotNone(persisted.orders_overlay_rel_y)
+                    self.assertAlmostEqual(overlay._orders_native_rect[0], dropped_x, delta=2)
+                    self.assertAlmostEqual(overlay._orders_native_rect[1], dropped_y, delta=2)
+                    # Active order was NEVER paused/reset/cancelled by dragging!
+                    self.assertEqual(mgr.active_order.status, OrderStatus.ACTIVE)
+
+                    # 3) Drag >= 4px starting directly ON the Pause button promotes to drag
+                    #    and NEVER misfires the Pause button!
+                    pause_rect = overlay._orders_button_rects["pause"]
+                    pb_cx = (pause_rect[0] + pause_rect[2]) // 2
+                    pb_cy = (pause_rect[1] + pause_rect[3]) // 2
+                    pb_sx = overlay._orders_native_rect[0] + pb_cx
+                    pb_sy = overlay._orders_native_rect[1] + pb_cy
+                    u32.lbutton_down = True
+                    u32.cursor_pos = (pb_sx, pb_sy)
+                    wndproc(hwnd, ov._WM_LBUTTONDOWN, 0, _pack_lparam(pb_cx, pb_cy))
+                    overlay._process_orders_events()
+                    self.assertFalse(overlay._orders_drag_active)  # Not yet moved >= 4px
+                    u32.cursor_pos = (pb_sx - 24, pb_sy + 18)
+                    wndproc(hwnd, ov._WM_MOUSEMOVE, 0, _pack_lparam(pb_cx - 24, pb_cy + 18))
+                    overlay._process_orders_events()
+                    self.assertTrue(overlay._orders_drag_active)  # Promoted to drag!
+                    u32.lbutton_down = False
+                    wndproc(hwnd, ov._WM_LBUTTONUP, 0, _pack_lparam(pb_cx - 24, pb_cy + 18))
+                    overlay._process_orders_events()
+                    self.assertFalse(overlay._orders_drag_active)
+                    self.assertEqual(mgr.active_order.status, OrderStatus.ACTIVE)  # Button did NOT misfire!
+
+                    # 4) Clean click (< 4px jitter) on Pause button DOES pause active order!
+                    cur_rect = overlay._orders_native_rect
+                    pb_sx2 = cur_rect[0] + pb_cx
+                    pb_sy2 = cur_rect[1] + pb_cy
+                    u32.lbutton_down = True
+                    u32.cursor_pos = (pb_sx2, pb_sy2)
+                    wndproc(hwnd, ov._WM_LBUTTONDOWN, 0, _pack_lparam(pb_cx, pb_cy))
+                    overlay._process_orders_events()
+                    u32.cursor_pos = (pb_sx2 + 1, pb_sy2 + 1)
+                    u32.lbutton_down = False
+                    wndproc(hwnd, ov._WM_LBUTTONUP, 0, _pack_lparam(pb_cx + 1, pb_cy + 1))
+                    overlay._process_orders_events()
+                    self.assertEqual(mgr.active_order.status, OrderStatus.PAUSED)
+                finally:
+                    ov._remove_noactivate_wndproc(hwnd, u32)
+
+    def test_orders_overlay_footer_below_buttons_queued_zero_and_empty(self) -> None:
+        self.assertEqual(format_orders_footer_text("active", 2, locale="vi"), "Còn 2 đơn chờ")
+        self.assertEqual(format_orders_footer_text("active", 2, locale="en"), "2 queued orders")
+        self.assertEqual(format_orders_footer_text("active", 1, locale="en"), "1 queued order")
+        self.assertEqual(format_orders_footer_text("active", 0, locale="vi"), "Chưa có đơn chờ")
+        self.assertEqual(format_orders_footer_text("active", 0, locale="en"), "No queued orders")
+        self.assertEqual(format_orders_footer_text("paused", 0, locale="vi"), "Chưa có đơn chờ")
+        self.assertEqual(format_orders_footer_text("completed", 0, locale="vi"), "Chưa có đơn chờ")
+        self.assertEqual(format_orders_footer_text("idle", 0, locale="vi"), "Chưa có đơn nào")
+        self.assertEqual(format_orders_footer_text("idle", 0, locale="en"), "No orders yet")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = OrderManager(data_dir=tmp)
+            tokens = resolve_theme("dark")
+
+            # 1) Empty idle card (no active, no queued): shows "Chưa có đơn nào" / "No orders yet"
+            st_empty = build_orders_overlay_view_state(mgr)
+            res_empty_min_vi = render_orders_overlay_image(st_empty, tokens, alt_hover=False, locale="vi")
+            self.assertEqual(res_empty_min_vi.footer_text, "Chưa có đơn nào")
+            self.assertIsNotNone(res_empty_min_vi.footer_rect)
+            res_empty_hov_en = render_orders_overlay_image(st_empty, tokens, alt_hover=True, locale="en")
+            self.assertEqual(res_empty_hov_en.footer_text, "No orders yet")
+            self.assertIsNotNone(res_empty_hov_en.footer_rect)
+
+            # 2) Active order with 0 queued -> footer strictly BELOW action buttons says "Chưa có đơn chờ"
+            mgr.create_order({"fish": 50}, customer_name="An", start_immediately=True)
+            st_active_0 = build_orders_overlay_view_state(mgr)
+            res_0 = render_orders_overlay_image(st_active_0, tokens, alt_hover=True, locale="vi")
+            self.assertEqual(res_0.footer_text, "Chưa có đơn chờ")
+            self.assertIsNotNone(res_0.footer_rect)
+            max_btn_y2 = max(r[3] for r in res_0.button_rects.values())
+            self.assertGreaterEqual(res_0.footer_rect[1], max_btn_y2)
+
+            # 3) Active order with 2 queued -> footer strictly BELOW action buttons says "Còn 2 đơn chờ"
+            mgr.create_order({"fish": 30}, customer_name="Binh")
+            mgr.create_order({"bug": 20}, customer_name="Chi")
+            st_active_2 = build_orders_overlay_view_state(mgr)
+            res_2_vi = render_orders_overlay_image(st_active_2, tokens, alt_hover=True, locale="vi")
+            self.assertEqual(res_2_vi.footer_text, "Còn 2 đơn chờ")
+            self.assertIsNotNone(res_2_vi.footer_rect)
+            max_btn_y2_2 = max(r[3] for r in res_2_vi.button_rects.values())
+            self.assertGreaterEqual(res_2_vi.footer_rect[1], max_btn_y2_2)
+            res_2_en = render_orders_overlay_image(st_active_2, tokens, alt_hover=True, locale="en")
+            self.assertEqual(res_2_en.footer_text, "2 queued orders")
 
 
 class TestParallelEventIngestionTwoWaySyncAndShutdown(unittest.TestCase):
