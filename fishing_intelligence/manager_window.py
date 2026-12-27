@@ -2035,6 +2035,20 @@ def _create_icon_photo(
 def _build_ui_primitives(tk_mod):
     """Build pure-Tk custom widget classes bound cleanly to the active tkinter module."""
 
+    def _resolve_live_parent_bg(widget, explicit_bg: str | None, fallback_bg: str) -> str:
+        """Resolve an up-to-date parent background hex (never freezing a stale theme hex)."""
+        if explicit_bg is not None:
+            return explicit_bg
+        try:
+            master = getattr(widget, "master", None)
+            if master is not None:
+                mbg = str(master.cget("bg") or "").strip()
+                if mbg.startswith("#") and len(mbg) in (4, 7):
+                    return mbg
+        except Exception:
+            pass
+        return fallback_bg
+
     class RoundedCard(tk_mod.Frame):
         """Elevated HoYoPlay x Petit Planet rounded container with crisp anti-aliased border."""
 
@@ -2104,14 +2118,15 @@ def _build_ui_primitives(tk_mod):
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._cancel_pil_redraw()
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            outer_bg = self._parent_bg or palette.window_bg
+            outer_bg = _resolve_live_parent_bg(self, parent_bg, palette.window_bg)
+            self._parent_bg = outer_bg
             fill = palette.card_alt if self._use_alt else palette.card_bg
             self.configure(bg=outer_bg)
             self._bg_canvas.configure(bg=outer_bg)
             self.body.configure(bg=fill)
             self._redraw(force=True, allow_pil=True)
+
+        apply_theme = apply_palette
 
         def _redraw(self, *, force: bool = True, allow_pil: bool = True) -> None:
             w = max(int(self.winfo_width()), 20)
@@ -2273,11 +2288,13 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
             self._photo_cache.clear()
-            super().configure(bg=self._parent_bg or palette.card_bg)
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _colors(self) -> tuple[str, str | None, str]:
             p = self._palette
@@ -2484,13 +2501,15 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
             self._photo_cache.clear()
             self._img_item_id = None
             self._txt_item_id = None
-            super().configure(bg=self._parent_bg or palette.card_bg)
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -2655,15 +2674,16 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            bg = self._parent_bg or palette.card_bg
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
             self.configure(bg=bg)
             self._ring.configure(bg=bg)
             self._lbl.configure(bg=bg, fg=palette.fg, font=(palette.font_family, 10))
             if self._badge_lbl is not None:
                 self._badge_lbl.configure(bg=palette.badge_bg, fg=palette.badge_fg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -2771,11 +2791,13 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
             self._photo_cache.clear()
-            super().configure(bg=self._parent_bg or palette.card_bg)
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -3030,9 +3052,8 @@ def _build_ui_primitives(tk_mod):
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._cancel_pil_redraw()
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            outer_bg = self._parent_bg or palette.card_bg
+            outer_bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = outer_bg
             fill = palette.input_readonly_bg if self._readonly else palette.input_bg
             fg = palette.muted if (self._readonly or self._showing_placeholder) else palette.fg
             self.configure(bg=outer_bg)
@@ -3040,10 +3061,13 @@ def _build_ui_primitives(tk_mod):
             self.entry.configure(
                 bg=fill, fg=fg,
                 readonlybackground=fill, disabledbackground=fill,
+                disabledforeground=palette.muted,
                 insertbackground=palette.accent_gold,
                 selectbackground=palette.tree_sel_bg, selectforeground=palette.tree_sel_fg,
             )
             self._redraw(allow_pil=True)
+
+        apply_theme = apply_palette
 
         def _redraw(self, *, allow_pil: bool = True) -> None:
             actual_w = int(self.winfo_width())
@@ -3220,11 +3244,13 @@ def _build_ui_primitives(tk_mod):
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._cancel_pil_redraw()
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
             self._close_popup()
-            super().configure(bg=self._parent_bg or palette.card_bg)
+            super().configure(bg=bg)
             self._redraw(allow_pil=True)
+
+        apply_theme = apply_palette
 
         def _redraw(self, *, allow_pil: bool = True) -> None:
             actual_w = int(self.winfo_width())
@@ -3558,10 +3584,12 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            super().configure(bg=self._parent_bg or palette.card_bg)
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -3629,10 +3657,12 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            super().configure(bg=self._parent_bg or palette.header_bg)
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.header_bg)
+            self._parent_bg = bg
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -3693,10 +3723,12 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            super().configure(bg=self._parent_bg or palette.header_bg)
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.header_bg)
+            self._parent_bg = bg
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _colors(self) -> tuple[str | None, str]:
             p = self._palette
@@ -3817,8 +3849,10 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            super().configure(bg=parent_bg or palette.rail_bg)
+            super().configure(bg=_resolve_live_parent_bg(self, parent_bg, palette.rail_bg))
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -3988,9 +4022,8 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            bg = self._parent_bg or palette.window_bg
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.window_bg)
+            self._parent_bg = bg
             self.configure(bg=bg)
             self._bar_host.configure(bg=bg)
             self._track.configure(bg=bg)
@@ -3998,6 +4031,8 @@ def _build_ui_primitives(tk_mod):
             for _tid, frame in self._tabs:
                 frame.configure(bg=bg)
             self._redraw_track()
+
+        apply_theme = apply_palette
 
         def _redraw_track(self) -> None:
             p = self._palette
@@ -4152,10 +4187,12 @@ def _build_ui_primitives(tk_mod):
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
-            if parent_bg is not None:
-                self._parent_bg = parent_bg
-            super().configure(bg=self._parent_bg or palette.card_bg)
+            bg = _resolve_live_parent_bg(self, parent_bg, palette.card_bg)
+            self._parent_bg = bg
+            super().configure(bg=bg)
             self._redraw()
+
+        apply_theme = apply_palette
 
         def _redraw(self) -> None:
             p = self._palette
@@ -6624,7 +6661,7 @@ class PepHudManagerWindow:
         for ctrl in list(getattr(self, "_orders_dynamic_controls", ())):
             try:
                 if ctrl.winfo_exists():
-                    ctrl.apply_palette(new_p)
+                    ctrl.apply_theme(new_p)
             except Exception:
                 pass
         aw = getattr(self, "_orders_active_widgets", {})
@@ -11349,56 +11386,187 @@ class PepHudManagerWindow:
                     except Exception:
                         pass
 
+    def _build_palette_color_maps(
+        self,
+        old_p: ManagerPalette,
+        new_p: ManagerPalette,
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        """Build role-aware case-insensitive hex remaps ``(bg_map, fg_map)``."""
+        bg_priority = (
+            "window_bg", "header_bg", "card_bg", "card_alt", "card_hover",
+            "card_border", "divider", "input_bg", "input_readonly_bg",
+            "input_border", "tree_bg", "tree_alt", "tree_head_bg", "tree_sel_bg",
+            "rail_bg", "rail_hover_bg", "rail_active_bg", "rail_active_border",
+            "pill_bg", "pill_hover", "pill_border", "pill_active_bg",
+            "toggle_off_bg", "toggle_off_hover", "toggle_on_bg", "toggle_on_hover",
+            "accent_gold", "accent_gold_hover", "accent_gold_pressed",
+            "badge_bg", "badge_border", "danger_bg", "danger_hover", "danger_border",
+            "status_green_bg", "status_green_border", "status_amber_bg", "status_amber_border",
+            "status_red_bg", "status_red_border", "scroll_trough", "scroll_thumb",
+            "scroll_thumb_hover", "popup_bg", "popup_border", "popup_hover", "window_border",
+        )
+        fg_priority = (
+            "fg", "fg_secondary", "muted", "badge_fg", "tier_gold_fg", "tier_purple_fg",
+            "tree_head_fg", "tree_sel_fg", "rail_active_fg", "rail_icon_fg",
+            "status_green_fg", "status_amber_fg", "status_red_fg", "danger_fg",
+            "pill_active_fg", "accent_gold_fg", "input_focus",
+        )
+        all_fields = tuple(getattr(ManagerPalette, "__dataclass_fields__", ()))
+        bg_map: dict[str, str] = {}
+        for name in (*bg_priority, *all_fields):
+            ov = getattr(old_p, name, None)
+            nv = getattr(new_p, name, None)
+            if isinstance(ov, str) and ov.startswith("#") and isinstance(nv, str) and nv.startswith("#"):
+                bg_map.setdefault(ov.casefold(), nv)
+        fg_map: dict[str, str] = {}
+        for name in (*fg_priority, *all_fields):
+            ov = getattr(old_p, name, None)
+            nv = getattr(new_p, name, None)
+            if isinstance(ov, str) and ov.startswith("#") and isinstance(nv, str) and nv.startswith("#"):
+                fg_map.setdefault(ov.casefold(), nv)
+        return bg_map, fg_map
+
     def _build_palette_color_map(
         self,
         old_p: ManagerPalette,
         new_p: ManagerPalette,
     ) -> dict[str, str]:
         """Build a case-insensitive hex color remap from ``old_p`` to ``new_p``."""
-        mapping: dict[str, str] = {}
-        for field_name in getattr(ManagerPalette, "__dataclass_fields__", ()):
-            ov = getattr(old_p, field_name, None)
-            nv = getattr(new_p, field_name, None)
-            if isinstance(ov, str) and ov.startswith("#") and isinstance(nv, str) and nv.startswith("#"):
-                mapping.setdefault(ov.casefold(), nv)
-        return mapping
+        bg_map, _fg_map = self._build_palette_color_maps(old_p, new_p)
+        return bg_map
 
-    def _remap_widget_tree_colors(self, root_widget: Any, color_map: Mapping[str, str]) -> None:
-        """Recursively remap standard Tk widget colors in-place (0 widget destructions)."""
-        if not color_map:
+    def _apply_theme_recursively(
+        self,
+        root_widget: Any,
+        old_p: ManagerPalette,
+        new_p: ManagerPalette,
+    ) -> None:
+        """Walk EVERY widget top-down (mapped & unmapped tabs) and retheme in-place with 0 destructions."""
+        if root_widget is None:
             return
-        custom_set = set(getattr(self, "_themed_cards", ())) | set(getattr(self, "_themed_controls", ()))
-        stack = [root_widget]
-        color_opts = (
+        bg_map, fg_map = self._build_palette_color_maps(old_p, new_p)
+        ui_map = getattr(self, "_ui", {})
+        rounded_card_cls = ui_map.get("RoundedCard")
+        tab_bar_cls = ui_map.get("SegmentedTabBar")
+        leaf_custom_classes = tuple(
+            cls for name, cls in ui_map.items()
+            if name not in ("RoundedCard", "SegmentedTabBar") and isinstance(cls, type)
+        )
+        bg_opts = (
             "bg",
-            "fg",
             "activebackground",
-            "activeforeground",
             "selectcolor",
             "highlightbackground",
             "highlightcolor",
-            "insertbackground",
             "selectbackground",
-            "selectforeground",
+            "troughcolor",
+            "readonlybackground",
+            "disabledbackground",
         )
-        while stack:
-            w = stack.pop()
+        fg_opts = (
+            "fg",
+            "activeforeground",
+            "insertbackground",
+            "selectforeground",
+            "disabledforeground",
+        )
+
+        def _live_parent_bg(widget: Any, fallback: str) -> str:
+            try:
+                master = getattr(widget, "master", None)
+                if master is not None:
+                    mbg = str(master.cget("bg") or "").strip()
+                    if mbg.startswith("#") and len(mbg) in (4, 7):
+                        return mbg
+            except Exception:
+                pass
+            prev_pbg = getattr(widget, "_parent_bg", None)
+            if isinstance(prev_pbg, str) and prev_pbg.casefold() in bg_map:
+                return bg_map[prev_pbg.casefold()]
+            return fallback
+
+        def _walk(w: Any) -> None:
             try:
                 if not w.winfo_exists():
-                    continue
+                    return
                 cls_name = str(w.winfo_class() or "")
             except Exception:
-                continue
+                return
             if w is not root_widget and cls_name == "Toplevel":
-                continue
-            if w not in custom_set and cls_name in ("Frame", "Label", "Canvas", "Checkbutton", "Text", "Entry"):
+                return
+
+            if rounded_card_cls is not None and isinstance(w, rounded_card_cls):
+                pbg = _live_parent_bg(w, new_p.window_bg)
+                try:
+                    w.apply_theme(new_p, parent_bg=pbg)
+                except Exception:
+                    pass
+                body = getattr(w, "body", None)
+                if body is not None:
+                    try:
+                        for child in body.winfo_children():
+                            _walk(child)
+                    except Exception:
+                        pass
+                return
+
+            if tab_bar_cls is not None and isinstance(w, tab_bar_cls):
+                pbg = _live_parent_bg(w, new_p.window_bg)
+                try:
+                    w.apply_theme(new_p, parent_bg=pbg)
+                except Exception:
+                    pass
+                seen_tabs: set[Any] = set()
+                content_parent = getattr(w, "content_parent", None)
+                if content_parent is not None:
+                    try:
+                        for child in content_parent.winfo_children():
+                            seen_tabs.add(child)
+                            _walk(child)
+                    except Exception:
+                        pass
+                for _tid, tab_frame in getattr(w, "_tabs", ()):
+                    if tab_frame not in seen_tabs:
+                        seen_tabs.add(tab_frame)
+                        _walk(tab_frame)
+                return
+
+            if leaf_custom_classes and isinstance(w, leaf_custom_classes):
+                fallback_bg = (
+                    new_p.rail_bg
+                    if getattr(w, "__class__", None) is ui_map.get("NavRailButton")
+                    else (
+                        new_p.header_bg
+                        if getattr(w, "__class__", None) in (ui_map.get("WindowChromeButton"), ui_map.get("LiveStatusPill"))
+                        else new_p.card_bg
+                    )
+                )
+                pbg = _live_parent_bg(w, fallback_bg)
+                try:
+                    w.apply_theme(new_p, parent_bg=pbg)
+                except Exception:
+                    pass
+                return
+
+            if cls_name in (
+                "Tk", "Toplevel", "Frame", "Label", "Canvas",
+                "Checkbutton", "Text", "Entry", "Listbox", "Scrollbar", "Spinbox", "Scale",
+            ):
                 updates: dict[str, str] = {}
-                for opt in color_opts:
+                for opt in bg_opts:
                     try:
                         cur = str(w.cget(opt) or "").casefold()
                     except Exception:
                         continue
-                    nxt = color_map.get(cur)
+                    nxt = bg_map.get(cur)
+                    if nxt is not None and nxt.casefold() != cur:
+                        updates[opt] = nxt
+                for opt in fg_opts:
+                    try:
+                        cur = str(w.cget(opt) or "").casefold()
+                    except Exception:
+                        continue
+                    nxt = fg_map.get(cur)
                     if nxt is not None and nxt.casefold() != cur:
                         updates[opt] = nxt
                 if updates:
@@ -11406,33 +11574,41 @@ class PepHudManagerWindow:
                         w.configure(**updates)
                     except Exception:
                         pass
-            if w in custom_set and not isinstance(w, type(getattr(self, "_orders_active_card", object()))):
-                # Custom widgets (buttons/toggles/entries/etc.) manage their own children via apply_palette().
-                continue
+
             try:
-                stack.extend(w.winfo_children())
+                for child in w.winfo_children():
+                    _walk(child)
             except Exception:
                 pass
+
+        _walk(root_widget)
 
     def _apply_theme_in_place(self, old_p: ManagerPalette, new_p: ManagerPalette) -> None:
         """Switch Dark/Light/System theme completely in-place with ZERO widget destructions."""
         if old_p == new_p:
             return
-        color_map = self._build_palette_color_map(old_p, new_p)
         with self._atomic_redraw(full_frame=True):
             self._palette = new_p
             self._last_account_pill_sig = None
             self._last_overlay_toggle_state = None
-            self._remap_widget_tree_colors(self.window, color_map)
-            self._apply_theme_styles()
+            self._apply_theme_recursively(self.window, old_p, new_p)
+            self._apply_theme_styles(reapply_primitives=False)
             if hasattr(self, "_retheme_orders_in_place"):
                 try:
                     self._retheme_orders_in_place(old_p, new_p)
                 except Exception:
                     pass
             self._refresh_status_indicators()
+            for dlg_attr in ("_report_issue_dialog", "_donate_dialog"):
+                dlg = getattr(self, dlg_attr, None)
+                if dlg is not None:
+                    try:
+                        if dlg.winfo_exists():
+                            self._apply_theme_recursively(dlg, old_p, new_p)
+                    except Exception:
+                        pass
 
-    def _apply_theme_styles(self) -> None:
+    def _apply_theme_styles(self, *, reapply_primitives: bool = True) -> None:
         p = self._palette = resolve_manager_palette(self.theme)
         s = self._style
         dwm_sig = (p.is_dark, p.window_border, p.header_bg)
@@ -11507,7 +11683,7 @@ class PepHudManagerWindow:
         except Exception:
             pass
 
-        # Apply zebra & tier tags on Treeviews
+        # Apply zebra & tier tags on Treeviews (and keep wrapper bg matched to tree_bg)
         for tree in (
             getattr(self, "profiles_tree", None),
             getattr(self, "history_tree", None),
@@ -11517,6 +11693,11 @@ class PepHudManagerWindow:
             if tree is not None:
                 tree.tag_configure("even", background=p.tree_bg, foreground=p.fg)
                 tree.tag_configure("odd", background=p.tree_alt, foreground=p.fg)
+                try:
+                    if getattr(tree, "master", None) is not None:
+                        tree.master.configure(bg=p.tree_bg)
+                except Exception:
+                    pass
         if hasattr(self, "items_tree"):
             self.items_tree.tag_configure("tier_gold", foreground=p.tier_gold_fg)
             self.items_tree.tag_configure("tier_purple", foreground=p.tier_purple_fg)
@@ -11561,16 +11742,17 @@ class PepHudManagerWindow:
                     part.configure(bg=p.rail_bg)
             self._refresh_main_nav_styles()
 
-        for card in getattr(self, "_themed_cards", ()):
-            try:
-                card.apply_palette(p)
-            except Exception:
-                pass
-        for ctrl in getattr(self, "_themed_controls", ()):
-            try:
-                ctrl.apply_palette(p)
-            except Exception:
-                pass
+        if reapply_primitives:
+            for card in getattr(self, "_themed_cards", ()):
+                try:
+                    card.apply_palette(p)
+                except Exception:
+                    pass
+            for ctrl in getattr(self, "_themed_controls", ()):
+                try:
+                    ctrl.apply_palette(p)
+                except Exception:
+                    pass
 
         if hasattr(self, "_error_log_text"):
             try:
@@ -11591,7 +11773,7 @@ class PepHudManagerWindow:
         self._refresh_settings_nav_styles()
         self._apply_settings_search_highlights(scroll_to_first=False)
         self._draw_account_pill()
-        if hasattr(self, "_kpi_strip_host") and self._selected_session is not None:
+        if hasattr(self, "_kpi_strip_host"):
             self._build_kpi_pills(self._selected_session)
 
     # ------------------------------------------------------------------

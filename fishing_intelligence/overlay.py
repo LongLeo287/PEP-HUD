@@ -4901,6 +4901,10 @@ class DesktopOverlay:
             self._status_applied_region = None
             self._status_current_alpha = 0.0
             self._row3_motion_initialized = False
+            # Reset idle collapse timer while hidden/alt-tabbed so returning to gameplay
+            # always reveals Row 2 + side dock buttons for a fresh Auto-Hide Idle window.
+            self._status_idle_last_activity_at = None
+            self._status_idle_collapsed = False
         self._sync_farm_timer_dock()
         self._sync_status_watermark()
         self._sync_uid_mask()
@@ -5354,6 +5358,8 @@ class DesktopOverlay:
                 self._status_applied_region = None
                 self._status_current_alpha = 0.0
                 self._row3_motion_initialized = False
+                self._status_idle_last_activity_at = None
+                self._status_idle_collapsed = False
                 self._hide_status_watermark()
                 self._hide_orders_overlay()
             return False
@@ -5396,6 +5402,8 @@ class DesktopOverlay:
                 self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
             finally:
                 self._status_visible = False
+                self._status_idle_last_activity_at = None
+                self._status_idle_collapsed = False
         self._hide_farm_timer_dock()
         self._hide_status_watermark()
         self._hide_uid_mask()
@@ -8172,6 +8180,19 @@ class DesktopOverlay:
                 self._status_idle_last_counts_snapshot = snap
             return False
         now = float(self._clock() if now_mono is None else now_mono)
+        # Never collapse while a Speed Stopwatch is actively running or a dock menu is open.
+        ft_ctrl = getattr(self, "_farm_timer_controller", None)
+        if (
+            (ft_ctrl is not None and getattr(ft_ctrl, "active_category", None) is not None)
+            or bool(getattr(self, "_speed_menu_open", False))
+            or bool(getattr(self, "_goal_menu_open", False))
+        ):
+            self._status_idle_auto_hide_active_val = idle_s
+            self._status_idle_last_activity_at = now
+            self._status_idle_collapsed = False
+            if snap is not None:
+                self._status_idle_last_counts_snapshot = snap
+            return False
         if (
             getattr(self, "_status_idle_auto_hide_active_val", 0) != idle_s
             or getattr(self, "_status_idle_last_activity_at", None) is None
@@ -9016,10 +9037,25 @@ class DesktopOverlay:
             self._status_idle_auto_hide_active_val = 0
             self._status_idle_last_activity_at = None
             self._status_idle_collapsed = False
-        elif new_idle != prev_idle:
-            self._status_idle_auto_hide_active_val = new_idle
-            self._status_idle_last_activity_at = float(self._clock())
-            self._status_idle_collapsed = False
+        else:
+            dock_or_bar_changed = prev_status is None or any(
+                getattr(prev_status, attr, None) != getattr(settings, attr, None)
+                for attr in (
+                    "status_auto_hide_seconds",
+                    "show_farm_rate_on_status",
+                    "show_farm_goal_button",
+                    "farm_timer_side",
+                    "farm_goals",
+                    "session_goal_enabled",
+                    "show_status_gather_row",
+                    "status_gather_categories",
+                    "visible",
+                )
+            )
+            if new_idle != prev_idle or dock_or_bar_changed:
+                self._status_idle_auto_hide_active_val = new_idle
+                self._status_idle_last_activity_at = float(self._clock())
+                self._status_idle_collapsed = False
         first_dock_check = not bool(getattr(self, "_farm_timer_hint_checked_init", False))
         self._farm_timer_hint_checked_init = True
         prev_any_dock = (

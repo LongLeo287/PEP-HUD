@@ -484,6 +484,246 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
             finally:
                 app.exit_application(stop_running_overlay=False)
 
+    def test_in_place_dark_light_dark_recursively_rethemes_every_widget_zero_destructions(self) -> None:
+        """Audit EVERY widget across all tabs, all 8 Settings sub-tabs, titlebar, and footer."""
+        self._require_tk()
+        import tkinter as tk
+        from unittest.mock import patch
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+        from fishing_intelligence.overlay_settings import OverlaySettings, OverlaySettingsStore
+        from fishing_intelligence.ui_theme import MANAGER_PALETTES
+
+        dark_p = MANAGER_PALETTES["dark"]
+        light_p = MANAGER_PALETTES["light"]
+        bg_fields = (
+            "window_bg", "header_bg", "card_bg", "card_alt", "card_hover",
+            "input_bg", "input_readonly_bg", "pill_bg", "pill_hover",
+            "toggle_off_bg", "status_green_bg", "status_amber_bg", "status_red_bg",
+            "danger_bg", "badge_bg", "tree_bg", "tree_alt", "tree_head_bg",
+            "scroll_trough", "popup_bg", "rail_bg", "rail_hover_bg", "rail_active_bg",
+        )
+        dark_only_bgs = {
+            getattr(dark_p, f).casefold() for f in bg_fields
+        } | {"#1e1712", "#2e251e", "#241c16", "#332922"}
+        light_only_bgs = {getattr(light_p, f).casefold() for f in bg_fields}
+        dark_only_bgs -= light_only_bgs
+        light_only_bgs -= dark_only_bgs
+
+        def _collect_all_widgets(root_w) -> list:
+            out = []
+            stack = [root_w]
+            seen = set()
+            while stack:
+                w = stack.pop()
+                if w in seen:
+                    continue
+                seen.add(w)
+                if not w.winfo_exists():
+                    continue
+                if w is not root_w and str(w.winfo_class() or "") == "Toplevel":
+                    continue
+                out.append(w)
+                stack.extend(w.winfo_children())
+            return out
+
+        def _audit_forbidden_bgs(widgets: list, forbidden: set[str]) -> list[str]:
+            leaks: list[str] = []
+            for w in widgets:
+                cls = str(w.winfo_class() or "")
+                try:
+                    bg = str(w.cget("bg") or "").casefold()
+                except Exception:
+                    bg = ""
+                if bg in forbidden:
+                    leaks.append(f"{type(w).__name__}({cls}) {w} bg={bg}")
+                pbg = getattr(w, "_parent_bg", None)
+                if isinstance(pbg, str) and pbg.casefold() in forbidden:
+                    leaks.append(f"{type(w).__name__}({cls}) {w} _parent_bg={pbg}")
+            return leaks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            OverlaySettingsStore(d / "overlay-settings.json").save(
+                OverlaySettings(locale="vi", language="vi", theme="dark")
+            )
+            app = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                app.window.lower()
+                # Seed an active + queued order so dynamic Orders widgets are audited too
+                app.notebook.select(3)
+                app.quick_apply_preset(100)
+                app.submit_quick_order(start_now=True)
+                app.submit_quick_order(start_now=False)
+                # Switch to Settings -> General & Theme (the exact screen from the owner's screenshot)
+                app.notebook.select(2)
+                app.select_settings_section("general")
+                app.root.update()
+
+                # Verify all 13 primitive classes expose apply_theme
+                for cname, cls in app._ui.items():
+                    self.assertTrue(callable(getattr(cls, "apply_theme", None)), f"{cname} missing apply_theme")
+
+                all_before = _collect_all_widgets(app.window)
+                self.assertGreater(len(all_before), 150)
+
+                destroyed_widgets: list[str] = []
+                orig_destroy = tk.Misc.destroy
+
+                def _tracking_destroy(widget_self):
+                    destroyed_widgets.append(str(widget_self))
+                    return orig_destroy(widget_self)
+
+                with patch.object(tk.Misc, "destroy", _tracking_destroy):
+                    # 1) Switch in-place Dark -> Light
+                    app._theme_var.set("light")
+                    app._on_appearance_changed()
+                    app.root.update()
+
+                    light_widgets = _collect_all_widgets(app.window)
+                    dark_leaks = _audit_forbidden_bgs(light_widgets, dark_only_bgs)
+                    self.assertEqual(
+                        dark_leaks,
+                        [],
+                        f"Found {len(dark_leaks)} stale DARK widgets after Dark->Light:\n"
+                        + "\n".join(dark_leaks[:25]),
+                    )
+                    # Spot-check the 4 exact reported areas
+                    self.assertEqual(app.minimize_btn.cget("bg").casefold(), light_p.header_bg.casefold())
+                    self.assertEqual(app.close_btn.cget("bg").casefold(), light_p.header_bg.casefold())
+                    self.assertEqual(app._settings_right_canvas.cget("bg").casefold(), light_p.window_bg.casefold())
+                    self.assertEqual(app.overlay_toggle_btn.cget("bg").casefold(), light_p.header_bg.casefold())
+                    self.assertEqual(app.live_status_pill.cget("bg").casefold(), light_p.header_bg.casefold())
+                    self.assertEqual(app.report_issue_btn.cget("bg").casefold(), light_p.header_bg.casefold())
+
+                    # 2) Switch back Light -> Dark
+                    app._theme_var.set("dark")
+                    app._on_appearance_changed()
+                    app.root.update()
+
+                    dark_widgets = _collect_all_widgets(app.window)
+                    light_leaks = _audit_forbidden_bgs(dark_widgets, light_only_bgs)
+                    self.assertEqual(
+                        light_leaks,
+                        [],
+                        f"Found {len(light_leaks)} stale LIGHT widgets after Light->Dark:\n"
+                        + "\n".join(light_leaks[:25]),
+                    )
+
+                self.assertEqual(
+                    destroyed_widgets,
+                    [],
+                    f"Expected 0 widget destructions on Dark<->Light roundtrip, got: {destroyed_widgets[:10]}",
+                )
+            finally:
+                app.exit_application(stop_running_overlay=False)
+
+    def test_status_bar_row2_and_farm_dock_wake_on_settings_toggle_and_foreground_return(self) -> None:
+        """Verify Row 2 + Speed/Goal dock appear on restored session, settings toggle, and game resume."""
+        self._require_tk()
+        from datetime import datetime, timezone
+        from fishing_intelligence.manager_window import PepHudManagerWindow
+        from fishing_intelligence.observer import FishingObservation, ObserverStatus
+        from fishing_intelligence.overlay import DesktopOverlay, OverlayLayout, OverlayViewModel
+        from fishing_intelligence.overlay_settings import OverlaySettings, OverlaySettingsStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            complete_onboarding(d, language="vi", shortcut_requested=False)
+            status_path = d / "status-bar-settings.json"
+            OverlaySettingsStore(status_path).save(
+                OverlaySettings(
+                    locale="vi",
+                    language="vi",
+                    status_auto_hide_seconds=30,
+                    show_farm_rate_on_status=False,
+                    show_farm_goal_button=False,
+                    farm_timer_side="right",
+                )
+            )
+            now = [100.0]
+            overlay = DesktopOverlay(
+                None,
+                settings_path=d / "overlay-settings.json",
+                status_settings_path=status_path,
+            )
+            self.addCleanup(overlay.stop)
+            overlay._clock = lambda: now[0]
+            layout = OverlayLayout.compact_default(1920, 1080)
+            view = OverlayViewModel.from_observation(
+                FishingObservation(datetime(2026, 12, 27, 2, 58, 0, tzinfo=timezone.utc), ObserverStatus.WAITING),
+                dashboard={
+                    "clock": "09:58:00",
+                    "playtime": "08:28:36",
+                    "stamina_current": 475,
+                    "stamina_spent": 120,
+                    "coins": {"total": 2520},
+                    "counts": {
+                        "fish": "420",
+                        "shellfish": "310",
+                        "insect": "640",
+                        "gather_wood": "50",
+                    },
+                },
+            )
+            overlay._last_view = (layout, view)
+            overlay._status_visible = True
+            overlay._status_native_rect = (700, 960, 520, 96)
+
+            # 1) Simulate idle collapse after 35s (> 30s) -> Row 1 only, dock hidden
+            overlay._render_status_model(layout, view)
+            now[0] = 135.0
+            r_collapsed = overlay._render_status_model(layout, view)
+            self.assertEqual(len(r_collapsed.status_rows), 1)
+            self.assertTrue(overlay._status_idle_collapsed)
+
+            # 2) Toggle BOTH Speed & Goal buttons ON in ManagerWindow -> persists & wakes Overlay immediately!
+            mgr = PepHudManagerWindow(
+                data_dir=d,
+                enable_tray=False,
+                start_minimized=True,
+                auto_check_on_startup=False,
+                run_onboarding=False,
+                game_running_fn=lambda: False,
+                overlay_running_fn=lambda: False,
+            )
+            try:
+                mgr._show_farm_rate_var.set(True)
+                mgr._show_farm_goal_btn_var.set(True)
+                mgr._on_status_extras_changed()
+            finally:
+                mgr.exit_application(stop_running_overlay=False)
+
+            reloaded_cfg = OverlaySettingsStore(status_path).load()
+            self.assertTrue(reloaded_cfg.show_farm_rate_on_status)
+            self.assertTrue(reloaded_cfg.show_farm_goal_button)
+
+            overlay._status_settings_changed(reloaded_cfg)
+            self.assertFalse(overlay._status_idle_collapsed)
+            r_woke = overlay._render_status_model(layout, view)
+            self.assertGreaterEqual(len(r_woke.status_rows), 2)
+            overlay._sync_farm_timer_dock(layout, now=now[0])
+            self.assertTrue(overlay._farm_timer_visible)
+
+            # 3) Hide overlay (alt-tab to desktop/Manager for 120s), then return to game -> Row 2 + dock MUST be visible!
+            overlay._hide()
+            self.assertFalse(overlay._status_visible)
+            self.assertFalse(overlay._farm_timer_visible)
+            now[0] = 300.0
+            r_resume = overlay._render_status_model(layout, view)
+            self.assertGreaterEqual(len(r_resume.status_rows), 2)
+            self.assertFalse(overlay._status_idle_collapsed)
+            overlay._status_visible = True
+            overlay._sync_farm_timer_dock(layout, now=now[0])
+            self.assertTrue(overlay._farm_timer_visible)
+
     def test_concise_settings_copy_and_full_15_locale_parity(self) -> None:
         clear_locale_cache()
         self.assertEqual(len(SUPPORTED_LANGUAGES), 15)
