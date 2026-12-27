@@ -301,6 +301,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             reconfigure(encoding="utf-8", errors="replace")
 
     raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if "--exit-watcher" in raw_argv:
+        watcher_args = [arg for arg in raw_argv if arg != "--exit-watcher"]
+        from .process_session import main as watcher_main
+        return int(watcher_main(watcher_args))
     if "--overlay-only" in raw_argv:
         overlay_args = [arg for arg in raw_argv if arg != "--overlay-only"]
         if "--run" not in overlay_args and "--help" not in overlay_args and "-h" not in overlay_args:

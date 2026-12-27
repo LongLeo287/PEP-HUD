@@ -905,44 +905,68 @@ class LocalDatabase:
         )
         has_entities = self._has_table("catalog_entities")
         has_aliases = self._has_table("catalog_entity_aliases")
+        entity_cols = (
+            {row[1] for row in self.connection.execute("PRAGMA table_info(catalog_entities)")}
+            if has_entities else set()
+        )
+        has_game_item_id = {"game_item_id", "active"} <= entity_cols
+
+        # If canonical_id points to an inactive (active=0) historical row, also
+        # resolve its active=1 sibling sharing the same game_item_id.
+        candidate_cids: list[str] = [cid]
+        if has_game_item_id:
+            sib_row = self.connection.execute(
+                """SELECT s.canonical_id
+                   FROM catalog_entities e
+                   JOIN catalog_entities s
+                     ON s.game_item_id = e.game_item_id AND s.active = 1
+                   WHERE e.canonical_id = ? AND e.game_item_id IS NOT NULL
+                     AND s.canonical_id != e.canonical_id
+                   ORDER BY s.id ASC
+                   LIMIT 1""",
+                (cid,),
+            ).fetchone()
+            if sib_row and sib_row[0]:
+                candidate_cids.append(str(sib_row[0]).strip())
 
         def _lookup_exact(target_lang: str) -> str | None:
-            if has_i18n:
-                if {"entity_id", "lang", "name"} <= i18n_cols and has_entities:
+            for lookup_cid in candidate_cids:
+                if has_i18n:
+                    if {"entity_id", "lang", "name"} <= i18n_cols and has_entities:
+                        row = self.connection.execute(
+                            """SELECT i.name
+                                 FROM entity_i18n i
+                                 JOIN catalog_entities e ON e.id = i.entity_id
+                                WHERE e.canonical_id=? AND lower(i.lang)=lower(?)
+                                  AND i.name IS NOT NULL AND trim(i.name) != ''
+                                LIMIT 1""",
+                            (lookup_cid, target_lang),
+                        ).fetchone()
+                        if row and row[0]:
+                            return str(row[0]).strip()
+                    elif {"canonical_id", "locale", "display_name"} <= i18n_cols:
+                        row = self.connection.execute(
+                            """SELECT display_name FROM entity_i18n
+                               WHERE canonical_id=? AND lower(locale)=lower(?)
+                                 AND display_name IS NOT NULL AND trim(display_name) != ''
+                               LIMIT 1""",
+                            (lookup_cid, target_lang),
+                        ).fetchone()
+                        if row and row[0]:
+                            return str(row[0]).strip()
+                if has_entities and has_aliases:
                     row = self.connection.execute(
-                        """SELECT i.name
-                             FROM entity_i18n i
-                             JOIN catalog_entities e ON e.id = i.entity_id
-                            WHERE e.canonical_id=? AND lower(i.lang)=lower(?)
-                              AND i.name IS NOT NULL AND trim(i.name) != ''
-                            LIMIT 1""",
-                        (cid, target_lang),
-                    ).fetchone()
-                    if row and row[0]:
-                        return str(row[0]).strip()
-                elif {"canonical_id", "locale", "display_name"} <= i18n_cols:
-                    row = self.connection.execute(
-                        """SELECT display_name FROM entity_i18n
-                           WHERE canonical_id=? AND lower(locale)=lower(?)
-                             AND display_name IS NOT NULL AND trim(display_name) != ''
+                        """SELECT a.alias
+                           FROM catalog_entities e
+                           JOIN catalog_entity_aliases a ON a.catalog_entity_id = e.id
+                           WHERE e.canonical_id=? AND lower(a.locale)=lower(?)
+                             AND a.alias IS NOT NULL AND trim(a.alias) != ''
+                           ORDER BY a.is_primary DESC, a.id ASC
                            LIMIT 1""",
-                        (cid, target_lang),
+                        (lookup_cid, target_lang),
                     ).fetchone()
                     if row and row[0]:
                         return str(row[0]).strip()
-            if has_entities and has_aliases:
-                row = self.connection.execute(
-                    """SELECT a.alias
-                       FROM catalog_entities e
-                       JOIN catalog_entity_aliases a ON a.catalog_entity_id = e.id
-                       WHERE e.canonical_id=? AND lower(a.locale)=lower(?)
-                         AND a.alias IS NOT NULL AND trim(a.alias) != ''
-                       ORDER BY a.is_primary DESC, a.id ASC
-                       LIMIT 1""",
-                    (cid, target_lang),
-                ).fetchone()
-                if row and row[0]:
-                    return str(row[0]).strip()
             return None
 
         direct = _lookup_exact(lang)

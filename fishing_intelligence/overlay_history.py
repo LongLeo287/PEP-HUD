@@ -117,9 +117,10 @@ class ProcessSession:
     started_at: datetime
     start_source: str
     monotonic_origin: float
+    accumulated_seconds: float = 0.0
 
     def elapsed(self, monotonic: float) -> float:
-        return max(0.0, monotonic - self.monotonic_origin)
+        return max(0.0, float(self.accumulated_seconds) + max(0.0, monotonic - self.monotonic_origin))
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +217,12 @@ class OverlayHistory:
             self._uid_scoped_processes = "process_sessions" in tables and any(
                 r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(process_sessions)")
             )
+            proc_ro_cols = (
+                {r[1] for r in self.connection.execute("PRAGMA table_info(process_sessions)")}
+                if "process_sessions" in tables else set()
+            )
+            self._has_accumulated_seconds = "accumulated_seconds" in proc_ro_cols
+            self._has_last_heartbeat_at = "last_heartbeat_at" in proc_ro_cols
             self._uid_scoped_sessions = "status_sessions" in tables and any(
                 r[1] == "uid" for r in self.connection.execute("PRAGMA table_info(status_sessions)")
             )
@@ -243,7 +250,9 @@ class OverlayHistory:
             CREATE TABLE IF NOT EXISTS process_sessions (
                 session_id TEXT PRIMARY KEY, pid INTEGER NOT NULL, started_at TEXT NOT NULL,
                 start_source TEXT NOT NULL, monotonic_origin REAL NOT NULL, ended_at TEXT,
-                duration_seconds REAL, end_source TEXT
+                duration_seconds REAL, end_source TEXT,
+                accumulated_seconds REAL NOT NULL DEFAULT 0.0,
+                last_heartbeat_at TEXT
             );
             CREATE TABLE IF NOT EXISTS accepted_events (
                 event_id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES process_sessions(session_id),
@@ -362,8 +371,15 @@ class OverlayHistory:
             )
             if "active_banners" not in {r[1] for r in self.connection.execute("PRAGMA table_info(banner_continuity)")}:
                 self.connection.execute("ALTER TABLE banner_continuity ADD COLUMN active_banners TEXT")
-            if "uid" not in {r[1] for r in self.connection.execute("PRAGMA table_info(process_sessions)")}:
+            proc_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(process_sessions)")}
+            if "uid" not in proc_cols:
                 self.connection.execute("ALTER TABLE process_sessions ADD COLUMN uid TEXT")
+            if "accumulated_seconds" not in proc_cols:
+                self.connection.execute(
+                    "ALTER TABLE process_sessions ADD COLUMN accumulated_seconds REAL NOT NULL DEFAULT 0.0"
+                )
+            if "last_heartbeat_at" not in proc_cols:
+                self.connection.execute("ALTER TABLE process_sessions ADD COLUMN last_heartbeat_at TEXT")
             if "uid" not in {r[1] for r in self.connection.execute("PRAGMA table_info(status_sessions)")}:
                 self.connection.execute("ALTER TABLE status_sessions ADD COLUMN uid TEXT")
             uid_profile_cols = {r[1] for r in self.connection.execute("PRAGMA table_info(uid_profiles)")}
@@ -385,6 +401,8 @@ class OverlayHistory:
         self._has_render_outbox = True
         self._has_render_cursors = True
         self._has_uncertain_events = True
+        self._has_accumulated_seconds = True
+        self._has_last_heartbeat_at = True
         self._mutation_seq = 0
 
     def __enter__(self):
@@ -409,51 +427,369 @@ class OverlayHistory:
                 if (created_at is not None and previous["pid"] == pid and previous["started_at"] == started
                         and previous["start_source"] == source and previous["end_source"] is None
                         and previous["ended_at"] is None):
-                    return ProcessSession(session_id, pid, created_at, source, previous["monotonic_origin"])
+                    acc = float(previous["accumulated_seconds"] or 0.0) if "accumulated_seconds" in previous.keys() else 0.0
+                    prev_origin = float(previous["monotonic_origin"])
+                    return ProcessSession(session_id, pid, created_at, source, prev_origin, acc)
                 suffix += 1
                 session_id = f"{prefix}:{suffix}"
             self.connection.execute(
                 "INSERT INTO process_sessions(session_id, pid, started_at, start_source, monotonic_origin, "
-                "ended_at, duration_seconds, end_source) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)",
-                (session_id, pid, started, source, origin),
+                "ended_at, duration_seconds, end_source, accumulated_seconds, last_heartbeat_at) "
+                "VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, 0.0, ?)",
+                (session_id, pid, started, source, origin, utc_text(observed_at)),
             )
             row = self.connection.execute("SELECT * FROM process_sessions WHERE session_id=?", (session_id,)).fetchone()
-        return ProcessSession(row["session_id"], row["pid"], datetime.fromisoformat(row["started_at"]),
-                              row["start_source"], row["monotonic_origin"])
+        return ProcessSession(
+            row["session_id"], row["pid"], datetime.fromisoformat(row["started_at"]),
+            row["start_source"], row["monotonic_origin"], float(row["accumulated_seconds"] or 0.0),
+        )
 
-    def heartbeat(self, session: ProcessSession, monotonic: float) -> float:
+    def _session_server_day_and_profile(
+        self,
+        row: sqlite3.Row,
+        *,
+        default_server_region: str = DEFAULT_SERVER_REGION,
+    ) -> tuple[str, StaminaServerProfile]:
+        """Resolve ``(server_day_key, StaminaServerProfile)`` for a ``process_sessions`` row."""
+        sid = str(row["session_id"])
+        st = self.connection.execute(
+            "SELECT server_day_key, server_region, server_timezone, reset_hour "
+            "FROM status_sessions WHERE process_session_id=? ORDER BY rowid DESC LIMIT 1",
+            (sid,),
+        ).fetchone()
+        if st is not None and st["server_day_key"]:
+            region = normalize_server_region(st["server_region"], default=default_server_region)
+            profile = StaminaServerProfile(region, st["server_timezone"], int(st["reset_hour"] or 6))
+            return str(st["server_day_key"]), profile
+        region = normalize_server_region(default_server_region, default=DEFAULT_SERVER_REGION)
+        row_uid = row["uid"] if "uid" in row.keys() else None
+        if row_uid and getattr(self, "_has_uid_profiles", False):
+            prof_row = self.connection.execute(
+                "SELECT server_region FROM uid_profiles WHERE uid=?",
+                (str(row_uid),),
+            ).fetchone()
+            if prof_row and prof_row["server_region"]:
+                region = normalize_server_region(prof_row["server_region"], default=region)
+        from .activity import server_profile_for_region
+        profile = server_profile_for_region(region)
+        try:
+            started_dt = datetime.fromisoformat(str(row["started_at"]))
+            day_key = str(profile.server_day(started_dt))
+        except Exception:
+            day_key = str(row["started_at"])[:10]
+        return day_key, profile
+
+    def resume_or_attach(
+        self,
+        pid: int,
+        created_at: datetime | None,
+        *,
+        observed_at: datetime,
+        monotonic: float,
+        process_token: str | None = None,
+        uid: str | None = None,
+        server_day_key: str | None = None,
+        stamina_profile: StaminaServerProfile | None = None,
+        default_server_region: str = DEFAULT_SERVER_REGION,
+        allow_unscoped_fallback: bool = True,
+    ) -> tuple[ProcessSession, bool]:
+        """Resume an open same-day session (same PID or crash-preserved new PID) or open fresh.
+
+        Returns ``(session, resumed_existing)``.
+        - Expired previous-day open sessions are auto-closed via ``reconcile_expired_sessions``
+          first so a stale crash from yesterday never leaks into today.
+        - Sessions closed with ``manual_stop``, ``win32_process_exit``, ``server_reset``,
+          or ``expired_previous_day`` are NEVER resumed.
+        - Multi-UID isolation: when ``uid`` is specified, an open session belonging to a
+          different UID is NEVER resumed.
+        """
+        norm_uid = _normalize_uid(uid)
+        self.reconcile_expired_sessions(
+            now=observed_at,
+            default_server_region=default_server_region,
+        )
+        source = "win32_process_creation" if created_at else "first_valid_observation"
+        started_at = created_at or observed_at
+        started = utc_text(started_at)
+        prefix = f"{pid}:{process_token or started}"
+
+        # 1. Exact same (pid, created_at) still open (overlay crashed/restarted while game stayed open)
+        if created_at is not None:
+            same_rows = self.connection.execute(
+                "SELECT * FROM process_sessions "
+                "WHERE pid=? AND started_at=? AND start_source=? "
+                "AND ended_at IS NULL AND end_source IS NULL "
+                "ORDER BY rowid DESC",
+                (pid, started, source),
+            ).fetchall()
+            for row in same_rows:
+                row_uid = row["uid"] if "uid" in row.keys() else None
+                if norm_uid is not None and row_uid is not None and str(row_uid) != norm_uid:
+                    continue
+                acc = float(row["accumulated_seconds"] or 0.0) if "accumulated_seconds" in row.keys() else 0.0
+                prev_origin = float(row["monotonic_origin"])
+                # If a reboot or fake test clock reset monotonic below prev_origin, re-anchor safely.
+                if monotonic < prev_origin:
+                    acc = max(acc, float(row["duration_seconds"] or 0.0))
+                    prev_origin = monotonic
+                    with self.connection:
+                        self.connection.execute(
+                            "UPDATE process_sessions SET monotonic_origin=?, accumulated_seconds=?, "
+                            "last_heartbeat_at=? WHERE session_id=?",
+                            (prev_origin, acc, utc_text(observed_at), row["session_id"]),
+                        )
+                return (
+                    ProcessSession(
+                        row["session_id"], pid, created_at, source, prev_origin, acc,
+                    ),
+                    True,
+                )
+
+        # 2. Same-server-day preserved session (Bảo lưu after game/app crash or network drop, new PID)
+        target_day = server_day_key
+        if not target_day and stamina_profile is not None and stamina_profile.configured:
+            try:
+                target_day = str(stamina_profile.server_day(observed_at))
+            except Exception:
+                target_day = None
+        if not target_day:
+            target_day = server_reset_day_key(observed_at, default_server_region)
+
+        open_rows = self.connection.execute(
+            "SELECT * FROM process_sessions WHERE ended_at IS NULL AND end_source IS NULL "
+            "ORDER BY started_at DESC, rowid DESC",
+        ).fetchall()
+
+        candidate: sqlite3.Row | None = None
+        fallback_candidate: sqlite3.Row | None = None
+        for row in open_rows:
+            row_day, _prof = self._session_server_day_and_profile(
+                row, default_server_region=default_server_region,
+            )
+            if row_day != target_day:
+                continue
+            row_uid = str(row["uid"]) if ("uid" in row.keys() and row["uid"]) else None
+            if norm_uid is not None:
+                if row_uid == norm_uid:
+                    candidate = row
+                    break
+                if row_uid is None and fallback_candidate is None:
+                    fallback_candidate = row
+                # NEVER resume another UID's preserved session!
+            else:
+                if row_uid is None:
+                    candidate = row
+                    break
+                if allow_unscoped_fallback and fallback_candidate is None:
+                    fallback_candidate = row
+
+        chosen = candidate or fallback_candidate
+        if chosen is not None:
+            prev_acc = max(
+                float(chosen["accumulated_seconds"] or 0.0) if "accumulated_seconds" in chosen.keys() else 0.0,
+                float(chosen["duration_seconds"] or 0.0),
+            )
+            # If no prior heartbeat was recorded before a hard kill, infer elapsed up to last activity
+            if prev_acc <= 0.0:
+                try:
+                    c_start = datetime.fromisoformat(str(chosen["started_at"]))
+                    _inferred_end, inferred_dur = self._infer_session_end(
+                        str(chosen["session_id"]), c_start, chosen["duration_seconds"], now=observed_at,
+                    )
+                    prev_acc = max(prev_acc, inferred_dur)
+                except Exception:
+                    pass
+            with self.connection:
+                self.connection.execute(
+                    "UPDATE process_sessions SET pid=?, monotonic_origin=?, accumulated_seconds=?, "
+                    "duration_seconds=?, last_heartbeat_at=? "
+                    "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                    (pid, monotonic, prev_acc, prev_acc, utc_text(observed_at), chosen["session_id"]),
+                )
+                if norm_uid is not None and not (chosen["uid"] if "uid" in chosen.keys() else None):
+                    self.connection.execute(
+                        "UPDATE process_sessions SET uid=? WHERE session_id=? AND uid IS NULL",
+                        (norm_uid, chosen["session_id"]),
+                    )
+            return (
+                ProcessSession(
+                    str(chosen["session_id"]),
+                    pid,
+                    datetime.fromisoformat(str(chosen["started_at"])),
+                    str(chosen["start_source"]),
+                    monotonic,
+                    prev_acc,
+                ),
+                True,
+            )
+
+        # 3. No open same-day session to resume -> open a brand-new session
+        session = self.attach(
+            pid, created_at, observed_at=observed_at, monotonic=monotonic, process_token=process_token,
+        )
+        if norm_uid is not None:
+            self.bind_session_uid(session.session_id, norm_uid)
+        return session, False
+
+    def heartbeat(self, session: ProcessSession, monotonic: float, *, at: datetime | None = None) -> float:
         """Persist elapsed playtime for an open process session without closing it.
 
-        Called periodically (every ~45s) so accumulated PlayTime survives a
-        sudden game crash or power loss while keeping ``ended_at`` and
-        ``end_source`` strictly ``NULL`` until real process exit.
+        Called periodically (every ~45s) and before shutdown/crash detach so
+        accumulated PlayTime survives sudden crashes or power loss while keeping
+        ``ended_at`` and ``end_source`` strictly ``NULL`` until real close.
+        Note: ``accumulated_seconds`` stores playtime from *prior completed segments*
+        before ``monotonic_origin``, so ``heartbeat`` only updates ``duration_seconds``
+        and ``last_heartbeat_at`` (never mutating ``accumulated_seconds`` without
+        advancing ``monotonic_origin``, which would double-count on same-PID resume).
         """
         duration = session.elapsed(monotonic)
+        stamp = utc_text(at or utcnow())
         with self.connection:
             self.connection.execute(
-                "UPDATE process_sessions SET duration_seconds=? "
+                "UPDATE process_sessions "
+                "SET duration_seconds=?, "
+                "    last_heartbeat_at=? "
                 "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
-                (duration, session.session_id),
+                (duration, stamp, session.session_id),
             )
         return duration
+
+    def preserve_session(self, session: ProcessSession, monotonic: float, *, at: datetime | None = None) -> float:
+        """Seal an interrupted segment's playtime and keep the session open for same-day Bảo lưu resume."""
+        duration = session.elapsed(monotonic)
+        stamp = utc_text(at or utcnow())
+        with self.connection:
+            self.connection.execute(
+                "UPDATE process_sessions "
+                "SET duration_seconds=?, "
+                "    accumulated_seconds=MAX(COALESCE(accumulated_seconds, 0.0), ?), "
+                "    monotonic_origin=?, "
+                "    last_heartbeat_at=? "
+                "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                (duration, duration, float(monotonic), stamp, session.session_id),
+            )
+        return duration
+
+    def preserve_session_by_id(self, session_id: str, *, at: datetime | None = None) -> None:
+        """Preserve an open session by ID (used when game process exits abnormally)."""
+        row = self.connection.execute(
+            "SELECT started_at, duration_seconds, accumulated_seconds, ended_at, end_source "
+            "FROM process_sessions WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        if row is None or row["ended_at"] is not None or row["end_source"] is not None:
+            return
+        now_dt = at or utcnow()
+        try:
+            started_dt = datetime.fromisoformat(str(row["started_at"]))
+        except ValueError:
+            started_dt = now_dt
+        prev_acc = max(
+            float(row["accumulated_seconds"] or 0.0) if "accumulated_seconds" in row.keys() else 0.0,
+            float(row["duration_seconds"] or 0.0),
+        )
+        _end_dt, inferred = self._infer_session_end(session_id, started_dt, prev_acc, now=now_dt)
+        wall_elapsed = max(0.0, (now_dt - started_dt).total_seconds())
+        duration = max(prev_acc, inferred) if prev_acc > 0 else max(inferred, wall_elapsed)
+        with self.connection:
+            self.connection.execute(
+                "UPDATE process_sessions "
+                "SET duration_seconds=?, "
+                "    accumulated_seconds=MAX(COALESCE(accumulated_seconds, 0.0), ?), "
+                "    last_heartbeat_at=? "
+                "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                (duration, duration, utc_text(now_dt), session_id),
+            )
 
     def finish(self, session: ProcessSession, ended_at: datetime | None, monotonic: float | None,
                *, source: str) -> None:
         duration = session.elapsed(monotonic) if monotonic is not None else None
-        if source == "win32_process_exit" and ended_at is not None and session.start_source == "win32_process_creation":
+        if (
+            source == "win32_process_exit"
+            and ended_at is not None
+            and session.start_source == "win32_process_creation"
+            and float(session.accumulated_seconds) <= 0.0
+        ):
             # Use the process exit timestamp even if the UI or watcher wakes late.
             duration = max(0.0, (ended_at - session.started_at).total_seconds())
+        elif duration is None and ended_at is not None:
+            duration = max(float(session.accumulated_seconds), max(0.0, (ended_at - session.started_at).total_seconds()))
+        ended_txt = utc_text(ended_at) if ended_at else None
         with self.connection:
             self.connection.execute(
-                "UPDATE process_sessions SET ended_at=?, duration_seconds=?, end_source=? "
+                "UPDATE process_sessions "
+                "SET ended_at=?, duration_seconds=?, "
+                "    accumulated_seconds=COALESCE(?, accumulated_seconds), "
+                "    last_heartbeat_at=COALESCE(?, last_heartbeat_at), "
+                "    end_source=? "
                 "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
-                (utc_text(ended_at) if ended_at else None, duration, source, session.session_id),
+                (ended_txt, duration, duration, ended_txt, source, session.session_id),
             )
-            if ended_at is not None:
+            if ended_txt is not None:
                 self.connection.execute(
                     "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
-                    (utc_text(ended_at), session.session_id),
+                    (ended_txt, session.session_id),
                 )
+
+    def finish_manual_stop_fallback(
+        self,
+        *,
+        active_pid: int | None = None,
+        session_id: str | None = None,
+        now: datetime | None = None,
+    ) -> int:
+        """ManagerWindow safety net: finalize open session(s) as ``manual_stop`` if Overlay hung."""
+        stop_dt = now or utcnow()
+        stop_txt = utc_text(stop_dt)
+        clauses = ["ended_at IS NULL", "end_source IS NULL"]
+        params: list[object] = []
+        if session_id:
+            clauses.append("session_id=?")
+            params.append(str(session_id))
+        elif active_pid is not None and active_pid > 0:
+            clauses.append("pid=?")
+            params.append(int(active_pid))
+        rows = self.connection.execute(
+            f"SELECT session_id, started_at, duration_seconds, accumulated_seconds, last_heartbeat_at "
+            f"FROM process_sessions WHERE {' AND '.join(clauses)} "
+            f"ORDER BY started_at DESC, rowid DESC",
+            params,
+        ).fetchall()
+        if not rows and active_pid is not None and not session_id:
+            rows = self.connection.execute(
+                "SELECT session_id, started_at, duration_seconds, accumulated_seconds, last_heartbeat_at "
+                "FROM process_sessions WHERE ended_at IS NULL AND end_source IS NULL "
+                "ORDER BY started_at DESC, rowid DESC LIMIT 1",
+            ).fetchall()
+        closed = 0
+        for row in rows:
+            sid = str(row["session_id"])
+            try:
+                started_dt = datetime.fromisoformat(str(row["started_at"]))
+            except ValueError:
+                started_dt = stop_dt
+            prev_acc = max(
+                float(row["accumulated_seconds"] or 0.0) if "accumulated_seconds" in row.keys() else 0.0,
+                float(row["duration_seconds"] or 0.0),
+            )
+            _inferred_end, inferred_dur = self._infer_session_end(sid, started_dt, prev_acc, now=stop_dt)
+            wall_dur = max(0.0, (stop_dt - started_dt).total_seconds())
+            duration = max(prev_acc, inferred_dur) if prev_acc > 0 else max(inferred_dur, wall_dur)
+            with self.connection:
+                self.connection.execute(
+                    "UPDATE process_sessions "
+                    "SET ended_at=?, duration_seconds=?, "
+                    "    accumulated_seconds=MAX(COALESCE(accumulated_seconds, 0.0), ?), "
+                    "    last_heartbeat_at=?, end_source='manual_stop' "
+                    "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                    (stop_txt, duration, duration, stop_txt, sid),
+                )
+                self.connection.execute(
+                    "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                    (stop_txt, sid),
+                )
+            closed += 1
+        return closed
 
     def _infer_session_end(
         self,
@@ -505,6 +841,17 @@ class OverlayHistory:
         ).fetchone()
         if sm_row:
             _add_iso(sm_row["ts"])
+
+        if getattr(self, "_has_last_heartbeat_at", False):
+            hb_row = self.connection.execute(
+                "SELECT last_heartbeat_at AS ts, accumulated_seconds FROM process_sessions WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+            if hb_row:
+                _add_iso(hb_row["ts"])
+                if isinstance(hb_row["accumulated_seconds"], (int, float)) and float(hb_row["accumulated_seconds"]) > 0:
+                    if existing_duration is None or float(hb_row["accumulated_seconds"]) > float(existing_duration):
+                        existing_duration = float(hb_row["accumulated_seconds"])
 
         start_utc = (
             started_at.replace(tzinfo=timezone.utc)
@@ -621,6 +968,141 @@ class OverlayHistory:
             reconciled += 1
 
         # Also close any stray open status_sessions whose parent process is already closed.
+        stray_rows = self.connection.execute(
+            """SELECT s.status_session_id, p.ended_at AS p_ended
+               FROM status_sessions s
+               JOIN process_sessions p ON p.session_id = s.process_session_id
+               WHERE s.ended_at IS NULL AND p.ended_at IS NOT NULL""",
+        ).fetchall()
+        if stray_rows:
+            with self.connection:
+                for sr in stray_rows:
+                    self.connection.execute(
+                        "UPDATE status_sessions SET ended_at=? WHERE status_session_id=? AND ended_at IS NULL",
+                        (sr["p_ended"], sr["status_session_id"]),
+                    )
+        return reconciled
+
+    def reconcile_expired_sessions(
+        self,
+        *,
+        active_session_id: str | None = None,
+        now: datetime | None = None,
+        default_server_region: str = DEFAULT_SERVER_REGION,
+    ) -> int:
+        """Server-day-aware reconciliation that preserves same-day interrupted sessions (Bảo lưu).
+
+        - NEVER closes an open session (``ended_at IS NULL AND end_source IS NULL``)
+          whose ``server_day_key == current_server_day`` (keeping at most 1 open per
+          ``(uid, server_day_key)``, preferring ``active_session_id`` or newest).
+        - Auto-closes any open session from a PREVIOUS server day
+          (``server_day_key < today``) with ``end_source='expired_previous_day'``
+          at ``min(reset_dt, last_seen)``.
+        - Closes any open row that already has a non-null ``end_source`` or any stray
+          open ``status_sessions`` whose parent ``process_sessions`` is already closed.
+        """
+        from datetime import date as _date
+
+        check_now = now or utcnow()
+        rows = self.connection.execute(
+            "SELECT * FROM process_sessions WHERE ended_at IS NULL "
+            "ORDER BY started_at DESC, rowid DESC",
+        ).fetchall()
+
+        kept_keys: set[tuple[str | None, str]] = set()
+        if active_session_id:
+            for row in rows:
+                if str(row["session_id"]) == str(active_session_id) and row["end_source"] is None:
+                    r_day, _prof = self._session_server_day_and_profile(
+                        row, default_server_region=default_server_region,
+                    )
+                    r_uid = str(row["uid"]) if ("uid" in row.keys() and row["uid"]) else None
+                    kept_keys.add((r_uid, r_day))
+                    break
+
+        reconciled = 0
+        for row in rows:
+            sid = str(row["session_id"])
+            if active_session_id and sid == str(active_session_id) and row["end_source"] is None:
+                continue
+            try:
+                started_at = datetime.fromisoformat(str(row["started_at"]))
+            except ValueError:
+                started_at = check_now
+
+            row_day, profile = self._session_server_day_and_profile(
+                row, default_server_region=default_server_region,
+            )
+            today_key = str(profile.server_day(check_now))
+            row_uid = str(row["uid"]) if ("uid" in row.keys() and row["uid"]) else None
+            acc = float(row["accumulated_seconds"] or 0.0) if "accumulated_seconds" in row.keys() else 0.0
+            base_dur = max(acc, float(row["duration_seconds"] or 0.0))
+
+            if row["end_source"] is not None:
+                ended_at, duration = self._infer_session_end(sid, started_at, base_dur, now=check_now)
+                ended_txt = utc_text(ended_at)
+                with self.connection:
+                    self.connection.execute(
+                        "UPDATE process_sessions SET ended_at=?, duration_seconds=? "
+                        "WHERE session_id=? AND ended_at IS NULL",
+                        (ended_txt, duration, sid),
+                    )
+                    self.connection.execute(
+                        "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                        (ended_txt, sid),
+                    )
+                reconciled += 1
+                continue
+
+            if row_day < today_key:
+                try:
+                    next_day = _date.fromisoformat(row_day) + timedelta(days=1)
+                    reset_dt = profile.day_start(next_day)
+                except Exception:
+                    reset_dt = check_now
+                clamp_upper = min(check_now, reset_dt)
+                ended_at, duration = self._infer_session_end(sid, started_at, base_dur, now=clamp_upper)
+                if ended_at > reset_dt and started_at <= reset_dt:
+                    ended_at = reset_dt
+                duration = max(base_dur, duration)
+                ended_txt = utc_text(ended_at)
+                with self.connection:
+                    self.connection.execute(
+                        "UPDATE process_sessions SET ended_at=?, duration_seconds=?, "
+                        "accumulated_seconds=MAX(COALESCE(accumulated_seconds, 0.0), ?), "
+                        "end_source='expired_previous_day' "
+                        "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                        (ended_txt, duration, duration, sid),
+                    )
+                    self.connection.execute(
+                        "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                        (ended_txt, sid),
+                    )
+                reconciled += 1
+                continue
+
+            # Same server day: preserve the newest open session per (uid, server_day_key)!
+            scope_key = (row_uid, row_day)
+            if scope_key not in kept_keys:
+                kept_keys.add(scope_key)
+                continue
+
+            # Duplicate open session for the exact same (uid, server_day_key) -> close older extra
+            ended_at, duration = self._infer_session_end(sid, started_at, base_dur, now=check_now)
+            ended_txt = utc_text(ended_at)
+            with self.connection:
+                self.connection.execute(
+                    "UPDATE process_sessions SET ended_at=?, duration_seconds=?, "
+                    "end_source='reconciled_orphan' "
+                    "WHERE session_id=? AND ended_at IS NULL AND end_source IS NULL",
+                    (ended_txt, duration, sid),
+                )
+                self.connection.execute(
+                    "UPDATE status_sessions SET ended_at=? WHERE process_session_id=? AND ended_at IS NULL",
+                    (ended_txt, sid),
+                )
+            reconciled += 1
+
         stray_rows = self.connection.execute(
             """SELECT s.status_session_id, p.ended_at AS p_ended
                FROM status_sessions s

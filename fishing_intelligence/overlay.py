@@ -599,11 +599,19 @@ def map_activity_to_farm_timer_category(
     """Map a verified local activity event to one of the 3 fauna stopwatch categories."""
     et = str(event_type or "").strip().casefold()
     cat = str(category or "").strip().casefold()
-    if et == "catch" or cat == "fish":
+    # Always prioritize authoritative event_type over legacy category (e.g. an insect
+    # row stored with historical category='shore_other' must still map to 'insects').
+    if et == "catch":
         return "fish"
-    if et == "shellfish_pickup" or cat in {"shellfish", "sea_creatures", "shore_creatures", "shore_other", "crustacean"}:
+    if et == "shellfish_pickup":
         return "shore_creatures"
-    if et == "insect_catch" or cat in {"insect", "insects", "bugs"}:
+    if et == "insect_catch":
+        return "insects"
+    if cat == "fish":
+        return "fish"
+    if cat in {"shellfish", "sea_creatures", "shore_creatures", "shore_other", "crustacean"}:
+        return "shore_creatures"
+    if cat in {"insect", "insects", "bugs"}:
         return "insects"
     return None
 
@@ -2082,17 +2090,19 @@ class ActivityPanelRenderer:
             "weed": "gather_weed",
             "weeds": "gather_weed",
         }
-        sprite_key = sprite_keys.get((event.category or "").strip().casefold())
+        # Prioritize authoritative event_type over legacy category so an insect row
+        # with historical category='shore_other' always renders the insect sprite.
+        sprite_key = {
+            "catch": "fish",
+            "shellfish_pickup": "shellfish",
+            "insect_catch": "insect",
+            "coin_pickup": "coins",
+            "flower_harvest": "gather_flower",
+            "fruit_harvest": "gather_fruit",
+            "crop_harvest": "gather_crop",
+        }.get(event.event_type)
         if sprite_key is None:
-            sprite_key = {
-                "catch": "fish",
-                "shellfish_pickup": "shellfish",
-                "insect_catch": "insect",
-                "coin_pickup": "coins",
-                "flower_harvest": "gather_flower",
-                "fruit_harvest": "gather_fruit",
-                "crop_harvest": "gather_crop",
-            }.get(event.event_type)
+            sprite_key = sprite_keys.get((event.category or "").strip().casefold())
 
         badge_meta = None if is_gather else quality_badge_visual(event.quality_class)
         accent = badge_meta.background if badge_meta else (visual_hex(event.tier_color) if event.tier_color else None)
@@ -6257,11 +6267,18 @@ class DesktopOverlay:
             _LOG.debug("farm timer run persistence skipped", exc_info=True)
             return False
 
-    def _finalize_farm_timer(self) -> FarmTimerCompletedRun | None:
+    def _finalize_farm_timer(self, *, ended_at_override: datetime | None = None) -> FarmTimerCompletedRun | None:
         controller = getattr(self, "_farm_timer_controller", None)
         if controller is None or controller.active_category is None:
             return None
-        run = controller.finish(now_wall=utcnow(), now_monotonic=self._now_monotonic())
+        now_wall = ended_at_override if ended_at_override is not None else utcnow()
+        now_mono = self._now_monotonic()
+        if ended_at_override is not None and controller.started_at is not None:
+            # Clamp monotonic finish to the exact rollover boundary elapsed duration.
+            wall_dur = max(0.0, (ended_at_override - controller.started_at).total_seconds())
+            if controller.started_monotonic is not None:
+                now_mono = controller.started_monotonic + wall_dur
+        run = controller.finish(now_wall=now_wall, now_monotonic=now_mono)
         self._persist_farm_timer_run(run)
         self._farm_timer_last_tick_sec = None
         return run
@@ -7355,9 +7372,28 @@ class DesktopOverlay:
                 process.close()
                 return
             observed_at = utcnow()
-            session = self._history.attach(target.process_id, created, observed_at=observed_at,
-                                           monotonic=self._clock(), process_token=token)
-            ledger = ActivityLedger(session.started_at, stamina_profile=getattr(self, "stamina_profile", None),
+            now_mono = self._clock()
+            attach_uid = getattr(self, "_active_uid", None) or getattr(
+                getattr(self, "settings", None), "tracking_uid", None,
+            )
+            profile = getattr(self, "stamina_profile", None)
+            if hasattr(self._history, "resume_or_attach"):
+                session, resumed_existing = self._history.resume_or_attach(
+                    target.process_id,
+                    created,
+                    observed_at=observed_at,
+                    monotonic=now_mono,
+                    process_token=token,
+                    uid=attach_uid,
+                    stamina_profile=profile,
+                )
+            else:
+                session = self._history.attach(
+                    target.process_id, created, observed_at=observed_at,
+                    monotonic=now_mono, process_token=token,
+                )
+                resumed_existing = False
+            ledger = ActivityLedger(session.started_at, stamina_profile=profile,
                                     process_session_id=session.session_id,
                                     price_lookup=self._lookup_fauna_sell_value)
             ledger.ensure_server_day(observed_at)
@@ -7366,7 +7402,12 @@ class DesktopOverlay:
             status_origin = None
             if status_id:
                 started_at = self._history.status_started_at(status_id)
-                status_origin = self._clock() - max(0.0, (observed_at - started_at).total_seconds())
+                if resumed_existing and float(getattr(session, "accumulated_seconds", 0.0)) > 0.0:
+                    # Preserve continuous accumulated playtime across crash/network-drop
+                    # without inflating playtime with offline crash downtime.
+                    status_origin = now_mono - session.elapsed(now_mono)
+                else:
+                    status_origin = now_mono - max(0.0, (observed_at - started_at).total_seconds())
                 # A receipt can be committed just before a monitor interruption.
                 # Restore the HUD at its checkpoint, then apply newer pairs once.
                 metrics = self._history.status_metrics(status_id)
@@ -7420,11 +7461,16 @@ class DesktopOverlay:
                 _LOG.exception("exit watcher unavailable; tracking continues in overlay")
         if self._history.path != ":memory:":
             try:
-                self._history.reconcile_orphan_sessions(
-                    active_session_id=session.session_id, now=observed_at,
-                )
+                if hasattr(self._history, "reconcile_expired_sessions"):
+                    self._history.reconcile_expired_sessions(
+                        active_session_id=session.session_id, now=observed_at,
+                    )
+                else:
+                    self._history.reconcile_orphan_sessions(
+                        active_session_id=session.session_id, now=observed_at,
+                    )
             except (OSError, sqlite3.Error):
-                _LOG.debug("orphan session reconcile skipped", exc_info=True)
+                _LOG.debug("expired session reconcile skipped", exc_info=True)
 
     def _sync_process(self) -> None:
         if getattr(self, "_history", None) is None or self.target_validator is None:
@@ -7434,15 +7480,35 @@ class DesktopOverlay:
             ended = self._process.exit_time()
             if ended is None:
                 return
+            now_mono = self._clock()
+            exit_code = None
+            exit_code_fn = getattr(self._process, "exit_code", None)
+            if callable(exit_code_fn):
+                try:
+                    exit_code = exit_code_fn()
+                except OSError:
+                    exit_code = None
+            self._save_hud_metrics()
             self._finalize_farm_timer()
             self._suspend_orders_for_shutdown()
-            self._history.finish(session, ended, self._clock(), source="win32_process_exit")
+            if exit_code is not None and exit_code != 0:
+                # Abnormal game crash / disconnect -> preserve session (Bảo lưu) for same-day resume.
+                if hasattr(self._history, "preserve_session"):
+                    self._history.preserve_session(session, now_mono, at=ended)
+                else:
+                    self._history.heartbeat(session, now_mono)
+                _LOG.info("session_preserved_on_crash=%s exit_code=%s at=%s",
+                          session.session_id, exit_code, ended.isoformat())
+            else:
+                self._history.heartbeat(session, now_mono)
+                self._history.finish(session, ended, now_mono, source="win32_process_exit")
+                _LOG.info("session_exit=%s exit_code=%s ended_at=%s",
+                          session.session_id, exit_code, ended.isoformat())
             self._process.close()
             self._process = None
             self._process_session = None
             self._status_session_id = self._status_session_started_monotonic = None
             self._clear_current_status()
-            _LOG.info("session_exit=%s ended_at=%s", session.session_id, ended.isoformat())
         if self._clock() < self._next_discovery:
             return
         self._next_discovery = self._clock() + 1
@@ -8154,28 +8220,15 @@ class DesktopOverlay:
         canvas.tag_lower(rail)
 
     def _active_app_language(self) -> str:
-        """Return the single authoritative display language shared by Status Bar & Activity Overlay.
+        """Return the user's configured display language for Status Bar & Activity Overlay.
 
-        When ``game_language == 'auto'`` and a verified live game language has
-        been detected (from the top-right game HUD landmarks or an exact catalog
-        banner match), both overlay surfaces follow the detected game language
-        automatically. When no game language is confirmed (fail-closed) or when
-        ``game_language`` is pinned to an explicit language, falls back cleanly
-        to the configured ``app_language``.
+        Display language (``app_language``) is strictly decoupled from in-game OCR
+        recognition language (``game_language`` / ``_detected_game_language``):
+        changing or detecting the game language never overrides the user's chosen
+        overlay display language.
         """
         settings = getattr(self, "settings", None)
         status_settings = getattr(self, "status_settings", None)
-        game_lang = normalize_game_language(
-            getattr(settings, "game_language", DEFAULT_GAME_LANGUAGE)
-            if settings is not None else DEFAULT_GAME_LANGUAGE,
-            default=DEFAULT_GAME_LANGUAGE,
-        )
-        if game_lang == GAME_LANGUAGE_AUTO:
-            detected = getattr(self, "_detected_game_language", None)
-            if isinstance(detected, str) and detected:
-                norm_det = normalize_language(detected, default="")
-                if norm_det:
-                    return norm_det
         settings_lang = getattr(settings, "language", None)
         status_lang = getattr(status_settings, "language", None)
         return normalize_language(settings_lang or status_lang or DEFAULT_LANGUAGE)
@@ -9733,7 +9786,8 @@ class DesktopOverlay:
         # boundary and start the new day's session at that same reset boundary.
         rollover_boundary = observed_at
         close_prev_at = None
-        if old is not None and current > old:
+        is_day_rollover = bool(old is not None and current > old)
+        if is_day_rollover:
             try:
                 reset_dt = profile.day_start(current)
                 if reset_dt <= observed_at:
@@ -9741,15 +9795,25 @@ class DesktopOverlay:
                     close_prev_at = reset_dt
             except Exception:
                 pass
+            # 1. Flush outgoing server day's final HUD metrics BEFORE closing its status_session.
+            self._save_hud_metrics()
+            # 2. Finalize any running farm timer cleanly at the exact 06:00:00 rollover boundary.
+            self._finalize_farm_timer(ended_at_override=rollover_boundary)
+        # 3. Open the new day's status_session (atomically closing the previous day's row)
+        #    and anchor status_session_started_monotonic accurately to rollover_boundary.
         status_id = self._open_status_session(
             process, current, rollover_boundary, close_previous_at=close_prev_at,
         )
         self._status_session_id = status_id
-        self._status_session_started_monotonic = self._clock()
+        self._status_session_started_monotonic = (
+            self._clock() - max(0.0, (observed_at - rollover_boundary).total_seconds())
+        )
         if current == old:
             self._ledger.status_session_id = status_id
             return False
-        self._finalize_farm_timer()
+        if not is_day_rollover:
+            self._finalize_farm_timer()
+        # 4. Roll over the in-memory ledger & clear transient UI.
         self._ledger.rollover_server_day(current, status_id)
         self._clear_current_status()
         _LOG.info("status_session_rollover old_server_day=%s new_server_day=%s reset_at=%s",
@@ -12806,25 +12870,66 @@ class DesktopOverlay:
             self.stop()
 
     def _release_process(self) -> None:
-        # An explicitly recorded session survives a monitor restart until the
-        # exact process exits. The independent exit watcher owns that case.
+        # An explicitly recorded session survives an unexpected monitor crash until
+        # the process exits cleanly; manual_stop already finalized before this runs.
         process, self._process = self._process, None
         try:
             ended = process.exit_time()
-            if ended is not None:
+            if ended is not None and self._process_session is not None and self._history is not None:
+                now_mono = self._clock()
+                exit_code = None
+                exit_code_fn = getattr(process, "exit_code", None)
+                if callable(exit_code_fn):
+                    try:
+                        exit_code = exit_code_fn()
+                    except OSError:
+                        exit_code = None
+                self._save_hud_metrics()
                 self._finalize_farm_timer()
                 self._suspend_orders_for_shutdown()
-                self._history.finish(self._process_session, ended, self._clock(), source="win32_process_exit")
+                if exit_code is not None and exit_code != 0:
+                    if hasattr(self._history, "preserve_session"):
+                        self._history.preserve_session(self._process_session, now_mono, at=ended)
+                    else:
+                        self._history.heartbeat(self._process_session, now_mono)
+                else:
+                    self._history.finish(self._process_session, ended, now_mono, source="win32_process_exit")
         except (OSError, sqlite3.Error):
             _LOG.exception("process exit metadata unavailable on shutdown")
         finally:
             process.close()
 
-    def stop(self) -> None:
+    def _finalize_active_session_on_stop(self, *, manual_stop: bool = False) -> None:
+        """Atomically flush metrics, timers, orders, and finalize/preserve the active session."""
+        try:
+            self._save_hud_metrics()
+        except Exception:
+            _LOG.debug("save_hud_metrics on stop skipped", exc_info=True)
+        try:
+            self._finalize_farm_timer()
+        except Exception:
+            _LOG.debug("finalize_farm_timer on stop skipped", exc_info=True)
+        try:
+            self._suspend_orders_for_shutdown()
+        except Exception:
+            _LOG.debug("suspend_orders_for_shutdown on stop skipped", exc_info=True)
+        history = getattr(self, "_history", None)
+        session = getattr(self, "_process_session", None)
+        if history is not None and session is not None:
+            now_mono = self._clock()
+            now_utc = utcnow()
+            try:
+                history.heartbeat(session, now_mono)
+                if manual_stop:
+                    history.finish(session, now_utc, now_mono, source="manual_stop")
+                    _LOG.info("session_manual_stop=%s ended_at=%s", session.session_id, now_utc.isoformat())
+            except (OSError, sqlite3.Error):
+                _LOG.exception("session finalization on stop failed")
+
+    def stop(self, *, manual_stop: bool = False) -> None:
         if self._stopped:
             return
-        self._finalize_farm_timer()
-        self._suspend_orders_for_shutdown()
+        self._finalize_active_session_on_stop(manual_stop=bool(manual_stop))
         self._stopped = True
         self._cancel_status_clock_timer()
         self._cancel_farm_timer_menu_auto_collapse()
@@ -13094,7 +13199,7 @@ def run_overlay(
         overlay.playtime_roi = next((roi for roi in rois if roi.name == "playtime"), None)
         def check_stop_request() -> None:
             if stop_requested():
-                overlay.stop()
+                overlay.stop(manual_stop=True)
                 return
             if uid_rescan_requested():
                 _LOG.info("uid_rescan_requested_via_ipc")

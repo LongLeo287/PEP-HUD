@@ -195,6 +195,10 @@
       "value": "แมลง",
       "origin": "gameta",
       "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "Shore",
+      "origin": "app_ui"
     }
   },
   "gather": {
@@ -409,6 +413,30 @@
       "value": "พืชผล",
       "origin": "gameta",
       "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "Snowy Season",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "All Areas",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Star Island Specialty",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Hexia (H83) Star Island Specialty",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Taffeh (T31) Star Island Specialty",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Snowy Season Star Island Specialty",
+      "origin": "app_ui"
     }
   },
   "servers": {
@@ -585,6 +613,50 @@
     "set_tracking_uid": {
       "value": "ตั้งเป็น UID ที่ติดตามปัจจุบัน",
       "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID must be 1 to 32 non-zero ASCII digits.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "Star Code must be a text string.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "Star Code must be at most 64 characters without control characters.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Unsupported profile database schema version.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "Profile store is opened in read-only mode.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "Profile name must be 1–60 characters without control characters.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Matching profile for this UID was not found.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "A profile with this UID already exists.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "Source profile for UID rename was not found.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "The new UID already exists in profiles.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -703,6 +775,10 @@
     },
     "farm_rate": {
       "value": "อัตรา",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Preserved",
       "origin": "app_ui"
     }
   },
@@ -1578,6 +1654,14 @@
     "orders_overlay_card_title": {
       "value": "Orders Overlay",
       "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "QR image not available.\nPlease open GitHub #support below.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Directory is not writable: {path}",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1732,11 +1816,11 @@
       "origin": "app_ui"
     },
     "submit_btn": {
-      "value": "Submit to GitHub",
+      "value": "Submit Report",
       "origin": "app_ui"
     },
     "fallback_btn": {
-      "value": "Export ZIP & Open GitHub",
+      "value": "Export Diagnostic Bundle (.zip)",
       "origin": "app_ui"
     },
     "sign_in_btn": {
@@ -1833,6 +1917,30 @@
     },
     "crash_summary_runtime": {
       "value": "App encountered an unexpected error",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "This report is already being submitted.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "An identical report was already submitted moments ago.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Too many or duplicate reports sent recently. Please try again in a few minutes or export the diagnostic bundle (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "The report relay is temporarily unavailable. You can export the diagnostic bundle (.zip) instead.",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Could not reach the report relay (network error or timeout). You can export the diagnostic bundle (.zip) instead.",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Could not submit report: {error}",
       "origin": "app_ui"
     }
   },
@@ -2347,6 +2455,22 @@
     },
     "active_empty_with_paused": {
       "value": "{count} paused order(s) in In Progress — click to resume.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "{count} queued order",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "{count} queued orders",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "No queued orders",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "No orders yet",
       "origin": "app_ui"
     }
   }

@@ -37,7 +37,7 @@ from urllib import request as urllib_request
 import zipfile
 
 from .error_log import collect_error_log_entries, redact_log_text
-from .i18n import APP_VERSION
+from .i18n import APP_VERSION, t as i18n_t
 from .launcher_profiles import ProfileStore
 from .overlay_history import OverlayHistory
 from .overlay_settings import OverlaySettingsStore, StatusBarSettingsStore
@@ -49,12 +49,24 @@ GITHUB_REPO = "PEP-HUD"
 GITHUB_API_BASE = "https://api.github.com"
 GITHUB_OAUTH_BASE = "https://github.com"
 GITHUB_ISSUES_NEW_URL = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/issues/new"
+# Hardened anonymous 1-click issue relay (zero GitHub account / device code needed).
+# May be overridden via PEP_HUD_ISSUE_RELAY_URL for local testing.
+DEFAULT_ISSUE_RELAY_URL = "https://pep-hud.vercel.app/api/report"
+ISSUE_RELAY_URL_ENV = "PEP_HUD_ISSUE_RELAY_URL"
 # Official public non-secret GitHub OAuth App Client ID for Device Flow.
 # May be overridden via PEP_HUD_GITHUB_OAUTH_CLIENT_ID; NO PAT or client secret
 # is ever embedded in source or packaged binaries.
 DEFAULT_GITHUB_OAUTH_CLIENT_ID = "Ov23lioAM0zvadFhE1qw"
 GITHUB_OAUTH_CLIENT_ID_ENV = "PEP_HUD_GITHUB_OAUTH_CLIENT_ID"
 GITHUB_OAUTH_SCOPE = "public_repo"
+
+
+def resolve_issue_relay_url(relay_url: str | None = None) -> str:
+    """Resolve the 1-click anonymous issue relay endpoint URL."""
+    if relay_url is not None:
+        return str(relay_url).strip()
+    env_url = os.environ.get(ISSUE_RELAY_URL_ENV, "").strip()
+    return env_url or DEFAULT_ISSUE_RELAY_URL
 
 
 def resolve_github_oauth_client_id(oauth_client_id: str | None = None) -> str:
@@ -145,11 +157,25 @@ class DuplicateSubmissionError(IssueReporterError):
 
 
 class GitHubApiError(IssueReporterError):
-    """Raised when the GitHub API is unreachable or rejects a request."""
+    """Raised when the GitHub API or issue relay is unreachable or rejects a request."""
 
     def __init__(self, message: str, *, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class IssueRelayError(GitHubApiError):
+    """Raised when the 1-click anonymous issue relay rejects or cannot process a report."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        code: str = "relay_error",
+    ) -> None:
+        super().__init__(message, status_code=status_code)
+        self.code = str(code)
 
 
 @dataclass(frozen=True, slots=True)
@@ -624,7 +650,7 @@ def _default_http_post_json(
 ) -> tuple[int, dict[str, Any]]:
     data = json.dumps(dict(payload)).encode("utf-8")
     req_headers = {
-        "Content-Type": "application/json",
+        "Content-Type": "application/json; charset=utf-8",
         "Accept": "application/json",
         "User-Agent": f"PEP-HUD/{APP_VERSION}",
         **dict(headers),
@@ -648,7 +674,117 @@ def _default_http_post_json(
             parsed = {"message": body[:300]}
         return int(exc.code), parsed
     except (urllib_error.URLError, TimeoutError, OSError) as exc:
-        raise GitHubApiError(f"GitHub unavailable: {exc}") from exc
+        raise GitHubApiError(f"Service unavailable: {exc}") from exc
+
+
+def submit_issue_via_relay(
+    preview: DiagnosticPreview,
+    *,
+    consent_confirmed: bool = True,
+    is_crash: bool = False,
+    app_version: str = APP_VERSION,
+    relay_url: str | None = None,
+    data_dir: Path | None = None,
+    app_root: Path | None = None,
+    extra_sensitive_terms: Sequence[str] = (),
+    export_zip_bundle: bool = False,
+    locale: str = "en",
+    timeout: float = 15.0,
+    http_post_fn: Callable[[str, Mapping[str, Any], Mapping[str, str], float], tuple[int, dict[str, Any]]] | None = None,
+) -> IssueSubmitResult:
+    """Submit a privacy-redacted report via the 1-click anonymous PEP HUD relay.
+
+    Defense-in-depth: re-runs full client-side privacy redaction on title and body
+    immediately before POSTing JSON ``{title, body, category, app_version, is_crash}``
+    with header ``X-PEP-HUD-Client: pep-hud/<APP_VERSION>``.
+    """
+    if not consent_confirmed:
+        raise PermissionError("Explicit user consent is required after reviewing the redacted preview.")
+
+    endpoint = resolve_issue_relay_url(relay_url)
+    if not endpoint:
+        raise IssueRelayError(
+            i18n_t("report_issue.relay_unavailable", locale),
+            status_code=503,
+            code="relay_unavailable",
+        )
+
+    sensitive = tuple(dict.fromkeys((*collect_sensitive_terms(data_dir), *extra_sensitive_terms)))
+    safe_title, _ = redact_issue_text(
+        preview.title, sensitive_terms=sensitive, app_root=app_root, data_dir=data_dir,
+    )
+    safe_body, _ = redact_issue_text(
+        preview.body_markdown, sensitive_terms=sensitive, app_root=app_root, data_dir=data_dir,
+    )
+    norm_cat = normalize_issue_category(preview.category)
+    ver = str(app_version or APP_VERSION).strip() or APP_VERSION
+    crash_flag = bool(is_crash or norm_cat == "crash")
+
+    zip_path = (
+        export_redacted_diagnostic_zip(
+            preview, Path(data_dir).resolve() / "reports", consent_confirmed=True,
+        )
+        if (export_zip_bundle and data_dir is not None)
+        else None
+    )
+
+    post_fn = http_post_fn or _default_http_post_json
+    payload = {
+        "title": safe_title,
+        "body": safe_body,
+        "category": norm_cat,
+        "app_version": ver,
+        "is_crash": crash_flag,
+    }
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-PEP-HUD-Client": f"pep-hud/{ver}",
+    }
+
+    try:
+        status, data = post_fn(endpoint, payload, headers, float(timeout))
+    except GitHubApiError as exc:
+        raise IssueRelayError(
+            i18n_t("report_issue.relay_network_error", locale),
+            status_code=exc.status_code,
+            code="network_error",
+        ) from exc
+    except (urllib_error.URLError, TimeoutError, OSError) as exc:
+        raise IssueRelayError(
+            i18n_t("report_issue.relay_network_error", locale),
+            status_code=None,
+            code="network_error",
+        ) from exc
+
+    if status == 429:
+        raise IssueRelayError(
+            i18n_t("report_issue.relay_rate_limited", locale),
+            status_code=429,
+            code="rate_limited",
+        )
+    if status == 503 or status >= 500:
+        raise IssueRelayError(
+            i18n_t("report_issue.relay_unavailable", locale),
+            status_code=status,
+            code="relay_unavailable",
+        )
+    issue_url = str(data.get("issue_url") or data.get("html_url") or "").strip()
+    ok_flag = data.get("ok")
+    if status not in (200, 201) or (ok_flag is False) or not issue_url:
+        detail = str(data.get("error") or data.get("message") or f"HTTP {status}")
+        raise IssueRelayError(
+            i18n_t("report_issue.relay_failed", locale, error=detail),
+            status_code=status,
+            code="rejected",
+        )
+    raw_num = data.get("issue_number", data.get("number"))
+    issue_num = int(raw_num) if isinstance(raw_num, int) and not isinstance(raw_num, bool) else None
+    return IssueSubmitResult(
+        mode="relay",
+        issue_url=issue_url,
+        issue_number=issue_num,
+        zip_path=zip_path,
+    )
 
 
 class GitHubIssueReporter:
@@ -729,12 +865,61 @@ class GitHubIssueReporter:
             raise AuthRequiredError(str(data.get("error_description") or err))
         raise GitHubApiError(str(data.get("error_description") or data.get("message") or f"OAuth error: {err or status}"), status_code=status)
 
+    def submit_issue_via_relay(
+        self,
+        preview: DiagnosticPreview,
+        *,
+        consent_confirmed: bool,
+        is_crash: bool = False,
+        export_zip_bundle: bool = False,
+        locale: str = "en",
+        relay_url: str | None = None,
+        app_root: Path | None = None,
+        extra_sensitive_terms: Sequence[str] = (),
+    ) -> IssueSubmitResult:
+        """1-click anonymous issue submission via PEP HUD relay with duplicate guard."""
+        if not consent_confirmed:
+            raise PermissionError("Explicit user consent is required after reviewing the redacted preview.")
+
+        now = float(self._clock())
+        if preview.content_hash in self._in_flight_hashes:
+            raise DuplicateSubmissionError(i18n_t("report_issue.duplicate_in_flight", locale))
+        cached = self._submitted_cache.get(preview.content_hash)
+        if cached is not None and (now - cached[0]) < self._dedupe_cooldown:
+            raise DuplicateSubmissionError(
+                i18n_t("report_issue.duplicate_submitted", locale),
+                existing_url=cached[1],
+            )
+
+        self._in_flight_hashes.add(preview.content_hash)
+        try:
+            result = submit_issue_via_relay(
+                preview,
+                consent_confirmed=True,
+                is_crash=is_crash,
+                app_version=APP_VERSION,
+                relay_url=relay_url,
+                data_dir=self.data_dir,
+                app_root=app_root,
+                extra_sensitive_terms=extra_sensitive_terms,
+                export_zip_bundle=export_zip_bundle,
+                locale=locale,
+                http_post_fn=self._http_post,
+            )
+            self._submitted_cache[preview.content_hash] = (
+                float(self._clock()), result.issue_url, result.issue_number,
+            )
+            return result
+        finally:
+            self._in_flight_hashes.discard(preview.content_hash)
+
     def submit_issue(
         self,
         preview: DiagnosticPreview,
         *,
         consent_confirmed: bool,
         export_zip_bundle: bool = False,
+        locale: str = "en",
     ) -> IssueSubmitResult:
         """Create a GitHub Issue via user's OAuth token with consent & duplicate-submit guard."""
         if not consent_confirmed:
@@ -742,11 +927,11 @@ class GitHubIssueReporter:
 
         now = float(self._clock())
         if preview.content_hash in self._in_flight_hashes:
-            raise DuplicateSubmissionError("This report is already being submitted.")
+            raise DuplicateSubmissionError(i18n_t("report_issue.duplicate_in_flight", locale))
         cached = self._submitted_cache.get(preview.content_hash)
         if cached is not None and (now - cached[0]) < self._dedupe_cooldown:
             raise DuplicateSubmissionError(
-                "An identical issue was already submitted moments ago.",
+                i18n_t("report_issue.duplicate_submitted", locale),
                 existing_url=cached[1],
             )
 
@@ -823,6 +1008,7 @@ __all__ = [
     "AuthRequiredError",
     "DEFAULT_GITHUB_OAUTH_CLIENT_ID",
     "DEFAULT_ISSUE_CATEGORY",
+    "DEFAULT_ISSUE_RELAY_URL",
     "DeviceAuthChallenge",
     "DiagnosticPreview",
     "DpapiTokenStore",
@@ -833,6 +1019,8 @@ __all__ = [
     "GitHubApiError",
     "GitHubIssueReporter",
     "ISSUE_CATEGORIES",
+    "ISSUE_RELAY_URL_ENV",
+    "IssueRelayError",
     "IssueReporterError",
     "IssueSubmitResult",
     "LEGACY_ISSUE_CATEGORY_ALIASES",
@@ -843,4 +1031,6 @@ __all__ = [
     "normalize_issue_category",
     "redact_issue_text",
     "resolve_github_oauth_client_id",
+    "resolve_issue_relay_url",
+    "submit_issue_via_relay",
 ]

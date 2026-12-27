@@ -684,9 +684,15 @@ class CatchPanelRecognizer:
                     indexed[item["id"]] = preferred
                     if table == "catalog_entities":
                         catalog_id_map[int(item["id"])] = preferred
-                    canonical_lang = "vi"
+                    canonical_name_str = str(item["canonical_name"] or "")
+                    cid_str = str(item["canonical_id"] or "")
+                    canonical_lang = (
+                        "en"
+                        if cid_str.startswith("starseatools:") and canonical_name_str.isascii()
+                        else "vi"
+                    )
                     if self.game_language == DEFAULT_GAME_LANGUAGE or canonical_lang in allowed_set:
-                        for key in _comparison_keys(item["canonical_name"]):
+                        for key in _comparison_keys(canonical_name_str):
                             _put_lookup(key, item["canonical_id"], {**preferred, "_matched_locale": canonical_lang})
                 alias_cols = {row[1] for row in connection.execute(f"PRAGMA table_info({alias_table})")}
                 has_locale_col = "locale" in alias_cols

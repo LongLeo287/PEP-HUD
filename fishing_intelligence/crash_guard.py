@@ -52,6 +52,7 @@ from .issue_reporter import (
     DuplicateSubmissionError,
     GitHubApiError,
     GitHubIssueReporter,
+    IssueRelayError,
     build_redacted_diagnostic_preview,
     collect_sensitive_terms,
     redact_issue_text,
@@ -940,7 +941,28 @@ def show_standalone_crash_dialog(
         anchor="w",
         justify="left",
         wraplength=620,
-    ).pack(fill="x", pady=(0, 8))
+    ).pack(fill="x", pady=(0, 4))
+
+    issue_link_var = tk.StringVar(value="")
+    issue_link_box: dict[str, str] = {"url": ""}
+
+    def _open_created_issue(_e=None) -> None:
+        if issue_link_box["url"]:
+            opener(issue_link_box["url"])
+
+    issue_link_lbl = tk.Label(
+        outer,
+        textvariable=issue_link_var,
+        bg="#FAF8F4",
+        fg="#1D4ED8",
+        cursor="hand2",
+        font=("Segoe UI", 9, "underline"),
+        anchor="w",
+        justify="left",
+        wraplength=620,
+    )
+    issue_link_lbl.bind("<Button-1>", _open_created_issue)
+    issue_link_lbl.pack(fill="x", pady=(0, 8))
 
     def _pump_queue() -> None:
         if state_box["closed"]:
@@ -971,65 +993,6 @@ def show_standalone_crash_dialog(
         if res.issue_url:
             opener(res.issue_url)
 
-    def _begin_oauth_and_submit() -> None:
-        if state_box["busy"]:
-            return
-        state_box["busy"] = True
-        submit_btn.configure(state="disabled")
-        cancel_ev = threading.Event()
-        state_box["auth_cancel"] = cancel_ev
-
-        def _auth_worker() -> None:
-            try:
-                challenge = gh_reporter.start_device_flow()
-
-                def _show_code() -> None:
-                    try:
-                        win.clipboard_clear()
-                        win.clipboard_append(challenge.user_code)
-                    except Exception:
-                        pass
-                    status_var.set(
-                        t(
-                            "report_issue.auth_device_prompt",
-                            lang,
-                            code=challenge.user_code,
-                            url=challenge.verification_uri,
-                        )
-                    )
-                    opener(challenge.verification_uri)
-
-                ui_queue.put(_show_code)
-                deadline = time.monotonic() + min(challenge.expires_in, 600)
-                token = None
-                while not cancel_ev.is_set() and time.monotonic() < deadline:
-                    if cancel_ev.wait(challenge.interval):
-                        break
-                    token = gh_reporter.poll_device_token(challenge)
-                    if token:
-                        break
-                if token:
-                    ui_queue.put(lambda: (
-                        state_box.__setitem__("busy", False),
-                        submit_btn.configure(state="normal"),
-                        _on_submit(),
-                    ))
-                    return
-            except (AuthRequiredError, GitHubApiError) as exc:
-                msg = str(exc)
-                ui_queue.put(lambda m=msg: (
-                    state_box.__setitem__("busy", False),
-                    submit_btn.configure(state="normal"),
-                    status_var.set(t("report_issue.api_failed_fallback", lang, error=m)),
-                ))
-                return
-            ui_queue.put(lambda: (
-                state_box.__setitem__("busy", False),
-                submit_btn.configure(state="normal"),
-            ))
-
-        threading.Thread(target=_auth_worker, name="pep-crash-oauth", daemon=True).start()
-
     def _on_submit() -> None:
         if state_box["busy"]:
             return
@@ -1037,24 +1000,34 @@ def show_standalone_crash_dialog(
         if not bool(consent_var.get()):
             status_var.set(t("report_issue.consent_required", lang))
             return
-        if not gh_reporter.is_authenticated():
-            _begin_oauth_and_submit()
-            return
         state_box["busy"] = True
         submit_btn.configure(state="disabled")
         status_var.set(t("report_issue.submitting", lang))
 
         def _worker() -> None:
             try:
-                res = gh_reporter.submit_issue(prev, consent_confirmed=True)
-                ui_queue.put(lambda r=res: (
-                    state_box.__setitem__("busy", False),
-                    submit_btn.configure(state="normal"),
+                res = gh_reporter.submit_issue_via_relay(
+                    prev,
+                    consent_confirmed=True,
+                    is_crash=True,
+                    locale=lang,
+                    app_root=resolved_root,
+                )
+
+                def _ok(r=res) -> None:
+                    state_box["busy"] = False
+                    submit_btn.configure(state="normal")
                     status_var.set(
                         t("report_issue.submit_success", lang, number=r.issue_number or "?", url=r.issue_url)
-                    ),
-                    opener(r.issue_url),
-                ))
+                    )
+                    issue_link_box["url"] = r.issue_url
+                    issue_link_var.set(
+                        f"#{r.issue_number} — {r.issue_url}" if r.issue_number else r.issue_url
+                    )
+                    win._issue_link_url = r.issue_url
+                    opener(r.issue_url)
+
+                ui_queue.put(_ok)
             except DuplicateSubmissionError as exc:
                 url = exc.existing_url or ""
                 ui_queue.put(lambda u=url: (
@@ -1062,11 +1035,12 @@ def show_standalone_crash_dialog(
                     submit_btn.configure(state="normal"),
                     status_var.set(t("report_issue.duplicate_blocked", lang, url=u)),
                 ))
-            except AuthRequiredError:
-                ui_queue.put(lambda: (
+            except IssueRelayError as exc:
+                msg = str(exc)
+                ui_queue.put(lambda m=msg: (
                     state_box.__setitem__("busy", False),
                     submit_btn.configure(state="normal"),
-                    _begin_oauth_and_submit(),
+                    status_var.set(m),
                 ))
             except GitHubApiError as exc:
                 msg = str(exc)
@@ -1090,6 +1064,9 @@ def show_standalone_crash_dialog(
     win._summary_var = summary_var
     win._consent_var = consent_var
     win._status_var = status_var
+    win._issue_link_var = issue_link_var
+    win._issue_link_lbl = issue_link_lbl
+    win._issue_link_url = ""
     win._preview_text = preview_text
     win._refresh_preview = _refresh_preview
     win._on_submit = _on_submit

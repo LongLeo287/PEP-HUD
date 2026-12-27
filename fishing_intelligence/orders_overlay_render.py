@@ -148,21 +148,16 @@ def format_orders_footer_text(
     *,
     locale: str = DEFAULT_LANGUAGE,
 ) -> str:
-    """Build a crisp, legible remaining-orders footer string (no locales JSON edits required).
-
-    - ``queued_count > 0``: ``"Còn N đơn chờ"`` (VI) / ``"N queued order(s)"`` (EN)
-    - ``queued_count == 0`` & active/paused/completed: ``"Chưa có đơn chờ"`` (VI) / ``"No queued orders"`` (EN)
-    - ``queued_count == 0`` & idle (no active and no queued): ``"Chưa có đơn nào"`` (VI) / ``"No orders yet"`` (EN)
-    """
+    """Build a crisp, localized remaining-orders footer string across all 15 locales."""
     lang = normalize_language(locale)
     q = max(0, int(queued_count or 0))
     if q > 0:
-        if lang == "vi":
-            return f"Còn {q} đơn chờ"
-        return f"{q} queued order" if q == 1 else f"{q} queued orders"
+        if q == 1:
+            return i18n_t("orders.footer_queued_one", lang, count=q)
+        return i18n_t("orders.footer_queued", lang, count=q)
     if mode == "idle":
-        return "Chưa có đơn nào" if lang == "vi" else "No orders yet"
-    return "Chưa có đơn chờ" if lang == "vi" else "No queued orders"
+        return i18n_t("orders.footer_empty", lang)
+    return i18n_t("orders.footer_no_queued", lang)
 
 
 def format_elapsed_hms(seconds: float | None) -> str:

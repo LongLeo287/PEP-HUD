@@ -188,6 +188,10 @@
     "insect": {
       "value": "Côn trùng",
       "origin": "verified_game"
+    },
+    "shellfish_short": {
+      "value": "Biển",
+      "origin": "app_ui"
     }
   },
   "gather": {
@@ -362,6 +366,30 @@
     "crops": {
       "value": "Cây trồng",
       "origin": "verified_game"
+    },
+    "snowy_season": {
+      "value": "Mùa Tuyết Phủ",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "Toàn Khu Vực",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Đặc Sản Đảo Sao",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Đặc Sản Đảo Sao Khu H83 Hexia",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Đặc Sản Đảo Sao Khu T31 Taffeh",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Đặc Sản Đảo Sao Mùa Tuyết Phủ",
+      "origin": "app_ui"
     }
   },
   "servers": {
@@ -536,6 +564,50 @@
     "set_tracking_uid": {
       "value": "Chọn làm UID theo dõi hiện tại",
       "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID phải gồm từ 1 đến 32 chữ số ASCII và khác 0.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "Mã Trời Sao phải là chuỗi ký tự.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "Mã Trời Sao tối đa 64 ký tự và không chứa ký tự điều khiển.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "Kho hồ sơ đang mở ở chế độ chỉ đọc.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Không tìm thấy hồ sơ tương ứng với UID này.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "UID này đã có hồ sơ.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "Không tìm thấy hồ sơ nguồn để đổi UID.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "UID mới đã tồn tại trong danh sách hồ sơ.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Từ chối tạo hồ sơ mới: UID là tiền tố cắt cụt của UID đã xác nhận.",
+      "origin": "app_ui"
     }
   },
   "history": {
@@ -653,6 +725,10 @@
     },
     "farm_rate": {
       "value": "Tốc độ",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Tạm lưu (Bảo lưu)",
       "origin": "app_ui"
     }
   },
@@ -1528,6 +1604,14 @@
     "orders_overlay_card_title": {
       "value": "Overlay Đơn hàng",
       "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "Không tìm thấy ảnh QR.\nVui lòng mở GitHub #support bên dưới.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Thư mục không có quyền ghi: {path}",
+      "origin": "app_ui"
     }
   },
   "tray": {
@@ -1682,11 +1766,11 @@
       "origin": "app_ui"
     },
     "submit_btn": {
-      "value": "Gửi báo lỗi tự động",
+      "value": "Gửi báo lỗi",
       "origin": "app_ui"
     },
     "fallback_btn": {
-      "value": "Xuất ZIP & Mở GitHub",
+      "value": "Xuất gói chẩn đoán (.zip)",
       "origin": "app_ui"
     },
     "sign_in_btn": {
@@ -1783,6 +1867,30 @@
     },
     "crash_summary_runtime": {
       "value": "Ứng dụng gặp lỗi không mong muốn",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "Báo cáo này đang được gửi đi.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "Một báo cáo giống hệt vừa được gửi trước đó vài giây.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Bạn vừa gửi quá nhiều báo cáo hoặc báo cáo trùng lặp. Vui lòng thử lại sau ít phút hoặc xuất gói chẩn đoán (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "Máy chủ tiếp nhận báo lỗi đang tạm bảo trì. Bạn có thể xuất gói chẩn đoán (.zip) để gửi thủ công.",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Không thể kết nối máy chủ báo lỗi (mất mạng hoặc quá thời gian chờ). Bạn có thể xuất gói chẩn đoán (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Không thể gửi báo lỗi: {error}",
       "origin": "app_ui"
     }
   },
@@ -2297,6 +2405,22 @@
     },
     "active_empty_with_paused": {
       "value": "Có {count} đơn đang tạm dừng trong tab Đang làm — bấm để tiếp tục.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "Còn {count} đơn chờ",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "Còn {count} đơn chờ",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "Chưa có đơn chờ",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "Chưa có đơn nào",
       "origin": "app_ui"
     }
   }

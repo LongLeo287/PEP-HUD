@@ -80,6 +80,7 @@ from .hud_render import (
     _draw_cozy_sprite,
     _load_cached_pil_icon,
     pil_available,
+    register_private_font,
     resolve_status_category_icon,
 )
 from .database import BUNDLED_CATALOG, LocalDatabase
@@ -99,7 +100,14 @@ from .i18n import (
     resolve_localized_entity_name,
     t,
 )
-from .launcher_profiles import LauncherProfile, ProfileStore, validate_star_code, validate_uid
+from .launcher_profiles import (
+    LauncherProfile,
+    ProfileReadOnlyError,
+    ProfileStore,
+    ProfileValidationError,
+    validate_star_code,
+    validate_uid,
+)
 from .cleanup import (
     CleanupPreview,
     CleanupResult,
@@ -150,6 +158,7 @@ from .issue_reporter import (
     GitHubApiError,
     GitHubIssueReporter,
     ISSUE_CATEGORIES,
+    IssueRelayError,
     IssueSubmitResult,
     build_redacted_diagnostic_preview,
     normalize_issue_category,
@@ -507,7 +516,7 @@ def relocate_data_folder(
     src = Path(current_dir).resolve()
     dst = Path(target_dir).expanduser().resolve()
     if not is_directory_writable(dst):
-        raise PermissionError(f"Thư mục không có quyền ghi: {dst}")
+        raise PermissionError(f"Directory is not writable: {dst}")
     dst.mkdir(parents=True, exist_ok=True)
     if src != dst and src.is_dir():
         for db_name in (HISTORY_DB_NAME, PROFILES_DB_NAME, USER_STATE_DB_NAME):
@@ -729,9 +738,9 @@ def filter_and_sort_session_items(
     return filtered
 
 
-def _format_duration(seconds: float | None, *, ongoing_label: str = "Đang chạy") -> str:
+def _format_duration(seconds: float | None, *, ongoing_label: str | None = None) -> str:
     if seconds is None:
-        return ongoing_label
+        return ongoing_label if ongoing_label is not None else t("history.ongoing", DEFAULT_LANGUAGE)
     total = max(0, int(round(seconds)))
     hours, rem = divmod(total, 3600)
     minutes, secs = divmod(rem, 60)
@@ -762,12 +771,14 @@ def load_session_summaries(
     locale: str = DEFAULT_LANGUAGE,
     limit: int = 100,
     catalog_db: Any = None,
+    overlay_running: bool | None = None,
 ) -> tuple[list[SessionSummaryRow], list[str]]:
     """Read recorded process sessions + breakdowns read-only from ``overlay-history.sqlite3``."""
     path = Path(history_path)
     if not path.is_file():
         return [], []
     ongoing_label = t("history.ongoing", locale)
+    preserved_label = t("history.preserved", locale)
     summaries: list[SessionSummaryRow] = []
     all_dates: set[str] = set()
     owned_catalog = None
@@ -878,21 +889,35 @@ def load_session_summaries(
                         seg_ended = max(cand_iso)
 
                     seg_duration: float | None
+                    row_acc = (
+                        float(row["accumulated_seconds"])
+                        if isinstance(row.get("accumulated_seconds"), (int, float))
+                        and float(row["accumulated_seconds"]) > 0
+                        else None
+                    )
+                    row_dur = (
+                        float(row["duration_seconds"])
+                        if isinstance(row.get("duration_seconds"), (int, float))
+                        else None
+                    )
                     if seg_ended:
-                        try:
-                            sdt = datetime.fromisoformat(seg_started)
-                            edt = datetime.fromisoformat(seg_ended)
-                            seg_duration = max(0.0, (edt - sdt).total_seconds())
-                        except ValueError:
-                            seg_duration = (
-                                float(row["duration_seconds"])
-                                if (not multi_day and isinstance(row.get("duration_seconds"), (int, float)))
-                                else 0.0
-                            )
-                    elif not multi_day and isinstance(row.get("duration_seconds"), (int, float)):
-                        seg_duration = float(row["duration_seconds"])
+                        if not multi_day and row_acc is not None and row_acc > 0:
+                            seg_duration = max(row_acc, row_dur or 0.0)
+                        elif not multi_day and row_dur is not None and row_dur > 0:
+                            seg_duration = row_dur
+                        else:
+                            try:
+                                sdt = datetime.fromisoformat(seg_started)
+                                edt = datetime.fromisoformat(seg_ended)
+                                seg_duration = max(0.0, (edt - sdt).total_seconds())
+                            except ValueError:
+                                seg_duration = row_dur if (not multi_day and row_dur is not None) else 0.0
+                    elif not multi_day and (row_acc is not None or row_dur is not None):
+                        seg_duration = max(row_acc or 0.0, row_dur or 0.0)
                     else:
                         seg_duration = None
+                    is_preserved_open = bool((not seg_closed) and (seg_ended is None) and (overlay_running is False))
+                    open_status_label = preserved_label if is_preserved_open else ongoing_label
 
                     fauna_counts = {"fish": 0, "shellfish": 0, "insect": 0}
                     fauna_purple = 0
@@ -1009,8 +1034,8 @@ def load_session_summaries(
                             session_id=summary_sid,
                             uid=str(row_uid) if row_uid else None,
                             server_day_key=day_key,
-                            time_range=_format_time_range(seg_started, seg_ended, ongoing_label=ongoing_label),
-                            duration_text=_format_duration(seg_duration, ongoing_label=ongoing_label),
+                            time_range=_format_time_range(seg_started, seg_ended, ongoing_label=open_status_label),
+                            duration_text=_format_duration(seg_duration, ongoing_label=open_status_label),
                             stamina_spent=stamina_spent,
                             coins_total=coins_total,
                             fauna_counts=fauna_counts,
@@ -4527,11 +4552,11 @@ def _build_ui_primitives(tk_mod):
         def tabs(self) -> tuple[str, ...]:
             return tuple(tid for tid, _ in self._tabs)
 
-        def index(self, tab_id: str | int) -> int:
+        def index(self, tab_id: Any) -> int:
             if isinstance(tab_id, int):
                 return tab_id
             for idx, (tid, frame) in enumerate(self._tabs):
-                if tab_id == tid or tab_id == str(frame):
+                if tab_id is frame or tab_id == tid or str(tab_id) == str(frame):
                     return idx
             return self._active_idx
 
@@ -4987,6 +5012,10 @@ class PepHudManagerWindow:
         self.window.minsize(min(840, work_w - 40), min(600, work_h - 60))
         self.window.protocol("WM_DELETE_WINDOW", self.handle_close_button)
         self._asset_root = resolve_asset_root()
+        try:
+            register_private_font(self._asset_root, locale=self.language)
+        except Exception:
+            pass
         self._branding_ico = resolve_branding_icon(self._asset_root)
         self._branding_logo = resolve_branding_logo(self._asset_root)
         self._win32_hicons: list[int] = []
@@ -6192,12 +6221,12 @@ class PepHudManagerWindow:
         cols = ("time", "duration", "stamina", "coins", "fauna", "gather")
         self.history_tree = ttk.Treeview(sess_wrap, columns=cols, show="headings", height=3, style="PEP.Treeview")
         col_specs = (
-            ("time", 212, 150, "w", True),
-            ("duration", 116, 106, "center", False),
-            ("stamina", 92, 84, "center", False),
-            ("coins", 82, 64, "center", False),
-            ("fauna", 250, 150, "w", True),
-            ("gather", 70, 58, "center", False),
+            ("time", 214, 155, "w", True),
+            ("duration", 132, 114, "center", False),
+            ("stamina", 106, 90, "center", False),
+            ("coins", 92, 72, "center", False),
+            ("fauna", 242, 150, "w", True),
+            ("gather", 84, 68, "center", False),
         )
         for key, col_w, min_w, anchor, stretch in col_specs:
             self.history_tree.heading(key, text=self._t(f"history.col_{key}"))
@@ -6270,7 +6299,7 @@ class PepHudManagerWindow:
             values=tuple(self._group_display_to_key.keys()),
             palette=p,
             parent_bg=p.card_bg,
-            width=132,
+            width=158,
             height=30,
             on_select=self._apply_history_item_filters,
         )
@@ -6316,10 +6345,10 @@ class PepHudManagerWindow:
         items_wrap.pack(fill="both", expand=True)
         icols = ("name", "category", "tier", "qty")
         self.items_tree = ttk.Treeview(items_wrap, columns=icols, show="headings", height=4, style="PEP.Treeview")
-        self.items_tree.column("name", width=290, minwidth=140, anchor="w", stretch=True)
-        self.items_tree.column("category", width=150, minwidth=105, anchor="w", stretch=False)
-        self.items_tree.column("tier", width=116, minwidth=92, anchor="center", stretch=False)
-        self.items_tree.column("qty", width=112, minwidth=100, anchor="center", stretch=False)
+        self.items_tree.column("name", width=270, minwidth=140, anchor="w", stretch=True)
+        self.items_tree.column("category", width=178, minwidth=125, anchor="w", stretch=False)
+        self.items_tree.column("tier", width=124, minwidth=96, anchor="center", stretch=False)
+        self.items_tree.column("qty", width=118, minwidth=102, anchor="center", stretch=False)
         for col_id in icols:
             self.items_tree.heading(col_id, command=lambda c=col_id: self.toggle_history_sort(c))
         self._update_items_tree_headings()
@@ -8485,7 +8514,7 @@ class PepHudManagerWindow:
                 bucket[1] += max(0.0, float(trun.get("caught_count") or 0.0))
             cat_meta = (
                 ("fish", "fish", self._t("fauna.fish")),
-                ("shore_creatures", "shellfish", "Biển" if self.language == "vi" else self._t("fauna.shellfish")),
+                ("shore_creatures", "shellfish", self._t("fauna.shellfish_short")),
                 ("insects", "insect", self._t("fauna.insect")),
             )
             for cat_key, icon_key, cat_label in cat_meta:
@@ -11979,11 +12008,7 @@ class PepHudManagerWindow:
 
         self._donate_qr_photos.clear()
         qr_target_w, qr_target_h = 216, 243
-        missing_qr_hint = (
-            "Không tìm thấy ảnh QR.\nVui lòng mở GitHub #support bên dưới."
-            if str(getattr(self, "_language", "vi")).startswith("vi")
-            else "QR image not available.\nPlease open GitHub #support below."
-        )
+        missing_qr_hint = self._t("settings.donate_qr_missing")
         for col_i, (provider, title_key) in enumerate((
             ("mbbank", "settings.donate_qr_mbbank"),
             ("momo", "settings.donate_qr_momo"),
@@ -12115,12 +12140,16 @@ class PepHudManagerWindow:
         *,
         consent_confirmed: bool,
         export_zip_bundle: bool = False,
+        is_crash: bool = False,
     ) -> IssueSubmitResult:
-        """Submit a previewed, consented issue via GitHub OAuth API."""
-        return self._issue_reporter.submit_issue(
+        """Submit a previewed, consented issue via the 1-click anonymous PEP HUD relay."""
+        return self._issue_reporter.submit_issue_via_relay(
             preview,
             consent_confirmed=consent_confirmed,
+            is_crash=is_crash,
             export_zip_bundle=export_zip_bundle,
+            locale=self.language,
+            app_root=self.app_root,
         )
 
     def export_issue_fallback(
@@ -12294,7 +12323,6 @@ class PepHudManagerWindow:
         consent_var = tk.BooleanVar(value=False)
         attach_zip_var = tk.BooleanVar(value=False)
         status_var = tk.StringVar(value="")
-        auth_var = tk.StringVar(value="")
         state_box: dict[str, Any] = {"preview": None, "busy": False}
 
         form_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
@@ -12466,108 +12494,32 @@ class PepHudManagerWindow:
             bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9), anchor="w",
         ).pack(side="left", fill="x", expand=True)
 
-        # Auth status bar
-        auth_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
-        auth_row.pack(fill="x", pady=(0, 6))
-        tk.Label(
-            auth_row, textvariable=auth_var, bg=p.window_bg, fg=p.muted,
-            font=(p.font_family, 8), anchor="w", justify="left", wraplength=480,
-        ).pack(side="left", fill="x", expand=True)
-
-        def _sync_auth_ui() -> None:
-            if self._issue_reporter.is_authenticated():
-                auth_var.set(self._t("report_issue.auth_signed_in"))
-                auth_btn.configure(text=self._t("report_issue.sign_out_btn"))
-            else:
-                auth_var.set(self._t("report_issue.auth_not_signed_in"))
-                auth_btn.configure(text=self._t("report_issue.sign_in_btn"))
-
-        def _begin_oauth_flow(auto_submit_after: bool = False) -> None:
-            if state_box["busy"]:
-                return
-            state_box["busy"] = True
-            submit_btn.configure(state="disabled")
-            cancel_ev = threading.Event()
-            self._report_auth_cancel = cancel_ev
-
-            def _worker() -> None:
-                try:
-                    challenge = self._issue_reporter.start_device_flow()
-
-                    def _show_challenge() -> None:
-                        try:
-                            dlg.clipboard_clear()
-                            dlg.clipboard_append(challenge.user_code)
-                        except Exception:
-                            pass
-                        status_var.set(
-                            self._t(
-                                "report_issue.auth_device_prompt",
-                                code=challenge.user_code,
-                                url=challenge.verification_uri,
-                            )
-                        )
-                        self.open_external_url(challenge.verification_uri)
-
-                    self._dispatch_to_ui(_show_challenge)
-                    deadline = time.monotonic() + min(challenge.expires_in, 600)
-                    token = None
-                    while not cancel_ev.is_set() and time.monotonic() < deadline:
-                        if cancel_ev.wait(challenge.interval):
-                            break
-                        token = self._issue_reporter.poll_device_token(challenge)
-                        if token:
-                            break
-                    if token:
-                        def _done_auth() -> None:
-                            state_box["busy"] = False
-                            submit_btn.configure(state="normal")
-                            _sync_auth_ui()
-                            if auto_submit_after:
-                                _on_submit()
-                        self._dispatch_to_ui(_done_auth)
-                        return
-                except (AuthRequiredError, GitHubApiError) as exc:
-                    err_msg = str(exc)
-                    self._dispatch_to_ui(lambda m=err_msg: (
-                        state_box.__setitem__("busy", False),
-                        submit_btn.configure(state="normal"),
-                        status_var.set(self._t("report_issue.api_failed_fallback", error=m)),
-                    ))
-                    return
-                self._dispatch_to_ui(lambda: (
-                    state_box.__setitem__("busy", False),
-                    submit_btn.configure(state="normal"),
-                ))
-
-            threading.Thread(target=_worker, name="pep-github-oauth", daemon=True).start()
-
-        def _on_auth_toggle() -> None:
-            if self._issue_reporter.is_authenticated():
-                self._issue_reporter.sign_out()
-                _sync_auth_ui()
-            else:
-                _begin_oauth_flow(auto_submit_after=False)
-
-        auth_btn = self._ui["CozyCapsuleButton"](
-            auth_row,
-            text=self._t("report_issue.sign_in_btn"),
-            command=_on_auth_toggle,
-            palette=p,
-            variant="secondary",
-            parent_bg=p.window_bg,
-            height=26,
-            min_width=108,
-            padx=10,
-            font_size=8,
-        )
-        auth_btn.pack(side="right")
-
         status_lbl = tk.Label(
             outer, textvariable=status_var, bg=p.window_bg, fg=p.accent_gold if p.is_dark else p.badge_fg,
             font=(p.font_family, 9), anchor="w", justify="left", wraplength=600,
         )
-        status_lbl.pack(fill="x", pady=(0, 10))
+        status_lbl.pack(fill="x", pady=(0, 4))
+
+        issue_link_var = tk.StringVar(value="")
+        issue_link_box: dict[str, str] = {"url": ""}
+
+        def _open_created_issue(_e=None) -> None:
+            if issue_link_box["url"]:
+                self.open_external_url(issue_link_box["url"])
+
+        issue_link_lbl = tk.Label(
+            outer,
+            textvariable=issue_link_var,
+            bg=p.window_bg,
+            fg=p.accent_gold if p.is_dark else "#1D4ED8",
+            cursor="hand2",
+            font=(p.font_family, 9, "underline"),
+            anchor="w",
+            justify="left",
+            wraplength=600,
+        )
+        issue_link_lbl.bind("<Button-1>", _open_created_issue)
+        issue_link_lbl.pack(fill="x", pady=(0, 8))
 
         def _on_submit() -> None:
             if state_box["busy"]:
@@ -12576,9 +12528,6 @@ class PepHudManagerWindow:
             if not bool(consent_var.get()):
                 status_var.set(self._t("report_issue.consent_required"))
                 return
-            if not self._issue_reporter.is_authenticated():
-                _begin_oauth_flow(auto_submit_after=True)
-                return
             state_box["busy"] = True
             submit_btn.configure(state="disabled")
             status_var.set(self._t("report_issue.submitting"))
@@ -12586,13 +12535,23 @@ class PepHudManagerWindow:
 
             def _submit_worker() -> None:
                 try:
-                    res = self.submit_issue_report(prev, consent_confirmed=True, export_zip_bundle=want_zip)
+                    res = self.submit_issue_report(
+                        prev,
+                        consent_confirmed=True,
+                        export_zip_bundle=want_zip,
+                        is_crash=bool(crash_notice),
+                    )
 
                     def _ok() -> None:
                         state_box["busy"] = False
                         submit_btn.configure(state="normal")
                         msg = self._t("report_issue.submit_success", number=res.issue_number or "?", url=res.issue_url)
                         status_var.set(msg)
+                        issue_link_box["url"] = res.issue_url
+                        issue_link_var.set(
+                            f"#{res.issue_number} — {res.issue_url}" if res.issue_number else res.issue_url
+                        )
+                        dlg._issue_link_url = res.issue_url
                         self._status_bar_var.set(msg)
                         self.open_external_url(res.issue_url)
 
@@ -12604,12 +12563,12 @@ class PepHudManagerWindow:
                         submit_btn.configure(state="normal"),
                         status_var.set(self._t("report_issue.duplicate_blocked", url=u)),
                     ))
-                except AuthRequiredError:
-                    self._dispatch_to_ui(lambda: (
+                except IssueRelayError as exc:
+                    err_txt = str(exc)
+                    self._dispatch_to_ui(lambda m=err_txt: (
                         state_box.__setitem__("busy", False),
                         submit_btn.configure(state="normal"),
-                        _sync_auth_ui(),
-                        _begin_oauth_flow(auto_submit_after=True),
+                        status_var.set(m),
                     ))
                 except GitHubApiError as exc:
                     err_txt = str(exc)
@@ -12619,7 +12578,7 @@ class PepHudManagerWindow:
                         status_var.set(self._t("report_issue.api_failed_fallback", error=m)),
                     ))
 
-            threading.Thread(target=_submit_worker, name="pep-github-submit", daemon=True).start()
+            threading.Thread(target=_submit_worker, name="pep-issue-relay-submit", daemon=True).start()
 
         def _on_fallback() -> None:
             prev = _refresh_preview()
@@ -12685,13 +12644,15 @@ class PepHudManagerWindow:
         dlg._consent_toggle = consent_toggle
         dlg._attach_zip_toggle = attach_zip_toggle
         dlg._status_var = status_var
+        dlg._issue_link_var = issue_link_var
+        dlg._issue_link_lbl = issue_link_lbl
+        dlg._issue_link_url = ""
         dlg._preview_text = preview_text
         dlg._refresh_preview = _refresh_preview
         dlg._on_submit = _on_submit
         dlg._on_fallback = _on_fallback
         dlg._crash_notice = bool(crash_notice)
 
-        _sync_auth_ui()
         _refresh_preview()
         dlg.bind("<Escape>", lambda _e: self._close_report_issue_dialog())
         self._present_modal_dialog(
@@ -13626,6 +13587,9 @@ class PepHudManagerWindow:
             return None
         try:
             clean_uid = validate_uid(uid)
+        except ProfileValidationError as exc:
+            self._status_bar_var.set(self._t(exc.code))
+            return None
         except ValueError as exc:
             self._status_bar_var.set(str(exc))
             return None
@@ -13714,6 +13678,9 @@ class PepHudManagerWindow:
             self.refresh_profiles()
             self.refresh_history()
             return updated
+        except ProfileValidationError as exc:
+            self._status_bar_var.set(self._t(exc.code))
+            return None
         except ValueError as exc:
             self._status_bar_var.set(str(exc))
             return None
@@ -13754,6 +13721,9 @@ class PepHudManagerWindow:
             self.refresh_profiles()
             self.refresh_history()
             return True
+        except (ProfileValidationError, ProfileReadOnlyError) as exc:
+            self._status_bar_var.set(self._t(exc.code))
+            return False
         except ValueError as exc:
             self._status_bar_var.set(str(exc))
             return False
@@ -13786,25 +13756,16 @@ class PepHudManagerWindow:
     # ------------------------------------------------------------------
 
     def _reconcile_orphan_history_sessions(self) -> int:
-        """Auto-close any stale/orphan open sessions in SQLite without losing data."""
+        """Auto-close only expired previous-day or duplicate sessions, preserving same-day Bảo lưu."""
         if not self.history_db_path.is_file():
             return 0
         try:
-            game_running = bool(self._game_running_fn())
-            active_pid: int | None = None
-            keep_newest_open = False
-            if game_running:
-                if self._game_running_fn is is_game_running:
-                    active_pid = find_running_game_pid()
-                else:
-                    keep_newest_open = True
             with OverlayHistory(self.history_db_path) as hist:
-                return hist.reconcile_orphan_sessions(
-                    active_pid=active_pid,
-                    keep_newest_open=keep_newest_open,
-                )
+                if hasattr(hist, "reconcile_expired_sessions"):
+                    return hist.reconcile_expired_sessions()
+                return 0
         except (OSError, sqlite3.Error) as exc:
-            _LOG.debug("reconcile_orphan_sessions skipped: %s", exc)
+            _LOG.debug("reconcile_expired_sessions skipped: %s", exc)
             return 0
 
     def _history_db_signature(self) -> tuple[Any, ...] | None:
@@ -13914,8 +13875,13 @@ class PepHudManagerWindow:
 
         cur_date_sel = self._hist_date_var.get()
         date_filter = None if cur_date_sel in ("", all_dates_label) else cur_date_sel
+        overlay_live = bool(self._overlay_running_fn() or self._is_owned_overlay_alive())
         summaries, available_dates = load_session_summaries(
-            self.history_db_path, uid=selected_uid, server_day=date_filter, locale=self.language,
+            self.history_db_path,
+            uid=selected_uid,
+            server_day=date_filter,
+            locale=self.language,
+            overlay_running=overlay_live,
         )
         date_choices = [all_dates_label, *available_dates]
         self.hist_date_combo.configure(values=tuple(date_choices))
@@ -14231,6 +14197,10 @@ class PepHudManagerWindow:
         if info is None or info.code == self.language:
             return
         self.language = info.code
+        try:
+            register_private_font(self._asset_root, locale=self.language)
+        except Exception:
+            pass
         self._lang_pending_note_var.set("")
         # Reset localized History dropdown display labels cleanly on language switch
         self._hist_group_var.set("")
@@ -14451,6 +14421,9 @@ class PepHudManagerWindow:
             self.refresh_orders()
             self._status_bar_var.set(self._t("settings.folder_updated", path=str(new_dir)))
             return new_dir
+        except PermissionError:
+            self._status_bar_var.set(self._t("settings.folder_not_writable", path=str(chosen)))
+            return None
         except OSError as exc:
             self._status_bar_var.set(self._t("settings.folder_error", error=str(exc)))
             return None
@@ -15754,13 +15727,28 @@ class PepHudManagerWindow:
     def stop_overlay(self) -> bool:
         self._overlay_start_without_game = False
         self._overlay_stop_requested = True
+        stopped_game_pid: int | None = None
         if self._game_running_fn is is_game_running:
-            self._manual_stopped_game_pid = find_running_game_pid()
+            stopped_game_pid = find_running_game_pid()
+            self._manual_stopped_game_pid = stopped_game_pid
         else:
             self._manual_stopped_game_pid = -1 if self._game_running_fn() else None
-        stopped = self._terminate_owned_overlay(timeout=2.5)
+        stopped = self._terminate_owned_overlay(timeout=3.5)
+        # Guaranteed manual_stop safety net: if overlay hung and was force-killed (or
+        # stopped without flushing), ensure any open session is still finalized cleanly.
+        if self.history_db_path.is_file():
+            try:
+                with OverlayHistory(self.history_db_path) as hist:
+                    if hasattr(hist, "finish_manual_stop_fallback"):
+                        hist.finish_manual_stop_fallback(active_pid=stopped_game_pid)
+            except (OSError, sqlite3.Error) as exc:
+                _LOG.debug("finish_manual_stop_fallback skipped: %s", exc)
         self._status_bar_var.set(self._t("controls.overlay_stopped_ok" if stopped else "controls.overlay_not_running"))
         self._refresh_status_indicators()
+        try:
+            self.refresh_history()
+        except Exception:
+            pass
         return stopped
 
     def _check_overlay_process_health(self) -> CrashReportRecord | None:
@@ -16031,7 +16019,7 @@ class PepHudManagerWindow:
         """Bring manager to front on Settings -> Updates and trigger update check."""
         self.show_window()
         try:
-            self.notebook.select(2)
+            self.notebook.select(self.tab_settings)
         except Exception:
             pass
         self.select_settings_section("updates")
@@ -16451,10 +16439,20 @@ class PepHudManagerWindow:
                     pass
                 setattr(self, attr, None)
         self._overlay_stop_requested = True
-        overlay_was_running = bool(self._overlay_running_fn())
+        overlay_was_running = bool(self._overlay_running_fn() or self._is_owned_overlay_alive())
+        stopped_game_pid: int | None = None
+        if stop_running_overlay and overlay_was_running and self._game_running_fn is is_game_running:
+            stopped_game_pid = find_running_game_pid()
         if stop_running_overlay:
-            self._terminate_owned_overlay(timeout=2.5)
+            self._terminate_owned_overlay(timeout=3.5)
             self._overlay_job.close()
+            if overlay_was_running and self.history_db_path.is_file():
+                try:
+                    with OverlayHistory(self.history_db_path) as hist:
+                        if hasattr(hist, "finish_manual_stop_fallback"):
+                            hist.finish_manual_stop_fallback(active_pid=stopped_game_pid)
+                except (OSError, sqlite3.Error) as exc:
+                    _LOG.debug("finish_manual_stop_fallback on exit skipped: %s", exc)
         if hasattr(self, "order_manager") and not overlay_was_running:
             try:
                 self._sync_orders_from_disk_if_changed()

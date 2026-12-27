@@ -788,10 +788,25 @@ def _draw_tabular_text(
     """
     if not text:
         return x
-    # Vertical centering based on consistent reference ascender/descender height
-    # so rows never bob vertically between numerals and Vietnamese diacritics.
+    # Vertical centering based on script-appropriate reference ascender/descender
+    # height so rows never bob vertically across Latin, Vietnamese, CJK, Thai, or Cyrillic.
     try:
-        ref = draw.textbbox((0, 0), "08Cá", font=font, stroke_width=0)
+        ref_sample = "08Cá"
+        for ch in text:
+            o = ord(ch)
+            if 0x0E00 <= o <= 0x0E7F:
+                ref_sample = "08กั"
+                break
+            if 0xAC00 <= o <= 0xD7AF:
+                ref_sample = "08한"
+                break
+            if (0x4E00 <= o <= 0x9FFF) or (0x3040 <= o <= 0x30FF):
+                ref_sample = "08中"
+                break
+            if 0x0400 <= o <= 0x04FF:
+                ref_sample = "08Дg"
+                break
+        ref = draw.textbbox((0, 0), ref_sample, font=font, stroke_width=0)
         y = round(cy - (ref[1] + ref[3]) / 2.0)
     except Exception:
         y = round(cy)

@@ -802,9 +802,16 @@ class ActivityBannerRecognizer:
             if not row["groups"] and not any(row["domain"] in _ACTION_DOMAINS[action]
                                              for action in ("insect_catch", "shellfish_pickup")):
                 continue
-            if self.game_language == DEFAULT_GAME_LANGUAGE or "vi" in allowed_set:
-                for key in _tokens(row["canonical_name"]):
-                    _put_name(key, row["canonical_id"], {**row, "_matched_locale": "vi"})
+            canonical_name_str = str(row["canonical_name"] or "")
+            cid_str = str(row["canonical_id"] or "")
+            canonical_lang = (
+                "en"
+                if cid_str.startswith("starseatools:") and canonical_name_str.isascii()
+                else "vi"
+            )
+            if self.game_language == DEFAULT_GAME_LANGUAGE or canonical_lang in allowed_set:
+                for key in _tokens(canonical_name_str):
+                    _put_name(key, row["canonical_id"], {**row, "_matched_locale": canonical_lang})
             for label, label_lang in indexed_aliases.get(row["id"], ()):
                 for key in _tokens(label):
                     _put_name(key, row["canonical_id"], {**row, "_matched_locale": label_lang})

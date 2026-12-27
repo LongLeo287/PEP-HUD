@@ -20,25 +20,44 @@ _UNSET = object()
 PROFILE_SCHEMA_VERSION = 3
 
 
+class ProfileValidationError(ValueError):
+    """Typed profile validation error carrying a locale key (``profiles.err_*``)."""
+
+    def __init__(self, code: str, fallback_message: str) -> None:
+        super().__init__(fallback_message)
+        self.code = str(code)
+
+
+class ProfileReadOnlyError(PermissionError):
+    """Typed error raised when writing to a read-only ProfileStore."""
+
+    def __init__(self, code: str, fallback_message: str) -> None:
+        super().__init__(fallback_message)
+        self.code = str(code)
+
+
 def validate_uid(value: str) -> str:
     """Validate the local UID format without assuming a server or UID length."""
     uid = value.strip() if isinstance(value, str) else ""
     if re.fullmatch(r"[0-9]{1,32}", uid) is None or not uid.strip("0"):
-        raise ValueError("UID phải gồm từ 1 đến 32 chữ số ASCII và khác 0.")
+        raise ProfileValidationError("profiles.err_invalid_uid", "UID must be 1 to 32 non-zero ASCII digits.")
     return uid
 
 
 def validate_star_code(value: str | None) -> str | None:
-    """Validate optional Star Code (Mã Trời Sao); returns None when empty."""
+    """Validate optional Star Code; returns None when empty."""
     if value is None:
         return None
     if not isinstance(value, str):
-        raise ValueError("Mã Trời Sao phải là chuỗi ký tự.")
+        raise ProfileValidationError("profiles.err_star_code_type", "Star Code must be a text string.")
     code = value.strip()
     if not code:
         return None
     if len(code) > 64 or any(category(c).startswith("C") for c in code):
-        raise ValueError("Mã Trời Sao tối đa 64 ký tự và không chứa ký tự điều khiển.")
+        raise ProfileValidationError(
+            "profiles.err_star_code_length",
+            "Star Code must be at most 64 characters and contain no control characters.",
+        )
     return code
 
 
@@ -79,7 +98,7 @@ class ProfileStore:
         """Atomically create or migrate the profiles schema under ``BEGIN IMMEDIATE``."""
         version = int(db.execute("PRAGMA user_version").fetchone()[0])
         if version not in (0, 1, 2, PROFILE_SCHEMA_VERSION):
-            raise ValueError("Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.")
+            raise ProfileValidationError("profiles.err_schema_unsupported", "Unsupported profile database schema version.")
         if version == PROFILE_SCHEMA_VERSION:
             return
         existing_tables = {
@@ -96,7 +115,7 @@ class ProfileStore:
                 db.execute("COMMIT")
                 return
             if locked_version not in (0, 1, 2):
-                raise ValueError("Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.")
+                raise ProfileValidationError("profiles.err_schema_unsupported", "Unsupported profile database schema version.")
             db.execute(
                 f"""CREATE TABLE IF NOT EXISTS profiles (
                         id TEXT PRIMARY KEY,
@@ -133,13 +152,13 @@ class ProfileStore:
     def _connect(self, *, write: bool = False):
         if self.read_only:
             if write:
-                raise PermissionError("ProfileStore đang mở ở chế độ chỉ đọc.")
+                raise ProfileReadOnlyError("profiles.err_read_only", "ProfileStore is opened in read-only mode.")
             uri = f"{self.path.resolve().as_uri()}?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as db:
                 db.execute("PRAGMA busy_timeout=5000")
                 version = int(db.execute("PRAGMA user_version").fetchone()[0])
                 if version not in (0, 1, 2, PROFILE_SCHEMA_VERSION):
-                    raise ValueError("Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.")
+                    raise ProfileValidationError("profiles.err_schema_unsupported", "Unsupported profile database schema version.")
                 yield db
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -245,7 +264,7 @@ class ProfileStore:
     ) -> LauncherProfile:
         label, uid = label.strip(), validate_uid(uid)
         if not 1 <= len(label) <= 60 or any(category(c).startswith("C") for c in label):
-            raise ValueError("Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.")
+            raise ProfileValidationError("profiles.err_invalid_label", "Profile name must be 1-60 characters with no control characters.")
         try:
             with self._connect(write=True) as db:
                 if profile_id is None:
@@ -262,7 +281,7 @@ class ProfileStore:
                         (profile_id, uid),
                     ).fetchone()
                     if existing is None:
-                        raise ValueError("Không tìm thấy hồ sơ tương ứng với UID này.")
+                        raise ProfileValidationError("profiles.err_not_found", "Matching profile for this UID was not found.")
                     region = (
                         normalize_server_region(server_region)
                         if server_region is not None
@@ -276,7 +295,7 @@ class ProfileStore:
                     profile = LauncherProfile(profile_id, label, uid, region, clean_code, "user_setting")
                 self._select(db, profile.id)
         except sqlite3.IntegrityError as exc:
-            raise ValueError("UID này đã có hồ sơ.") from exc
+            raise ProfileValidationError("profiles.err_uid_exists", "A profile with this UID already exists.") from exc
         return profile
 
     def update_profile_settings(
@@ -296,7 +315,7 @@ class ProfileStore:
             if row is None:
                 clean_label = (display_name or f"UID {uid}").strip()
                 if not 1 <= len(clean_label) <= 60 or any(category(c).startswith("C") for c in clean_label):
-                    raise ValueError("Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.")
+                    raise ProfileValidationError("profiles.err_invalid_label", "Profile name must be 1-60 characters with no control characters.")
                 region = normalize_server_region(server_region, default=DEFAULT_SERVER_REGION)
                 clean_code = None if star_code is _UNSET else validate_star_code(star_code)  # type: ignore[arg-type]
                 src = "user_setting" if display_name is not None else "detected"
@@ -312,7 +331,7 @@ class ProfileStore:
             if display_name is not None:
                 candidate = display_name.strip()
                 if not 1 <= len(candidate) <= 60 or any(category(c).startswith("C") for c in candidate):
-                    raise ValueError("Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.")
+                    raise ProfileValidationError("profiles.err_invalid_label", "Profile name must be 1-60 characters with no control characters.")
                 new_label = candidate
                 new_source = "user_setting"
             new_region = (
@@ -371,17 +390,17 @@ class ProfileStore:
                     "SELECT id, label, uid, server_region, star_code, name_source FROM profiles WHERE uid=?", (src,),
                 ).fetchone()
                 if row is None:
-                    raise ValueError("Không tìm thấy hồ sơ nguồn để đổi UID.")
+                    raise ProfileValidationError("profiles.err_source_not_found", "Source profile for UID rename was not found.")
                 conflict = db.execute("SELECT 1 FROM profiles WHERE uid=?", (dst,)).fetchone()
                 if conflict is not None:
-                    raise ValueError("UID mới đã tồn tại trong danh sách hồ sơ.")
+                    raise ProfileValidationError("profiles.err_target_uid_exists", "The new UID already exists in profiles.")
                 current = self._row_to_profile(row)
                 new_label = current.label
                 new_source = current.name_source
                 if display_name is not None:
                     candidate = display_name.strip()
                     if not 1 <= len(candidate) <= 60 or any(category(c).startswith("C") for c in candidate):
-                        raise ValueError("Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.")
+                        raise ProfileValidationError("profiles.err_invalid_label", "Profile name must be 1-60 characters with no control characters.")
                     new_label = candidate
                     new_source = "user_setting"
                 new_region = (
@@ -396,7 +415,7 @@ class ProfileStore:
                 )
                 return LauncherProfile(current.id, new_label, dst, new_region, new_code, new_source)
         except sqlite3.IntegrityError as exc:
-            raise ValueError("UID mới đã tồn tại trong danh sách hồ sơ.") from exc
+            raise ProfileValidationError("profiles.err_target_uid_exists", "The new UID already exists in profiles.") from exc
 
     def delete(self, uid: str) -> bool:
         """Delete a stored launcher profile by UID, clearing launcher_state if active."""
@@ -464,7 +483,10 @@ class ProfileStore:
                     "SELECT uid FROM profiles WHERE length(uid) > ?", (len(uid),),
                 ).fetchall()
                 if any(str(r[0]).startswith(uid) for r in longer):
-                    raise ValueError("Từ chối tạo hồ sơ mới: UID là tiền tố cắt cụt của UID đã xác nhận.")
+                    raise ProfileValidationError(
+                        "profiles.err_truncated_uid",
+                        "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+                    )
                 region = normalize_server_region(server_region, default=DEFAULT_SERVER_REGION)
                 clean_code = None if star_code is _UNSET else validate_star_code(star_code)  # type: ignore[arg-type]
                 init_source = "user_setting" if (incoming_user_setting and clean_name) else (name_source or "detected")
@@ -490,7 +512,9 @@ __all__ = [
     "DEFAULT_SERVER_REGION",
     "LauncherProfile",
     "PROFILE_SCHEMA_VERSION",
+    "ProfileReadOnlyError",
     "ProfileStore",
+    "ProfileValidationError",
     "SUPPORTED_SERVER_REGIONS",
     "redact_star_code",
     "validate_star_code",

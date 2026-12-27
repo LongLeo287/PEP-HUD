@@ -26,6 +26,8 @@ def _kernel():
     kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
     kernel.GetProcessTimes.restype = wintypes.BOOL
+    kernel.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
     kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
     kernel.WaitForSingleObject.restype = wintypes.DWORD
     kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
@@ -69,8 +71,27 @@ class WindowsProcess:
         _, exited = self._times()
         return _EPOCH + timedelta(microseconds=exited // 10)
 
+    def exit_code(self) -> int | None:
+        """Return the Win32 exit code once exited (0 = clean exit, non-zero = crash), or None if still running."""
+        code = wintypes.DWORD(0)
+        if not self.kernel.GetExitCodeProcess(self.handle, ctypes.byref(code)):
+            return None
+        # STILL_ACTIVE == 259; disambiguate against a process that exited with code 259.
+        if code.value == 259 and self.exit_time(wait=False) is None:
+            return None
+        return int(code.value)
+
     def close(self) -> None:
         self.kernel.CloseHandle(self.handle)
+
+    @staticmethod
+    def build_exit_watch_command(history_path: Path | str, session_id: str, handle: int) -> list[str]:
+        """Build the exit-watcher argv safely for both source Python and frozen PyInstaller EXEs."""
+        resolved = str(Path(history_path).resolve())
+        if getattr(sys, "frozen", False):
+            return [sys.executable, "--exit-watcher", resolved, str(session_id), str(int(handle))]
+        module_name = __spec__.name if __spec__ is not None else "fishing_intelligence.process_session"
+        return [sys.executable, "-m", module_name, resolved, str(session_id), str(int(handle))]
 
     def keep_exit_watch(self, history: OverlayHistory, session: ProcessSession) -> None:
         """Pass the exact process object to a console-free, lock-guarded waiter."""
@@ -78,9 +99,9 @@ class WindowsProcess:
         if not self.kernel.SetHandleInformation(self.handle, 1, 1):
             raise ctypes.WinError(ctypes.get_last_error())
         try:
+            cmd = self.build_exit_watch_command(history.path, session.session_id, self.handle)
             watcher = subprocess.Popen(
-                [sys.executable, "-m", __spec__.name, str(Path(history.path).resolve()),
-                 session.session_id, str(self.handle)], startupinfo=startup, close_fds=True,
+                cmd, startupinfo=startup, close_fds=True,
                 creationflags=subprocess.CREATE_NO_WINDOW,
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
@@ -100,12 +121,20 @@ def _wait(history_path: str, session_id: str, inherited: int) -> None:
             return
         ended_at = process.exit_time(wait=True)
         exited_monotonic = time.monotonic()
+        exit_code = process.exit_code()
         with OverlayHistory(history_path) as history:
             row = history.connection.execute("SELECT * FROM process_sessions WHERE session_id=?", (session_id,)).fetchone()
-            if row:
-                session = ProcessSession(session_id, row["pid"], datetime.fromisoformat(row["started_at"]),
-                                         row["start_source"], row["monotonic_origin"])
-                history.finish(session, ended_at, exited_monotonic, source="win32_process_exit")
+            if row and row["ended_at"] is None and row["end_source"] is None:
+                if exit_code is not None and exit_code != 0:
+                    # Abnormal game crash / kill -> preserve session (Bảo lưu) for same-day resume.
+                    history.preserve_session_by_id(session_id, at=ended_at)
+                else:
+                    acc = float(row["accumulated_seconds"] or 0.0) if "accumulated_seconds" in row.keys() else 0.0
+                    session = ProcessSession(
+                        session_id, row["pid"], datetime.fromisoformat(row["started_at"]),
+                        row["start_source"], row["monotonic_origin"], acc,
+                    )
+                    history.finish(session, ended_at, exited_monotonic, source="win32_process_exit")
     finally:
         if mutex:
             process.kernel.CloseHandle(mutex)
@@ -136,6 +165,9 @@ def _main(argv: list[str] | None = None) -> int:
         return 2
     _wait(args[0], args[1], inherited)
     return 0
+
+
+main = _main
 
 
 if __name__ == "__main__":
