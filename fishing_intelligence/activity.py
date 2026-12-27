@@ -970,6 +970,16 @@ class ActivityBannerRecognizer:
         return row["domain"] in _ACTION_DOMAINS[action]
 
     def recognize(self, panel: CatchPanelFrame) -> ActivityEvent | None:
+        from .catch_panel import is_coop_overflow_bag_toast
+
+        if is_coop_overflow_bag_toast(
+            panel.ocr_text,
+            signal_evidence=panel.signal_evidence,
+            icon_key=panel.icon_key,
+            icon_hash=panel.icon_hash,
+            anchor_name=panel.anchor_name,
+        ):
+            return None
         action = activity_action(panel.activity_action)
         values = {observed_quantity(value) for value in (panel.activity_quantity, panel.catch_count)
                   if value is not None}

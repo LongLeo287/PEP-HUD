@@ -20398,7 +20398,11 @@ class PepHudManagerWindow:
         try:
             raw = json.loads(self._manager_preferences_path.read_text(encoding="utf-8"))
             return bool(raw.get(key, False)) if isinstance(raw, dict) else False
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError) as exc:
+            if isinstance(exc, (ValueError, TypeError, json.JSONDecodeError)) and self._manager_preferences_path.is_file():
+                from .overlay_settings import preserve_corrupt_json
+
+                preserve_corrupt_json(self._manager_preferences_path)
             return False
 
     def _write_manager_preference(self, key: str, value: bool) -> None:

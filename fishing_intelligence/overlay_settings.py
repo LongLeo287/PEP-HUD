@@ -10,10 +10,12 @@ hidden while it is open and is re-created with click-through styles afterwards.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 import json
 import math
 import os
 from pathlib import Path
+import shutil
 import tempfile
 from typing import Callable
 
@@ -22,6 +24,7 @@ from .app_paths import (
     STATUS_BAR_SETTINGS_NAME,
     default_overlay_settings_path,
     default_status_bar_settings_path,
+    preserve_corrupt_json,
 )
 from .hotkeys import (
     DEFAULT_HOTKEYS_ENABLED,
@@ -1112,8 +1115,9 @@ class OverlaySettingsStore:
                 migrated=migrated,
                 recovered_from_backup=False,
             )
-        except (OSError, ValueError, TypeError, json.JSONDecodeError):
-            pass
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            if isinstance(exc, (ValueError, TypeError, json.JSONDecodeError)) and self.path.is_file():
+                preserve_corrupt_json(self.path)
 
         if self.backup_path.is_file():
             try:

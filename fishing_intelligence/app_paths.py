@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wintypes
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,28 @@ CLEANUP_SETTINGS_NAME: Final[str] = "cleanup-settings.json"
 CLEANUP_DIAGNOSTIC_LOG_NAME: Final[str] = "cleanup-diagnostics.log"
 CRASH_SENTINEL_NAME: Final[str] = "crash-sentinel.json"
 PENDING_CRASH_REPORT_NAME: Final[str] = "pending-crash-report.json"
+
+
+def preserve_corrupt_json(path: Path, *, now: datetime | None = None) -> Path | None:
+    """Preserve a corrupt JSON file as ``<name>.broken-YYYYMMDD_HHMMSS`` before fallback.
+
+    Never silently destroys user settings/profiles on sudden power loss or
+    partial writes. Strictly skips symlinks and returns ``None`` if absent.
+    """
+    src = Path(path)
+    try:
+        if not src.is_file() or src.is_symlink():
+            return None
+        stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+        candidate = src.with_name(f"{src.name}.broken-{stamp}")
+        suffix = 1
+        while candidate.exists():
+            candidate = src.with_name(f"{src.name}.broken-{stamp}-{suffix:02d}")
+            suffix += 1
+        shutil.copy2(src, candidate)
+        return candidate
+    except OSError:
+        return None
 
 _CSIDL_PERSONAL: Final[int] = 0x0005
 

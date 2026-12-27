@@ -88,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         if internal_dir.is_dir():
             rel_lower = [p.relative_to(internal_dir).as_posix().lower() for p in internal_dir.rglob("*") if p.is_file()]
             assert not any("opencv_videoio_ffmpeg" in r for r in rel_lower), "opencv_videoio_ffmpeg leaked!"
+            assert not any("opencv_videoio_msmf" in r for r in rel_lower), "opencv_videoio_msmf leaked!"
             assert not any(r.startswith("pil/_avif") or "/_avif." in r for r in rel_lower), "PIL/_avif leaked!"
             assert not any(r.startswith("pil/_webp") or "/_webp." in r for r in rel_lower), "PIL/_webp leaked!"
             assert not any(r.endswith("workbench.py") for r in rel_lower), "workbench.py leaked!"
@@ -157,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         rt_checks = rt.get("checks") or {}
         for key in ("pillow", "cv2", "ocr", "tkinter", "https_updater"):
             assert rt_checks.get(key, {}).get("ok") is True, (key, rt_checks.get(key))
+        assert rt_checks["cv2"].get("opencl") is False, rt_checks["cv2"]
+        assert int(rt_checks["cv2"].get("threads") or 0) == 1, rt_checks["cv2"]
         assert int(rt_checks["ocr"].get("inferences") or 0) >= 1, rt_checks["ocr"]
         rec_text = str(rt_checks["ocr"].get("recognized_text") or "").upper()
         assert "PEP" in rec_text and "2026" in rec_text, rt_checks["ocr"]

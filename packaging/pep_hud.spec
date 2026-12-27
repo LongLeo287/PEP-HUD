@@ -52,6 +52,12 @@ hiddenimports: list[str] = [
     "fishing_intelligence.updater",
     "fishing_intelligence.i18n",
     "fishing_intelligence.lang_packs",
+    "fishing_intelligence.safe_archive",
+    "fishing_intelligence.display_hdr",
+    "fishing_intelligence.backup_manager",
+    "fishing_intelligence.hotkeys",
+    "fishing_intelligence.hud_presets",
+    "fishing_intelligence.sound",
     "PIL._tkinter_finder",
     "tkinter",
     "tkinter.ttk",
@@ -107,7 +113,7 @@ def _is_unused_standalone_codec(dest: str) -> bool:
     """
     norm = dest.replace("\\", "/").lower()
     name = norm.rsplit("/", 1)[-1]
-    if name.startswith("opencv_videoio_ffmpeg") and name.endswith(".dll"):
+    if (name.startswith("opencv_videoio_ffmpeg") or name.startswith("opencv_videoio_msmf")) and name.endswith(".dll"):
         return True
     if ("pil/_avif" in norm or name.startswith("_avif.")) and name.endswith(".pyd"):
         return True

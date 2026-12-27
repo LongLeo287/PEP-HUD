@@ -31,6 +31,118 @@ from .ocr_corrections import normalize_banner_ocr_variants
 _LOCALE_PRIORITY: dict[str, int] = {code: idx for idx, code in enumerate(SUPPORTED_LANGUAGES)}
 
 
+_COOP_OVERFLOW_TOAST_PHRASES: tuple[str, ...] = (
+    # English Co-op return / overflow-bag / mail dump summary toasts
+    "obtained",
+    "obtained from",
+    "items obtained",
+    "returned to bag",
+    "returned to backpack",
+    "sent to mail",
+    "sent to mailbox",
+    "bag is full",
+    "backpack is full",
+    "overflow",
+    "co-op reward",
+    "coop reward",
+    # Vietnamese Co-op return / overflow-bag summary toasts
+    "da nhan",
+    "nhan duoc",
+    "tra ve tui",
+    "gui qua thu",
+    "tui day",
+    "ba lo day",
+    "vat pham nhan duoc",
+    # CJK / JA / KO / EU generic obtained / bag-full / mail summary toasts
+    "获得了",
+    "已获得",
+    "獲得了",
+    "已獲得",
+    "背包已满",
+    "背包已滿",
+    "发送至邮箱",
+    "發送至信箱",
+    "獲得しました",
+    "획득했습니다",
+    "obtenido",
+    "obtenu",
+    "erhalten",
+    "получено",
+    "ได้รับ",
+)
+
+_COOP_OVERFLOW_PREFIX_RE = re.compile(
+    r"^(?:obtained|items?\s+obtained|da\s+nhan|nhan\s+duoc|获得了|已获得|獲得了|已獲得|獲得しました|획득했습니다|obtenido|obtenu|erhalten|получено|ได้รับ)(?:\s*[:：\-·]|\s+|$)",
+    re.IGNORECASE,
+)
+
+
+def is_coop_overflow_bag_toast(
+    ocr_text: str | None,
+    *,
+    signal_evidence: Mapping[str, Any] | None = None,
+    icon_key: str | None = None,
+    icon_hash: str | None = None,
+    anchor_name: str | None = None,
+) -> bool:
+    """Return True if a banner looks like a generic Co-op return / overflow-bag summary toast.
+
+    Fail-closed design:
+    - Standard single-catch / single-gather reward banners carry a verified
+      single-item catalog icon signature (``icon_verified=True`` or ``icon_key``/
+      ``icon_hash`` on a standard ``activity_banner_row_*`` / ``catch_result_*``
+      slot) and NEVER match bulk Co-op bag-return summary phrases.
+    - Generic bulk summary toasts (e.g. ``"Obtained"``, ``"Đã nhận"``,
+      ``"获得了"``, ``"Returned to bag"``, ``"Sent to mail"``, ``"背包已满"``)
+      without a verified single-item icon signature are filtered cleanly so
+      Co-op island returns never double-count items.
+    """
+    if not isinstance(ocr_text, str) or not ocr_text.strip():
+        return False
+    sig = signal_evidence if isinstance(signal_evidence, Mapping) else {}
+    has_verified_icon = bool(sig.get("icon_verified")) or bool(icon_key or icon_hash)
+    is_standard_slot = bool(
+        isinstance(anchor_name, str)
+        and anchor_name.startswith(("activity_banner_row_", "catch_result_"))
+    )
+    folded_raw = unicodedata.normalize("NFKC", ocr_text).strip().casefold()
+    folded_ascii = "".join(
+        ch for ch in unicodedata.normalize("NFD", folded_raw)
+        if unicodedata.category(ch) != "Mn"
+    ).replace("đ", "d")
+    folded_ascii = " ".join(folded_ascii.split())
+    folded_raw = " ".join(folded_raw.split())
+
+    is_generic_phrase = False
+    if _COOP_OVERFLOW_PREFIX_RE.match(folded_ascii) or _COOP_OVERFLOW_PREFIX_RE.match(folded_raw):
+        is_generic_phrase = True
+    else:
+        for phrase in _COOP_OVERFLOW_TOAST_PHRASES:
+            if phrase in folded_ascii or phrase in folded_raw:
+                if phrase.isascii():
+                    if re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", folded_ascii):
+                        is_generic_phrase = True
+                        break
+                else:
+                    is_generic_phrase = True
+                    break
+
+    if not is_generic_phrase:
+        return False
+    explicit_overflow_notice = any(
+        tok in folded_ascii or tok in folded_raw
+        for tok in (
+            "returned to bag", "returned to backpack", "sent to mail", "sent to mailbox",
+            "bag is full", "backpack is full", "overflow", "co-op reward", "coop reward",
+            "tra ve tui", "gui qua thu", "tui day", "ba lo day",
+            "背包已满", "背包已滿", "发送至邮箱", "發送至信箱",
+        )
+    )
+    if explicit_overflow_notice:
+        return True
+    return not (has_verified_icon and is_standard_slot)
+
+
 def normalize_ocr_text(value: str | None) -> str:
     """Normalize OCR whitespace/casing while preserving Vietnamese accents."""
     if not value:
@@ -375,6 +487,27 @@ class CatchPanelRecognizer:
                 habitat=None,
                 type=None, icon_key=None, icon_hash=None, color=None, confidence=0.0,
                 observation_status="not_observed", diagnostics="catch-result panel unchanged",
+                stamina_before=panel.stamina_before, stamina_after=panel.stamina_after,
+                food_item=panel.food_item, food_count=panel.food_count, catch_count=panel.catch_count,
+                ocr_confidence=panel.ocr_confidence, icon_confidence=panel.icon_confidence,
+                ocr_diagnostic=panel.ocr_diagnostic,
+                ownership=ownership, ownership_evidence=panel.ownership_evidence,
+                signal_evidence=panel.signal_evidence,
+            )
+        if is_coop_overflow_bag_toast(
+            panel.ocr_text,
+            signal_evidence=panel.signal_evidence,
+            icon_key=panel.icon_key,
+            icon_hash=panel.icon_hash,
+            anchor_name=panel.anchor_name,
+        ):
+            return CatchPanelEvent(
+                captured_at=panel.captured_at, frame_id=panel.frame_id, roi=panel.roi,
+                display_name=None, normalized_name="", canonical_id=None, category=None, rank=None, rarity=None,
+                habitat=None,
+                type=None, icon_key=None, icon_hash=None, color=None, confidence=0.0,
+                observation_status="not_observed",
+                diagnostics="filtered co-op return / overflow-bag generic summary toast",
                 stamina_before=panel.stamina_before, stamina_after=panel.stamina_after,
                 food_item=panel.food_item, food_count=panel.food_count, catch_count=panel.catch_count,
                 ocr_confidence=panel.ocr_confidence, icon_confidence=panel.icon_confidence,

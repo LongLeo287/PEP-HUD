@@ -2204,13 +2204,19 @@ def measure_activity_text_width(
 def premultiply_rgba_to_bgra(image) -> bytes:
     """Convert a PIL RGBA image into Win32 premultiplied 32-bit BGRA bytes.
 
-    Guaranteed invariant: every pixel with ``alpha == 0`` produces exact
+    Uses Pillow's native C premultiplied fast path (``RGBa`` -> ``BGRa`` raw
+    encoder) for zero NumPy temporary allocations and exact ``AC_SRC_ALPHA``
+    premultiplication: every pixel with ``alpha == 0`` produces exact
     ``(0, 0, 0, 0)`` BGRA bytes so ``UpdateLayeredWindow(ULW_ALPHA)`` has zero
     corner halo, zero dark bleed, and silky-smooth anti-aliased edges.
     """
     if image is None:
         return b""
     rgba = image.convert("RGBA") if image.mode != "RGBA" else image
+    try:
+        return rgba.convert("RGBa").tobytes("raw", "BGRa")
+    except Exception:
+        pass
     try:
         import numpy as np
 
@@ -2259,6 +2265,8 @@ class Win32LayeredSurface:
         self._content_key: object = None
         self._rgn_cleared_hwnd: int | None = None
         self.last_error: int = 0
+        self.upload_count: int = 0
+        self.transform_count: int = 0
 
     @property
     def ready(self) -> bool:
@@ -2412,6 +2420,7 @@ class Win32LayeredSurface:
                         self._size = (w, h)
                     ctypes.memmove(self._bits_ptr.value, bgra, len(bgra))
                     self._content_key = content_key
+                    self.upload_count += 1
 
                 if self._rgn_cleared_hwnd != hwnd:
                     user32.SetWindowRgn(wintypes.HWND(hwnd), None, False)
@@ -2504,6 +2513,8 @@ class Win32LayeredSurface:
                     )
                 )
                 self.last_error = 0 if ok else int(ctypes.get_last_error())
+                if ok:
+                    self.transform_count += 1
                 if not ok:
                     _LOG.warning(
                         "UpdateLayeredWindow transform failed hwnd=0x%X pos=(%d,%d) alpha=%d err=%d",

@@ -9,22 +9,38 @@ All user-visible or copyable log text is strictly redacted:
 
 from __future__ import annotations
 
+import atexit
+import ctypes
+from datetime import datetime, timezone
+import faulthandler
 import logging
 from logging.handlers import RotatingFileHandler
+import os
 from pathlib import Path
 import re
 import sys
 import threading
+import time
 import traceback
-from typing import Sequence
+from typing import IO, Sequence
 
 MANAGER_ERROR_LOG_NAME = "manager-error.log"
 OVERLAY_LOG_NAME = "fishing-overlay.log"
 UPDATER_LOG_NAME = "updater.log"
 UPDATER_HOST_LOG_NAME = "updater-host.log"
+CRASH_FAULTHANDLER_LOG_NAME = "crash.log"
 
 ERROR_LOG_MAX_BYTES = 1_000_000
 ERROR_LOG_BACKUP_COUNT = 2
+CRASH_LOG_MAX_BYTES = 1_048_576  # 1 MiB
+LOG_RETENTION_DAYS = 14
+LOG_RETENTION_MAX_BYTES = 20 * 1024 * 1024  # 20 MiB
+
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
+_FAULTHANDLER_LOCK = threading.Lock()
+_FAULTHANDLER_FILE: IO[str] | None = None
+_FAULTHANDLER_PATH: Path | None = None
+_FAULTHANDLER_ATEXIT_REGISTERED = False
 
 # 1. Explicit UID labels (e.g. "UID: 123456789", "uid=123456789", "uid_locked uid=123456789")
 _EXPLICIT_UID_RE = re.compile(
@@ -72,6 +88,184 @@ class _RedactingFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         return redact_log_text(super().format(record))
+
+
+def crash_faulthandler_log_path(data_dir: Path) -> Path:
+    return Path(data_dir).expanduser().resolve() / "logs" / CRASH_FAULTHANDLER_LOG_NAME
+
+
+def _is_symlink_or_junction(path: Path) -> bool:
+    """Return True if ``path`` is a symlink or Windows NTFS junction/reparse point."""
+    try:
+        if path.is_symlink() or os.path.islink(path):
+            return True
+    except OSError:
+        return True
+    is_junc = getattr(os.path, "isjunction", None)
+    if callable(is_junc):
+        try:
+            if is_junc(path):
+                return True
+        except OSError:
+            return True
+    if sys.platform == "win32":
+        try:
+            attrs = int(ctypes.windll.kernel32.GetFileAttributesW(str(path)))
+            if attrs != -1 and (attrs & _FILE_ATTRIBUTE_REPARSE_POINT):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def disable_crash_faulthandler(*, clean_exit: bool = True) -> None:
+    """Write optional clean-exit marker, disable faulthandler, and close crash.log cleanly."""
+    global _FAULTHANDLER_FILE, _FAULTHANDLER_PATH
+    with _FAULTHANDLER_LOCK:
+        fh = _FAULTHANDLER_FILE
+        _FAULTHANDLER_FILE = None
+        _FAULTHANDLER_PATH = None
+        if fh is None:
+            return
+        try:
+            if faulthandler.is_enabled():
+                faulthandler.disable()
+        except Exception:
+            pass
+        if clean_exit:
+            try:
+                ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                fh.write(f"[{ts}] clean_exit pid={os.getpid()}\n")
+                fh.flush()
+            except Exception:
+                pass
+        try:
+            fh.close()
+        except Exception:
+            pass
+
+
+def enable_crash_faulthandler(
+    data_dir: Path,
+    *,
+    max_bytes: int = CRASH_LOG_MAX_BYTES,
+) -> Path | None:
+    """Enable Python ``faulthandler`` writing native crash dumps to ``<data_dir>/logs/crash.log``.
+
+    Rotates ``crash.log`` -> ``crash.log.1`` at ``max_bytes`` (default 1 MiB) and
+    registers an ``atexit`` clean-exit marker so unexpected native C/C++/ONNX
+    crashes are never silent.
+    """
+    global _FAULTHANDLER_FILE, _FAULTHANDLER_PATH, _FAULTHANDLER_ATEXIT_REGISTERED
+    log_path = crash_faulthandler_log_path(data_dir)
+    with _FAULTHANDLER_LOCK:
+        if _FAULTHANDLER_FILE is not None and _FAULTHANDLER_PATH == log_path:
+            return log_path
+    disable_crash_faulthandler(clean_exit=False)
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if _is_symlink_or_junction(log_path.parent) or (log_path.exists() and _is_symlink_or_junction(log_path)):
+            return None
+        if log_path.is_file() and log_path.stat().st_size >= max(1024, int(max_bytes)):
+            rotated = log_path.with_name(f"{CRASH_FAULTHANDLER_LOG_NAME}.1")
+            if not _is_symlink_or_junction(rotated):
+                try:
+                    os.replace(log_path, rotated)
+                except OSError:
+                    pass
+        fh = log_path.open("a", encoding="utf-8", errors="replace")
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        fh.write(f"[{ts}] session_start pid={os.getpid()}\n")
+        fh.flush()
+        faulthandler.enable(file=fh, all_threads=True)
+        with _FAULTHANDLER_LOCK:
+            _FAULTHANDLER_FILE = fh
+            _FAULTHANDLER_PATH = log_path
+            if not _FAULTHANDLER_ATEXIT_REGISTERED:
+                atexit.register(disable_crash_faulthandler, clean_exit=True)
+                _FAULTHANDLER_ATEXIT_REGISTERED = True
+        return log_path
+    except Exception:
+        return None
+
+
+def prune_old_logs(
+    data_dir: Path,
+    *,
+    max_age_days: int = LOG_RETENTION_DAYS,
+    max_total_bytes: int = LOG_RETENTION_MAX_BYTES,
+    now_ts: float | None = None,
+) -> list[Path]:
+    """Prune aged or oversized logs in ``<data_dir>/logs/`` safely without touching symlinks/junctions.
+
+    Always protects:
+    - Today's and yesterday's log files (age < 2 days / calendar day >= yesterday).
+    - Latest ``crash.log``.
+    - Any symlink or Windows NTFS junction (strictly skipped, never followed or unlinked).
+    """
+    logs_dir = Path(data_dir).expanduser().resolve() / "logs"
+    if not logs_dir.is_dir() or _is_symlink_or_junction(logs_dir):
+        return []
+    now = time.time() if now_ts is None else float(now_ts)
+    age_cutoff = now - max(2, int(max_age_days)) * 86400.0
+    protected_cutoff = now - 2 * 86400.0  # protect today & yesterday
+    budget = max(1024, int(max_total_bytes))
+
+    candidates: list[tuple[float, int, Path, bool]] = []
+    total_bytes = 0
+
+    for entry in sorted(logs_dir.iterdir(), key=lambda p: p.name.casefold()):
+        if _is_symlink_or_junction(entry):
+            continue
+        try:
+            st = entry.lstat()
+        except OSError:
+            continue
+        # Only prune regular files (never directories or special nodes)
+        if not entry.is_file():
+            continue
+        name_low = entry.name.casefold()
+        if not (name_low.endswith(".log") or ".log." in name_low):
+            continue
+        mtime = float(st.st_mtime)
+        size = max(0, int(st.st_size))
+        total_bytes += size
+        protected = (
+            name_low == CRASH_FAULTHANDLER_LOG_NAME
+            or mtime >= protected_cutoff
+        )
+        candidates.append((mtime, size, entry, protected))
+
+    deleted: list[Path] = []
+    remaining: list[tuple[float, int, Path, bool]] = []
+
+    # Phase 1: remove non-protected logs older than max_age_days
+    for mtime, size, entry, protected in candidates:
+        if not protected and mtime < age_cutoff:
+            try:
+                entry.unlink()
+                deleted.append(entry)
+                total_bytes = max(0, total_bytes - size)
+                continue
+            except OSError:
+                pass
+        remaining.append((mtime, size, entry, protected))
+
+    # Phase 2: if total log size still exceeds budget, prune oldest non-protected logs first
+    if total_bytes > budget:
+        for mtime, size, entry, protected in sorted(remaining, key=lambda item: item[0]):
+            if total_bytes <= budget:
+                break
+            if protected:
+                continue
+            try:
+                entry.unlink()
+                deleted.append(entry)
+                total_bytes = max(0, total_bytes - size)
+            except OSError:
+                pass
+
+    return deleted
 
 
 def manager_error_log_path(data_dir: Path) -> Path:

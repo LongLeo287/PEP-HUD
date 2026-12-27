@@ -89,16 +89,35 @@ def _verify_runtime_stack(
     except Exception as exc:
         checks["pillow"] = {"ok": False, "error": str(exc)}
 
-    # 2. OpenCV (cv2) image conversion without unused ffmpeg videoio DLL
+    # 2. OpenCV (cv2) CPU-only enforcement + core image ops without unused videoio DLLs
     try:
         import cv2
         import numpy as np
+        from .ocr import configure_opencv_cpu_only
 
+        cv_cfg = configure_opencv_cpu_only()
         sample = np.asarray(synthetic_img) if synthetic_img is not None else np.zeros((32, 64, 3), dtype=np.uint8)
         bgr = cv2.cvtColor(sample, cv2.COLOR_RGB2BGR)
+        resized = cv2.resize(bgr, (32, 16), interpolation=cv2.INTER_AREA)
+        diff = cv2.absdiff(resized, resized)
+        tmpl = resized[:8, :8]
+        matched = cv2.matchTemplate(resized, tmpl, cv2.TM_CCOEFF_NORMED)
+        ok_enc, enc_buf = cv2.imencode(".png", resized)
+        decoded = cv2.imdecode(enc_buf, cv2.IMREAD_COLOR) if ok_enc else None
         checks["cv2"] = {
-            "ok": bgr.shape == sample.shape,
+            "ok": bool(
+                bgr.shape == sample.shape
+                and diff.shape == resized.shape
+                and int(diff.max()) == 0
+                and matched.size > 0
+                and decoded is not None
+                and decoded.shape == resized.shape
+                and not cv_cfg.get("opencl", True)
+                and int(cv_cfg.get("threads", 0)) == 1
+            ),
             "version": str(getattr(cv2, "__version__", "")),
+            "opencl": bool(cv_cfg.get("opencl", False)),
+            "threads": int(cv_cfg.get("threads", 1)),
         }
     except Exception as exc:
         checks["cv2"] = {"ok": False, "error": str(exc)}
@@ -343,12 +362,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         record_exception_crash,
         show_standalone_crash_dialog,
     )
+    from .error_log import disable_crash_faulthandler, enable_crash_faulthandler, prune_old_logs
+    from .ocr import configure_opencv_cpu_only
+
     started_mono = time.monotonic()
     crash_data_dir = (
         Path(args.data_dir).expanduser().resolve()
         if args.data_dir is not None
         else resolve_data_dir(create=True)
     )
+    configure_opencv_cpu_only()
+    try:
+        prune_old_logs(crash_data_dir)
+    except Exception:
+        pass
+    try:
+        enable_crash_faulthandler(crash_data_dir)
+    except Exception:
+        pass
+    clean_exit = False
     try:
         from .manager_window import main as manager_main, set_windows_app_user_model_id
 
@@ -362,7 +394,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             mgr_argv.append("--minimized")
         if args.no_tray:
             mgr_argv.append("--no-tray")
-        return int(manager_main(mgr_argv))
+        rc = int(manager_main(mgr_argv))
+        clean_exit = True
+        return rc
     except Exception as exc:
         record = record_exception_crash(
             crash_data_dir,
@@ -384,6 +418,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             except Exception:
                 pass
         return 1
+    finally:
+        disable_crash_faulthandler(clean_exit=clean_exit)
 
 
 __all__ = ["build_parser", "main", "run_self_check"]

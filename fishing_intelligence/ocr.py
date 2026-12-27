@@ -1078,6 +1078,189 @@ def verified_ocr_summary(directory: Path | None = None, *, data_dir: Path | None
         return {"ok": False, "model_dir": str(model_dir), "error": str(exc)}
 
 
+_OPENCV_CPU_CONFIGURED = False
+
+
+def configure_opencv_cpu_only() -> dict[str, object]:
+    """Enforce strict CPU-only OpenCV execution (0% GPU/OpenCL, 1 thread)."""
+    global _OPENCV_CPU_CONFIGURED
+    info: dict[str, object] = {"available": False, "opencl": False, "threads": 1}
+    try:
+        import cv2
+
+        info["available"] = True
+        ocl = getattr(cv2, "ocl", None)
+        if ocl is not None and callable(getattr(ocl, "setUseOpenCL", None)):
+            ocl.setUseOpenCL(False)
+            use_ocl = getattr(ocl, "useOpenCL", None)
+            info["opencl"] = bool(use_ocl()) if callable(use_ocl) else False
+        set_threads = getattr(cv2, "setNumThreads", None)
+        if callable(set_threads):
+            set_threads(1)
+        get_threads = getattr(cv2, "getNumThreads", None)
+        info["threads"] = int(get_threads()) if callable(get_threads) else 1
+        _OPENCV_CPU_CONFIGURED = True
+    except Exception:
+        pass
+    return info
+
+
+def recommended_ort_intra_threads(cpu_count: int | None = None) -> int:
+    """Return bounded ONNX Runtime intra-op CPU threads: ``min(4, max(2, cores // 2))``."""
+    cores = cpu_count if cpu_count is not None else (os.cpu_count() or 4)
+    return min(4, max(2, int(cores) // 2))
+
+
+def ort_optimized_model_cache_path(
+    model_path: Path,
+    *,
+    data_dir: Path | None = None,
+    ort_version: str | None = None,
+) -> Path | None:
+    """Return `<data_dir>/cache/ort/<stem>.<key>.ort<ver>.optimized.onnx` (fail-open to None)."""
+    try:
+        resolved_model = Path(model_path).resolve()
+        if not resolved_model.is_file():
+            return None
+        if data_dir is not None:
+            base_data = Path(data_dir).expanduser().resolve()
+        else:
+            from .app_paths import resolve_data_dir
+
+            base_data = resolve_data_dir(create=False)
+        cache_dir = base_data / "cache" / "ort"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        stat_res = resolved_model.stat()
+        key_src = f"{resolved_model.name}:{stat_res.st_size}:{stat_res.st_mtime_ns}".encode("utf-8")
+        # Include fast content hash prefix (first+last 64KB + size) so identical models across copies share cache
+        h = hashlib.sha256()
+        h.update(key_src)
+        with resolved_model.open("rb") as fh:
+            h.update(fh.read(65536))
+            if stat_res.st_size > 65536:
+                fh.seek(max(0, stat_res.st_size - 65536))
+                h.update(fh.read(65536))
+        digest = h.hexdigest()[:16]
+        ver_raw = ort_version
+        if ver_raw is None:
+            import onnxruntime
+
+            ver_raw = str(getattr(onnxruntime, "__version__", "0"))
+        ver_slug = "".join(ch if ch.isalnum() or ch in (".", "_") else "_" for ch in ver_raw)
+        return cache_dir / f"{resolved_model.stem}.{digest}.ort{ver_slug}.optimized.onnx"
+    except Exception:
+        return None
+
+
+def build_ort_session_options(
+    *,
+    intra_op_num_threads: int | None = None,
+    inter_op_num_threads: int = 1,
+    optimized_model_filepath: Path | None = None,
+    disable_graph_opt: bool = False,
+):
+    """Build CPU-efficient ONNX Runtime SessionOptions with ``allow_spinning='0'``."""
+    import onnxruntime
+
+    sess_opt = onnxruntime.SessionOptions()
+    sess_opt.log_severity_level = 4
+    sess_opt.enable_cpu_mem_arena = False
+    sess_opt.intra_op_num_threads = (
+        recommended_ort_intra_threads()
+        if intra_op_num_threads is None
+        else max(1, int(intra_op_num_threads))
+    )
+    sess_opt.inter_op_num_threads = max(1, int(inter_op_num_threads))
+    sess_opt.graph_optimization_level = (
+        onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
+        if disable_graph_opt
+        else onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
+    )
+    try:
+        sess_opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    except Exception:
+        pass
+    if optimized_model_filepath is not None and not disable_graph_opt:
+        try:
+            Path(optimized_model_filepath).parent.mkdir(parents=True, exist_ok=True)
+            sess_opt.optimized_model_filepath = str(Path(optimized_model_filepath).resolve())
+        except Exception:
+            pass
+    return sess_opt
+
+
+def create_optimized_ort_session(
+    model_path: Path,
+    *,
+    data_dir: Path | None = None,
+    intra_op_num_threads: int | None = None,
+):
+    """Create a CPU-only ONNX Runtime InferenceSession with spinning disabled & disk cache."""
+    import onnxruntime
+
+    resolved_model = Path(model_path).resolve()
+    ort_ver = str(getattr(onnxruntime, "__version__", "0"))
+    cache_path = ort_optimized_model_cache_path(resolved_model, data_dir=data_dir, ort_version=ort_ver)
+    providers = ["CPUExecutionProvider"]
+
+    # Fast path: reuse existing pre-optimized model from disk cache (fail-open on corrupt cache).
+    if cache_path is not None and cache_path.is_file():
+        try:
+            if cache_path.stat().st_size > 1024:
+                cached_opts = build_ort_session_options(
+                    intra_op_num_threads=intra_op_num_threads,
+                    inter_op_num_threads=1,
+                    optimized_model_filepath=None,
+                    disable_graph_opt=True,
+                )
+                return onnxruntime.InferenceSession(
+                    str(cache_path),
+                    sess_options=cached_opts,
+                    providers=providers,
+                )
+        except Exception:
+            try:
+                cache_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    # Standard path: optimize graph once and write to cache_path (fail-open if cache dir read-only).
+    if cache_path is not None:
+        try:
+            opts = build_ort_session_options(
+                intra_op_num_threads=intra_op_num_threads,
+                inter_op_num_threads=1,
+                optimized_model_filepath=cache_path,
+                disable_graph_opt=False,
+            )
+            return onnxruntime.InferenceSession(
+                str(resolved_model),
+                sess_options=opts,
+                providers=providers,
+            )
+        except Exception:
+            try:
+                cache_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    # Read-only fallback: run in-memory without writing optimized cache file.
+    fallback_opts = build_ort_session_options(
+        intra_op_num_threads=intra_op_num_threads,
+        inter_op_num_threads=1,
+        optimized_model_filepath=None,
+        disable_graph_opt=False,
+    )
+    return onnxruntime.InferenceSession(
+        str(resolved_model),
+        sess_options=fallback_opts,
+        providers=providers,
+    )
+
+
+_ORT_SESSION_PATCH_LOCK = __import__("threading").Lock()
+
+
 class OnnxOcrProvider(_RoiOcrProvider):
     """PaddleOCR detection and multi-script recognition from verified local & language-pack artifacts."""
 
@@ -1094,33 +1277,80 @@ class OnnxOcrProvider(_RoiOcrProvider):
         self.recognizer_language = recognizer_language
         self._model_dir = model_dir
         self._data_dir = data_dir
+        configure_opencv_cpu_only()
         try:
             import onnxruntime  # noqa: F401 - required by RapidOCR's lazy loader
             from rapidocr import ModelType, OCRVersion, RapidOCR
+            from rapidocr.inference_engine.onnxruntime.main import OrtInferSession
 
-            self._engine = RapidOCR(params={
-                "Global.use_cls": False,
-                "Global.text_score": 0.0,
-                "Global.log_level": "error",
-                "Det.ocr_version": OCRVersion.PPOCRV5,
-                "Det.model_type": ModelType.MOBILE,
-                "Det.model_path": str(paths["detector"].resolve()),
-                "Det.limit_type": "max",
-                # Native banner crops (<=571px) run unscaled at <=640px; 1024 matches
-                # _roi_variants' upscale ceiling so stacked Vietnamese diacritics stay crisp.
-                "Det.limit_side_len": 1024,
-                "Det.mean": [0.485, 0.456, 0.406],
-                "Det.std": [0.229, 0.224, 0.225],
-                "Rec.ocr_version": OCRVersion.PPOCRV5,
-                "Rec.model_type": ModelType.MOBILE,
-                "Rec.model_path": str(paths["recognizer"].resolve()),
-                "Rec.lang_type": recognizer_language,
-                "EngineConfig.onnxruntime.intra_op_num_threads": 2,
-                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-                "EngineConfig.onnxruntime.use_cuda": False,
-                "EngineConfig.onnxruntime.use_dml": False,
-                "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
-            })
+            intra_threads = recommended_ort_intra_threads()
+            det_path = paths["detector"].resolve()
+            rec_path = paths["recognizer"].resolve()
+            det_session = create_optimized_ort_session(
+                det_path,
+                data_dir=data_dir,
+                intra_op_num_threads=intra_threads,
+            )
+            rec_session = create_optimized_ort_session(
+                rec_path,
+                data_dir=data_dir,
+                intra_op_num_threads=intra_threads,
+            )
+            self._det_session = det_session
+            self._rec_session = rec_session
+
+            prebound = {
+                str(det_path).casefold(): det_session,
+                str(rec_path).casefold(): rec_session,
+            }
+
+            with _ORT_SESSION_PATCH_LOCK:
+                orig_init = OrtInferSession.__init__
+
+                def _bound_ort_init(ort_self, cfg):
+                    mp = cfg.get("model_path", None) if hasattr(cfg, "get") else None
+                    if mp:
+                        try:
+                            key = str(Path(mp).resolve()).casefold()
+                        except Exception:
+                            key = str(mp).casefold()
+                        sess = prebound.get(key)
+                        if sess is not None:
+                            ort_self.session = sess
+                            return
+                    orig_init(ort_self, cfg)
+
+                OrtInferSession.__init__ = _bound_ort_init
+                try:
+                    self._engine = RapidOCR(params={
+                        "Global.use_cls": False,
+                        "Global.text_score": 0.0,
+                        "Global.log_level": "error",
+                        "Det.ocr_version": OCRVersion.PPOCRV5,
+                        "Det.model_type": ModelType.MOBILE,
+                        "Det.model_path": str(det_path),
+                        "Det.limit_type": "max",
+                        # Native banner crops (<=571px) run unscaled at <=640px; 1024 matches
+                        # _roi_variants' upscale ceiling so stacked Vietnamese diacritics stay crisp.
+                        "Det.limit_side_len": 1024,
+                        "Det.mean": [0.485, 0.456, 0.406],
+                        "Det.std": [0.229, 0.224, 0.225],
+                        "Rec.ocr_version": OCRVersion.PPOCRV5,
+                        "Rec.model_type": ModelType.MOBILE,
+                        "Rec.model_path": str(rec_path),
+                        "Rec.lang_type": recognizer_language,
+                        "EngineConfig.onnxruntime.intra_op_num_threads": intra_threads,
+                        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                        "EngineConfig.onnxruntime.use_cuda": False,
+                        "EngineConfig.onnxruntime.use_dml": False,
+                        "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
+                    })
+                    if callable(getattr(self._engine, "_load_det_model", None)):
+                        self._engine._load_det_model()
+                    if callable(getattr(self._engine, "_load_rec_model", None)):
+                        self._engine._load_rec_model()
+                finally:
+                    OrtInferSession.__init__ = orig_init
         except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
             raise OcrUnavailable(f"PP-OCRv5 runtime unavailable: {exc}. Run .\\setup_ocr.ps1") from exc
         self._roi_cache = {}

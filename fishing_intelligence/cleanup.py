@@ -176,7 +176,11 @@ def load_cleanup_settings(data_dir: Path) -> CleanupSettings:
         return CleanupSettings()
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        if isinstance(exc, (ValueError, TypeError, json.JSONDecodeError)):
+            from .app_paths import preserve_corrupt_json
+
+            preserve_corrupt_json(path)
         return CleanupSettings()
     return CleanupSettings.from_mapping(raw)
 

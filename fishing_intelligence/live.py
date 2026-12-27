@@ -922,6 +922,9 @@ class _GraphicsWindowCaptureBackend:
         self.user32.IsWindow.restype = wintypes.BOOL
         self.user32.IsIconic.argtypes = (wintypes.HWND,)
         self.user32.IsIconic.restype = wintypes.BOOL
+        if hasattr(self.user32, "IsHungAppWindow"):
+            self.user32.IsHungAppWindow.argtypes = (wintypes.HWND,)
+            self.user32.IsHungAppWindow.restype = wintypes.BOOL
         self.user32.IsWindowVisible.argtypes = (wintypes.HWND,)
         self.user32.IsWindowVisible.restype = wintypes.BOOL
         self.user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
@@ -982,6 +985,35 @@ class _GraphicsWindowCaptureBackend:
             return bool(is_iconic_fn(hwnd))
         except Exception:
             return False
+
+    def is_window_hung(self, hwnd) -> bool:
+        """Read-only Win32 ``IsHungAppWindow`` guard so PrintWindow never stalls on a hung target."""
+        is_hung_fn = getattr(self.user32, "IsHungAppWindow", None)
+        if is_hung_fn is None:
+            return False
+        try:
+            return bool(is_hung_fn(wintypes.HWND(int(hwnd)) if isinstance(hwnd, int) else hwnd))
+        except Exception:
+            return False
+
+    def capture_streamer_safe_uid(self, window_handle: int) -> tuple[int, int, bytes]:
+        """Capture the target window's own client surface beneath any topmost UID cover mask.
+
+        Checks ``IsHungAppWindow(hwnd)`` first so PEP HUD never blocks on a frozen
+        target, then captures directly via ``PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT)``
+        so the Streamer Mode UID cover never has to hide or flicker during UID rescan.
+        """
+        hwnd = wintypes.HWND(window_handle)
+        if not self.user32.IsWindow(hwnd):
+            raise WindowCaptureError(f"window handle {window_handle} is no longer valid")
+        if self._is_iconic(hwnd):
+            raise WindowCaptureError("selected window is minimized")
+        if self.is_window_hung(hwnd):
+            raise WindowCaptureError("target window is hung (IsHungAppWindow); skipping PrintWindow UID capture")
+        width, height, raw, _tier = self.capture_gdi_client(window_handle)
+        if self.is_window_hung(hwnd) or self._is_iconic(hwnd):
+            raise WindowCaptureError("target window became hung or minimized during PrintWindow capture")
+        return width, height, raw
 
     def _client_crop(self, hwnd, frame_width: int, frame_height: int):
         # Double-IsIconic ABA guard: reject before AND after geometry queries so a
@@ -2924,17 +2956,23 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._starts += 1
         return self._stream
 
-    def capture_background_frame(self, window_handle: int) -> CaptureFrame | None:
-        """Strictly read-only one-shot client-area capture for an unfocused visible window.
+    def capture_background_frame(self, window_handle: int, *, streamer_safe: bool = False) -> CaptureFrame | None:
+        """Strictly read-only one-shot client-area capture for an unfocused or streamer-masked window.
 
-        Used only for background UID discovery / explicit ``Quét lại UID``
-        while the user has ManagerWindow focused side-by-side with Windowed
-        ``PetitPlanet.exe``. Never activates the window or alters stream state.
+        Used only for background UID discovery / explicit ``Quét lại UID``. When
+        ``streamer_safe=True``, checks ``IsHungAppWindow`` and captures directly via
+        ``PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT)`` so the Streamer Mode UID
+        cover never needs to hide or flicker.
         """
         handle = int(window_handle)
         if handle <= 0:
             return None
-        width, height, payload = self._backend.capture(handle)
+        if streamer_safe and hasattr(self._backend, "capture_streamer_safe_uid"):
+            width, height, payload = self._backend.capture_streamer_safe_uid(handle)
+        else:
+            if hasattr(self._backend, "is_window_hung") and self._backend.is_window_hung(handle):
+                raise WindowCaptureError("target window is hung (IsHungAppWindow); skipping background UID capture")
+            width, height, payload = self._backend.capture(handle)
         if width <= 0 or height <= 0 or not payload:
             return None
         self._sequence += 1
@@ -7246,17 +7284,23 @@ def _configure_console_output() -> None:
 class _OneShotGameplayCapture(WindowsWindowCaptureProvider):
     """Apply the desktop's foreground and surface guards to every CLI mode."""
 
-    def capture_background_frame(self, window_handle: int) -> CaptureFrame | None:
-        """Strictly read-only one-shot client-area capture for an unfocused visible window.
+    def capture_background_frame(self, window_handle: int, *, streamer_safe: bool = False) -> CaptureFrame | None:
+        """Strictly read-only one-shot client-area capture for an unfocused or streamer-masked window.
 
-        Used only for background UID discovery / explicit ``Quét lại UID``
-        while the user has ManagerWindow focused side-by-side with Windowed
-        ``PetitPlanet.exe``. Never activates the window or alters stream state.
+        Used only for background UID discovery / explicit ``Quét lại UID``. When
+        ``streamer_safe=True``, checks ``IsHungAppWindow`` and captures directly via
+        ``PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT)`` so the Streamer Mode UID
+        cover never needs to hide or flicker.
         """
         handle = int(window_handle)
         if handle <= 0:
             return None
-        width, height, payload = self._backend.capture(handle)
+        if streamer_safe and hasattr(self._backend, "capture_streamer_safe_uid"):
+            width, height, payload = self._backend.capture_streamer_safe_uid(handle)
+        else:
+            if hasattr(self._backend, "is_window_hung") and self._backend.is_window_hung(handle):
+                raise WindowCaptureError("target window is hung (IsHungAppWindow); skipping background UID capture")
+            width, height, payload = self._backend.capture(handle)
         if width <= 0 or height <= 0 or not payload:
             return None
         self._sequence += 1

@@ -1058,13 +1058,49 @@ class Win32SystemTray:
         nid.szTip = (tip if tip is not None else self.tooltip())[:127]
         return nid
 
-    def _add_icon(self) -> bool:
+    def _add_icon(self, *, tip: str | None = None) -> bool:
         if not self._hwnd or self._shell32 is None:
             return False
-        nid = self._make_nid()
+        nid = self._make_nid(tip=tip)
         ok = bool(self._shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(nid)))
         self._icon_added = ok
         return ok
+
+    def handle_taskbar_created(self) -> bool:
+        """Recover the Win32 System Tray icon automatically after ``explorer.exe`` restarts.
+
+        Re-creates the icon handle with current update red-dot state (if available)
+        and re-adds the icon via ``Shell_NotifyIconW(NIM_ADD)`` with the current
+        localized tooltip.
+        """
+        with self._lock:
+            if self._user32 is not None and self._icon_path is not None:
+                try:
+                    new_hicon, new_owned = _load_tray_hicon(
+                        self._user32,
+                        self._icon_path,
+                        has_update=self._update_available,
+                    )
+                    if new_hicon:
+                        old_hicon, old_owned = self._hicon, self._owns_hicon
+                        self._hicon, self._owns_hicon = new_hicon, new_owned
+                        if old_owned and old_hicon and old_hicon != new_hicon:
+                            try:
+                                self._user32.DestroyIcon(wintypes.HICON(old_hicon))
+                            except Exception:
+                                pass
+                except Exception:
+                    _LOG.debug("TaskbarCreated icon refresh skipped", exc_info=True)
+            tip = build_tray_tooltip(
+                attached=self._attached,
+                overlay_running=self._overlay_running,
+                status_error=self._status_error,
+                locale=self._locale,
+                version=self._version,
+                update_available=self._update_available,
+                latest_version=self._latest_version,
+            )
+            return self._add_icon(tip=tip)
 
     def _remove_icon(self) -> None:
         if self._icon_added and self._hwnd and self._shell32 is not None:
@@ -1146,7 +1182,7 @@ class Win32SystemTray:
                         self._show_context_menu()
                         return 0
                 elif self._taskbar_created_msg and msg == self._taskbar_created_msg:
-                    self._add_icon()
+                    self.handle_taskbar_created()
                     return 0
                 elif msg == _WM_CLOSE:
                     self._remove_icon()

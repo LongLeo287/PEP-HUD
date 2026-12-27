@@ -11233,11 +11233,13 @@ class DesktopOverlay:
         self._hud_lang_last_probe_mono = -999.0
         self._background_uid_rescan_pending = True
         self._last_background_uid_probe_mono = -999.0
-        if getattr(self, "_uid_mask_visible", False):
-            self._hide_uid_mask()
+        # Streamer-safe UID rescan: keep the opaque UID cover solidly visible
+        # (zero shield flicker on OBS/stream!) and capture PetitPlanet's own
+        # client surface via IsHungAppWindow + PrintWindow underneath the mask.
+        streamer_mask_active = bool(getattr(self, "_uid_mask_visible", False))
         if (
             not getattr(self, "_stopped", False)
-            and getattr(self, "_validated_target", None) is None
+            and (getattr(self, "_validated_target", None) is None or streamer_mask_active)
             and getattr(self, "_executor", None) is not None
             and getattr(self, "_pending", None) is None
             and getattr(self, "_pending_bg_uid", None) is None
@@ -11259,11 +11261,15 @@ class DesktopOverlay:
         max_reads = max(1, int(getattr(uid_adapter, "confirm_frames", 3))) if explicit_rescan else 1
         last_obs = None
         last_at = None
+        streamer_safe = bool(getattr(self, "_uid_mask_visible", False))
         for idx in range(max_reads):
             if getattr(self, "_stopped", False):
                 break
             try:
-                bg_frame = cap_bg(discovered.hwnd)
+                try:
+                    bg_frame = cap_bg(discovered.hwnd, streamer_safe=streamer_safe)
+                except TypeError:
+                    bg_frame = cap_bg(discovered.hwnd)
             except Exception as exc:
                 now_bg_warn = self._clock() if callable(getattr(self, "_clock", None)) else time.monotonic()
                 last_bg_msg, last_bg_at = getattr(self, "_last_bg_uid_capture_warn", (None, -999.0))
@@ -13992,6 +13998,15 @@ def run_overlay(
         raise OverlayUnavailable("The live desktop overlay requires Windows")
     enable_physical_window_coordinates()
     _set_process_below_normal_priority()
+    try:
+        from .ocr import configure_opencv_cpu_only
+        from .error_log import enable_crash_faulthandler
+
+        configure_opencv_cpu_only()
+        if settings_path is not None:
+            enable_crash_faulthandler(Path(settings_path).resolve().parent)
+    except Exception:
+        pass
     initial_settings = (
         OverlaySettingsStore(settings_path).load()
         if settings_path is not None

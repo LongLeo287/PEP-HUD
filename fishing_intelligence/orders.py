@@ -1286,6 +1286,10 @@ class OrderStore:
                     raise
                 primary_error = "unsupported schema version"
             except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                if isinstance(exc, (ValueError, TypeError, json.JSONDecodeError)):
+                    from .app_paths import preserve_corrupt_json
+
+                    preserve_corrupt_json(self.path)
                 primary_error = str(exc)
 
         backup_error: str | None = None
