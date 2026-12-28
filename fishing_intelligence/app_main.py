@@ -30,6 +30,9 @@ from typing import Sequence
 from .app_paths import (
     OVERLAY_SETTINGS_NAME,
     PORTABLE_DATA_DIR_NAME,
+    STATUS_BAR_SETTINGS_NAME,
+    load_installer_seed_settings,
+    record_last_paths_in_registry,
     resolve_app_root,
     resolve_data_dir,
 )
@@ -372,6 +375,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         else resolve_data_dir(create=True)
     )
     configure_opencv_cpu_only()
+    try:
+        record_last_paths_in_registry(crash_data_dir, resolve_app_root())
+    except Exception:
+        pass
+    try:
+        # On fresh installer-seeded data dirs, materialize overlay-settings.json +
+        # status-bar-settings.json once without ever overwriting existing user files.
+        ov_path = crash_data_dir / OVERLAY_SETTINGS_NAME
+        if not ov_path.is_file():
+            seed = load_installer_seed_settings(crash_data_dir)
+            if isinstance(seed, dict):
+                ov_store = OverlaySettingsStore(ov_path)
+                seeded_ov = ov_store.load()
+                ov_store.save(seeded_ov)
+                sb_path = crash_data_dir / STATUS_BAR_SETTINGS_NAME
+                if not sb_path.is_file():
+                    from .overlay_settings import StatusSettingsStore
+
+                    sb_store = StatusSettingsStore(sb_path)
+                    sb_store.save(sb_store.load())
+    except Exception:
+        pass
     try:
         prune_old_logs(crash_data_dir)
     except Exception:

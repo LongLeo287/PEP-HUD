@@ -38,12 +38,62 @@ PROFILES_DB_NAME: Final[str] = "profiles.sqlite3"
 USER_STATE_DB_NAME: Final[str] = "user-state.sqlite3"
 OVERLAY_SETTINGS_NAME: Final[str] = "overlay-settings.json"
 STATUS_BAR_SETTINGS_NAME: Final[str] = "status-bar-settings.json"
+INSTALLER_SEED_SETTINGS_NAME: Final[str] = "settings.json"
+REGISTRY_APP_KEY: Final[str] = r"Software\PEP HUD"
 OVERLAY_LOG_NAME: Final[str] = "fishing-overlay.log"
 ONBOARDING_STATE_NAME: Final[str] = "onboarding-state.json"
 CLEANUP_SETTINGS_NAME: Final[str] = "cleanup-settings.json"
 CLEANUP_DIAGNOSTIC_LOG_NAME: Final[str] = "cleanup-diagnostics.log"
 CRASH_SENTINEL_NAME: Final[str] = "crash-sentinel.json"
 PENDING_CRASH_REPORT_NAME: Final[str] = "pending-crash-report.json"
+
+
+def record_last_paths_in_registry(
+    data_dir: Path,
+    app_dir: Path | None = None,
+    *,
+    winreg_mod=None,
+) -> bool:
+    """Record local per-user ``LastDataDir`` and ``LastAppDir`` under ``HKCU\\Software\\PEP HUD``.
+
+    Strictly per-user and local-only (never touches any game registry and never
+    transmits anywhere). Used by the Inno Setup installer to auto-detect a prior
+    Portable ``data/`` directory for optional migration. Automatically skipped in
+    headless test runs (``PEP_HUD_NO_REGISTRY=1`` or ``unittest``/``pytest``) unless
+    a mock ``winreg_mod`` is explicitly passed.
+    """
+    if os.environ.get("PEP_HUD_NO_REGISTRY", "").strip() == "1":
+        return False
+    if winreg_mod is None:
+        if sys.platform != "win32":
+            return False
+        if "unittest" in sys.modules or "pytest" in sys.modules:
+            return False
+        try:
+            import winreg as winreg_mod  # type: ignore[no-redef]
+        except ImportError:
+            return False
+    try:
+        resolved_data = str(Path(data_dir).expanduser().resolve())
+        resolved_app = str((Path(app_dir) if app_dir is not None else resolve_app_root()).expanduser().resolve())
+        with winreg_mod.CreateKey(winreg_mod.HKEY_CURRENT_USER, REGISTRY_APP_KEY) as key:
+            winreg_mod.SetValueEx(key, "LastDataDir", 0, winreg_mod.REG_SZ, resolved_data)
+            winreg_mod.SetValueEx(key, "LastAppDir", 0, winreg_mod.REG_SZ, resolved_app)
+        return True
+    except OSError:
+        return False
+
+
+def load_installer_seed_settings(data_dir: Path) -> dict[str, object] | None:
+    """Read optional installer-seeded ``<data_dir>/settings.json`` written on fresh install."""
+    seed_path = Path(data_dir).expanduser().resolve() / INSTALLER_SEED_SETTINGS_NAME
+    if not seed_path.is_file() or seed_path.is_symlink():
+        return None
+    try:
+        raw = json.loads(seed_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return None
+    return raw if isinstance(raw, dict) else None
 
 
 def preserve_corrupt_json(path: Path, *, now: datetime | None = None) -> Path | None:

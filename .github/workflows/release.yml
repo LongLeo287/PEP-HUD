@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   verify-and-build:
-    name: Build, Verify, Attest & Publish Unified Portable + Language Packs
+    name: Build, Verify, Attest & Publish Installer + Portable + Language Packs
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -168,13 +168,95 @@ jobs:
           }
           .\tools\build_portable.ps1 -Edition unified -RepackageOnly -SignedRootDir $signedRoot
 
-      - name: Audit final built Unified Portable ZIP & Language Pack ZIPs for privacy & copyright compliance
+      - name: Build Official Inno Setup Installer (PEP-HUD-v*-win64-Setup.exe)
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $iscc = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to install Inno Setup 6 via choco' }
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          .\tools\build_installer.ps1 -Version $ver -IsccPath $iscc -UpdateChecksums
+
+      - name: Stage unsigned Setup.exe installer for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $setupExe = Join-Path 'dist' "PEP-HUD-v$ver-win64-Setup.exe"
+          if (-not (Test-Path -LiteralPath $setupExe)) {
+            throw "Built installer not found: $setupExe"
+          }
+          $stageRoot = Join-Path $env:RUNNER_TEMP 'signpath-installer-unsigned'
+          if (Test-Path -LiteralPath $stageRoot) {
+            Remove-Item -LiteralPath $stageRoot -Recurse -Force
+          }
+          $targetDir = Join-Path $stageRoot 'installer'
+          New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+          Copy-Item -LiteralPath $setupExe -Destination (Join-Path $targetDir 'PEP-HUD-Setup.exe') -Force
+          Write-Output ("Staged installer for SignPath: {0}" -f (Join-Path $targetDir 'PEP-HUD-Setup.exe'))
+
+      - name: Upload unsigned installer artifact for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: pep-hud-unsigned-installer
+          path: ${{ runner.temp }}/signpath-installer-unsigned
+          retention-days: 1
+
+      - name: Sign Setup.exe installer via SignPath.io
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: signpath-sign-installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'pep-hud' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIGURATION_SLUG || 'installer-executable' }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ${{ runner.temp }}/signpath-installer-signed
+
+      - name: Verify signed Setup.exe & refresh SHA256SUMS.txt
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $signedSetup = Join-Path $env:RUNNER_TEMP 'signpath-installer-signed\installer\PEP-HUD-Setup.exe'
+          if (-not (Test-Path -LiteralPath $signedSetup)) {
+            throw "Signed installer missing from SignPath output: $signedSetup"
+          }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedSetup
+          $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '<none>' }
+          $ts = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { '<none>' }
+          Write-Output ("[installer] Authenticode Status={0} | Signer={1} | Timestamp={2}" -f $sig.Status, $signer, $ts)
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature verification failed for $signedSetup (Status=$($sig.Status), Message=$($sig.StatusMessage))"
+          }
+          Copy-Item -LiteralPath $signedSetup -Destination (Join-Path 'dist' "PEP-HUD-v$ver-win64-Setup.exe") -Force
+          .\tools\build_portable.ps1 -Edition unified -WriteChecksumsOnly
+
+      - name: Audit final built Installer, Portable ZIP & Language Pack ZIPs for privacy & copyright compliance
         shell: pwsh
         run: |
           $ver = '${{ steps.release-meta.outputs.version }}'
           $portableZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-portable.zip"
+          $setupExe = Join-Path 'dist' "PEP-HUD-v$ver-win64-Setup.exe"
           if (-not (Test-Path -LiteralPath $portableZip)) {
             throw "Expected built portable archive missing: $portableZip"
+          }
+          if (-not (Test-Path -LiteralPath $setupExe)) {
+            throw "Expected built installer missing: $setupExe"
           }
           $auditArgs = @('-X', 'utf8', '.\tools\privacy_audit.py', '--root', '.', '--zip', $portableZip)
           foreach ($lpZip in @(Get-ChildItem -LiteralPath 'dist' -Filter "PEP-HUD-langpack-*-v$ver.zip" -File | Sort-Object Name)) {
@@ -196,16 +278,18 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
+            dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
             dist/PEP-HUD-langpack-*.zip
             dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt
 
-      - name: Upload portable & language pack artifacts to workflow run
+      - name: Upload installer, portable & language pack artifacts to workflow run
         uses: actions/upload-artifact@v7
         with:
-          name: pep-hud-v${{ steps.release-meta.outputs.version }}-portable
+          name: pep-hud-v${{ steps.release-meta.outputs.version }}-release-assets
           path: |
+            dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
             dist/PEP-HUD-langpack-*.zip
             dist/lang-packs-manifest.json
@@ -219,6 +303,7 @@ jobs:
         with:
           tag_name: ${{ steps.release-meta.outputs.tag }}
           files: |
+            dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
             dist/PEP-HUD-langpack-*.zip
             dist/lang-packs-manifest.json

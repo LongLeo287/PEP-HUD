@@ -32,6 +32,7 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 function Write-Sha256Sums {
     $sumsPath = Join-Path $distDir 'SHA256SUMS.txt'
     $targets = @()
+    $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-v$version-win64-Setup.exe" -File -ErrorAction SilentlyContinue)
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-v$version-win64-portable.zip" -File -ErrorAction SilentlyContinue)
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-langpack-*-v$version.zip" -File -ErrorAction SilentlyContinue)
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "lang-packs-manifest.json" -File -ErrorAction SilentlyContinue)

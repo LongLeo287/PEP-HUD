@@ -20,10 +20,12 @@ import tempfile
 from typing import Callable
 
 from .app_paths import (
+    INSTALLER_SEED_SETTINGS_NAME,
     OVERLAY_SETTINGS_NAME,
     STATUS_BAR_SETTINGS_NAME,
     default_overlay_settings_path,
     default_status_bar_settings_path,
+    load_installer_seed_settings,
     preserve_corrupt_json,
 )
 from .hotkeys import (
@@ -1131,8 +1133,25 @@ class OverlaySettingsStore:
             except (OSError, ValueError, TypeError, json.JSONDecodeError):
                 pass
 
+        # On a fresh install (no overlay-settings.json or .bak yet), honor optional
+        # installer-seeded settings.json (ui_language, auto_start_overlay_with_game).
+        # Existing user settings on upgrade are NEVER overwritten.
+        default_settings = self.settings_type()
+        seed = load_installer_seed_settings(self.path.parent)
+        if isinstance(seed, dict):
+            seed_lang = seed.get("ui_language", seed.get("language", seed.get("locale")))
+            updates: dict[str, object] = {}
+            if isinstance(seed_lang, str) and seed_lang.strip():
+                norm_lang = normalize_language(seed_lang, default=default_settings.language)
+                updates["language"] = norm_lang
+                updates["locale"] = norm_lang
+            if isinstance(seed.get("auto_start_overlay_with_game"), bool):
+                updates["auto_start_overlay_with_game"] = bool(seed["auto_start_overlay_with_game"])
+            if updates:
+                default_settings = replace(default_settings, **updates)
+
         return SettingsLoadResult(
-            settings=self.settings_type(),
+            settings=default_settings,
             source_version=None,
             migrated=False,
             recovered_from_backup=False,

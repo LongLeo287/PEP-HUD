@@ -46,19 +46,21 @@ PEP HUD chỉ quan sát màn hình hiển thị, **tuyệt đối không can thi
 
 <a id="download"></a>
 
-## Tải xuống bản Portable duy nhất (v1.0.4)
+## Tải xuống (v1.0.4 — Bản Cài Đặt & Bản Portable)
 
-Từ **v1.0.4**, PEP HUD hợp nhất thành **một gói Portable `.zip` duy nhất** tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) (không còn phải chọn giữa bản Thường hay bản Mở Rộng). Tải về, giải nén là chạy ngay — không cần cài đặt hay quyền Quản trị viên.
+Từ **v1.0.4**, PEP HUD hợp nhất toàn bộ ngôn ngữ thành một nền tảng duy nhất (tích hợp sẵn **Tiếng Việt** & **English**, tải thêm 13 ngôn ngữ ngay trong ứng dụng) và phát hành song song **2 định dạng** tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) — cả hai đều **không cần quyền Quản trị viên (UAC)**:
 
-| Thành phần | Tệp phát hành v1.0.4 | Ngôn ngữ & Tài nguyên |
+| Thành phần | Tệp phát hành v1.0.4 | Phù hợp với & Tính năng |
 | --- | --- | --- |
-| **Gói Portable hợp nhất (Tất cả trong một)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Tích hợp sẵn **Tiếng Việt (`vi`)** & **English (`en`)** ngoại tuyến (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, font mở `Be Vietnam Pro`, danh mục 15 ngôn ngữ) |
+| **Trình cài đặt chính thức (Khuyên dùng)** | `PEP-HUD-v1.0.4-win64-Setup.exe` | Bộ cài chuẩn **Inno Setup 6 (nén LZMA2 siêu gọn)** hỗ trợ Tiếng Việt & English, tự chọn ổ đĩa dữ liệu trống (hoặc tùy chọn thư mục bất kỳ), tạo lối tắt Desktop/Start Menu, tùy chọn tự mở Overlay cùng game và **hỗ trợ chép dữ liệu từ bản Portable cũ** an toàn |
+| **Gói Portable hợp nhất (Không cần cài đặt)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Giải nén là chạy ngay; tích hợp sẵn **Tiếng Việt (`vi`)** & **English (`en`)** ngoại tuyến (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, font mở `Be Vietnam Pro`, danh mục 15 ngôn ngữ) |
 | **13 Gói ngôn ngữ tải theo nhu cầu** *(tự tải ngay trong ứng dụng)* | `PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json` | Tải từng ngôn ngữ còn lại trực tiếp từ **Trình hướng dẫn lần đầu** hoặc **Cài đặt → Quản lý gói ngôn ngữ** vào **`./data/lang_packs/`** với xác thực **SHA-256** nghiêm ngặt; tài nguyên OCR/font dùng chung (`CJK`, `KO`) được chống trùng lặp và đếm tham chiếu khi xóa |
 
 ### Kiểm tra toàn vẹn tệp bằng `SHA256SUMS.txt` (PowerShell)
 
 ```powershell
-# Đối chiếu mã SHA-256 của tệp ZIP đã tải với tệp SHA256SUMS.txt trên GitHub Releases
+# Đối chiếu mã SHA-256 của tệp Setup.exe hoặc Portable ZIP với tệp SHA256SUMS.txt trên GitHub Releases
+Get-FileHash .\PEP-HUD-v1.0.4-win64-Setup.exe -Algorithm SHA256
 Get-FileHash .\PEP-HUD-v1.0.4-win64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
@@ -188,10 +190,9 @@ Get-Content .\SHA256SUMS.txt
 
 ## Hướng dẫn nhanh
 
-1. Tải gói duy nhất `PEP-HUD-v1.0.4-win64-portable.zip` tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
-2. Giải nén vào một thư mục có quyền ghi (ví dụ: `D:\Games\PEP-HUD\`).
-3. Mở **`PEP-HUD.exe`** — trình hướng dẫn lần đầu giúp bạn chọn ngôn ngữ (có sẵn Tiếng Việt & English, hoặc tải nhanh 1 trong 13 gói ngôn ngữ khác ngay trong danh sách) và tạo lối tắt Desktop (tùy chọn), sau đó mở Cửa sổ Quản lý & Khay hệ thống.
-4. Nhấn **Bắt đầu Overlay** (hoặc bật tự động chạy cùng game trong **Cài đặt → HUD & Overlay**), rồi vào chơi **Petit Planet** như bình thường.
+1. Tải **`PEP-HUD-v1.0.4-win64-Setup.exe`** *(khuyên dùng — bấm cài đặt không cần quyền Quản trị viên, có bước tùy chọn chép dữ liệu từ bản Portable cũ)* hoặc tải **`PEP-HUD-v1.0.4-win64-portable.zip`** rồi giải nén vào một thư mục có quyền ghi tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+2. Mở **`PEP-HUD.exe`** — trình hướng dẫn lần đầu giúp bạn chọn ngôn ngữ (có sẵn Tiếng Việt & English, hoặc tải nhanh 1 trong 13 gói ngôn ngữ khác ngay trong danh sách) và tạo lối tắt Desktop (tùy chọn), sau đó mở Cửa sổ Quản lý & Khay hệ thống.
+3. Nhấn **Bắt đầu Overlay** (hoặc bật tự động chạy cùng game trong **Cài đặt → HUD & Overlay**), rồi vào chơi **Petit Planet** như bình thường.
 
 > Đóng Cửa sổ Quản lý sẽ thu gọn ứng dụng xuống Khay hệ thống mà **không** làm gián đoạn Overlay hay bộ đếm phiên đang chạy.
 
@@ -281,6 +282,9 @@ Yêu cầu **Windows 10/11 (x64)** và **Python 3.11+**:
 
 # 3. Đóng gói bản Portable hợp nhất + 13 gói ngôn ngữ + lang-packs-manifest.json & SHA256SUMS.txt
 .\tools\build_portable.ps1
+
+# 4. (Tùy chọn, cần Inno Setup 6) Đóng gói trình cài đặt Setup.exe LZMA2 & cập nhật SHA256SUMS.txt
+.\tools\build_installer.ps1 -UpdateChecksums
 ```
 
 ---

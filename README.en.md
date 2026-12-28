@@ -46,19 +46,21 @@ PEP HUD is engineered strictly as a **100% read-only**, local-first companion to
 
 <a id="download"></a>
 
-## Download — Single Unified Portable Package (v1.0.4)
+## Download — Official Installer & Unified Portable Package (v1.0.4)
 
-Starting in **v1.0.4**, PEP HUD ships as **one unified Portable `.zip`** on [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) — no more choosing between Standard (Latin) and Extended (CJK) builds. Unzip and run immediately with no installer or administrator rights required.
+Starting in **v1.0.4**, PEP HUD unifies all languages into one lean base (built-in **Vietnamese** & **English** plus 13 on-demand language packs in-app) and ships in **two zero-UAC formats** on [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases):
 
-| Component | v1.0.4 Release Artifact | Included Languages & Assets |
+| Component | v1.0.4 Release Artifact | Best For & Included Features |
 | --- | --- | --- |
-| **Unified Portable Package (All-in-One)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Built-in offline **Vietnamese (`vi`)** & **English (`en`)** (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, `Be Vietnam Pro` SIL OFL 1.1 fonts, 15-language offline catalog) |
+| **Official Windows Installer (Recommended)** | `PEP-HUD-v1.0.4-win64-Setup.exe` | Per-user **Inno Setup 6 (`lzma2/ultra64`)** installer (zero UAC, English & Vietnamese), smart non-OS drive default with full directory choice, Desktop/Start Menu shortcuts, optional auto-start with Windows/game, safe upgrade, and **optional Portable data migration** |
+| **Unified Portable Package (Zero-Install)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Extract and run anywhere; built-in offline **Vietnamese (`vi`)** & **English (`en`)** (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, `Be Vietnam Pro` SIL OFL 1.1 fonts, 15-language offline catalog) |
 | **13 On-Demand Language Packs** *(downloaded in-app)* | `PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json` | Installed directly from **First-Run Onboarding** or **Settings → Language Pack Manager** into **`./data/lang_packs/`** with strict **SHA-256** verification; shared OCR/font blobs (`CJK`, `KO`) are deduplicated and reference-counted |
 
 ### Verify Archive Integrity with `SHA256SUMS.txt` (PowerShell)
 
 ```powershell
-# Compare the SHA-256 hash of your downloaded ZIP against SHA256SUMS.txt on GitHub Releases
+# Compare the SHA-256 hash of Setup.exe or Portable ZIP against SHA256SUMS.txt on GitHub Releases
+Get-FileHash .\PEP-HUD-v1.0.4-win64-Setup.exe -Algorithm SHA256
 Get-FileHash .\PEP-HUD-v1.0.4-win64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
@@ -188,10 +190,9 @@ Get-Content .\SHA256SUMS.txt
 
 ## Quick Start
 
-1. Download the single unified archive `PEP-HUD-v1.0.4-win64-portable.zip` from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
-2. Extract to any writable folder (e.g. `D:\Games\PEP-HUD\`).
-3. Double-click **`PEP-HUD.exe`** — the First-Run Onboarding wizard lets you choose Vietnamese/English immediately or download any of the 13 additional language packs inline, plus an optional non-admin Desktop shortcut, then opens the Management Window and System Tray.
-4. Click **Start Overlay** (or enable auto-start with game under **Settings → HUD & Overlay**) and play **Petit Planet** normally.
+1. Download **`PEP-HUD-v1.0.4-win64-Setup.exe`** *(recommended — zero-UAC installer with optional Portable data migration)* or **`PEP-HUD-v1.0.4-win64-portable.zip`** (extract to any writable folder) from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+2. Launch **`PEP-HUD.exe`** — the First-Run Onboarding wizard lets you choose Vietnamese/English immediately or download any of the 13 additional language packs inline, plus an optional non-admin Desktop shortcut, then opens the Management Window and System Tray.
+3. Click **Start Overlay** (or enable auto-start with game under **Settings → HUD & Overlay**) and play **Petit Planet** normally.
 
 > Closing the Management Window minimizes PEP HUD to the System Tray without interrupting your active Overlay or session counters.
 
@@ -281,6 +282,9 @@ Requires **Windows 10/11 (x64)** and **Python 3.11+**:
 
 # 3. Build the unified Portable ZIP + 13 on-demand Language Packs + lang-packs-manifest.json & SHA256SUMS.txt
 .\tools\build_portable.ps1
+
+# 4. (Optional, requires Inno Setup 6) Build the LZMA2 Setup.exe installer & refresh SHA256SUMS.txt
+.\tools\build_installer.ps1 -UpdateChecksums
 ```
 
 ---

@@ -9,6 +9,9 @@
   Signs strictly the single first-party PEP-HUD.exe binary staged inside the
   lightweight GitHub Actions upload artifact (portable/PEP-HUD.exe), in full
   compliance with SignPath Foundation's "Sign Your Own Binaries Only" rule.
+  The companion Inno Setup installer executable is signed separately via
+  packaging/signpath-installer-artifact-config.xml (slug: installer-executable)
+  after embedding the already-signed PEP-HUD.exe.
   Third-party DLLs, ONNX models, language packs, and open-source fonts are
   intentionally excluded from this upload and never re-signed.
 -->
