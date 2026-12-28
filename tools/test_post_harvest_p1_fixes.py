@@ -303,7 +303,7 @@ class TestP1BacklogPressureAndRingBufferCapacity(unittest.TestCase):
 
 class TestP2WoodIconFixAndP3RedactedSnippet(unittest.TestCase):
     def test_wood_manh_go_vo_alpha_masked_descriptor_passes_veto_across_live_backdrops(self) -> None:
-        wood_path = REPO_ROOT / "assets" / "icons" / "wood" / "30104.png"
+        wood_path = REPO_ROOT / "assets" / "icons" / "wood" / "30104.webp"
         self.assertTrue(wood_path.is_file())
         cat_vec = extract_catalog_icon_descriptor(wood_path)
         self.assertIsNotNone(cat_vec)

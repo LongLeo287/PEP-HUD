@@ -71,7 +71,7 @@ hiddenimports.extend(collect_submodules("rapidocr"))
 
 excludes = [
     "PIL._avif",
-    "PIL._webp",
+    "winrt",
     "webview",
     "pywebview",
     "bottle",
@@ -109,7 +109,7 @@ def _is_unused_standalone_codec(dest: str) -> bool:
     """Strictly exclude only verified on-demand unused video/image codecs.
 
     NEVER exclude _tcl_data, _tk_data, numpy, libcrypto/libssl, Shapely,
-    cv2.pyd, onnxruntime, or PIL._imaging* runtime binaries.
+    cv2.pyd, onnxruntime, PIL._imaging*, or PIL._webp (used by WebP icons).
     """
     norm = dest.replace("\\", "/").lower()
     name = norm.rsplit("/", 1)[-1]
@@ -117,12 +117,35 @@ def _is_unused_standalone_codec(dest: str) -> bool:
         return True
     if ("pil/_avif" in norm or name.startswith("_avif.")) and name.endswith(".pyd"):
         return True
-    if ("pil/_webp" in norm or name.startswith("_webp.")) and name.endswith(".pyd"):
+    if norm.startswith("winrt/") or "/winrt/" in norm:
+        return True
+    return False
+
+
+def _is_unused_runtime_data(dest: str) -> bool:
+    """Exclude verified unused Tcl/Tk tzdata/demos/msgs/images and dev stubs.
+
+    Strictly preserves ``_tcl_data/encoding/`` (UTF-8 / 15-language text safety)
+    and Python's ``tzdata/`` (IANA server-reset DST database).
+    """
+    norm = dest.replace("\\", "/").lower()
+    if (
+        norm.startswith("_tcl_data/tzdata/")
+        or norm.startswith("_tcl_data/msgs/")
+        or norm.startswith("_tk_data/demos/")
+        or norm.startswith("_tk_data/images/")
+        or norm.startswith("_tk_data/msgs/")
+    ):
+        return True
+    if "/tests/" in norm or "/test/" in norm:
+        return True
+    if norm.endswith((".pyi", ".pxd", ".h", ".hpp", ".c", ".cpp", ".lib")):
         return True
     return False
 
 
 a.binaries = [item for item in a.binaries if not _is_unused_standalone_codec(item[0])]
+a.datas = [item for item in a.datas if not _is_unused_runtime_data(item[0])]
 
 pyz = PYZ(a.pure)
 

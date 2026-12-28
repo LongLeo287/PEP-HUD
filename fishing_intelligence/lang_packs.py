@@ -496,7 +496,7 @@ def build_lang_packs_manifest(
             zip_path = out_dir / archive_name
             tmp_zip = out_dir / f".{archive_name}.tmp"
             try:
-                with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+                with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
                     for src_path, arcname in resolved_sources:
                         zinfo = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
                         zinfo.compress_type = zipfile.ZIP_DEFLATED

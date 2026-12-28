@@ -262,6 +262,8 @@ def resolve_icon_by_relative_path(
         return None
     manifest, by_filename = loaded
     key = by_filename.get(cleaned)
+    if key is None and cleaned.lower().endswith(".png"):
+        key = by_filename.get(cleaned[:-4] + ".webp")
     if key is None:
         return None
     assets = manifest.get("assets")

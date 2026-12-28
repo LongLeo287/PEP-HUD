@@ -87,7 +87,7 @@ import pathlib, sys, zipfile
 bundle = pathlib.Path(sys.argv[1])
 out_zip = pathlib.Path(sys.argv[2])
 top_name = bundle.name
-with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for item in sorted(bundle.rglob('*')):
         if item.is_file():
             arcname = f'{top_name}/{item.relative_to(bundle).as_posix()}'
@@ -227,7 +227,7 @@ assets_dst.mkdir(parents=True, exist_ok=True)
 asset_manifest = json.loads((assets_src / 'manifest.json').read_text(encoding='utf-8'))
 shutil.copy2(manifest_src, assets_dst / 'lang-packs-manifest.json')
 (assets_dst / 'manifest.json').write_text(
-    json.dumps(asset_manifest, indent=2, ensure_ascii=False) + '\n',
+    json.dumps(asset_manifest, ensure_ascii=False, separators=(',', ':')) + '\n',
     encoding='utf-8',
 )
 shutil.copytree(assets_src / 'branding', assets_dst / 'branding')
