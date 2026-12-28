@@ -457,7 +457,7 @@ class Wave8Group4SupplyChainTests(unittest.TestCase):
         self.assertIn("tools/test_v104_wave8_hardening.py", ci_yml)
 
         rel_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertIn("aquasecurity/trivy-action", rel_yml)
+        self.assertIn("aquasecurity/setup-trivy", rel_yml)
         self.assertIn("cyclonedx", rel_yml)
         self.assertIn("sbom.cdx.json", rel_yml)
 

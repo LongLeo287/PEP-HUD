@@ -8,7 +8,19 @@
 
 ## English
 
-### 1. Supported Versions
+### 1. Official Download & Update Channels (Phishing / ClickFix Warning)
+
+Download and update PEP HUD **ONLY** from these two official channels:
+
+- **Official GitHub Releases:** `https://github.com/LongLeo287/PEP-HUD/releases`
+- **Official Web Portal:** `https://pep-hud.vercel.app/`
+
+> [!WARNING]
+> **Anti-Phishing / ClickFix Warning:** PEP HUD maintainers will **NEVER** ask you in GitHub Issues, comments, Pull Requests, or Discord to run PowerShell commands (`iex`, `irm`, `Invoke-Expression`, `-EncodedCommand`), `mshta`, `certutil`, `curl | bash`, or download unsigned third-party scripts/tools to "fix" an issue or "install" an update. Treat any such comment or message as malware and never execute it.
+
+---
+
+### 2. Supported Versions
 
 | Version | Security Support | Release Verification |
 | --- | --- | --- |
@@ -17,7 +29,7 @@
 
 ---
 
-### 2. Strict 100% Read-Only Architecture Guarantees
+### 3. Strict 100% Read-Only Architecture Guarantees
 
 PEP HUD is engineered from the ground up as a **strictly read-only**, pure-native Windows companion for *Petit Planet* (zero Electron, zero WebView2). All source code is publicly auditable under [`AGPL-3.0-or-later`](LICENSE):
 
@@ -30,7 +42,7 @@ PEP HUD is engineered from the ground up as a **strictly read-only**, pure-nativ
 
 ---
 
-### 3. Local-First Privacy Guarantees
+### 4. Local-First Privacy Guarantees
 
 - **100% local data storage (`./data/`):** All player profiles, session history, orders, logs, and settings remain stored locally in `./data/` beside `PEP-HUD.exe` (never writing to `%LOCALAPPDATA%` and never uploading background telemetry or analytics).
 - **Transparent, strictly opt-in outbound network activity:**
@@ -43,7 +55,7 @@ PEP HUD is engineered from the ground up as a **strictly read-only**, pure-nativ
 
 ---
 
-### 4. Reproducible Builds & Release Verification
+### 5. Reproducible Builds & Release Verification
 
 Official portable releases are built publicly on GitHub Actions `windows-latest` runners via [`.github/workflows/release.yml`](.github/workflows/release.yml) and include:
 
@@ -60,14 +72,14 @@ Official portable releases are built publicly on GitHub Actions `windows-latest`
 
 ---
 
-### 5. Responsible Vulnerability Reporting
+### 6. Responsible Vulnerability Reporting
 
 If you discover a security vulnerability, privacy redaction bypass, tampered release artifact, or credential exposure:
 
-- **Preferred (Private Report):** Submit a confidential report via **[GitHub Security Advisories](https://github.com/LongLeo287/PEP-HUD/security/advisories/new)**.
+- **Preferred (GitHub Private Vulnerability Reporting):** Submit a confidential report via **`Security -> Advisories -> Report a vulnerability`** ([GitHub Security Advisories](https://github.com/LongLeo287/PEP-HUD/security/advisories/new)).
 - **Do not** open a public GitHub Issue for exploitable vulnerabilities, token leaks, or unpatched bypasses.
 - **What to include:** Affected version and edition (`latin` / `cjk`), clear reproduction steps, impact summary, and any suggested fix.
-- **Response commitment:** Maintainer (`LongLeo287`) aims to acknowledge private security reports within **48 hours**, coordinate a fix promptly, quarantine any affected release assets if needed, and publish a transparent advisory once resolved.
+- **Response commitment:** Maintainer (`LongLeo287`) aims to acknowledge private security reports within **48–72 hours**, coordinate a fix promptly, quarantine any affected release assets if needed, and publish a transparent advisory once resolved.
 
 ---
 
@@ -75,7 +87,19 @@ If you discover a security vulnerability, privacy redaction bypass, tampered rel
 
 ## Tiếng Việt
 
-### 1. Các phiên bản được hỗ trợ
+### 1. Kênh Tải & Cập nhật Chính thức (Cảnh báo Giả mạo / ClickFix)
+
+Chỉ tải và cập nhật PEP HUD từ **DUY NHẤT** hai kênh chính thức sau:
+
+- **GitHub Releases chính thức:** `https://github.com/LongLeo287/PEP-HUD/releases`
+- **Trang thông tin chính thức:** `https://pep-hud.vercel.app/`
+
+> [!WARNING]
+> **Cảnh báo Mã độc Giả mạo / ClickFix:** Người duy trì PEP HUD **KHÔNG BAO GIỜ** yêu cầu người dùng trong GitHub Issues, bình luận, Pull Requests hay Discord chạy lệnh PowerShell (`iex`, `irm`, `Invoke-Expression`, `-EncodedCommand`), `mshta`, `certutil`, `curl | bash` hoặc tải script/công cụ không ký số từ bên thứ ba để "sửa lỗi" hay "cập nhật". Hãy coi mọi bình luận như vậy là mã độc và tuyệt đối không chạy.
+
+---
+
+### 2. Các phiên bản được hỗ trợ
 
 | Phiên bản | Hỗ trợ bảo mật | Xác minh bản phát hành |
 | --- | --- | --- |
@@ -84,7 +108,7 @@ If you discover a security vulnerability, privacy redaction bypass, tampered rel
 
 ---
 
-### 2. Cam kết Kiến trúc 100% Chỉ-Đọc (Read-Only)
+### 3. Cam kết Kiến trúc 100% Chỉ-Đọc (Read-Only)
 
 PEP HUD được thiết kế từ đầu như một ứng dụng Windows thuần (không Electron, không WebView2) hoạt động **100% chỉ-đọc** cho *Petit Planet*. Toàn bộ mã nguồn đều công khai và có thể kiểm tra theo giấy phép [`AGPL-3.0-or-later`](LICENSE):
 
@@ -97,7 +121,7 @@ PEP HUD được thiết kế từ đầu như một ứng dụng Windows thuầ
 
 ---
 
-### 3. Cam kết Quyền riêng tư & Lưu trữ Cục bộ
+### 4. Cam kết Quyền riêng tư & Lưu trữ Cục bộ
 
 - **100% dữ liệu lưu tại chỗ (`./data/`):** Toàn bộ hồ sơ UID, lịch sử phiên, đơn hàng, nhật ký lỗi và cài đặt đều nằm cục bộ trong thư mục `./data/` ngay cạnh `PEP-HUD.exe` (không ghi rác vào `%LOCALAPPDATA%`, không có telemetry hay quảng cáo chạy nền).
 - **Minh bạch toàn bộ kết nối mạng (chỉ 2 mục đích rõ ràng):**
@@ -110,7 +134,7 @@ PEP HUD được thiết kế từ đầu như một ứng dụng Windows thuầ
 
 ---
 
-### 4. Bản dựng Tái lập & Cách Xác minh Bản phát hành
+### 5. Bản dựng Tái lập & Cách Xác minh Bản phát hành
 
 Mọi bản Portable chính thức được đóng gói công khai trên máy chủ GitHub Actions `windows-latest` thông qua [`.github/workflows/release.yml`](.github/workflows/release.yml) kèm đầy đủ cơ chế xác minh:
 
@@ -127,11 +151,11 @@ Mọi bản Portable chính thức được đóng gói công khai trên máy ch
 
 ---
 
-### 5. Báo cáo Lỗ hổng Bảo mật có Trách nhiệm
+### 6. Báo cáo Lỗ hổng Bảo mật có Trách nhiệm
 
 Nếu bạn phát hiện lỗ hổng bảo mật, lỗi rò rỉ dữ liệu ẩn danh, tệp phát hành bị chỉnh sửa trái phép hoặc lộ thông tin xác thực:
 
-- **Kênh ưu tiên (Báo cáo riêng tư):** Gửi báo cáo bảo mật trực tiếp qua **[GitHub Security Advisories](https://github.com/LongLeo287/PEP-HUD/security/advisories/new)**.
+- **Kênh ưu tiên (Báo cáo riêng tư — Private Vulnerability Reporting):** Gửi báo cáo bảo mật trực tiếp qua **`Security -> Advisories -> Report a vulnerability`** ([GitHub Security Advisories](https://github.com/LongLeo287/PEP-HUD/security/advisories/new)).
 - **Vui lòng không** đăng công khai lỗ hổng có thể bị khai thác, mã token hay dữ liệu cá nhân trong mục GitHub Issues công khai.
 - **Thông tin nên đính kèm:** Phiên bản và bản dựng bị ảnh hưởng (`latin` / `cjk`), các bước tái hiện rõ ràng, mức độ ảnh hưởng và đề xuất khắc phục (nếu có).
-- **Cam kết phản hồi:** Người duy trì (`LongLeo287`) cam kết xác nhận báo cáo bảo mật riêng tư trong vòng **48 giờ**, ưu tiên vá lỗi sớm, cách ly tệp phát hành bị ảnh hưởng nếu cần và công bố thông tin minh bạch sau khi khắc phục xong.
+- **Cam kết phản hồi:** Người duy trì (`LongLeo287`) cam kết xác nhận báo cáo bảo mật riêng tư trong vòng **48–72 giờ**, ưu tiên vá lỗi sớm, cách ly tệp phát hành bị ảnh hưởng nếu cần và công bố thông tin minh bạch sau khi khắc phục xong.

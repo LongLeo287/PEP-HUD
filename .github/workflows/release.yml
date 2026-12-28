@@ -274,17 +274,18 @@ jobs:
           .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py
           if ($LASTEXITCODE -ne 0) { throw 'Unified portable smoke test failed' }
 
-      - name: Generate CycloneDX SBOM (Trivy) & refresh SHA256SUMS.txt
-        uses: aquasecurity/trivy-action@0.30.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          format: cyclonedx
-          output: dist/PEP-HUD-v${{ steps.release-meta.outputs.version }}-sbom.cdx.json
+      - name: Set up Trivy CLI for CycloneDX SBOM (Windows-native)
+        uses: aquasecurity/setup-trivy@v0.3.1
 
-      - name: Refresh SHA256SUMS.txt with SBOM & release assets
+      - name: Generate CycloneDX SBOM (Trivy) & refresh SHA256SUMS.txt
         shell: pwsh
         run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $sbomOut = Join-Path 'dist' "PEP-HUD-v$ver-sbom.cdx.json"
+          trivy fs --format cyclonedx --output $sbomOut .
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sbomOut)) {
+            throw "Trivy CycloneDX SBOM generation failed ($sbomOut)"
+          }
           .\tools\build_portable.ps1 -Edition unified -WriteChecksumsOnly
 
       - name: Generate GitHub Build Provenance Attestation
@@ -317,6 +318,15 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.release-meta.outputs.tag }}
+          body: |
+            ## PEP HUD ${{ steps.release-meta.outputs.tag }} — Official Dual Distribution
+
+            - **Official Installer (Recommended, Zero-UAC, LZMA2):** `PEP-HUD-${{ steps.release-meta.outputs.tag }}-win64-Setup.exe` — Bilingual Vietnamese & English Inno Setup 6 installer with smart non-OS drive selection, shortcuts, and optional Portable `data/` migration.
+            - **Unified Portable Archive (Zero-Install):** `PEP-HUD-${{ steps.release-meta.outputs.tag }}-win64-portable.zip` — Built-in offline Vietnamese (`vi`) & English (`en`) plus 15-language catalog; download any of the 13 additional Language Packs in-app with SHA-256 verification.
+            - **On-Demand Language Packs & Supply-Chain Verification:** 16 `PEP-HUD-langpack-*.zip` packages, `lang-packs-manifest.json`, CycloneDX SBOM (`PEP-HUD-${{ steps.release-meta.outputs.tag }}-sbom.cdx.json`), and `SHA256SUMS.txt` with GitHub Build Provenance Attestation.
+
+            > **Note for `v1.0.3` users:** If `v1.0.3` fails updating due to an `_internal` folder lock, fully quit PEP HUD from the System Tray and install `v1.0.4` once while keeping your `data/` folder — this lock issue is fixed permanently from `v1.0.4` onward.
+            > *(Lưu ý cho người dùng `v1.0.3`: nếu cập nhật tự động từ `v1.0.3` gặp lỗi khóa thư mục `_internal`, hãy thoát hẳn PEP HUD ở Khay hệ thống rồi cài/giải nén `v1.0.4` một lần và giữ nguyên thư mục `data/` — lỗi này đã được khắc phục triệt để từ `v1.0.4` trở đi.)*
           files: |
             dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
