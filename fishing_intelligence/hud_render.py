@@ -2276,6 +2276,10 @@ class Win32LayeredSurface:
     def size(self) -> tuple[int, int]:
         return self._size
 
+    def invalidate(self) -> None:
+        """Invalidate the cached content key so the next ``commit()`` forces a fresh DIB pixel upload."""
+        self._content_key = None
+
     def _release_bitmap(self, gdi32) -> None:
         if self._hdc_mem and self._old_obj:
             try:

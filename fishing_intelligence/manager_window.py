@@ -309,6 +309,7 @@ from .overlay_settings import (
     STATUS_GATHER_CATEGORY_KEYS,
     StatusBarSettingsStore,
     reset_orders_overlay_position,
+    settings_file_signature,
     normalize_activity_auto_hide_seconds,
     normalize_farm_goals,
     normalize_farm_timer_side,
@@ -4725,6 +4726,7 @@ def _build_ui_primitives(tk_mod):
             from_: float = 20.0,
             to: float = 100.0,
             command: Callable[[], None] | None = None,
+            on_release: Callable[[], None] | None = None,
             palette: ManagerPalette,
             parent_bg: str | None = None,
             width: int = 260,
@@ -4736,6 +4738,7 @@ def _build_ui_primitives(tk_mod):
             self._to = float(to)
             self._step = max(1.0, float(step))
             self._command = command
+            self._on_release_cb = on_release
             self._palette = palette
             self._parent_bg = parent_bg
             self._width = width
@@ -4838,8 +4841,11 @@ def _build_ui_primitives(tk_mod):
                 self._set_from_x(event.x)
 
         def _on_release(self, _event) -> None:
+            was_dragging = self._dragging
             self._dragging = False
             self._redraw()
+            if was_dragging and self._on_release_cb is not None:
+                self._on_release_cb()
 
         def apply_palette(self, palette: ManagerPalette, *, parent_bg: str | None = None) -> None:
             self._palette = palette
@@ -5629,6 +5635,9 @@ class PepHudManagerWindow:
         )
         self._orders_form_dialog: OrderFormDialog | None = None
         self._orders_file_stamp: tuple[int, int] | None = None
+        self._settings_file_stamps: dict[Path, tuple[int, int, str]] = {}
+        self._opacity_save_job: str | None = None
+        self._pending_opacity_save: bool = False
         self._orders_icon_refs: list[Any] = []
         self._orders_history_filter: str = "all"
         self._orders_active_subtab: str = "in_progress"
@@ -5731,6 +5740,7 @@ class PepHudManagerWindow:
                     edition=self.edition,
                 )
             )
+            self._record_settings_file_stamps()
         self.theme = normalize_theme(self.overlay_settings.theme)
         self._palette: ManagerPalette = resolve_manager_palette(self.theme)
         self.close_to_tray = bool(self.overlay_settings.close_to_tray)
@@ -6430,6 +6440,20 @@ class PepHudManagerWindow:
         self._status_store = StatusBarSettingsStore(self.status_settings_path)
         self.order_manager = OrderManager(path=self.orders_path)
         self._record_orders_file_stamp()
+        self._record_settings_file_stamps()
+
+    def _record_settings_file_stamps(self) -> None:
+        stamps = getattr(self, "_settings_file_stamps", None)
+        if not isinstance(stamps, dict):
+            stamps = self._settings_file_stamps = {}
+        for store in (getattr(self, "_overlay_store", None), getattr(self, "_status_store", None)):
+            if store is None:
+                continue
+            sig = settings_file_signature(store.path)
+            if sig is not None:
+                stamps[store.path] = sig
+            else:
+                stamps.pop(store.path, None)
 
     def _dispatch_to_ui(self, fn: Callable[[], None]) -> None:
         if self._closed:
@@ -8286,12 +8310,17 @@ class PepHudManagerWindow:
 
     def reset_orders_overlay_pos(self) -> None:
         """Reset custom Alt+Drag Orders Overlay coordinates back to the default safe anchor."""
+        self._flush_pending_settings_saves()
+        self._sync_external_settings_from_disk(apply_ui=True)
+        disk_st = self._status_store.load()
+        disk_ov = self._overlay_store.load()
         self.status_settings = self._status_store.save(
-            reset_orders_overlay_position(self.status_settings)
+            reset_orders_overlay_position(disk_st)
         )
         self.overlay_settings = self._overlay_store.save(
-            reset_orders_overlay_position(self.overlay_settings)
+            reset_orders_overlay_position(disk_ov)
         )
+        self._record_settings_file_stamps()
         self._status_bar_var.set(self._t("orders.overlay_pos_reset"))
 
     def set_orders_history_filter(self, status_key: str) -> None:
@@ -10732,6 +10761,7 @@ class PepHudManagerWindow:
 
     def select_hud_subtab(self, tab_key: str) -> None:
         """Switch inner tab inside ``HUD & Overlay`` atomically (Thanh trạng thái | Noti & Đơn hàng | Phím tắt)."""
+        self._flush_pending_settings_saves()
         if tab_key == "general":
             self.select_settings_section("general")
             return
@@ -11160,6 +11190,7 @@ class PepHudManagerWindow:
             from_=20,
             to=100,
             command=self._on_opacity_changed,
+            on_release=self._flush_pending_settings_saves,
             palette=p,
             parent_bg=p.card_bg,
             width=230,
@@ -13620,6 +13651,14 @@ class PepHudManagerWindow:
             if is_active_ui:
                 self._rebuild_preserving_state()
             else:
+                if is_active_game:
+                    self._suppress_settings_events = True
+                    try:
+                        auto_disp = getattr(self, "_game_lang_code_to_display", {}).get(GAME_LANGUAGE_AUTO)
+                        if auto_disp:
+                            self._game_lang_choice_var.set(auto_disp)
+                    finally:
+                        self._suppress_settings_events = False
                 self._refresh_language_dropdowns_meta()
                 self._refresh_lang_packs_panel()
             self._status_bar_var.set(self._t("lang_packs.deleted_toast", language=info.native_name))
@@ -13841,7 +13880,7 @@ class PepHudManagerWindow:
         self.auto_start_game_toggle = self._ui["CozyToggleSwitch"](
             auto_game_row,
             variable=self._auto_start_game_var,
-            command=self._on_behavior_changed,
+            command=self._on_auto_start_game_changed,
             palette=p,
             parent_bg=p.card_bg,
             on_text=self._t("settings.toggle_on"),
@@ -16175,6 +16214,7 @@ class PepHudManagerWindow:
 
     def select_settings_section(self, section: str) -> None:
         """Switch active panel inside the HoYoPlay Settings left sub-nav atomically."""
+        self._flush_pending_settings_saves()
         requested_subtab: str | None = None
         if section in ("hud", "hud_overlay"):
             section = "hud_overlay"
@@ -17641,7 +17681,336 @@ class PepHudManagerWindow:
     # Tab 3 — Settings Actions (Live-Applied to Overlay & Status Bar)
     # ------------------------------------------------------------------
 
+    def _cancel_pending_opacity_save(self) -> None:
+        job = getattr(self, "_opacity_save_job", None)
+        self._opacity_save_job = None
+        if job is not None:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+
+    def _flush_pending_settings_saves(self) -> bool:
+        """Synchronously flush any debounced slider/settings edit so quick close/tab-switch never drops changes."""
+        self._cancel_pending_opacity_save()
+        if not getattr(self, "_pending_opacity_save", False):
+            return False
+        self._pending_opacity_save = False
+        if not getattr(self, "_closed", False):
+            self._persist_overlay_and_status_settings()
+            return True
+        return False
+
+    def _sync_external_settings_from_disk(self, *, apply_ui: bool = True) -> bool:
+        """3-way merge external changes to ``overlay-settings.json`` / ``status-bar-settings.json``.
+
+        Prevents read-modify-write clobbering when an external hotkey,
+        ``DesktopOverlay`` (e.g. Alt+Drag Orders position or dock hint), or
+        another tool modifies settings on disk while ``ManagerWindow`` is open:
+        - Fields the user did NOT edit in ManagerWindow adopt the new disk value.
+        - Fields the user IS currently editing in ManagerWindow keep the user's edit.
+        """
+        ov_store = getattr(self, "_overlay_store", None)
+        st_store = getattr(self, "_status_store", None)
+        if ov_store is None or st_store is None:
+            return False
+        stamps = getattr(self, "_settings_file_stamps", None)
+        if not isinstance(stamps, dict):
+            stamps = self._settings_file_stamps = {}
+
+        ov_sig = settings_file_signature(ov_store.path)
+        st_sig = settings_file_signature(st_store.path)
+        ov_changed = ov_sig is not None and stamps.get(ov_store.path) != ov_sig
+        st_changed = st_sig is not None and stamps.get(st_store.path) != st_sig
+        if not ov_changed and not st_changed:
+            return False
+
+        disk_ov = ov_store.load()
+        disk_st = st_store.load()
+        if ov_sig is not None:
+            stamps[ov_store.path] = ov_sig
+        if st_sig is not None:
+            stamps[st_store.path] = st_sig
+
+        base_ov = getattr(self, "overlay_settings", disk_ov)
+        base_st = getattr(self, "status_settings", disk_st)
+
+        def _pick_disk(attr: str, *, prefer_status: bool = False):
+            b_ov = getattr(base_ov, attr, None)
+            b_st = getattr(base_st, attr, None)
+            d_ov = getattr(disk_ov, attr, None)
+            d_st = getattr(disk_st, attr, None)
+            if prefer_status:
+                if st_changed and d_st != b_st:
+                    return d_st, b_st, True
+                if ov_changed and d_ov != b_ov:
+                    return d_ov, b_ov, True
+                return (d_st if st_changed else d_ov), (b_st if prefer_status else b_ov), False
+            if ov_changed and d_ov != b_ov:
+                return d_ov, b_ov, True
+            if st_changed and d_st != b_st:
+                return d_st, b_st, True
+            return (d_ov if ov_changed else d_st), b_ov, False
+
+        merged_any = False
+        theme_changed = False
+        lang_changed = False
+        streamer_changed = False
+        hotkeys_changed = False
+        master_hide_changed = False
+        chime_changed = False
+        mode_pills_changed = False
+
+        # Preserve non-UI overlay geometry / Alt+Drag / hint fields from disk unconditionally.
+        self.overlay_settings = replace(
+            self.overlay_settings,
+            x=disk_ov.x,
+            y=disk_ov.y,
+            width=disk_ov.width,
+            height=disk_ov.height,
+            position_mode=disk_ov.position_mode,
+            retention_ms=disk_ov.retention_ms,
+            farm_dock_hint_seen=bool(disk_ov.farm_dock_hint_seen or self.overlay_settings.farm_dock_hint_seen),
+            orders_overlay_rel_x=disk_ov.orders_overlay_rel_x if ov_changed else self.overlay_settings.orders_overlay_rel_x,
+            orders_overlay_rel_y=disk_ov.orders_overlay_rel_y if ov_changed else self.overlay_settings.orders_overlay_rel_y,
+        )
+        self.status_settings = replace(
+            self.status_settings,
+            x=disk_st.x,
+            y=disk_st.y,
+            width=disk_st.width,
+            height=disk_st.height,
+            position_mode=disk_st.position_mode,
+            retention_ms=disk_st.retention_ms,
+            farm_dock_hint_seen=bool(disk_st.farm_dock_hint_seen or self.status_settings.farm_dock_hint_seen),
+            orders_overlay_rel_x=disk_st.orders_overlay_rel_x if st_changed else self.status_settings.orders_overlay_rel_x,
+            orders_overlay_rel_y=disk_st.orders_overlay_rel_y if st_changed else self.status_settings.orders_overlay_rel_y,
+        )
+
+        self._suppress_settings_events = True
+        try:
+            # Theme
+            ext_theme, base_theme, chg = _pick_disk("theme")
+            if chg and normalize_theme(self._theme_var.get()) == normalize_theme(base_theme):
+                norm_t = normalize_theme(ext_theme)
+                if norm_t != self.theme:
+                    self.theme = norm_t
+                    self._theme_var.set(norm_t)
+                    theme_changed = True
+                    merged_any = True
+
+            # Opacity
+            ext_op, base_op, chg = _pick_disk("opacity")
+            if chg and int(round(float(self._opacity_var.get()))) == int(round(float(base_op) * 100)):
+                pct = max(20, min(100, int(round(float(ext_op) * 100))))
+                self._opacity_var.set(pct)
+                self._opacity_label_var.set(f"{pct}%")
+                merged_any = True
+
+            # UI Language
+            ext_lang, base_lang, chg = _pick_disk("language")
+            if chg and self.language == self._coerce_language_for_build(base_lang):
+                coerced = self._coerce_language_for_build(ext_lang)
+                if coerced != self.language:
+                    self.language = coerced
+                    lang_changed = True
+                    merged_any = True
+
+            # Game Language
+            ext_gl, base_gl, chg = _pick_disk("game_language")
+            if chg and self.game_language == self._coerce_game_language_for_build(base_gl):
+                coerced_gl = self._coerce_game_language_for_build(ext_gl)
+                if coerced_gl != self.game_language:
+                    self.game_language = coerced_gl
+                    disp_gl = getattr(self, "_game_lang_code_to_display", {}).get(coerced_gl)
+                    if disp_gl:
+                        self._game_lang_choice_var.set(disp_gl)
+                    merged_any = True
+
+            # Streamer Mode (and legacy exclude_from_capture alias)
+            ext_sm, base_sm, chg = _pick_disk("streamer_mode")
+            if chg and bool(self._streamer_mode_var.get()) == bool(base_sm):
+                self._streamer_mode_var.set(bool(ext_sm))
+                self._exclude_capture_var.set(bool(ext_sm))
+                streamer_changed = True
+                merged_any = True
+
+            # Tracking UID override
+            ext_uid, base_uid, chg = _pick_disk("tracking_uid_override")
+            if chg and getattr(self, "_tracking_uid_override", None) == base_uid:
+                self._tracking_uid_override = ext_uid
+                merged_any = True
+
+            # Close-to-tray / Startup / Auto-start / Auto-updates
+            ext_ct, base_ct, chg = _pick_disk("close_to_tray")
+            if chg and (self._close_behavior_var.get() != "exit") == bool(base_ct):
+                self.close_to_tray = bool(ext_ct)
+                self._close_behavior_var.set("tray" if self.close_to_tray else "exit")
+                merged_any = True
+
+            ext_asg, base_asg, chg = _pick_disk("auto_start_overlay_with_game")
+            if chg and hasattr(self, "_auto_start_game_var") and bool(self._auto_start_game_var.get()) == bool(base_asg):
+                self._auto_start_game_var.set(bool(ext_asg))
+                merged_any = True
+
+            ext_acu, base_acu, chg = _pick_disk("auto_check_updates")
+            if chg and bool(self._auto_check_updates_var.get()) == bool(base_acu):
+                self._auto_check_updates_var.set(bool(ext_acu))
+                merged_any = True
+
+            ext_aiu, base_aiu, chg = _pick_disk("auto_install_updates")
+            if chg and bool(self._auto_install_updates_var.get()) == bool(base_aiu):
+                self._auto_install_updates_var.set(bool(ext_aiu))
+                merged_any = True
+
+            # Simple boolean HUD/Overlay vars
+            bool_var_specs = (
+                ("master_auto_hide_enabled", "_master_auto_hide_enabled_var", True),
+                ("row1_compact", "_row1_compact_var", True),
+                ("row1_show_clock", "_row1_show_clock_var", True),
+                ("row1_show_playtime", "_row1_show_playtime_var", True),
+                ("row1_show_stamina", "_row1_show_stamina_var", True),
+                ("row1_show_coins", "_row1_show_coins_var", True),
+                ("row2_enabled", "_row2_enabled_var", True),
+                ("row2_compact", "_row2_compact_var", True),
+                ("row2_show_fish", "_row2_show_fish_var", True),
+                ("row2_show_shore", "_row2_show_shore_var", True),
+                ("row2_show_bug", "_row2_show_bug_var", True),
+                ("row2_auto_hide_enabled", "_row2_auto_hide_enabled_var", True),
+                ("show_status_gather_row", "_show_row3_var", True),
+                ("row3_compact", "_row3_compact_var", True),
+                ("row3_auto_hide_enabled", "_row3_auto_hide_enabled_var", True),
+                ("activity_overlay_enabled", "_activity_overlay_enabled_var", False),
+                ("activity_auto_hide_enabled", "_activity_auto_hide_enabled_var", True),
+                ("show_orders_overlay", "_show_orders_overlay_var", True),
+                ("orders_overlay_compact", "_orders_overlay_compact_var", True),
+                ("orders_auto_hide_enabled", "_orders_auto_hide_enabled_var", True),
+                ("order_complete_sound_enabled", "_order_chime_enabled_var", True),
+                ("hotkeys_enabled", "_hotkeys_enabled_var", False),
+            )
+            for field_name, var_attr, pref_st in bool_var_specs:
+                var = getattr(self, var_attr, None)
+                if var is None:
+                    continue
+                ext_v, base_v, chg = _pick_disk(field_name, prefer_status=pref_st)
+                if chg and bool(var.get()) == bool(base_v):
+                    var.set(bool(ext_v))
+                    merged_any = True
+                    if field_name == "master_auto_hide_enabled":
+                        master_hide_changed = True
+                    elif field_name in ("row1_compact", "row2_compact", "row3_compact", "orders_overlay_compact"):
+                        mode_pills_changed = True
+                    elif field_name == "order_complete_sound_enabled":
+                        chime_changed = True
+                    elif field_name == "hotkeys_enabled":
+                        hotkeys_changed = True
+
+            # Gather categories per-key 3-way merge
+            ext_gcats, base_gcats, chg = _pick_disk("status_gather_categories", prefer_status=True)
+            if chg and isinstance(ext_gcats, dict) and isinstance(base_gcats, dict):
+                for cat, var in getattr(self, "_gather_vars", {}).items():
+                    b_cat = bool(base_gcats.get(cat, True))
+                    e_cat = bool(ext_gcats.get(cat, True))
+                    if e_cat != b_cat and bool(var.get()) == b_cat:
+                        var.set(e_cat)
+                        merged_any = True
+
+            # Duration & numeric settings
+            dur_specs = (
+                ("master_auto_hide_seconds", "_master_auto_hide_seconds", "_status_auto_hide_var", "_status_auto_hide_val_to_display", normalize_master_auto_hide_seconds),
+                ("row2_auto_hide_seconds", "_row2_auto_hide_seconds", "_row2_auto_hide_var", "_row2_auto_hide_val_to_display", normalize_row2_auto_hide_seconds),
+                ("gather_row_auto_hide_seconds", "_gather_row_auto_hide_seconds", "_row3_auto_hide_var", "_row3_auto_hide_val_to_display", normalize_gather_row_auto_hide_seconds),
+                ("activity_auto_hide_seconds", "_activity_auto_hide_seconds", "_activity_auto_hide_var", "_activity_auto_hide_val_to_display", normalize_activity_auto_hide_seconds),
+                ("orders_auto_hide_seconds", "_orders_auto_hide_seconds", "_orders_auto_hide_var", "_orders_auto_hide_val_to_display", normalize_orders_auto_hide_seconds),
+            )
+            for field_name, attr_name, disp_var_attr, map_attr, norm_fn in dur_specs:
+                ext_s, base_s, chg = _pick_disk(field_name, prefer_status=True)
+                if chg and getattr(self, attr_name, None) == norm_fn(base_s):
+                    norm_s = norm_fn(ext_s)
+                    setattr(self, attr_name, norm_s)
+                    disp = getattr(self, map_attr, {}).get(norm_s)
+                    disp_var = getattr(self, disp_var_attr, None)
+                    if disp and disp_var is not None:
+                        disp_var.set(disp)
+                    merged_any = True
+
+            # Transition ms
+            ext_tr, base_tr, chg = _pick_disk("hud_transition_ms", prefer_status=True)
+            if chg and getattr(self, "_hud_transition_ms", DEFAULT_HUD_TRANSITION_MS) == normalize_hud_transition_ms(base_tr):
+                norm_tr = normalize_hud_transition_ms(ext_tr)
+                self._hud_transition_ms = norm_tr
+                if hasattr(self, "_hud_motion_enabled_var"):
+                    self._hud_motion_enabled_var.set(norm_tr > 0)
+                merged_any = True
+
+            # Order Chime tone & volume
+            ext_tone, base_tone, chg = _pick_disk("order_complete_sound_tone", prefer_status=True)
+            if chg and getattr(self, "_order_chime_tone_code", None) == normalize_order_sound_tone(base_tone):
+                self._order_chime_tone_code = normalize_order_sound_tone(ext_tone)
+                t_disp = getattr(self, "_order_chime_tone_code_to_disp", {}).get(self._order_chime_tone_code)
+                if t_disp:
+                    self._order_chime_tone_var.set(t_disp)
+                chime_changed = True
+                merged_any = True
+
+            ext_vol, base_vol, chg = _pick_disk("order_complete_sound_volume", prefer_status=True)
+            if chg and getattr(self, "_order_chime_volume_val", None) == normalize_order_sound_volume(base_vol):
+                self._order_chime_volume_val = normalize_order_sound_volume(ext_vol)
+                self._order_chime_volume_var.set(f"{self._order_chime_volume_val}%")
+                chime_changed = True
+                merged_any = True
+
+            # Hotkey bindings per-action 3-way merge
+            ext_hk, base_hk, chg = _pick_disk("hotkey_bindings")
+            if chg and isinstance(ext_hk, dict) and isinstance(base_hk, dict):
+                cur_hk = getattr(self, "_hotkey_bindings", {})
+                for act in HOTKEY_ACTIONS:
+                    b_val = str(base_hk.get(act, "") or "")
+                    e_val = str(ext_hk.get(act, "") or "")
+                    if e_val != b_val and str(cur_hk.get(act, "") or "") == b_val:
+                        cur_hk[act] = e_val
+                        hotkeys_changed = True
+                        merged_any = True
+        finally:
+            self._suppress_settings_events = False
+
+        if merged_any and apply_ui:
+            self.overlay_settings = disk_ov if ov_changed else self.overlay_settings
+            self.status_settings = disk_st if st_changed else self.status_settings
+            if hotkeys_changed:
+                if self._hotkey_manager is not None:
+                    self._hotkey_report = self._hotkey_manager.update(
+                        enabled=bool(self._hotkeys_enabled_var.get()),
+                        bindings=self._hotkey_bindings,
+                    )
+                self._sync_hotkey_ui()
+            if master_hide_changed:
+                self._sync_master_auto_hide_lock_ui()
+            if mode_pills_changed:
+                self._sync_hud_mode_pills_from_vars()
+            if chime_changed:
+                self._sync_order_chime_controls()
+            if streamer_changed:
+                self._apply_manager_display_affinity()
+                try:
+                    self.refresh_profiles()
+                    self.refresh_history()
+                    self.refresh_orders()
+                except Exception:
+                    pass
+            if theme_changed and hasattr(self, "_palette"):
+                old_p = self._palette
+                new_p = resolve_manager_palette(self.theme)
+                self._apply_theme_in_place(old_p, new_p)
+            if lang_changed:
+                self._rebuild_preserving_state()
+            self._sync_hud_preset_bar()
+        return merged_any
+
     def _persist_overlay_and_status_settings(self) -> None:
+        self._cancel_pending_opacity_save()
+        self._pending_opacity_save = False
+        external_merged = self._sync_external_settings_from_disk(apply_ui=False)
         opacity_val = max(0.20, min(1.0, float(self._opacity_var.get()) / 100.0))
         gather_map = {cat: bool(var.get()) for cat, var in self._gather_vars.items()}
         show_row3 = bool(self._show_row3_var.get())
@@ -17784,6 +18153,13 @@ class PepHudManagerWindow:
         self.status_settings = self._status_store.save(
             replace(self.status_settings, **shared_fields)
         )
+        self._record_settings_file_stamps()
+        if external_merged:
+            self._sync_master_auto_hide_lock_ui()
+            self._sync_hud_mode_pills_from_vars()
+            self._sync_order_chime_controls()
+            self._sync_hotkey_ui()
+            self._apply_manager_display_affinity()
         self._sync_hud_preset_bar()
         if self.tray is not None:
             self.tray.update_status(locale=self.language)
@@ -18113,8 +18489,20 @@ class PepHudManagerWindow:
         self._persist_overlay_and_status_settings()
 
     def _on_opacity_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
         pct = max(20, min(100, int(round(float(self._opacity_var.get())))))
         self._opacity_label_var.set(f"{pct}%")
+        slider = getattr(self, "opacity_scale", None)
+        if slider is not None and bool(getattr(slider, "_dragging", False)):
+            self._pending_opacity_save = True
+            self._cancel_pending_opacity_save()
+            try:
+                self._opacity_save_job = self.root.after(80, self._flush_pending_settings_saves)
+                return
+            except Exception:
+                self._opacity_save_job = None
+        self._pending_opacity_save = False
         self._persist_overlay_and_status_settings()
 
     def _on_gather_toggles_changed(self) -> None:
@@ -18136,6 +18524,13 @@ class PepHudManagerWindow:
         if remember:
             self._close_choice_remembered = True
             self._write_manager_preference("remember_close_choice", True)
+        self._persist_overlay_and_status_settings()
+
+    def _on_auto_start_game_changed(self) -> None:
+        if self._suppress_settings_events:
+            return
+        if bool(self._auto_start_game_var.get()):
+            self._manual_stopped_game_pid = None
         self._persist_overlay_and_status_settings()
 
     def _on_auto_update_prefs_changed(self) -> None:
@@ -18296,6 +18691,7 @@ class PepHudManagerWindow:
                 bindings=self._hotkey_bindings,
             )
         self._apply_manager_display_affinity()
+        self._record_settings_file_stamps()
         self._rebuild_preserving_state()
         self.select_settings_section(self._active_settings_section)
         self._refresh_status_indicators()
@@ -20427,6 +20823,7 @@ class PepHudManagerWindow:
             if self._guard is not None and self._guard.poll_wake_requested():
                 self.show_window()
             self._check_overlay_process_health()
+            self._sync_external_settings_from_disk(apply_ui=True)
             self._refresh_status_indicators()
             self._maybe_auto_start_overlay_with_game()
             self._maybe_auto_refresh_history()
@@ -20454,6 +20851,7 @@ class PepHudManagerWindow:
         return cleared
 
     def hide_to_tray(self, *, notify: bool = True) -> None:
+        self._flush_pending_settings_saves()
         self._hidden_to_tray = True
         self._hide_main_nav_tooltip()
         self._cancel_restore_repaint_jobs()
@@ -20755,6 +21153,7 @@ class PepHudManagerWindow:
 
     def handle_close_button(self) -> None:
         """Show the close choice once, then honor the remembered action."""
+        self._flush_pending_settings_saves()
         if getattr(self, "_close_choice_remembered", False):
             if self.close_to_tray:
                 self.hide_to_tray()
@@ -20765,6 +21164,10 @@ class PepHudManagerWindow:
 
     def handle_windows_session_end(self) -> None:
         """Persist clean-exit sentinel synchronously on OS shutdown/logoff/restart (WM_QUERYENDSESSION/WM_ENDSESSION)."""
+        try:
+            self._flush_pending_settings_saves()
+        except Exception:
+            pass
         try:
             mark_clean_exit(self.data_dir, component="manager")
             self._clean_exit_recorded = True
@@ -20788,6 +21191,10 @@ class PepHudManagerWindow:
         """Cleanly shut down overlay, System Tray, single-instance guard, and Tk window."""
         if self._closed:
             return
+        try:
+            self._flush_pending_settings_saves()
+        except Exception:
+            pass
         self._closed = True
         if self._update_cancel_event is not None:
             self._update_cancel_event.set()

@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 from typing import Callable
 
 from .app_paths import (
@@ -1057,6 +1059,24 @@ class SettingsLoadResult:
     recovered_from_backup: bool = False
 
 
+def settings_file_signature(path: str | os.PathLike[str]) -> tuple[int, int, str] | None:
+    """Return ``(st_mtime_ns, st_size, blake2b_hex)`` for a settings JSON file, or ``None``.
+
+    Combines nanosecond mtime, byte size, and a fast 16-byte content digest so
+    rapid back-to-back toggles within the same Windows filesystem tick and
+    identical byte length (e.g. ``0.8`` -> ``0.9`` or ``10`` -> ``20``) are
+    never skipped.
+    """
+    target = Path(path)
+    try:
+        st = target.stat()
+        raw = target.read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.blake2b(raw, digest_size=16).hexdigest()
+    return (int(st.st_mtime_ns), int(st.st_size), digest)
+
+
 def _atomic_write_bytes(target: Path, payload: bytes) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
@@ -1065,7 +1085,17 @@ def _atomic_write_bytes(target: Path, payload: bytes) -> None:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, target)
+        last_exc: OSError | None = None
+        for attempt in range(8):
+            try:
+                os.replace(temporary, target)
+                last_exc = None
+                break
+            except PermissionError as exc:
+                last_exc = exc
+                time.sleep(min(0.04, 0.008 * (attempt + 1)))
+        if last_exc is not None:
+            raise last_exc
     except Exception:
         try:
             os.unlink(temporary)
@@ -1586,5 +1616,6 @@ __all__ = [
     "normalize_status_gather_categories",
     "reset_orders_overlay_position",
     "run_settings", "safe_overlay_rect", "safe_status_bar_rect",
+    "settings_file_signature",
     "StatusBarSettingsStore", "StatusSettings",
 ]

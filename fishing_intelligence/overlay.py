@@ -185,6 +185,7 @@ from .overlay_settings import (
     reset_orders_overlay_position,
     safe_overlay_rect,
     safe_status_bar_rect,
+    settings_file_signature,
     run_settings,
 )
 
@@ -4911,11 +4912,9 @@ class DesktopOverlay:
         self._last_settings_stamp = {}
         for _store in (self._settings_store, self._status_settings_store):
             if _store is not None:
-                try:
-                    _st = _store.path.stat()
-                    self._last_settings_stamp[_store.path] = (_st.st_mtime_ns, _st.st_size)
-                except OSError:
-                    pass
+                _sig = settings_file_signature(_store.path)
+                if _sig is not None:
+                    self._last_settings_stamp[_store.path] = _sig
         self._last_state = None
         if sys.platform == "win32":
             self.root.update_idletasks()
@@ -5461,17 +5460,8 @@ class DesktopOverlay:
         return float(clock()) if callable(clock) else time.monotonic()
 
     def _activity_master_alpha(self, opacity: float) -> float:
-        """Map user opacity (default 0.80) to UpdateLayeredWindow SourceConstantAlpha.
-
-        The per-pixel RGBA ribbon already bakes translucent glass opacity into
-        the background while keeping the white circular icon disc & typography
-        opaque, so default ``opacity=0.80`` maps to master alpha ``1.0`` and
-        user opacity sliders scale proportionally below 0.80.
-        """
-        val = max(0.0, min(1.0, float(opacity)))
-        if getattr(self, "_activity_per_pixel_active", False):
-            return min(1.0, val / 0.80)
-        return val
+        """Map user opacity (0.20..1.00) linearly to UpdateLayeredWindow SourceConstantAlpha."""
+        return max(0.0, min(1.0, float(opacity)))
 
     def _commit_activity_surface(self, x: int, y: int, alpha: float, *, upload: bool = False) -> bool:
         """Apply Activity Overlay position & opacity via ``UpdateLayeredWindow`` (or Tk fallback)."""
@@ -5759,11 +5749,8 @@ class DesktopOverlay:
         self._step_status_slide(now=start_time)
 
     def _status_master_alpha(self, opacity: float) -> float:
-        """Map user Status Bar opacity (default 0.80) to UpdateLayeredWindow SourceConstantAlpha."""
-        val = max(0.0, min(1.0, float(opacity)))
-        if getattr(self, "_status_per_pixel_active", False):
-            return min(1.0, val / 0.80)
-        return val
+        """Map user Status Bar opacity (0.20..1.00) linearly to UpdateLayeredWindow SourceConstantAlpha."""
+        return max(0.0, min(1.0, float(opacity)))
 
     def _commit_status_surface(self, x: int, y: int, alpha: float, *, upload: bool = False) -> bool:
         """Apply Status Bar position & opacity via 32-bit UpdateLayeredWindow (or Tk fallback)."""
@@ -5971,14 +5958,38 @@ class DesktopOverlay:
             self._hide_orders_overlay()
             _LOG.info("overlay_visibility_toggled visible=False")
             return False
+        self._invalidate_all_layered_surfaces()
+        self._rerender_visible_surfaces_for_settings(allow_show=True)
+        _LOG.info("overlay_visibility_toggled visible=True")
+        return True
+
+    def _invalidate_all_layered_surfaces(self) -> None:
+        """Invalidate all draw keys and cached Win32 DIB/HBITMAP surfaces after a settings reload."""
         self._activity_draw_key = None
         self._status_draw_key = None
         self._status_layered_key = None
         self._activity_layered_key = None
         self._orders_layered_key = None
-        self._rerender_visible_surfaces_for_settings()
-        _LOG.info("overlay_visibility_toggled visible=True")
-        return True
+        self._orders_committed_state = None
+        self._farm_timer_layered_key = None
+        self._farm_timer_hint_layered_key = None
+        self._watermark_layered_key = None
+        self._uid_mask_layered_key = None
+        self._published_snapshot = None
+        self._last_status_tick_key = None
+        for surf_attr in (
+            "_activity_layered_surface",
+            "_status_layered_surface",
+            "_orders_layered_surface",
+            "_watermark_layered_surface",
+            "_uid_mask_layered_surface",
+            "_farm_timer_layered_surface",
+            "_farm_timer_hint_layered_surface",
+        ):
+            surf = getattr(self, surf_attr, None)
+            inv = getattr(surf, "invalidate", None)
+            if callable(inv):
+                inv()
 
     def _streamer_mode_active(self) -> bool:
         return bool(
@@ -6243,8 +6254,11 @@ class DesktopOverlay:
 
         img = getattr(self, "_watermark_layered_image", None)
         status_opacity = float(getattr(status_cfg, "opacity", 0.80))
-        cur_alpha = float(getattr(self, "_status_current_alpha", 0.0) or status_opacity)
-        master_alpha = min(1.0, max(0.0, cur_alpha) / 0.80)
+        if isinstance(getattr(self, "_status_fade_anim", None), dict):
+            cur_alpha = float(getattr(self, "_status_current_alpha", 0.0) or status_opacity)
+        else:
+            cur_alpha = status_opacity
+        master_alpha = max(0.0, min(1.0, cur_alpha))
 
         if sys.platform == "win32" and img is not None:
             user32 = _private_win32_dll("user32")
@@ -6268,6 +6282,7 @@ class DesktopOverlay:
             else:
                 hwnd = getattr(self, "_watermark_native_hwnd", None)
                 if surface is not None and isinstance(hwnd, int) and hwnd > 0:
+                    _apply_display_affinity(hwnd, self._effective_hud_exclude(status_cfg), user32)
                     surface.commit(hwnd, img, int(wx), int(wy), alpha=master_alpha, content_key=cache_key)
         else:
             wm_root.geometry(f"{wm_w}x{wm_h}+{int(wx)}+{int(wy)}")
@@ -6343,8 +6358,9 @@ class DesktopOverlay:
             try:
                 store.save(target_cfg)
                 if isinstance(stamp_map, dict):
-                    st = store.path.stat()
-                    stamp_map[store.path] = (st.st_mtime_ns, st.st_size)
+                    sig = settings_file_signature(store.path)
+                    if sig is not None:
+                        stamp_map[store.path] = sig
             except OSError:
                 _LOG.debug("farm dock hint seen flag save skipped", exc_info=True)
 
@@ -6436,7 +6452,7 @@ class DesktopOverlay:
         if not getattr(self, "_farm_timer_hint_seen_session", False):
             self._persist_farm_dock_hint_seen()
         status_opacity = float(getattr(status_cfg, "opacity", 0.80))
-        master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+        master_alpha = max(0.0, min(1.0, status_opacity))
         if sys.platform == "win32" and img is not None:
             user32 = _private_win32_dll("user32")
             surface = getattr(self, "_farm_timer_hint_layered_surface", None)
@@ -6628,8 +6644,9 @@ class DesktopOverlay:
             try:
                 store.save(cfg)
                 if isinstance(stamp_map, dict):
-                    st = store.path.stat()
-                    stamp_map[store.path] = (st.st_mtime_ns, st.st_size)
+                    sig = settings_file_signature(store.path)
+                    if sig is not None:
+                        stamp_map[store.path] = sig
             except OSError:
                 _LOG.debug("goal toggle settings save skipped", exc_info=True)
         self._status_draw_key = None
@@ -6837,7 +6854,7 @@ class DesktopOverlay:
 
         img = getattr(self, "_farm_timer_layered_image", None)
         status_opacity = float(getattr(status_cfg, "opacity", 0.80))
-        master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+        master_alpha = max(0.0, min(1.0, status_opacity))
 
         if sys.platform == "win32" and img is not None:
             user32 = _private_win32_dll("user32")
@@ -7162,10 +7179,11 @@ class DesktopOverlay:
         if store is not None:
             try:
                 updated = store.save(updated)
-                st = store.path.stat()
                 stamp_map = getattr(self, "_last_settings_stamp", None)
                 if isinstance(stamp_map, dict):
-                    stamp_map[store.path] = (st.st_mtime_ns, st.st_size)
+                    sig = settings_file_signature(store.path)
+                    if sig is not None:
+                        stamp_map[store.path] = sig
             except Exception:
                 _LOG.debug("Failed to persist Orders Overlay position", exc_info=True)
         self.status_settings = updated
@@ -7767,7 +7785,7 @@ class DesktopOverlay:
 
         img = getattr(self, "_orders_layered_image", None)
         status_opacity = float(getattr(status_cfg, "opacity", 0.80))
-        master_alpha = min(1.0, max(0.0, status_opacity) / 0.80)
+        master_alpha = max(0.0, min(1.0, status_opacity))
         commit_sig = (cache_key, int(ox), int(oy), int(ow), int(oh), round(master_alpha, 4))
         if getattr(self, "_orders_visible", False) and commit_sig == getattr(self, "_orders_committed_state", None):
             if view_state.mode == "active" and ctrl.alt_hover:
@@ -8960,23 +8978,30 @@ class DesktopOverlay:
         _LOG.info("OCR engine hot-reloaded live for language=%s recognizer=%s", target_lang, target_rec)
         return True
 
-    def _rerender_visible_surfaces_for_settings(self) -> None:
-        """Hot-reload visible Activity Overlay and Status Bar immediately after a settings change."""
+    def _rerender_visible_surfaces_for_settings(self, *, allow_show: bool = False) -> None:
+        """Hot-reload visible Activity Overlay, Status Bar, UID Mask, and Orders immediately after a settings change."""
         if getattr(self, "_hotkey_overlay_hidden", False):
             return
         last = getattr(self, "_last_view", None)
         if last is None:
+            self._sync_uid_mask()
+            self._sync_orders_overlay()
             return
         layout, view = last
         if layout is None or view is None:
+            self._sync_uid_mask()
+            self._sync_orders_overlay()
             return
         active_lang = self._active_app_language()
+        need_show = False
         if (hasattr(self, "_status_canvas")
                 and getattr(self, "status_settings", OverlaySettings()).visible
-                and (getattr(self, "_status_visible", False) or getattr(self, "_status_content_size", (0, 0))[0] > 0)):
+                and (allow_show or getattr(self, "_status_visible", False) or getattr(self, "_status_content_size", (0, 0))[0] > 0)):
             status_render = self._render_status_model(layout, view)
             self._draw_status(status_render)
             self._position_status_bar(layout)
+            if allow_show and not getattr(self, "_status_visible", False) and all(getattr(self, "_status_content_size", (0, 0))):
+                need_show = True
             self._sync_farm_timer_dock(layout)
             self._sync_status_watermark(layout)
             self._sync_uid_mask(layout)
@@ -8990,7 +9015,7 @@ class DesktopOverlay:
             self._sync_uid_mask(layout)
             self._sync_orders_overlay(layout)
         if (hasattr(self, "_canvas")
-                and getattr(self, "_visible", False)
+                and (getattr(self, "_visible", False) or allow_show)
                 and self._effective_activity_enabled()
                 and not getattr(self, "_activity_idle_hidden", False)):
             retention = getattr(self, "_catch_retention", None)
@@ -9007,6 +9032,19 @@ class DesktopOverlay:
                     view, display, visual, burst=active_burst, locale=active_lang, database=database,
                 )
                 self._place_card(layout, act_render)
+                if allow_show and not getattr(self, "_visible", False):
+                    need_show = True
+        if need_show:
+            # Ensure _show() is allowed to reveal surfaces when gameplay & target are valid
+            # (never overriding an expired or non-gameplay gate).
+            if getattr(self, "gameplay_gate", None) is not None and getattr(self, "_published_snapshot", None) is None:
+                if getattr(self, "_gameplay_active", False) and not self._scene_expired():
+                    self._published_snapshot = ("settings_rerender", self._now_monotonic())
+            self._show()
+            self._sync_farm_timer_dock(layout)
+            self._sync_status_watermark(layout)
+            self._sync_uid_mask(layout)
+            self._sync_orders_overlay(layout)
 
     _GATHER_COUNT_KEYS = frozenset({
         "flower_harvest", "fruit_harvest", "crop_harvest",
@@ -10009,30 +10047,40 @@ class DesktopOverlay:
         self._show()
         return render
 
-    def _settings_changed(self, settings: OverlaySettings) -> None:
-        prev_settings = getattr(self, "settings", None)
+    def _settings_changed(
+        self,
+        settings: OverlaySettings,
+        *,
+        _rerender: bool = True,
+        _prev_override: OverlaySettings | None = None,
+    ) -> None:
+        prev_settings = _prev_override if _prev_override is not None else getattr(self, "settings", None)
         prev_lang = getattr(prev_settings, "language", None)
+        prev_act_enabled = (
+            bool(getattr(prev_settings, "activity_overlay_enabled", True) and getattr(prev_settings, "visible", True))
+            if prev_settings is not None else True
+        )
+        prev_act_idle_hidden = bool(getattr(self, "_activity_idle_hidden", False))
         self.settings = settings
-        if hasattr(self, "status_settings") and self.status_settings is not None:
-            if (getattr(self.status_settings, "language", None) != settings.language
-                    or getattr(self.status_settings, "game_language", None) != settings.game_language):
-                self.status_settings = replace(
-                    self.status_settings,
-                    locale=settings.language,
-                    language=settings.language,
-                    game_language=settings.game_language,
-                )
+        if _rerender and hasattr(self, "status_settings") and self.status_settings is not None:
+            sync_updates: dict[str, Any] = {}
+            for shared_attr in (
+                "locale",
+                "language",
+                "game_language",
+                "theme",
+                "opacity",
+                "streamer_mode",
+                "exclude_from_capture",
+                "tracking_uid_override",
+            ):
+                new_val = getattr(settings, shared_attr, None)
+                if getattr(self.status_settings, shared_attr, None) != new_val:
+                    sync_updates[shared_attr] = new_val
+            if sync_updates:
+                self.status_settings = replace(self.status_settings, **sync_updates)
         self._theme_tokens = resolve_theme(getattr(settings, "theme", "system"))
-        self._activity_draw_key = None
-        self._status_draw_key = None
-        self._status_layered_key = None
-        self._activity_layered_key = None
-        self._orders_layered_key = None
-        self._orders_committed_state = None
-        self._farm_timer_layered_key = None
-        self._farm_timer_hint_layered_key = None
-        self._published_snapshot = None
-        self._last_status_tick_key = None
+        self._invalidate_all_layered_surfaces()
         if prev_lang is not None and prev_lang != settings.language:
             self._detected_game_language = None
             self._detected_game_language_source = None
@@ -10046,6 +10094,23 @@ class DesktopOverlay:
             except Exception:
                 _LOG.debug("OCR hot-reload skipped", exc_info=True)
         self._sync_recognizer_game_language()
+        prev_uid_override = getattr(prev_settings, "tracking_uid_override", None)
+        new_uid_override = getattr(settings, "tracking_uid_override", None)
+        if (
+            isinstance(new_uid_override, str)
+            and new_uid_override.strip().isdigit()
+            and new_uid_override.strip().strip("0")
+            and new_uid_override != prev_uid_override
+            and new_uid_override != getattr(self, "_active_uid", None)
+        ):
+            try:
+                self._apply_detected_uid(
+                    SimpleNamespace(uid=new_uid_override.strip(), locked=True, confidence=1.0),
+                    None,
+                    observed_at=utcnow(),
+                )
+            except Exception:
+                _LOG.debug("Live tracking_uid_override apply skipped", exc_info=True)
         try:
             self._canvas.configure(background=self._theme_tokens.background,
                                    highlightbackground=self._theme_tokens.accent)
@@ -10057,6 +10122,9 @@ class DesktopOverlay:
             # accepted activity indefinitely; an explicit --catch-hold-ms
             # remains available for bounded diagnostics/tests.
             self._catch_retention.hold_ms = self.catch_hold_ms
+        cur_act_anim = getattr(self, "_activity_anim", None)
+        if isinstance(cur_act_anim, dict) and cur_act_anim.get("mode") in ("show", "update"):
+            cur_act_anim["target_alpha"] = float(settings.opacity)
         try:
             if sys.platform != "win32":
                 self.root.attributes("-alpha", settings.opacity)
@@ -10081,14 +10149,17 @@ class DesktopOverlay:
         self._activity_idle_explicit_override = False
         self.activity_idle_hide_seconds = float(eff_act_s) if eff_act_s > 0 else 0.0
         if eff_act_s <= 0:
+            if isinstance(getattr(self, "_activity_anim", None), dict) and self._activity_anim.get("mode") == "hide":
+                self._cancel_activity_anim()
             self._activity_idle_hidden = False
         elif prev_settings is None or effective_activity_auto_hide_seconds(prev_settings) != eff_act_s:
+            if isinstance(getattr(self, "_activity_anim", None), dict) and self._activity_anim.get("mode") == "hide":
+                self._cancel_activity_anim()
             if getattr(self, "_visible", False):
                 self._last_banner_at = self._now_monotonic()
             self._activity_idle_hidden = False
-        self._sync_uid_mask()
-        self._sync_orders_overlay()
         if not self._effective_activity_enabled():
+            self._cancel_activity_anim()
             if sys.platform == "win32" and self._native_hwnd:
                 user32 = _private_win32_dll("user32")
                 user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
@@ -10096,30 +10167,54 @@ class DesktopOverlay:
                 user32.ShowWindow(wintypes.HWND(self._native_hwnd), 0)
             self.root.withdraw()
             self._visible = False
-        else:
-            self._rerender_visible_surfaces_for_settings()
+            if _rerender:
+                self._sync_uid_mask()
+                self._sync_orders_overlay()
+        elif _rerender:
+            allow_show = (not prev_act_enabled) or (prev_act_idle_hidden and not self._activity_idle_hidden)
+            self._rerender_visible_surfaces_for_settings(allow_show=allow_show)
 
-    def _status_settings_changed(self, settings: OverlaySettings) -> None:
-        prev_status = getattr(self, "status_settings", None)
+    def _status_settings_changed(
+        self,
+        settings: OverlaySettings,
+        *,
+        _rerender: bool = True,
+        _prev_override: OverlaySettings | None = None,
+    ) -> None:
+        prev_status = _prev_override if _prev_override is not None else getattr(self, "status_settings", None)
         prev_lang = getattr(prev_status, "language", None)
+        prev_visible = True if prev_status is None else bool(getattr(prev_status, "visible", True))
+        prev_master_on = False if prev_status is None else bool(getattr(prev_status, "master_auto_hide_enabled", False))
+        new_master_on = bool(getattr(settings, "master_auto_hide_enabled", False))
+        master_toggled = prev_status is not None and (prev_master_on != new_master_on)
+
         prev_r2_hide = effective_row2_auto_hide_seconds(prev_status) if prev_status is not None else 0
         new_r2_hide = effective_row2_auto_hide_seconds(settings)
+        r2_toggle_changed = prev_status is not None and (
+            bool(getattr(prev_status, "row2_auto_hide_enabled", False)) != bool(getattr(settings, "row2_auto_hide_enabled", False))
+            or bool(getattr(prev_status, "row2_enabled", True)) != bool(getattr(settings, "row2_enabled", True))
+        )
         if new_r2_hide <= 0:
             self._row2_auto_hide_active_val = 0
             self._row2_last_activity_at = None
             self._row2_auto_hidden = False
-        elif new_r2_hide != prev_r2_hide:
+        elif new_r2_hide != prev_r2_hide or master_toggled or r2_toggle_changed:
             self._row2_auto_hide_active_val = new_r2_hide
             self._row2_last_activity_at = float(self._clock())
             self._row2_auto_hidden = False
 
         prev_auto_hide = effective_row3_auto_hide_seconds(prev_status) if prev_status is not None else 0
         new_auto_hide = effective_row3_auto_hide_seconds(settings)
+        r3_toggle_changed = prev_status is not None and (
+            bool(getattr(prev_status, "row3_auto_hide_enabled", False)) != bool(getattr(settings, "row3_auto_hide_enabled", False))
+            or bool(getattr(prev_status, "show_status_gather_row", True)) != bool(getattr(settings, "show_status_gather_row", True))
+            or getattr(prev_status, "status_gather_categories", None) != getattr(settings, "status_gather_categories", None)
+        )
         if new_auto_hide <= 0:
             self._row3_auto_hide_active_val = 0
             self._row3_last_activity_at = None
             self._row3_auto_hidden = False
-        elif new_auto_hide != prev_auto_hide:
+        elif new_auto_hide != prev_auto_hide or master_toggled or r3_toggle_changed:
             self._row3_auto_hide_active_val = new_auto_hide
             self._row3_last_activity_at = float(self._clock())
             self._row3_auto_hidden = False
@@ -10168,8 +10263,12 @@ class DesktopOverlay:
         self._activity_idle_explicit_override = False
         self.activity_idle_hide_seconds = float(new_act_hide) if new_act_hide > 0 else 0.0
         if new_act_hide <= 0:
+            if isinstance(getattr(self, "_activity_anim", None), dict) and self._activity_anim.get("mode") == "hide":
+                self._cancel_activity_anim()
             self._activity_idle_hidden = False
-        elif new_act_hide != prev_act_hide:
+        elif new_act_hide != prev_act_hide or master_toggled:
+            if isinstance(getattr(self, "_activity_anim", None), dict) and self._activity_anim.get("mode") == "hide":
+                self._cancel_activity_anim()
             if getattr(self, "_visible", False):
                 self._last_banner_at = float(self._clock())
             self._activity_idle_hidden = False
@@ -10179,10 +10278,11 @@ class DesktopOverlay:
         if new_ord_hide <= 0:
             self._orders_idle_active_val = 0
             self._orders_idle_hidden = False
-        elif new_ord_hide != prev_ord_hide or (
+        elif new_ord_hide != prev_ord_hide or master_toggled or (
             prev_status is None
             or getattr(prev_status, "orders_overlay_compact", False) != getattr(settings, "orders_overlay_compact", False)
             or getattr(prev_status, "show_orders_overlay", True) != getattr(settings, "show_orders_overlay", True)
+            or bool(getattr(prev_status, "orders_auto_hide_enabled", False)) != bool(getattr(settings, "orders_auto_hide_enabled", False))
         ):
             self._orders_idle_active_val = new_ord_hide
             self._orders_last_activity_at = float(self._clock())
@@ -10213,26 +10313,24 @@ class DesktopOverlay:
             self._farm_timer_hint_until = 0.0
             self._hide_farm_timer_hint()
         self.status_settings = settings
-        if hasattr(self, "settings") and self.settings is not None:
-            if (getattr(self.settings, "language", None) != settings.language
-                    or getattr(self.settings, "game_language", None) != settings.game_language):
-                self.settings = replace(
-                    self.settings,
-                    locale=settings.language,
-                    language=settings.language,
-                    game_language=settings.game_language,
-                )
+        if _rerender and hasattr(self, "settings") and self.settings is not None:
+            sync_updates = {}
+            for shared_attr in (
+                "locale",
+                "language",
+                "game_language",
+                "theme",
+                "opacity",
+                "streamer_mode",
+                "exclude_from_capture",
+            ):
+                new_val = getattr(settings, shared_attr, None)
+                if getattr(self.settings, shared_attr, None) != new_val:
+                    sync_updates[shared_attr] = new_val
+            if sync_updates:
+                self.settings = replace(self.settings, **sync_updates)
         status_tokens = resolve_theme(getattr(settings, "theme", "system"))
-        self._status_draw_key = None
-        self._activity_draw_key = None
-        self._status_layered_key = None
-        self._activity_layered_key = None
-        self._orders_layered_key = None
-        self._orders_committed_state = None
-        self._farm_timer_layered_key = None
-        self._farm_timer_hint_layered_key = None
-        self._published_snapshot = None
-        self._last_status_tick_key = None
+        self._invalidate_all_layered_surfaces()
         if prev_lang is not None and prev_lang != settings.language:
             self._detected_game_language = None
             self._detected_game_language_source = None
@@ -10246,6 +10344,9 @@ class DesktopOverlay:
             except Exception:
                 _LOG.debug("OCR hot-reload skipped", exc_info=True)
         self._sync_recognizer_game_language()
+        cur_status_fade = getattr(self, "_status_fade_anim", None)
+        if isinstance(cur_status_fade, dict) and not cur_status_fade.get("hide_on_complete"):
+            cur_status_fade["target_alpha"] = float(settings.opacity)
         try:
             self._status_canvas.configure(background=status_tokens.background,
                                           highlightbackground=status_tokens.accent)
@@ -10275,6 +10376,8 @@ class DesktopOverlay:
             if not getattr(settings, "show_orders_overlay", True):
                 self._hide_orders_overlay()
             if not settings.visible:
+                self._cancel_status_slide_anim()
+                self._cancel_status_fade_anim()
                 if sys.platform == "win32" and getattr(self, "_status_native_hwnd", None):
                     user32 = _private_win32_dll("user32")
                     user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
@@ -10284,10 +10387,11 @@ class DesktopOverlay:
                 self._status_visible = False
                 self._hide_farm_timer_dock()
                 self._hide_status_watermark()
-                self._sync_uid_mask()
-                self._sync_orders_overlay()
-            else:
-                self._rerender_visible_surfaces_for_settings()
+                if _rerender:
+                    self._sync_uid_mask()
+                    self._sync_orders_overlay()
+            elif _rerender:
+                self._rerender_visible_surfaces_for_settings(allow_show=(not prev_visible))
 
     def open_settings(self, panel: str = "fishing") -> OverlaySettingsWindow:
         """Open independent settings for ``fishing`` or ``status_bar``."""
@@ -10570,24 +10674,53 @@ class DesktopOverlay:
         now = time.monotonic()
         if not force and now < getattr(self, "_next_settings_check", 0.0):
             return False
-        self._next_settings_check = now + 0.5
+        self._next_settings_check = now + 0.20
         reloaded = False
         stamp_map = getattr(self, "_last_settings_stamp", None)
         if stamp_map is None:
             stamp_map = self._last_settings_stamp = {}
-        for store, apply in ((getattr(self, "_settings_store", None), self._settings_changed),
-                             (getattr(self, "_status_settings_store", None), self._status_settings_changed)):
-            if store is None:
-                continue
-            try:
-                st = store.path.stat()
-                stamp = (st.st_mtime_ns, st.st_size)
-            except OSError:
-                continue
-            if force or stamp_map.get(store.path) != stamp:
-                stamp_map[store.path] = stamp
-                apply(store.load())
+        ov_store = getattr(self, "_settings_store", None)
+        st_store = getattr(self, "_status_settings_store", None)
+        new_ov: OverlaySettings | None = None
+        new_st: OverlaySettings | None = None
+        if ov_store is not None:
+            sig = settings_file_signature(ov_store.path)
+            if sig is not None and (force or stamp_map.get(ov_store.path) != sig):
+                stamp_map[ov_store.path] = sig
+                new_ov = ov_store.load()
                 reloaded = True
+        if st_store is not None:
+            sig = settings_file_signature(st_store.path)
+            if sig is not None and (force or stamp_map.get(st_store.path) != sig):
+                stamp_map[st_store.path] = sig
+                new_st = st_store.load()
+                reloaded = True
+        if new_ov is not None and new_st is not None:
+            prev_ov = getattr(self, "settings", None)
+            prev_st = getattr(self, "status_settings", None)
+            prev_ov_enabled = bool(
+                getattr(prev_ov, "activity_overlay_enabled", True)
+                and getattr(prev_ov, "visible", True)
+            )
+            prev_st_visible = bool(getattr(prev_st, "visible", True))
+            prev_act_idle_hidden = bool(getattr(self, "_activity_idle_hidden", False))
+            # Pre-sync both stores before applying so _streamer_mode_active() /
+            # _effective_hud_exclude() never observe stale state from the peer store,
+            # while passing true previous snapshots for accurate diff detection!
+            self.settings = new_ov
+            self.status_settings = new_st
+            self._status_settings_changed(new_st, _rerender=False, _prev_override=prev_st)
+            self._settings_changed(new_ov, _rerender=False, _prev_override=prev_ov)
+            allow_show = (
+                (not prev_st_visible and bool(new_st.visible))
+                or (not prev_ov_enabled and self._effective_activity_enabled())
+                or (prev_act_idle_hidden and not bool(getattr(self, "_activity_idle_hidden", False)))
+            )
+            self._rerender_visible_surfaces_for_settings(allow_show=allow_show)
+        elif new_ov is not None:
+            self._settings_changed(new_ov, _rerender=True)
+        elif new_st is not None:
+            self._status_settings_changed(new_st, _rerender=True)
         if self.reload_orders(force=force):
             reloaded = True
         return reloaded
@@ -14832,6 +14965,7 @@ def run_overlay(
             if uid_rescan_requested():
                 _LOG.info("uid_rescan_requested_via_ipc")
                 overlay.trigger_uid_rescan(allow_prefix_switch=True)
+            overlay._reload_settings()
             if not overlay._stopped:
                 overlay.root.after(120, check_stop_request)
 
