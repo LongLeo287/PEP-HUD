@@ -274,18 +274,39 @@ jobs:
           .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py
           if ($LASTEXITCODE -ne 0) { throw 'Unified portable smoke test failed' }
 
-      - name: Set up Trivy CLI for CycloneDX SBOM (Windows-native)
-        uses: aquasecurity/setup-trivy@v0.3.1
-
-      - name: Generate CycloneDX SBOM (Trivy) & refresh SHA256SUMS.txt
+      - name: Generate CycloneDX SBOM (Trivy Windows CLI) & refresh SHA256SUMS.txt
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ver = '${{ steps.release-meta.outputs.version }}'
           $sbomOut = Join-Path 'dist' "PEP-HUD-v$ver-sbom.cdx.json"
-          trivy fs --format cyclonedx --output $sbomOut .
+          $headers = @{ 'User-Agent' = 'PEP-HUD-Release-CI' }
+          if (-not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            $headers['Authorization'] = "Bearer $env:GH_TOKEN"
+          }
+          $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/aquasecurity/trivy/releases/latest' -Headers $headers
+          $asset = $rel.assets | Where-Object { $_.name -match 'windows-64bit\.zip$' } | Select-Object -First 1
+          if (-not $asset) {
+            throw 'Unable to locate Trivy windows-64bit.zip release asset'
+          }
+          $trivyZip = Join-Path $env:RUNNER_TEMP 'trivy-windows-64bit.zip'
+          $trivyDir = Join-Path $env:RUNNER_TEMP 'trivy-bin'
+          if (Test-Path -LiteralPath $trivyDir) { Remove-Item -LiteralPath $trivyDir -Recurse -Force }
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $trivyZip
+          Expand-Archive -LiteralPath $trivyZip -DestinationPath $trivyDir -Force
+          $trivyExe = Join-Path $trivyDir 'trivy.exe'
+          if (-not (Test-Path -LiteralPath $trivyExe)) {
+            $trivyExe = (Get-ChildItem -LiteralPath $trivyDir -Filter 'trivy.exe' -Recurse -File | Select-Object -First 1).FullName
+          }
+          if (-not $trivyExe -or -not (Test-Path -LiteralPath $trivyExe)) {
+            throw 'trivy.exe not found after extracting Trivy Windows archive'
+          }
+          & $trivyExe fs --format cyclonedx --output $sbomOut .
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sbomOut)) {
             throw "Trivy CycloneDX SBOM generation failed ($sbomOut)"
           }
+          Write-Output ("Generated CycloneDX SBOM: {0} ({1:N0} bytes)" -f $sbomOut, (Get-Item -LiteralPath $sbomOut).Length)
           .\tools\build_portable.ps1 -Edition unified -WriteChecksumsOnly
 
       - name: Generate GitHub Build Provenance Attestation
