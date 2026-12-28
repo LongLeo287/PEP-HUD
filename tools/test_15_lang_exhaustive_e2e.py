@@ -47,6 +47,7 @@ from fishing_intelligence.hud_render import (
     render_status_bar_image,
 )
 from fishing_intelligence.i18n import (
+    APP_VERSION,
     SUPPORTED_LANGUAGES,
     clear_locale_cache,
     load_locale_strings,
@@ -370,7 +371,9 @@ class Test15LangExhaustiveE2E(unittest.TestCase):
         shutil.copytree(ROOT / "assets" / "icons", cls.asset_root / "icons")
 
         # Use real built dist/ archives when present, otherwise build fresh deterministic packs
-        if (DIST_DIR / "lang-packs-manifest.json").is_file() and (DIST_DIR / "PEP-HUD-langpack-th-v1.0.4.zip").is_file():
+        if (DIST_DIR / "lang-packs-manifest.json").is_file() and (
+            DIST_DIR / f"PEP-HUD-langpack-th-v{APP_VERSION}.zip"
+        ).is_file():
             cls.packs_dir = DIST_DIR
             cls.manifest = load_manifest(app_root=ROOT, data_dir=DIST_DIR)
         else:
@@ -391,7 +394,9 @@ class Test15LangExhaustiveE2E(unittest.TestCase):
         # Point PEP_HUD_DATA_DIR to our clean installed lang_packs dir so i18n.py & assets.py
         # genuinely load locales/fonts/OCR from <data_dir>/lang_packs/ (NOT repo source!).
         cls._prev_env_data_dir = os.environ.get("PEP_HUD_DATA_DIR")
+        cls._prev_test_mode = os.environ.get("PEP_HUD_TEST_MODE")
         os.environ["PEP_HUD_DATA_DIR"] = str(cls.data_dir)
+        os.environ["PEP_HUD_TEST_MODE"] = "1"
         clear_locale_cache()
         clear_font_caches()
 
@@ -401,6 +406,10 @@ class Test15LangExhaustiveE2E(unittest.TestCase):
             os.environ.pop("PEP_HUD_DATA_DIR", None)
         else:
             os.environ["PEP_HUD_DATA_DIR"] = cls._prev_env_data_dir
+        if cls._prev_test_mode is None:
+            os.environ.pop("PEP_HUD_TEST_MODE", None)
+        else:
+            os.environ["PEP_HUD_TEST_MODE"] = cls._prev_test_mode
         clear_locale_cache()
         clear_font_caches()
         cls._tmp.cleanup()
@@ -440,9 +449,9 @@ class Test15LangExhaustiveE2E(unittest.TestCase):
             )
             fake_update = UpdateCheckResult(
                 status="update_available",
-                current_version="1.0.4",
-                latest_version="1.0.5",
-                release_url="https://github.com/LongLeo287/PEP-HUD/releases/tag/v1.0.5",
+                current_version=APP_VERSION,
+                latest_version="1.0.6",
+                release_url="https://github.com/LongLeo287/PEP-HUD/releases/tag/v1.0.6",
                 release_notes="### Added\n- Improved 15-language coverage",
                 edition="unified",
             )

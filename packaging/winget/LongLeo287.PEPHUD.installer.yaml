@@ -1,11 +1,11 @@
-# Created with PEP HUD v1.0.4 release automation (template for microsoft/winget-pkgs)
+# Created with PEP HUD v1.0.5 release automation (template for microsoft/winget-pkgs)
 # NOTE: Official submission to microsoft/winget-pkgs will occur after SignPath Foundation
 # Authenticode code signing is enabled. Replace InstallerSha256 with the signed release
 # SHA-256 digest from SHA256SUMS.txt before opening a winget-pkgs PR.
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 
 PackageIdentifier: LongLeo287.PEPHUD
-PackageVersion: 1.0.4
+PackageVersion: 1.0.5
 Platform:
 - Windows.Desktop
 MinimumOSVersion: 10.0.18362.0
@@ -18,7 +18,7 @@ InstallModes:
 UpgradeBehavior: install
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/LongLeo287/PEP-HUD/releases/download/v1.0.4/PEP-HUD-v1.0.4-win64-Setup.exe
+  InstallerUrl: https://github.com/LongLeo287/PEP-HUD/releases/download/v1.0.5/PEP-HUD-v1.0.5-win64-Setup.exe
   InstallerSha256: REPLACE_WITH_SIGNED_RELEASE_SHA256_FROM_SHA256SUMS_TXT
 ManifestType: installer
 ManifestVersion: 1.6.0

@@ -3,6 +3,16 @@
 All notable changes to **PEP HUD** are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.0.5] - 2026-12-29
+
+### Fixed
+- **100% Complete 15-Language Localization & Live Switching (`locales/*.json`, `manager_window.py`, `overlay.py`, `i18n.py`)**: Translated 4,830 previously untranslated English fallback entries across all 15 official Petit Planet languages (`vi`, `en`, `th`, `zh-CN`, `zh-TW`, `ja`, `ko`, `ru`, `es`, `fr`, `de`, `pt`, `tr`, `it`, `id`) aligned 100% verbatim with official Petit Planet game terminology from `catalog.sqlite3` / TextMap, and fixed live App Language switching `StringVar` & tab refreshes across the Orders tab (`In Progress` / `Queue` / `History` / modals), Footer status pill (`Game Not Found`), Settings, Profiles, History, Popups, System Tray, Status Bar, Activity Overlay, and Orders Overlay with zero leftover English/Vietnamese leaks.
+- **Thai Subset Font Rendering on PIL Overlays (`hud_render.py`, `orders_overlay_render.py`)**: Fixed `.notdef` tofu boxes on Thai Status Bar, Activity Overlay, and Orders Overlay caused by `NotoSansThai-Regular.ttf` lacking 52 ASCII/Latin glyphs (`0-9`, `:`, `/`, `%`, `A-Z`, `a-z`) by adding an O(1)-cached composite PIL font fallback to the bundled `BeVietnamPro-Regular.ttf` (zero tofu glyphs across all 15/15 languages, zero overhead for Latin/CJK/Russian fonts).
+- **Automatic In-Game Language Detection & Live OCR Hot-Reload (`live.py`, `overlay.py`)**: Fixed 5 critical auto-language switching defects — wired complete 7-holder live OCR adapter hot-reload (`observer._ocr`, `catch_panel_adapter.ocr`, `_primary_actor.ocr`, `ownership_resolver.ocr`, `hud_metrics_adapter.ocr`, `current_fish_adapter.ocr`, `uid_adapter.ocr`) with `_slot_ocr_cache` invalidation, triggered OCR hot-reload inside `_apply_detected_game_language()`, added 1-shot non-Latin fallback probing for installed Thai/CJK/Korean/Cyrillic packs plus bidirectional switching back to Latin (`th -> vi`, `ja -> en`, `zh-CN -> ko`, `ru -> vi`), fixed Spanish vs. Portuguese `[E]` Backpack tie disambiguation, and added a live `installed.json` watcher so newly installed language packs activate immediately without restarting PEP HUD.
+
+### Added
+- **Permanent 15-Language Completeness & Unmocked E2E CI Verification Gates (`tools/test_all_15_locales_translation_completeness.py`, `tools/test_15_lang_exhaustive_e2e.py`, `.github/workflows/ci.yml`)**: Added automated CI checks enforcing 15/15 key & `{placeholder}` parity, zero untranslated English/Vietnamese leaks across live ManagerWindow DOM & dialogs, zero-tofu PIL overlay glyph verification across all 15 languages, and unmocked real ONNX PP-OCRv5 15-language auto-detection, 7-holder live hot-switch, and 8-script catch banner catalog resolution.
+
 ## [1.0.4] - 2026-12-28
 
 ### Added

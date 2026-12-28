@@ -7,7 +7,7 @@
 ; back cleanly to {localappdata}\Programs\PEP HUD when none is available.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.4"
+  #define MyAppVersion "1.0.5"
 #endif
 
 #ifndef MySourceDir

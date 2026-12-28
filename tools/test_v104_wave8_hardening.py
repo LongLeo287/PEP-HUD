@@ -448,7 +448,7 @@ class Wave8Group4SupplyChainTests(unittest.TestCase):
             self.assertTrue(p.is_file(), f"Missing WinGet template: {p}")
         inst_yaml = (winget_dir / "LongLeo287.PEPHUD.installer.yaml").read_text(encoding="utf-8")
         self.assertIn("InstallerType: inno", inst_yaml)
-        self.assertIn("PEP-HUD-v1.0.4-win64-Setup.exe", inst_yaml)
+        self.assertIn("PEP-HUD-v1.0.5-win64-Setup.exe", inst_yaml)
         self.assertIn("SignPath Foundation", inst_yaml)
 
         ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

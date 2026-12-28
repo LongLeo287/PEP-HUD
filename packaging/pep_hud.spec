@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 # PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""PyInstaller spec for PEP HUD v1.0.4 Unified Portable Edition."""
+"""PyInstaller spec for PEP HUD v1.0.5 Unified Portable Edition."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 
 ROOT = Path(SPECPATH).resolve().parent
 EDITION = os.environ.get("PEP_HUD_EDITION", "unified").strip().lower()
-VERSION = os.environ.get("PEP_HUD_VERSION", "1.0.4").strip()
+VERSION = os.environ.get("PEP_HUD_VERSION", "1.0.5").strip()
 STAGE_DIR = Path(os.environ["PEP_HUD_STAGE_DIR"]).resolve()
 
 datas: list[tuple[str, str]] = [

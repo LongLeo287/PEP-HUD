@@ -24,7 +24,7 @@ Ultra-lightweight, 100% read-only native HUD overlay, **Orders** tracker & sessi
 
 Pure-native Windows companion (zero Electron, zero WebView2) — `~0% GPU` when idle/sleeping and ultra-light during gameplay. Strictly observes visible frames via **Windows Graphics Capture (WGC)** and offline CPU OCR to track fish, shore creatures, bugs, 10 gathering groups, stamina, coins, standalone **Orders**, and per-UID session history across **15 official game languages**.
 
-[Safety](#safety) · [Download](#download) · [Preview](#preview) · [v1.0.4 Features](#features) · [Quick Start](#quick-start) · [Privacy](PRIVACY.md) · [Security & License](#code-signing)
+[Safety](#safety) · [Download](#download) · [Preview](#preview) · [v1.0.5 Features](#features) · [Quick Start](#quick-start) · [Privacy](PRIVACY.md) · [Security & License](#code-signing)
 
 <br />
 
@@ -53,22 +53,22 @@ PEP HUD is engineered strictly as a **100% read-only**, local-first companion to
 
 <a id="download"></a>
 
-## Download — Official Installer & Unified Portable Package (v1.0.4)
+## Download — Official Installer & Unified Portable Package (v1.0.5)
 
 Starting in **v1.0.4**, PEP HUD unifies all languages into one lean base (built-in **Vietnamese** & **English** plus 13 on-demand language packs in-app) and ships in **two zero-UAC formats** on [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases):
 
-| Component | v1.0.4 Release Artifact | Best For & Included Features |
+| Component | v1.0.5 Release Artifact | Best For & Included Features |
 | --- | --- | --- |
-| **Official Windows Installer (Recommended)** | `PEP-HUD-v1.0.4-win64-Setup.exe` | Per-user **Inno Setup 6 (`lzma2/ultra64`)** installer (zero UAC, English & Vietnamese), smart non-OS drive default with full directory choice, Desktop/Start Menu shortcuts, optional auto-start with Windows/game, safe upgrade, and **optional Portable data migration** |
-| **Unified Portable Package (Zero-Install)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Extract and run anywhere; built-in offline **Vietnamese (`vi`)** & **English (`en`)** (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, `Be Vietnam Pro` SIL OFL 1.1 fonts, 15-language offline catalog) |
-| **13 On-Demand Language Packs** *(downloaded in-app)* | `PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json` | Installed directly from **First-Run Onboarding** or **Settings → Language Pack Manager** into **`./data/lang_packs/`** with strict **SHA-256** verification; shared OCR/font blobs (`CJK`, `KO`) are deduplicated and reference-counted |
+| **Official Windows Installer (Recommended)** | `PEP-HUD-v1.0.5-win64-Setup.exe` | Per-user **Inno Setup 6 (`lzma2/ultra64`)** installer (zero UAC, English & Vietnamese), smart non-OS drive default with full directory choice, Desktop/Start Menu shortcuts, optional auto-start with Windows/game, safe upgrade, and **optional Portable data migration** |
+| **Unified Portable Package (Zero-Install)** | `PEP-HUD-v1.0.5-win64-portable.zip` | Extract and run anywhere; built-in offline **Vietnamese (`vi`)** & **English (`en`)** (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, `Be Vietnam Pro` SIL OFL 1.1 fonts, 15-language offline catalog) |
+| **13 On-Demand Language Packs** *(downloaded in-app)* | `PEP-HUD-langpack-*-v1.0.5.zip` + `lang-packs-manifest.json` | Installed directly from **First-Run Onboarding** or **Settings → Language Pack Manager** into **`./data/lang_packs/`** with strict **SHA-256** verification; shared OCR/font blobs (`CJK`, `KO`) are deduplicated and reference-counted |
 
 ### Verify Archive Integrity with `SHA256SUMS.txt` (PowerShell)
 
 ```powershell
 # Compare the SHA-256 hash of Setup.exe or Portable ZIP against SHA256SUMS.txt on GitHub Releases
-Get-FileHash .\PEP-HUD-v1.0.4-win64-Setup.exe -Algorithm SHA256
-Get-FileHash .\PEP-HUD-v1.0.4-win64-portable.zip -Algorithm SHA256
+Get-FileHash .\PEP-HUD-v1.0.5-win64-Setup.exe -Algorithm SHA256
+Get-FileHash .\PEP-HUD-v1.0.5-win64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
@@ -121,10 +121,14 @@ Get-Content .\SHA256SUMS.txt
 
 <a id="features"></a>
 
-## Key Highlights & What's New in v1.0.4
+## Key Highlights & What's New in v1.0.5
 
-- 🌐 **Unified Single Portable Package & Resilient On-Demand Language Packs — NEW in v1.0.4**:
-  - **One Portable Download (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Ships with **Vietnamese (`vi`)** and **English (`en`)** built in for 100% offline use while keeping the base download lean.
+- 🌐 **100% Complete 15-Language Localization, Auto-Detect Hot-Reload & Zero-Tofu Thai Overlay — NEW in v1.0.5**:
+  - Completed **100% translations across all 15 official Petit Planet languages** using verified official game terminology across the entire ManagerWindow, Orders tab, Settings, Popups, System Tray, and all 3 Overlays (4,830 untranslated entries fixed + live `StringVar` refresh without restart).
+  - Added O(1)-cached composite PIL font fallback to `Be Vietnam Pro` for ASCII/digits when rendering `Noto Sans Thai`, eliminating `.notdef` tofu boxes on Thai overlays (zero missing glyphs across all 15/15 languages).
+  - Fixed **1-shot `[E]` in-game language auto-detection & live OCR hot-reload** across all 7 OCR holders, supporting bidirectional switching between Latin and Thai/CJK/Korean/Cyrillic packs immediately without restarting PEP HUD.
+- 🌐 **Unified Single Portable Package & Resilient On-Demand Language Packs**:
+  - **One Portable Download (`PEP-HUD-v1.0.5-win64-portable.zip`)**: Ships with **Vietnamese (`vi`)** and **English (`en`)** built in for 100% offline use while keeping the base download lean.
   - **13 On-Demand Language Packs with 3× Auto-Retry, HTTP Range Resume & SHA-256**: Streamed over HTTPS into **`./data/lang_packs/`** with **3× exponential-backoff retry** (`1s → 2s → 4s`), **HTTP `Range` (206) resume** with clean `200 OK` fallback, live **MB/s speed & ETA**, strict **SHA-256** verification, zip-slip protection, clean rollback on cancel/failure, and reference-counted shared OCR/font packs (`cjk-ocr`, `cjk-font`, `ko-ocr`).
   - **Auto-Prompt on Detected Game Language & Dimmed Dropdowns**: When 1-shot detection spots an uninstalled game language, PEP HUD displays a clean dismissible 1-click download banner (or a single rate-limited tray notice when minimized) that streams, verifies, switches `game_language`, and hot-reloads OCR/fonts automatically; Onboarding & Settings dropdowns show uninstalled packs dimmed with inline download progress.
   - **Settings Language Pack Manager & Automatic v1.0.3 Migration**: Inspect `./data/lang_packs/` disk usage, install or safely delete packs (protecting `vi`/`en` and active languages), and automatically migrate v1.0.3 Latin/CJK setups.
@@ -197,7 +201,7 @@ Get-Content .\SHA256SUMS.txt
 
 ## Quick Start
 
-1. Download **`PEP-HUD-v1.0.4-win64-Setup.exe`** *(recommended — zero-UAC installer with optional Portable data migration)* or **`PEP-HUD-v1.0.4-win64-portable.zip`** (extract to any writable folder) from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Download **`PEP-HUD-v1.0.5-win64-Setup.exe`** *(recommended — zero-UAC installer with optional Portable data migration)* or **`PEP-HUD-v1.0.5-win64-portable.zip`** (extract to any writable folder) from [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Launch **`PEP-HUD.exe`** — the First-Run Onboarding wizard lets you choose Vietnamese/English immediately or download any of the 13 additional language packs inline, plus an optional non-admin Desktop shortcut, then opens the Management Window and System Tray.
 3. Click **Start Overlay** (or enable auto-start with game under **Settings → HUD & Overlay**) and play **Petit Planet** normally.
 

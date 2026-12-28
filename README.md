@@ -24,7 +24,7 @@ Overlay hiển thị chỉ số, theo dõi **Đơn hàng** & nhật ký phiên c
 
 Thuần Native Windows (không Electron, không WebView2) — `~0% GPU` khi nghỉ/chờ và siêu nhẹ khi đang chơi. Chỉ quan sát khung hình hiển thị bằng **Windows Graphics Capture (WGC)** và OCR ngoại tuyến trên CPU để theo dõi câu cá, bắt sinh vật biển, bắt côn trùng, 10 nhóm thu thập, thể lực, xu, **Đơn hàng (`Orders`)** và lịch sử phiên chơi trên **15 ngôn ngữ chính thức**.
 
-[An toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.4](#features) · [Hướng dẫn](#quick-start) · [Bảo mật & Quyền riêng tư](PRIVACY.md) · [Chữ ký số & Bản quyền](#code-signing)
+[An toàn](#safety) · [Tải xuống](#download) · [Xem trước](#preview) · [Tính năng v1.0.5](#features) · [Hướng dẫn](#quick-start) · [Bảo mật & Quyền riêng tư](PRIVACY.md) · [Chữ ký số & Bản quyền](#code-signing)
 
 <br />
 
@@ -53,22 +53,22 @@ PEP HUD chỉ quan sát màn hình hiển thị, **tuyệt đối không can thi
 
 <a id="download"></a>
 
-## Tải xuống (v1.0.4 — Bản Cài Đặt & Bản Portable)
+## Tải xuống (v1.0.5 — Bản Cài Đặt & Bản Portable)
 
 Từ **v1.0.4**, PEP HUD hợp nhất toàn bộ ngôn ngữ thành một nền tảng duy nhất (tích hợp sẵn **Tiếng Việt** & **English**, tải thêm 13 ngôn ngữ ngay trong ứng dụng) và phát hành song song **2 định dạng** tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases) — cả hai đều **không cần quyền Quản trị viên (UAC)**:
 
-| Thành phần | Tệp phát hành v1.0.4 | Phù hợp với & Tính năng |
+| Thành phần | Tệp phát hành v1.0.5 | Phù hợp với & Tính năng |
 | --- | --- | --- |
-| **Trình cài đặt chính thức (Khuyên dùng)** | `PEP-HUD-v1.0.4-win64-Setup.exe` | Bộ cài chuẩn **Inno Setup 6 (nén LZMA2 siêu gọn)** hỗ trợ Tiếng Việt & English, tự chọn ổ đĩa dữ liệu trống (hoặc tùy chọn thư mục bất kỳ), tạo lối tắt Desktop/Start Menu, tùy chọn tự mở Overlay cùng game và **hỗ trợ chép dữ liệu từ bản Portable cũ** an toàn |
-| **Gói Portable hợp nhất (Không cần cài đặt)** | `PEP-HUD-v1.0.4-win64-portable.zip` | Giải nén là chạy ngay; tích hợp sẵn **Tiếng Việt (`vi`)** & **English (`en`)** ngoại tuyến (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, font mở `Be Vietnam Pro`, danh mục 15 ngôn ngữ) |
-| **13 Gói ngôn ngữ tải theo nhu cầu** *(tự tải ngay trong ứng dụng)* | `PEP-HUD-langpack-*-v1.0.4.zip` + `lang-packs-manifest.json` | Tải từng ngôn ngữ còn lại trực tiếp từ **Trình hướng dẫn lần đầu** hoặc **Cài đặt → Quản lý gói ngôn ngữ** vào **`./data/lang_packs/`** với xác thực **SHA-256** nghiêm ngặt; tài nguyên OCR/font dùng chung (`CJK`, `KO`) được chống trùng lặp và đếm tham chiếu khi xóa |
+| **Trình cài đặt chính thức (Khuyên dùng)** | `PEP-HUD-v1.0.5-win64-Setup.exe` | Bộ cài chuẩn **Inno Setup 6 (nén LZMA2 siêu gọn)** hỗ trợ Tiếng Việt & English, tự chọn ổ đĩa dữ liệu trống (hoặc tùy chọn thư mục bất kỳ), tạo lối tắt Desktop/Start Menu, tùy chọn tự mở Overlay cùng game và **hỗ trợ chép dữ liệu từ bản Portable cũ** an toàn |
+| **Gói Portable hợp nhất (Không cần cài đặt)** | `PEP-HUD-v1.0.5-win64-portable.zip` | Giải nén là chạy ngay; tích hợp sẵn **Tiếng Việt (`vi`)** & **English (`en`)** ngoại tuyến (`ch_PP-OCRv5_det_mobile.onnx`, `latin_PP-OCRv5_rec_mobile.onnx`, font mở `Be Vietnam Pro`, danh mục 15 ngôn ngữ) |
+| **13 Gói ngôn ngữ tải theo nhu cầu** *(tự tải ngay trong ứng dụng)* | `PEP-HUD-langpack-*-v1.0.5.zip` + `lang-packs-manifest.json` | Tải từng ngôn ngữ còn lại trực tiếp từ **Trình hướng dẫn lần đầu** hoặc **Cài đặt → Quản lý gói ngôn ngữ** vào **`./data/lang_packs/`** với xác thực **SHA-256** nghiêm ngặt; tài nguyên OCR/font dùng chung (`CJK`, `KO`) được chống trùng lặp và đếm tham chiếu khi xóa |
 
 ### Kiểm tra toàn vẹn tệp bằng `SHA256SUMS.txt` (PowerShell)
 
 ```powershell
 # Đối chiếu mã SHA-256 của tệp Setup.exe hoặc Portable ZIP với tệp SHA256SUMS.txt trên GitHub Releases
-Get-FileHash .\PEP-HUD-v1.0.4-win64-Setup.exe -Algorithm SHA256
-Get-FileHash .\PEP-HUD-v1.0.4-win64-portable.zip -Algorithm SHA256
+Get-FileHash .\PEP-HUD-v1.0.5-win64-Setup.exe -Algorithm SHA256
+Get-FileHash .\PEP-HUD-v1.0.5-win64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
@@ -121,10 +121,14 @@ Get-Content .\SHA256SUMS.txt
 
 <a id="features"></a>
 
-## Tính năng nổi bật & Điểm mới trong v1.0.4
+## Tính năng nổi bật & Điểm mới trong v1.0.5
 
-- 🌐 **Gói Portable hợp nhất & Trình quản lý gói ngôn ngữ tải theo nhu cầu — MỚI ở v1.0.4**:
-  - **Một gói tải duy nhất (`PEP-HUD-v1.0.4-win64-portable.zip`)**: Tích hợp sẵn **Tiếng Việt** & **English** chạy ngoại tuyến 100%, giúp bản cài cơ bản gọn nhẹ cho đa số người chơi.
+- 🌐 **Bản địa hóa đầy đủ 15 ngôn ngữ, Tự nhận diện ngôn ngữ game & Sửa lỗi font tiếng Thái — MỚI ở v1.0.5**:
+  - Hoàn thiện **100% bản dịch 15 ngôn ngữ chính thức** theo đúng thuật ngữ gốc của Petit Planet trên toàn bộ Cửa sổ Quản lý, tab Đơn hàng, Cài đặt, Popups, Khay hệ thống và cả 3 Overlay (sửa 4.830 chuỗi thiếu dịch & làm mới `StringVar` tức thì không cần khởi động lại).
+  - Bổ sung cơ chế fallback font PIL O(1) sang `Be Vietnam Pro` cho ký tự số/ASCII trên font `Noto Sans Thai`, loại bỏ hoàn toàn ô vuông thiếu glyph trên Overlay tiếng Thái (0 lỗi glyph trên cả 15/15 ngôn ngữ).
+  - Sửa triệt để **tự động nhận diện ngôn ngữ game 1 lượt (`[E]`) & nạp nóng OCR** trên toàn bộ 7 bộ đọc OCR, hỗ trợ chuyển đổi 2 chiều giữa Latin và Thái/CJK/Hàn/Nga ngay khi đổi ngôn ngữ trong game.
+- 🌐 **Gói Portable hợp nhất & Trình quản lý gói ngôn ngữ tải theo nhu cầu**:
+  - **Một gói tải duy nhất (`PEP-HUD-v1.0.5-win64-portable.zip`)**: Tích hợp sẵn **Tiếng Việt** & **English** chạy ngoại tuyến 100%, giúp bản cài cơ bản gọn nhẹ cho đa số người chơi.
   - **13 gói ngôn ngữ tải theo nhu cầu có xác thực SHA-256 & Tự thử lại bền bỉ**: Tải theo luồng HTTPS trực tiếp vào **`./data/lang_packs/`** với **tự thử lại tối đa 3 lần** (`1s → 2s → 4s`), hỗ trợ **tiếp tục tải HTTP `Range` (206)**, hiển thị **tốc độ `MB/s` & thời gian còn lại (ETA)**, đối chiếu mã **SHA-256** nghiêm ngặt, hoàn tác sạch nếu hủy/lỗi mạng và chia sẻ đếm tham chiếu các gói OCR/font dùng chung (`CJK`, `KO`).
   - **Tự gợi ý tải gói theo ngôn ngữ game & Dropdown trực quan**: Khi 1-shot phát hiện game đang chạy một ngôn ngữ chưa cài gói, PEP HUD hiện **thanh gợi ý tải 1 chạm** gọn gàng trong cửa sổ Quản lý (hoặc 1 thông báo khay nhẹ nhàng không làm phiền), tải xong tự chuyển `Ngôn ngữ game` và áp dụng nóng OCR/font; Onboarding & Cài đặt hiển thị ngôn ngữ chưa tải dạng làm mờ kèm thanh tiến trình trực tiếp.
   - **Quản lý gói ngôn ngữ & Nâng cấp tự động từ v1.0.3**: Xem dung lượng `./data/lang_packs/`, cài/gỡ an toàn (bảo vệ `vi`/`en` và ngôn ngữ đang dùng), đồng thời tự di chuyển tài nguyên cũ từ v1.0.3 Latin & CJK sang `./data/lang_packs/`.
@@ -197,7 +201,7 @@ Get-Content .\SHA256SUMS.txt
 
 ## Hướng dẫn nhanh
 
-1. Tải **`PEP-HUD-v1.0.4-win64-Setup.exe`** *(khuyên dùng — bấm cài đặt không cần quyền Quản trị viên, có bước tùy chọn chép dữ liệu từ bản Portable cũ)* hoặc tải **`PEP-HUD-v1.0.4-win64-portable.zip`** rồi giải nén vào một thư mục có quyền ghi tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
+1. Tải **`PEP-HUD-v1.0.5-win64-Setup.exe`** *(khuyên dùng — bấm cài đặt không cần quyền Quản trị viên, có bước tùy chọn chép dữ liệu từ bản Portable cũ)* hoặc tải **`PEP-HUD-v1.0.5-win64-portable.zip`** rồi giải nén vào một thư mục có quyền ghi tại [GitHub Releases](https://github.com/LongLeo287/PEP-HUD/releases).
 2. Mở **`PEP-HUD.exe`** — trình hướng dẫn lần đầu giúp bạn chọn ngôn ngữ (có sẵn Tiếng Việt & English, hoặc tải nhanh 1 trong 13 gói ngôn ngữ khác ngay trong danh sách) và tạo lối tắt Desktop (tùy chọn), sau đó mở Cửa sổ Quản lý & Khay hệ thống.
 3. Nhấn **Bắt đầu Overlay** (hoặc bật tự động chạy cùng game trong **Cài đặt → HUD & Overlay**), rồi vào chơi **Petit Planet** như bình thường.
 

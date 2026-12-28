@@ -1,8 +1,8 @@
-# Created with PEP HUD v1.0.4 release automation (template for microsoft/winget-pkgs)
+# Created with PEP HUD v1.0.5 release automation (template for microsoft/winget-pkgs)
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 
 PackageIdentifier: LongLeo287.PEPHUD
-PackageVersion: 1.0.4
+PackageVersion: 1.0.5
 PackageLocale: en-US
 Publisher: LongLeo
 PublisherUrl: https://pep-hud.vercel.app/
@@ -28,6 +28,6 @@ Tags:
 - gaming
 - companion
 - open-source
-ReleaseNotesUrl: https://github.com/LongLeo287/PEP-HUD/releases/tag/v1.0.4
+ReleaseNotesUrl: https://github.com/LongLeo287/PEP-HUD/releases/tag/v1.0.5
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0

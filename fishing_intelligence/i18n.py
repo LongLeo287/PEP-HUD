@@ -25,7 +25,7 @@ from typing import Any, Mapping, Sequence
 import unicodedata
 
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 DEFAULT_LANGUAGE = "vi"
 GAME_LANGUAGE_AUTO = "auto"
 DEFAULT_GAME_LANGUAGE = GAME_LANGUAGE_AUTO

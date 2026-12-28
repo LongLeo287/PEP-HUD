@@ -89,11 +89,11 @@ class TestLangPacksV104Core(unittest.TestCase):
         cls._packs_tmp.cleanup()
 
     def test_manifest_schema_and_deduplication(self) -> None:
-        self.assertEqual(APP_VERSION, "1.0.4")
+        self.assertEqual(APP_VERSION, "1.0.5")
         self.assertEqual(DEFAULT_EDITION, "unified")
         validated = validate_manifest(self.manifest)
         self.assertEqual(validated["schema_version"], 1)
-        self.assertEqual(validated["app_version"], "1.0.4")
+        self.assertEqual(validated["app_version"], "1.0.5")
         self.assertEqual(tuple(validated["builtin_languages"]), ("vi", "en"))
         self.assertEqual(len(validated["languages"]), 15)
         self.assertEqual(len(validated["packs"]), 16)

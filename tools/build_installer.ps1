@@ -5,7 +5,7 @@
     Build PEP HUD Official Inno Setup Installer (PEP-HUD-v<ver>-win64-Setup.exe) from staged PyInstaller output.
 #>
 param(
-    [string]$Version = '1.0.4',
+    [string]$Version = '1.0.5',
     [string]$SourceDir = '',
     [string]$OutDir = '',
     [string]$IsccPath = '',
