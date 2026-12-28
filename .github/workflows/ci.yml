@@ -40,7 +40,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install "setuptools>=68,<81" "wheel>=0.42,<1" "tzdata>=2024.1" "Pillow>=10,<14" "numpy>=1.26,<3"
+          python -m pip install "setuptools>=68,<81" "wheel>=0.42,<1" "tzdata>=2024.1" "Pillow>=10,<14" "numpy>=1.26,<3" "opencv-python-headless>=4.9,<6" "onnxruntime>=1.18,<2" "rapidocr>=2,<4"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install --no-deps --no-build-isolation .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -159,12 +159,8 @@ jobs:
         with:
           extra_args: --only-verified
 
+      - name: Set up Trivy CLI
+        uses: aquasecurity/setup-trivy@v0.3.1
+
       - name: Scan filesystem & dependencies for vulnerabilities (Trivy)
-        uses: aquasecurity/trivy-action@0.30.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          format: table
-          exit-code: '0'
-          ignore-unfixed: true
-          severity: CRITICAL,HIGH
+        run: trivy fs --format table --exit-code 0 --ignore-unfixed --severity CRITICAL,HIGH .

@@ -453,7 +453,7 @@ class Wave8Group4SupplyChainTests(unittest.TestCase):
 
         ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("trufflesecurity/trufflehog", ci_yml)
-        self.assertIn("aquasecurity/trivy-action", ci_yml)
+        self.assertIn("aquasecurity/setup-trivy", ci_yml)
         self.assertIn("tools/test_v104_wave8_hardening.py", ci_yml)
 
         rel_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
