@@ -437,8 +437,123 @@ def tonemap_roi_hdr_bgra(
     return out_rgb
 
 
+class _RTL_OSVERSIONINFOW(ctypes.Structure):
+    _fields_ = [
+        ("dwOSVersionInfoSize", wintypes.DWORD),
+        ("dwMajorVersion", wintypes.DWORD),
+        ("dwMinorVersion", wintypes.DWORD),
+        ("dwBuildNumber", wintypes.DWORD),
+        ("dwPlatformId", wintypes.DWORD),
+        ("szCSDVersion", wintypes.WCHAR * 128),
+    ]
+
+
+def _query_windows_version_fast() -> tuple[int, int, int]:
+    """Read OS major/minor/build via ``ntdll.RtlGetVersion`` in <1ms (zero subprocesses)."""
+    if sys.platform != "win32":
+        return (0, 0, 0)
+    try:
+        ntdll = _private_win32_dll("ntdll")
+        rtl_ver = getattr(ntdll, "RtlGetVersion", None)
+        if rtl_ver is not None:
+            rtl_ver.argtypes = (ctypes.POINTER(_RTL_OSVERSIONINFOW),)
+            rtl_ver.restype = ctypes.c_long
+            info = _RTL_OSVERSIONINFOW()
+            info.dwOSVersionInfoSize = ctypes.sizeof(_RTL_OSVERSIONINFOW)
+            if int(rtl_ver(ctypes.byref(info))) == 0:
+                return (int(info.dwMajorVersion), int(info.dwMinorVersion), int(info.dwBuildNumber))
+    except Exception:
+        pass
+    try:
+        v = sys.getwindowsversion()
+        return (int(v.major), int(v.minor), int(v.build))
+    except Exception:
+        return (0, 0, 0)
+
+
+def _format_aspect_ratio(width: int, height: int) -> str:
+    """Return a clean human-readable aspect ratio (e.g. ``16:9``, ``16:10``, ``4:3``, ``21:9``)."""
+    w, h = int(width), int(height)
+    if w <= 0 or h <= 0:
+        return "unknown"
+    ratio = w / h
+    known = (
+        (4.0 / 3.0, "4:3"),
+        (16.0 / 10.0, "16:10"),
+        (16.0 / 9.0, "16:9"),
+        (21.0 / 9.0, "21:9"),
+        (32.0 / 9.0, "32:9"),
+        (5.0 / 4.0, "5:4"),
+        (3.0 / 2.0, "3:2"),
+    )
+    for target, label in known:
+        tol = 0.08 if label == "21:9" else 0.035
+        if abs(ratio - target) <= tol:
+            return label
+    import math
+
+    g = math.gcd(w, h)
+    return f"{w // g}:{h // g}"
+
+
+def collect_fast_env_snapshot(
+    window_handle: int | None = None,
+    *,
+    client_size: tuple[int, int] | None = None,
+) -> dict[str, object]:
+    """Collect zero-PII Win32 display/OS environment metadata in <10ms (zero subprocesses).
+
+    Never invokes ``powershell.exe`` or ``wmic.exe`` and never includes hostname,
+    username, UID, monitor serials, or local file paths.
+    """
+    major, minor, build = _query_windows_version_fast()
+    display_count = 1
+    screen_w, screen_h = 0, 0
+    if sys.platform == "win32":
+        try:
+            user32 = _private_win32_dll("user32")
+            user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+            user32.GetSystemMetrics.restype = ctypes.c_int
+            display_count = max(1, int(user32.GetSystemMetrics(80) or 1))  # SM_CMONITORS
+            screen_w = max(0, int(user32.GetSystemMetrics(0) or 0))
+            screen_h = max(0, int(user32.GetSystemMetrics(1) or 0))
+        except Exception:
+            pass
+
+    hdr_info = query_display_hdr_dpi(window_handle)
+    cw, ch = (0, 0)
+    if client_size is not None and len(client_size) == 2:
+        cw, ch = max(0, int(client_size[0])), max(0, int(client_size[1]))
+    elif window_handle and sys.platform == "win32":
+        try:
+            user32 = _private_win32_dll("user32")
+            rect = wintypes.RECT()
+            user32.GetClientRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+            user32.GetClientRect.restype = wintypes.BOOL
+            if user32.GetClientRect(wintypes.HWND(int(window_handle)), ctypes.byref(rect)):
+                cw = max(0, int(rect.right - rect.left))
+                ch = max(0, int(rect.bottom - rect.top))
+        except Exception:
+            pass
+    if cw <= 0 or ch <= 0:
+        cw, ch = screen_w, screen_h
+
+    return {
+        "os_major": major,
+        "os_minor": minor,
+        "os_build": build,
+        "dpi_scale": round(float(hdr_info.dpi_scale), 4),
+        "dpi_x": int(hdr_info.dpi_x),
+        "hdr_active": bool(hdr_info.hdr_active),
+        "bits_per_channel": int(hdr_info.bits_per_channel),
+        "display_count": int(display_count),
+        "client_aspect_ratio": _format_aspect_ratio(cw, ch),
+    }
+
+
 __all__ = [
     "DisplayHdrDpiInfo",
+    "collect_fast_env_snapshot",
     "query_display_hdr_dpi",
     "reinhard_hdr_to_sdr_lut",
     "roi_has_blown_out_highlights",

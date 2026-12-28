@@ -40,7 +40,7 @@ PEP HUD is engineered strictly as a **100% read-only**, local-first companion to
 - **NEVER** sends synthetic mouse/keyboard input and **NEVER** automates gameplay.
 - **100% Local-Only Storage — ZERO telemetry, ZERO background data collection:** All profiles, session history, orders, settings, and downloaded language packs stay strictly local inside **`./data/`** right beside `PEP-HUD.exe` and are never uploaded automatically. The only outbound HTTPS calls are read-only GitHub Releases update checks, user-requested SHA-256-verified language pack downloads, and user-initiated dual-redacted anonymous bug reports.
 - Strictly observes visible pixels via tiered **Windows Graphics Capture (WGC)** (covering Windows 11 24H2+, Windows 11 < 24H2, and Windows 10 1903–22H2 with automatic read-only `PrintWindow`/`BitBlt` fallback plus **`1024×768`** Windowed mode support) and runs offline FP16-B PP-OCRv5 models locally on CPU (`~0% GPU` when idle/sleeping, ultra-light during gameplay).
-- Review our security & local-privacy policy in [SECURITY.md](SECURITY.md) and our signing governance in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+- Review our transparent privacy commitments in [PRIVACY.md](PRIVACY.md), security & vulnerability reporting in [SECURITY.md](SECURITY.md), and signing governance in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ---
 

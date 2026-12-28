@@ -447,7 +447,108 @@ def main(argv: Sequence[str] | None = None) -> int:
         disable_crash_faulthandler(clean_exit=clean_exit)
 
 
-__all__ = ["build_parser", "main", "run_self_check"]
+class SingleInstanceWakeGuard:
+    """Zero-socket Win32 named ``CreateMutexW`` + ``CreateEventW`` single-instance wake guard.
+
+    When a second ``PEP-HUD.exe`` process is launched while an existing instance is
+    already running (including minimized in System Tray), the second instance signals
+    the named ``Local\\PEPHUD_SingleInstance_*`` wake event and exits cleanly so the
+    running ``PepHudManagerWindow`` comes immediately to the foreground.
+    Cleanly skipped under ``--version``, ``--self-check``, or headless tests unless
+    an explicit isolated ``scope_id`` is provided.
+    """
+
+    def __init__(self, scope_id: str | None = None) -> None:
+        if scope_id is None:
+            self.mutex_name = "Local\\PEPHUD_SingleInstance_Mutex_Global"
+            self.wake_event_name = "Local\\PEPHUD_SingleInstance_Wake_Global"
+        else:
+            digest = hashlib.sha256(str(scope_id).encode("utf-8")).hexdigest()[:24]
+            self.mutex_name = f"Local\\PEPHUD_SingleInstance_Mutex_{digest}"
+            self.wake_event_name = f"Local\\PEPHUD_SingleInstance_Wake_{digest}"
+        self._mutex_handle: int = 0
+        self._wake_handle: int = 0
+        self._k32 = None
+        self.acquired: bool = False
+
+    def _kernel32(self):
+        if self._k32 is None:
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+            k32.CreateMutexW.restype = wintypes.HANDLE
+            k32.CreateEventW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
+            k32.CreateEventW.restype = wintypes.HANDLE
+            k32.OpenEventW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
+            k32.OpenEventW.restype = wintypes.HANDLE
+            k32.SetEvent.argtypes = (wintypes.HANDLE,)
+            k32.SetEvent.restype = wintypes.BOOL
+            k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            k32.WaitForSingleObject.restype = wintypes.DWORD
+            k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            k32.CloseHandle.restype = wintypes.BOOL
+            self._k32 = k32
+        return self._k32
+
+    def acquire(self) -> bool:
+        if sys.platform != "win32":
+            self.acquired = True
+            return True
+        import ctypes
+
+        k32 = self._kernel32()
+        ctypes.set_last_error(0)
+        handle = k32.CreateMutexW(None, False, self.mutex_name)
+        err = ctypes.get_last_error()
+        if not handle:
+            return False
+        if err == 183:  # ERROR_ALREADY_EXISTS
+            k32.CloseHandle(handle)
+            self.acquired = False
+            return False
+        self._mutex_handle = int(handle)
+        wake = k32.CreateEventW(None, False, False, self.wake_event_name)
+        self._wake_handle = int(wake or 0)
+        self.acquired = True
+        return True
+
+    def signal_existing(self) -> bool:
+        if sys.platform != "win32":
+            return False
+        k32 = self._kernel32()
+        handle = k32.OpenEventW(0x0002 | 0x00100000, False, self.wake_event_name)
+        if handle:
+            try:
+                return bool(k32.SetEvent(handle))
+            finally:
+                k32.CloseHandle(handle)
+        return False
+
+    def poll_wake_requested(self, timeout_ms: int = 0) -> bool:
+        if sys.platform != "win32" or not self._wake_handle:
+            return False
+        from ctypes import wintypes
+
+        return int(self._kernel32().WaitForSingleObject(wintypes.HANDLE(self._wake_handle), int(timeout_ms))) == 0
+
+    def release(self) -> None:
+        if sys.platform == "win32" and self._k32 is not None:
+            from ctypes import wintypes
+
+            for attr in ("_wake_handle", "_mutex_handle"):
+                h = getattr(self, attr, 0)
+                if h:
+                    try:
+                        self._k32.CloseHandle(wintypes.HANDLE(h))
+                    except Exception:
+                        pass
+                    setattr(self, attr, 0)
+        self.acquired = False
+
+
+__all__ = ["SingleInstanceWakeGuard", "build_parser", "main", "run_self_check"]
 
 
 if __name__ == "__main__":

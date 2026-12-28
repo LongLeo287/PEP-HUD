@@ -5521,13 +5521,17 @@ class DesktopOverlay:
         self._step_activity_anim(now=start_time)
 
     def _start_activity_update_anim(self, target_opacity: float, *, now: float | None = None) -> None:
-        """Crisp 120ms micro-nudge/cross-fade when a new banner replaces an active card."""
+        """Crisp 120ms micro-nudge/cross-fade when a new banner replaces an active card (honors Reduced Motion)."""
         self._cancel_activity_anim()
         card_rect = getattr(self, "_card_native_rect", None)
         if card_rect is None:
             _set_native_window_alpha(getattr(self, "_native_hwnd", None), target_opacity)
             self._activity_current_alpha = float(target_opacity)
             self._activity_current_dx = 0
+            return
+        dur = self._hud_transition_seconds(self._ACTIVITY_UPDATE_ANIM_S)
+        if dur <= 0.0:
+            self._commit_activity_surface(card_rect[0], card_rect[1], float(target_opacity), upload=False)
             return
         scale = float(getattr(self, "_card_scale", 1.0))
         offset_px = max(3, round(self._ACTIVITY_UPDATE_SLIDE_PX * scale))
@@ -5536,7 +5540,7 @@ class DesktopOverlay:
         self._activity_anim = {
             "mode": "update",
             "started_at": start_time,
-            "duration": self._ACTIVITY_UPDATE_ANIM_S,
+            "duration": dur,
             "start_alpha": start_alpha,
             "target_alpha": float(target_opacity),
             "base_rect": card_rect,
@@ -5614,11 +5618,51 @@ class DesktopOverlay:
             self._activity_anim_after_id = root.after(self._ANIM_TICK_MS, self._step_activity_anim)
         return True
 
-    def _check_activity_idle_hide(self, *, now: float | None = None) -> bool:
-        """Auto-hide the Activity Overlay cleanly after configured idle timeout (honoring Master Auto-Hide)."""
+    def _is_cursor_over_activity_card(self, cursor_pos: tuple[int, int] | None = None) -> bool:
+        """Return True when the pointer currently hovers over the visible Activity Overlay card."""
+        if not getattr(self, "_visible", False):
+            return False
+        card_rect = getattr(self, "_card_native_rect", None)
+        if card_rect is None or len(card_rect) != 4:
+            return False
+        cx, cy, cw, ch = int(card_rect[0]), int(card_rect[1]), int(card_rect[2]), int(card_rect[3])
+        if cw <= 0 or ch <= 0:
+            return False
+        pos = cursor_pos
+        if pos is None:
+            if sys.platform != "win32":
+                return False
+            try:
+                user32 = _private_win32_dll("user32")
+                pt = wintypes.POINT()
+                user32.GetCursorPos.argtypes = (ctypes.POINTER(wintypes.POINT),)
+                user32.GetCursorPos.restype = wintypes.BOOL
+                if not user32.GetCursorPos(ctypes.byref(pt)):
+                    return False
+                pos = (int(pt.x), int(pt.y))
+            except Exception:
+                return False
+        px, py = int(pos[0]), int(pos[1])
+        return cx <= px <= (cx + cw) and cy <= py <= (cy + ch)
+
+    def _check_activity_idle_hide(
+        self,
+        *,
+        now: float | None = None,
+        cursor_pos: tuple[int, int] | None = None,
+    ) -> bool:
+        """Auto-hide the Activity Overlay cleanly after configured idle timeout.
+
+        Clean-room Hover-Pause guard: while the cursor hovers over the visible
+        Activity card, pause the auto-hide countdown so players can read details
+        without rushing; on cursor leave, shift ``_last_banner_at`` forward by the
+        paused interval so the remaining countdown resumes smoothly.
+        """
         idle_limit = self._effective_activity_idle_seconds()
         if idle_limit <= 0.0:
             self._activity_idle_hidden = False
+            self._activity_hovered = False
+            self._activity_hover_paused_at = None
             return False
         cur = self._now_monotonic() if now is None else float(now)
         last_banner_at = getattr(self, "_last_banner_at", None)
@@ -5627,7 +5671,32 @@ class DesktopOverlay:
                 self._last_banner_at = cur
             return False
         if getattr(self, "_activity_idle_hidden", False):
+            self._activity_hovered = False
+            self._activity_hover_paused_at = None
             return True
+
+        hovering = self._is_cursor_over_activity_card(cursor_pos=cursor_pos)
+        paused_at = getattr(self, "_activity_hover_paused_at", None)
+        if hovering:
+            self._activity_hovered = True
+            if paused_at is None:
+                self._activity_hover_paused_at = cur
+            # Cancel an in-flight pre-dismiss fade if the player moves onto the card in time.
+            cur_anim = getattr(self, "_activity_anim", None)
+            if isinstance(cur_anim, dict) and cur_anim.get("mode") == "hide":
+                self._cancel_activity_anim()
+                target_opacity = float(getattr(getattr(self, "settings", None), "opacity", 0.80))
+                card_rect = getattr(self, "_card_native_rect", None)
+                if card_rect is not None:
+                    self._commit_activity_surface(card_rect[0], card_rect[1], target_opacity, upload=False)
+            return False
+        if paused_at is not None:
+            paused_delta = max(0.0, cur - float(paused_at))
+            self._last_banner_at = float(last_banner_at) + paused_delta
+            last_banner_at = self._last_banner_at
+            self._activity_hover_paused_at = None
+        self._activity_hovered = False
+
         if (cur - float(last_banner_at)) < float(idle_limit):
             return False
         if getattr(self, "_visible", False):

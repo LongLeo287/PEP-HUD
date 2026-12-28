@@ -1105,10 +1105,114 @@ def configure_opencv_cpu_only() -> dict[str, object]:
     return info
 
 
-def recommended_ort_intra_threads(cpu_count: int | None = None) -> int:
-    """Return bounded ONNX Runtime intra-op CPU threads: ``min(4, max(2, cores // 2))``."""
-    cores = cpu_count if cpu_count is not None else (os.cpu_count() or 4)
-    return min(4, max(2, int(cores) // 2))
+_CPU_TOPOLOGY_CACHE: dict[str, int] | None = None
+_ORT_THREADS_LOGGED: bool = False
+
+
+def detect_cpu_topology(*, force_refresh: bool = False) -> dict[str, int]:
+    """Inspect Windows P-core / E-core physical topology via ``GetLogicalProcessorInformationEx``.
+
+    Clean-room hybrid-core calibration: on Windows 10/11 Intel 12th–15th gen hybrid
+    CPUs, ``Processor.EfficiencyClass`` distinguishes Performance cores (higher class)
+    from Efficiency cores (class 0). Fails gracefully to ``os.cpu_count()`` on
+    non-Windows or older APIs with zero PII.
+    """
+    global _CPU_TOPOLOGY_CACHE
+    if _CPU_TOPOLOGY_CACHE is not None and not force_refresh:
+        return dict(_CPU_TOPOLOGY_CACHE)
+
+    logical = max(1, int(os.cpu_count() or 4))
+    result = {
+        "logical_cores": logical,
+        "physical_cores": max(1, logical // 2) if logical >= 2 else 1,
+        "p_cores": 0,
+        "e_cores": 0,
+        "hybrid": 0,
+    }
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            fn = getattr(k32, "GetLogicalProcessorInformationEx", None)
+            if fn is not None:
+                fn.argtypes = (wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD))
+                fn.restype = wintypes.BOOL
+                relation_processor_core = 0
+                buf_len = wintypes.DWORD(0)
+                fn(relation_processor_core, None, ctypes.byref(buf_len))
+                if buf_len.value > 0:
+                    raw = (ctypes.c_ubyte * buf_len.value)()
+                    if fn(relation_processor_core, ctypes.byref(raw), ctypes.byref(buf_len)):
+                        buf = bytes(raw[: buf_len.value])
+                        offset = 0
+                        core_classes: list[int] = []
+                        # SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX header:
+                        # DWORD Relationship (4B), DWORD Size (4B)
+                        # PROCESSOR_RELATIONSHIP: BYTE Flags (1B), BYTE EfficiencyClass (1B),
+                        # BYTE Reserved[20], WORD GroupCount (2B), GROUP_AFFINITY GroupMask[...]
+                        while offset + 10 <= len(buf):
+                            rel = int.from_bytes(buf[offset : offset + 4], "little")
+                            entry_size = int.from_bytes(buf[offset + 4 : offset + 8], "little")
+                            if entry_size < 10 or offset + entry_size > len(buf):
+                                break
+                            if rel == relation_processor_core:
+                                eff_class = int(buf[offset + 9])
+                                core_classes.append(eff_class)
+                            offset += entry_size
+                        if core_classes:
+                            result["physical_cores"] = len(core_classes)
+                            unique_classes = set(core_classes)
+                            if len(unique_classes) > 1:
+                                max_class = max(unique_classes)
+                                result["p_cores"] = sum(1 for c in core_classes if c == max_class)
+                                result["e_cores"] = sum(1 for c in core_classes if c < max_class)
+                                result["hybrid"] = 1
+                            else:
+                                result["p_cores"] = len(core_classes)
+                                result["e_cores"] = 0
+                                result["hybrid"] = 0
+        except Exception:
+            pass
+    _CPU_TOPOLOGY_CACHE = dict(result)
+    return result
+
+
+def recommended_ort_intra_threads(
+    cpu_count: int | None = None,
+    *,
+    topology: Mapping[str, int] | None = None,
+) -> int:
+    """Return bounded ONNX Runtime intra-op CPU threads (2..4), preferring P-cores on hybrid CPUs."""
+    global _ORT_THREADS_LOGGED
+    if cpu_count is not None:
+        return min(4, max(2, int(cpu_count) // 2))
+    topo = dict(topology) if topology is not None else detect_cpu_topology()
+    p_cores = int(topo.get("p_cores", 0) or 0)
+    e_cores = int(topo.get("e_cores", 0) or 0)
+    logical = max(1, int(topo.get("logical_cores", os.cpu_count() or 4) or 4))
+    physical = max(1, int(topo.get("physical_cores", max(1, logical // 2)) or 1))
+    if p_cores > 0 and e_cores > 0:
+        # Hybrid CPU (e.g. Intel 12th-15th gen): calibrate on Performance cores so ORT avoids slow E-cores.
+        chosen = min(4, max(2, p_cores // 2 if p_cores >= 6 else p_cores))
+    elif physical >= 4:
+        chosen = min(4, max(2, physical // 2))
+    else:
+        chosen = min(4, max(2, logical // 2))
+    if not _ORT_THREADS_LOGGED and topology is None:
+        _ORT_THREADS_LOGGED = True
+        import logging
+
+        logging.getLogger(__name__).info(
+            "ONNX Runtime CPU thread calibration: intra_op=%d (physical=%d p_cores=%d e_cores=%d logical=%d)",
+            chosen,
+            physical,
+            p_cores,
+            e_cores,
+            logical,
+        )
+    return chosen
 
 
 def ort_optimized_model_cache_path(

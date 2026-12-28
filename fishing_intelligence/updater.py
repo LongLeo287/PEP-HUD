@@ -357,6 +357,68 @@ def _default_opener(request: Request, timeout: float):
     return urlopen(request, timeout=timeout)
 
 
+GITHUB_RELEASES_LIST_URL = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases?per_page=5"
+UPDATE_CHECK_CACHE_FILENAME = "update-check-cache.json"
+DEFAULT_UPDATE_CHECK_CACHE_TTL_S = 900.0
+
+
+def _load_update_check_cache(cache_path: Path | None) -> dict[str, Any]:
+    if cache_path is None:
+        return {}
+    try:
+        p = Path(cache_path)
+        if not p.is_file() or p.is_symlink():
+            return {}
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_update_check_cache(cache_path: Path | None, entry: Mapping[str, Any]) -> None:
+    if cache_path is None:
+        return
+    try:
+        p = Path(cache_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(p.suffix + ".tmp")
+        tmp.write_text(json.dumps(dict(entry), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
+    except Exception:
+        pass
+
+
+def _http_get_bytes_with_headers(
+    url: str,
+    *,
+    accept: str = "application/octet-stream",
+    timeout: float = 15.0,
+    opener: Callable[[Request], Any] | None = None,
+    extra_headers: Mapping[str, str] | None = None,
+) -> tuple[int, bytes, Mapping[str, str]]:
+    if not isinstance(url, str) or not url.startswith("https://"):
+        raise UpdaterError(f"refusing non-HTTPS URL: {url!r}")
+    hdrs = {"User-Agent": USER_AGENT, "Accept": accept}
+    if extra_headers:
+        for k, v in extra_headers.items():
+            if v:
+                hdrs[str(k)] = str(v)
+    req = Request(url, headers=hdrs)
+    try:
+        cm = opener(req) if opener is not None else _default_opener(req, timeout)
+        with cm as resp:
+            status = int(getattr(resp, "status", 200) or 200)
+            resp_headers = getattr(resp, "headers", None) or {}
+            normalized_hdrs = {str(k).lower(): str(v) for k, v in resp_headers.items()} if hasattr(resp_headers, "items") else {}
+            return status, bytes(resp.read()), normalized_hdrs
+    except HTTPError as exc:
+        if int(getattr(exc, "code", 0) or 0) == 304:
+            hdr_obj = getattr(exc, "headers", None) or {}
+            normalized_hdrs = {str(k).lower(): str(v) for k, v in hdr_obj.items()} if hasattr(hdr_obj, "items") else {}
+            return 304, b"", normalized_hdrs
+        raise
+
+
 def _http_get_bytes(
     url: str,
     *,
@@ -364,15 +426,13 @@ def _http_get_bytes(
     timeout: float = 15.0,
     opener: Callable[[Request], Any] | None = None,
 ) -> bytes:
-    if not isinstance(url, str) or not url.startswith("https://"):
-        raise UpdaterError(f"refusing non-HTTPS URL: {url!r}")
-    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
-    if opener is not None:
-        cm = opener(req)
-    else:
-        cm = _default_opener(req, timeout)
-    with cm as resp:
-        return bytes(resp.read())
+    _status, body, _hdrs = _http_get_bytes_with_headers(
+        url,
+        accept=accept,
+        timeout=timeout,
+        opener=opener,
+    )
+    return body
 
 
 def check_for_update(
@@ -382,8 +442,12 @@ def check_for_update(
     release_url: str = GITHUB_LATEST_RELEASE_URL,
     timeout: float = 10.0,
     opener: Callable[[Request], Any] | None = None,
+    cache_path: Path | None = None,
+    min_check_interval_s: float = 0.0,
+    force: bool = False,
+    now_epoch: float | None = None,
 ) -> UpdateCheckResult:
-    """Query GitHub Releases latest endpoint (read-only HTTPS, fail-closed)."""
+    """Query GitHub Releases latest endpoint (read-only HTTPS, ETag/304 & TTL cache, fail-closed)."""
     norm_edition = normalize_edition(edition)
     try:
         current = SemVer.parse(current_version)
@@ -394,21 +458,64 @@ def check_for_update(
             edition=norm_edition,
             error=f"invalid current version: {exc}",
         )
-    try:
-        raw_bytes = _http_get_bytes(
-            release_url,
-            accept="application/vnd.github+json",
-            timeout=timeout,
-            opener=opener,
-        )
-        payload = json.loads(raw_bytes.decode("utf-8"))
-    except (HTTPError, URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError, UpdaterError) as exc:
-        return UpdateCheckResult(
-            status="error",
-            current_version=str(current),
-            edition=norm_edition,
-            error=str(exc),
-        )
+
+    now_ts = float(time.time() if now_epoch is None else now_epoch)
+    cached = _load_update_check_cache(cache_path)
+    cache_matches_url = isinstance(cached, dict) and str(cached.get("url") or "") == str(release_url)
+    cached_payload = cached.get("payload") if cache_matches_url and isinstance(cached.get("payload"), Mapping) else None
+    cached_etag = str(cached.get("etag") or "").strip() if cache_matches_url else ""
+    cached_at = float(cached.get("checked_at") or 0.0) if cache_matches_url else 0.0
+
+    payload: Any = None
+    if (
+        not force
+        and cached_payload is not None
+        and float(min_check_interval_s) > 0.0
+        and (now_ts - cached_at) < float(min_check_interval_s)
+    ):
+        payload = cached_payload
+    else:
+        extra_headers: dict[str, str] = {}
+        if cached_etag and cached_payload is not None:
+            extra_headers["If-None-Match"] = cached_etag
+        try:
+            status, raw_bytes, resp_headers = _http_get_bytes_with_headers(
+                release_url,
+                accept="application/vnd.github+json",
+                timeout=timeout,
+                opener=opener,
+                extra_headers=extra_headers or None,
+            )
+            if status == 304 and cached_payload is not None:
+                payload = cached_payload
+                _save_update_check_cache(
+                    cache_path,
+                    {
+                        "url": str(release_url),
+                        "etag": resp_headers.get("etag", cached_etag),
+                        "checked_at": now_ts,
+                        "payload": dict(cached_payload),
+                    },
+                )
+            else:
+                payload = json.loads(raw_bytes.decode("utf-8"))
+                if isinstance(payload, Mapping) and cache_path is not None:
+                    _save_update_check_cache(
+                        cache_path,
+                        {
+                            "url": str(release_url),
+                            "etag": resp_headers.get("etag", ""),
+                            "checked_at": now_ts,
+                            "payload": dict(payload),
+                        },
+                    )
+        except (HTTPError, URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError, UpdaterError) as exc:
+            return UpdateCheckResult(
+                status="error",
+                current_version=str(current),
+                edition=norm_edition,
+                error=str(exc),
+            )
     if not isinstance(payload, Mapping):
         return UpdateCheckResult(
             status="error",

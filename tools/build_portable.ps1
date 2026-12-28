@@ -34,6 +34,7 @@ function Write-Sha256Sums {
     $targets = @()
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-v$version-win64-Setup.exe" -File -ErrorAction SilentlyContinue)
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-v$version-win64-portable.zip" -File -ErrorAction SilentlyContinue)
+    $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-v$version-sbom.cdx.json" -File -ErrorAction SilentlyContinue)
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "PEP-HUD-langpack-*-v$version.zip" -File -ErrorAction SilentlyContinue)
     $targets += @(Get-ChildItem -LiteralPath $distDir -Filter "lang-packs-manifest.json" -File -ErrorAction SilentlyContinue)
     $targets = @($targets | Sort-Object Name)

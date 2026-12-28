@@ -1,0 +1,33 @@
+# Created with PEP HUD v1.0.4 release automation (template for microsoft/winget-pkgs)
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: LongLeo287.PEPHUD
+PackageVersion: 1.0.4
+PackageLocale: en-US
+Publisher: LongLeo
+PublisherUrl: https://pep-hud.vercel.app/
+PublisherSupportUrl: https://github.com/LongLeo287/PEP-HUD/issues
+PrivacyUrl: https://github.com/LongLeo287/PEP-HUD/blob/main/PRIVACY.md
+Author: LongLeo287
+PackageName: PEP HUD
+PackageUrl: https://github.com/LongLeo287/PEP-HUD
+License: AGPL-3.0-or-later
+LicenseUrl: https://github.com/LongLeo287/PEP-HUD/blob/main/LICENSE
+Copyright: Copyright (c) 2026 LongLeo
+ShortDescription: Ultra-lightweight, 100% read-only native Windows HUD overlay, Orders tracker, and session companion for Petit Planet.
+Description: >-
+  PEP HUD is a pure-native, zero-telemetry Windows companion overlay for Petit Planet
+  using Windows Graphics Capture (WGC) and offline CPU PP-OCRv5 models to track fish,
+  shore creatures, bugs, gathering categories, stamina, coins, standalone Orders, and
+  per-UID session history across 15 official game languages.
+Moniker: pep-hud
+Tags:
+- petit-planet
+- overlay
+- hud
+- gaming
+- companion
+- open-source
+ReleaseNotesUrl: https://github.com/LongLeo287/PEP-HUD/releases/tag/v1.0.4
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

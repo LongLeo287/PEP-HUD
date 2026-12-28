@@ -133,7 +133,8 @@ jobs:
             'tools/test_v104_wave4_hardening.py',
             'tools/test_v104_wave5_quickwin.py',
             'tools/test_v104_wave6_assets.py',
-            'tools/test_v104_wave7_installer.py'
+            'tools/test_v104_wave7_installer.py',
+            'tools/test_v104_wave8_hardening.py'
           )
           foreach ($testFile in $headlessTests) {
             Write-Output "=== Running $testFile ==="
@@ -142,3 +143,27 @@ jobs:
               throw "Headless CI unit test failed: $testFile"
             }
           }
+
+  security-scan:
+    name: Supply-Chain Security (TruffleHog Secrets & Trivy Vulnerability Scan)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository for leaked secrets (TruffleHog)
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --only-verified
+
+      - name: Scan filesystem & dependencies for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: table
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

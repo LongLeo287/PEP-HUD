@@ -1549,34 +1549,79 @@ _DIALOG_CHOICES = tuple(_anchored_roi("choice", (1760, y, 190, 65), (2560, 1600)
 # Farming landmarks are completely absent.
 _NPC_DIALOG_BUBBLE = _anchored_roi("npc_dialog_bubble", (720, 1200, 1120, 340), (2560, 1600), "bottom_center")
 _RIGHT_CREAM_DRAWER = _anchored_roi("right_cream_drawer", (1800, 80, 720, 1460), (2560, 1600), "top_right")
+# Open-world bright-scene reference probes (upper-center & mid-left sky/ground)
+# used to distinguish Winter snow / bright coastal sand from warm-cream UI panels.
+_BRIGHT_SCENE_UPPER_PROBE = _anchored_roi("bright_scene_upper", (480, 160, 1120, 420), (2560, 1600), "center")
+_BRIGHT_SCENE_LEFT_PROBE = _anchored_roi("bright_scene_left", (120, 440, 560, 560), (2560, 1600), "center_left")
 
 
-def _warm_cream_ratio(frame: CaptureFrame, roi: RegionOfInterest, *, min_r: int = 215) -> float:
+def _warm_cream_ratio(
+    frame: CaptureFrame,
+    roi: RegionOfInterest,
+    *,
+    min_r: int = 215,
+    min_warm_delta: int = 0,
+) -> float:
     b, g, r = _bgr(frame, roi.for_frame(frame)).transpose(2, 0, 1)
+    rb_delta = r.astype("int16") - b.astype("int16")
     cream = (
         (r >= min_r) & (g >= min_r - 7) & (b >= min_r - 30)
-        & (r >= b) & ((r.astype("int16") - b) <= 50)
+        & (rb_delta >= int(min_warm_delta)) & (rb_delta <= 50)
     )
     return float(cream.mean())
 
 
+def _has_dark_dialog_text(frame: CaptureFrame, roi: RegionOfInterest) -> bool:
+    """Confirm dark brown/charcoal dialog or drawer glyph strokes inside a cream panel."""
+    b, g, r = _bgr(frame, roi.for_frame(frame)).transpose(2, 0, 1)
+    dark_ink = (r <= 125) & (g <= 115) & (b <= 110)
+    ratio = float(dark_ink.mean())
+    return 0.0025 <= ratio <= 0.45
+
+
+def is_bright_snow_or_sand_scene(frame: CaptureFrame) -> bool:
+    """Detect bright Winter snowfields or sunlit coastal sand open-world backgrounds.
+
+    Clean-room SceneStateDetector guard: prevents bright snow/sand backdrops from
+    falsely triggering NPC dialog or right-drawer auto-hide of Status Bar / Orders.
+    """
+    if frame.payload is None or frame.pixel_format != "BGRA32" or min(frame.width, frame.height) < 180:
+        return False
+    bright_ratios: list[float] = []
+    for probe in (_BRIGHT_SCENE_UPPER_PROBE, _BRIGHT_SCENE_LEFT_PROBE):
+        b, g, r = _bgr(frame, probe.for_frame(frame)).transpose(2, 0, 1)
+        rb_abs = abs(r.astype("int16") - b.astype("int16"))
+        # Cool/neutral snow (R,G,B >= 215, low chroma) OR bright sunlit coastal sand
+        snow_px = (r >= 215) & (g >= 215) & (b >= 215) & (rb_abs <= 18)
+        sand_px = (r >= 215) & (g >= 200) & (b >= 165) & (r >= b) & ((r.astype("int16") - b.astype("int16")) <= 55)
+        bright_ratios.append(float((snow_px | sand_px).mean()))
+    return max(bright_ratios) >= 0.55 and (sum(bright_ratios) / len(bright_ratios)) >= 0.45
+
+
 def _right_cream_drawer_present(frame: CaptureFrame) -> bool:
     """Detect full-height right-side warm-cream bag / seed-bar edit drawers."""
+    bright_backdrop = is_bright_snow_or_sand_scene(frame)
     crop = _bgr(frame, _RIGHT_CREAM_DRAWER.for_frame(frame))
     b, g, r = crop.transpose(2, 0, 1)
+    rb_delta = r.astype("int16") - b.astype("int16")
+    min_warm = 8 if bright_backdrop else 0
     cream = (
         (r >= 215) & (g >= 208) & (b >= 185)
-        & (r >= b) & ((r.astype("int16") - b) <= 50)
+        & (rb_delta >= min_warm) & (rb_delta <= 50)
     )
     if float(cream.mean()) < 0.42:
         return False
     h = cream.shape[0]
     third = max(1, h // 3)
-    return (
+    if not (
         float(cream[:third].mean()) >= 0.25
         and float(cream[third:2 * third].mean()) >= 0.25
         and float(cream[2 * third:].mean()) >= 0.25
-    )
+    ):
+        return False
+    if bright_backdrop and not _has_dark_dialog_text(frame, _RIGHT_CREAM_DRAWER):
+        return False
+    return True
 
 
 def _has_purchase_coin(frame: CaptureFrame) -> bool:
@@ -1709,8 +1754,11 @@ def _blocking_menu(frame: CaptureFrame) -> str | None:
         return "dialog"
     if ((_main_shortcuts(frame) < 2 or not _button_caption(frame, _ESC_KEY))
             and not GameplaySurfaceGate._precision_farming_landmarks(frame)):
-        if _warm_cream_ratio(frame, _NPC_DIALOG_BUBBLE, min_r=225) >= 0.55:
-            return "dialog"
+        bright_backdrop = is_bright_snow_or_sand_scene(frame)
+        min_warm = 8 if bright_backdrop else 0
+        if _warm_cream_ratio(frame, _NPC_DIALOG_BUBBLE, min_r=225, min_warm_delta=min_warm) >= 0.55:
+            if (not bright_backdrop) or _has_dark_dialog_text(frame, _NPC_DIALOG_BUBBLE):
+                return "dialog"
         if _right_cream_drawer_present(frame):
             return "menu"
     for roi in _CLOSE_BUTTONS:
@@ -2715,9 +2763,13 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._gdi_black_frame_streak: int = 0
         self._using_gdi_fallback: bool = False
         self._last_fallback_handle: int | None = None
+        self._idle_since: float | None = None
+        self._idle_released: bool = False
+        self._idle_release_count: int = 0
 
     _WGC_FALLBACK_BACKOFF_SECONDS: tuple[float, ...] = (5.0, 15.0, 30.0, 60.0)
     _GDI_BLACK_FRAME_RESET_STREAK: int = 3
+    IDLE_RELEASE_SECONDS: float = 2.0
 
     @property
     def _force_gdi_fallback(self) -> bool:
@@ -2830,6 +2882,8 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             "wgc_fallback_strikes": self._wgc_fallback_strikes,
             "gdi_fallback_active": self._using_gdi_fallback,
             "gdi_black_frame_streak": self._gdi_black_frame_streak,
+            "idle_released": self._idle_released,
+            "idle_release_count": self._idle_release_count,
             "scene": self._last_captured_frames[-1].scene_rect if self._last_captured_frames else None,
             "batch_span_ms": round((self._last_captured_frames[-1].captured_at -
                                     self._last_captured_frames[0].captured_at).total_seconds()*1000, 1)
@@ -2857,15 +2911,52 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         """Return pre-computed gate evidence captured by the WGC stream for ``frame_id``."""
         return self._last_gate_evidences.get(frame_id)
 
+    def note_target_idle(self, *, now: float | None = None, reason: str = "idle") -> bool:
+        """Release cached capture streams & GDI/HBITMAP buffers after >=2.0s continuous idle.
+
+        Clean-room Idle Release guard: when the target window is minimized
+        (``IsIconic``), absent, or paused/occluded for ``>= IDLE_RELEASE_SECONDS``
+        (2,000 ms), drop retained DC/HBITMAP/BGRA buffers so idle CPU/RAM fall to ~0.
+        Buffers re-acquire transparently on foreground return.
+        """
+        cur = self._monotonic() if now is None else float(now)
+        if self._idle_since is None:
+            self._idle_since = cur
+            return False
+        if self._idle_released:
+            return False
+        if (cur - self._idle_since) < float(self.IDLE_RELEASE_SECONDS):
+            return False
+        had_resources = (
+            self._stream is not None
+            or bool(self._last_captured_frames)
+            or bool(self._frame_ring)
+            or bool(self._last_gate_evidences)
+        )
+        self._close_stream()
+        self.release_frame_buffers()
+        self._idle_released = True
+        self._idle_release_count += 1
+        if had_resources:
+            _LOG.debug("Idle release triggered after %.2fs (%s); capture buffers dropped", cur - self._idle_since, reason)
+        return True
+
+    def note_target_active(self) -> None:
+        """Reset idle release state on target foreground/active capture return."""
+        self._idle_since = None
+        self._idle_released = False
+
     def pause_stream(self) -> None:
-        """Pause the active WGC stream without losing configuration."""
+        """Pause the active WGC stream and track continuous idle for buffer release."""
         stream = self._stream
         pause = getattr(stream, "pause", None)
         if callable(pause):
             pause()
+        self.note_target_idle(reason="paused")
 
     def resume_stream(self) -> None:
-        """Resume a previously paused WGC stream."""
+        """Resume a previously paused WGC stream and clear idle state."""
+        self.note_target_active()
         stream = self._stream
         resume = getattr(stream, "resume", None)
         if callable(resume):
@@ -2998,10 +3089,22 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             handle = self._backend.find_window(self.title_contains)
             if handle is None:
                 self._active_window_handle = None
+                self.note_target_idle(reason="window_absent")
                 self._close_stream()
                 raise WindowCaptureError(f"no visible window title contains {self.title_contains!r}")
         self._active_window_handle = int(handle)
         handle = int(handle)
+        is_iconic_fn = getattr(self._backend, "_is_window_iconic", None)
+        if callable(is_iconic_fn):
+            try:
+                if is_iconic_fn(handle):
+                    self.note_target_idle(reason="minimized")
+                    raise WindowCaptureError("target window is minimized (IsIconic)")
+            except WindowCaptureError:
+                raise
+            except Exception:
+                pass
+        self.note_target_active()
         if self._monotonic() < self._retry_at:
             raise WindowCaptureError("capture reconnect cooling down")
         try:

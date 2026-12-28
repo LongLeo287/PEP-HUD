@@ -274,12 +274,26 @@ jobs:
           .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py
           if ($LASTEXITCODE -ne 0) { throw 'Unified portable smoke test failed' }
 
+      - name: Generate CycloneDX SBOM (Trivy) & refresh SHA256SUMS.txt
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: dist/PEP-HUD-v${{ steps.release-meta.outputs.version }}-sbom.cdx.json
+
+      - name: Refresh SHA256SUMS.txt with SBOM & release assets
+        shell: pwsh
+        run: |
+          .\tools\build_portable.ps1 -Edition unified -WriteChecksumsOnly
+
       - name: Generate GitHub Build Provenance Attestation
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-*-sbom.cdx.json
             dist/PEP-HUD-langpack-*.zip
             dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt
@@ -291,6 +305,7 @@ jobs:
           path: |
             dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-*-sbom.cdx.json
             dist/PEP-HUD-langpack-*.zip
             dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt
@@ -305,6 +320,7 @@ jobs:
           files: |
             dist/PEP-HUD-*-win64-Setup.exe
             dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-*-sbom.cdx.json
             dist/PEP-HUD-langpack-*.zip
             dist/lang-packs-manifest.json
             dist/SHA256SUMS.txt

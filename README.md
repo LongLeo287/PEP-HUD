@@ -40,7 +40,7 @@ PEP HUD chỉ quan sát màn hình hiển thị, **tuyệt đối không can thi
 - **KHÔNG** gửi thao tác chuột/bàn phím giả lập và **KHÔNG** tự động hóa việc chơi game.
 - **100% lưu trữ cục bộ — KHÔNG telemetry, KHÔNG thu thập dữ liệu ngầm:** Toàn bộ hồ sơ, lịch sử, đơn hàng, cài đặt và gói ngôn ngữ đã tải nằm gọn trong thư mục di động **`./data/`** ngay cạnh `PEP-HUD.exe` và **không bao giờ tự động gửi ra ngoài**. Kết nối mạng duy nhất là kiểm tra cập nhật chính thức, tải gói ngôn ngữ theo yêu cầu có kiểm tra SHA-256 từ GitHub Releases (hoặc khi chính bạn chủ động bấm gửi báo lỗi ẩn danh đã che mờ 2 lớp).
 - Chỉ quan sát khung hình hiển thị qua **Windows Graphics Capture (WGC)** phân tầng (tương thích đầy đủ Windows 11 24H2+, Windows 11 < 24H2 và Windows 10 1903–22H2 kèm phương án dự phòng không can thiệp `PrintWindow`/`BitBlt`, hỗ trợ cả chế độ cửa sổ **`1024×768`**) và nhận diện chữ ngoại tuyến bằng mô hình PP-OCRv5 nén FP16-B trên CPU (`~0% GPU` khi nghỉ/chờ, siêu nhẹ khi chơi).
-- Xem chính sách bảo mật & quy trình báo cáo lỗ hổng tại [SECURITY.md](SECURITY.md) và chính sách chữ ký số tại [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+- Xem chính sách quyền riêng tư minh bạch tại [PRIVACY.md](PRIVACY.md), chính sách bảo mật & quy trình báo cáo lỗ hổng tại [SECURITY.md](SECURITY.md) và chính sách chữ ký số tại [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ---
 

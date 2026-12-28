@@ -354,6 +354,12 @@ def _collect_safe_diagnostic_summary(
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     try:
+        from .display_hdr import collect_fast_env_snapshot
+
+        summary["env_snapshot"] = collect_fast_env_snapshot()
+    except Exception:
+        pass
+    try:
         from .settings_ia import _probe_display_and_elevation, read_runtime_health_snapshot
 
         dpi_scale, monitor_count, app_elevated = _probe_display_and_elevation()
@@ -708,6 +714,94 @@ def _default_http_post_json(
         raise GitHubApiError(f"Service unavailable: {exc}") from exc
 
 
+def _default_http_get_json(
+    url: str,
+    headers: Mapping[str, str],
+    timeout: float,
+) -> tuple[int, dict[str, Any]]:
+    req_headers = {
+        "Accept": "application/json",
+        "User-Agent": f"PEP-HUD/{APP_VERSION}",
+        **headers,
+    }
+    req = urllib_request.Request(url, headers=req_headers, method="GET")
+    try:
+        with urllib_request.urlopen(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200) or 200)
+            body = resp.read().decode("utf-8", errors="replace")
+            return status, (json.loads(body) if body.strip() else {})
+    except urllib_error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace") if hasattr(exc, "read") else ""
+        try:
+            parsed = json.loads(body) if body.strip() else {}
+        except Exception:
+            parsed = {"message": body[:300]}
+        return int(exc.code), parsed if isinstance(parsed, dict) else {"message": str(parsed)}
+
+
+def solve_pow_challenge(
+    salt: str,
+    difficulty: int,
+    *,
+    max_attempts: int = 2_000_000,
+) -> str | None:
+    """Solve a lightweight SHA-256 Proof-of-Work challenge (0 external deps, bounded CPU).
+
+    Finds an integer ``nonce`` string such that
+    ``sha256(f"{salt}:{nonce}".encode("utf-8")).hexdigest().startswith("0" * difficulty)``.
+    Clamps difficulty to ``1..6`` (fails closed on abusive difficulty values).
+    """
+    if not isinstance(salt, str) or not salt.strip():
+        return None
+    try:
+        diff = int(difficulty)
+    except (TypeError, ValueError):
+        return None
+    if diff < 1 or diff > 6:
+        return None
+    prefix = "0" * diff
+    salt_prefix = f"{salt.strip()}:".encode("utf-8")
+    limit = max(1, min(int(max_attempts), 5_000_000))
+    for nonce in range(limit):
+        digest = sha256(salt_prefix + str(nonce).encode("ascii")).hexdigest()
+        if digest.startswith(prefix):
+            return str(nonce)
+    return None
+
+
+def fetch_and_solve_relay_pow(
+    endpoint: str,
+    *,
+    headers: Mapping[str, str],
+    timeout: float = 4.0,
+    http_get_fn: Callable[[str, Mapping[str, str], float], tuple[int, dict[str, Any]]] | None = None,
+    max_attempts: int = 2_000_000,
+) -> dict[str, str] | None:
+    """Fetch ``GET <endpoint>?challenge=1`` and solve invisible SHA-256 PoW anti-spam token.
+
+    Fails open cleanly (returns ``None``) if the server returns 404/405/501 or is a
+    legacy endpoint without PoW support so older deployments keep working.
+    """
+    sep = "&" if "?" in endpoint else "?"
+    challenge_url = f"{endpoint}{sep}challenge=1"
+    get_fn = http_get_fn or _default_http_get_json
+    try:
+        status, data = get_fn(challenge_url, headers, min(4.0, float(timeout)))
+    except Exception:
+        return None
+    if status != 200 or not isinstance(data, Mapping):
+        return None
+    token = str(data.get("token") or "").strip()
+    salt = str(data.get("salt") or "").strip()
+    difficulty = data.get("difficulty")
+    if not token or not salt or difficulty is None:
+        return None
+    nonce = solve_pow_challenge(salt, int(difficulty), max_attempts=max_attempts)
+    if nonce is None:
+        return None
+    return {"token": token, "nonce": nonce}
+
+
 def submit_issue_via_relay(
     preview: DiagnosticPreview,
     *,
@@ -722,6 +816,7 @@ def submit_issue_via_relay(
     locale: str = "en",
     timeout: float = 15.0,
     http_post_fn: Callable[[str, Mapping[str, Any], Mapping[str, str], float], tuple[int, dict[str, Any]]] | None = None,
+    http_get_fn: Callable[[str, Mapping[str, str], float], tuple[int, dict[str, Any]]] | None = None,
 ) -> IssueSubmitResult:
     """Submit a privacy-redacted report via the 1-click anonymous PEP HUD relay.
 
@@ -760,17 +855,27 @@ def submit_issue_via_relay(
     )
 
     post_fn = http_post_fn or _default_http_post_json
-    payload = {
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-PEP-HUD-Client": f"pep-hud/{ver}",
+    }
+    pow_solution: dict[str, str] | None = None
+    if http_get_fn is not None or http_post_fn is None:
+        pow_solution = fetch_and_solve_relay_pow(
+            endpoint,
+            headers={"X-PEP-HUD-Client": f"pep-hud/{ver}"},
+            timeout=min(4.0, float(timeout)),
+            http_get_fn=http_get_fn,
+        )
+    payload: dict[str, Any] = {
         "title": safe_title,
         "body": safe_body,
         "category": norm_cat,
         "app_version": ver,
         "is_crash": crash_flag,
     }
-    headers = {
-        "Content-Type": "application/json; charset=utf-8",
-        "X-PEP-HUD-Client": f"pep-hud/{ver}",
-    }
+    if pow_solution is not None:
+        payload["pow"] = pow_solution
 
     try:
         status, data = post_fn(endpoint, payload, headers, float(timeout))
@@ -1059,9 +1164,11 @@ __all__ = [
     "build_redacted_diagnostic_preview",
     "collect_sensitive_terms",
     "export_redacted_diagnostic_zip",
+    "fetch_and_solve_relay_pow",
     "normalize_issue_category",
     "redact_issue_text",
     "resolve_github_oauth_client_id",
     "resolve_issue_relay_url",
+    "solve_pow_challenge",
     "submit_issue_via_relay",
 ]
