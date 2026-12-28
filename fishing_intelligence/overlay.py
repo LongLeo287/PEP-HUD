@@ -4665,6 +4665,7 @@ class DesktopOverlay:
         self._activity_event_seq = 0
         self._activity_consumed_seq = 0
         self._activity_shown_seq = 0
+        self._activity_last_rendered_seq = 0
         self._activity_current_alpha = 0.0
         self._activity_current_dx = 0
         self._activity_recover_from: tuple[float, int] | None = None
@@ -4878,7 +4879,9 @@ class DesktopOverlay:
         self._last_reconciled_ledger_version = None
         self._pending_render_rollback = None
         self._last_slot_commit: dict[str, tuple[ActivityEvent, float, int | None]] = {}
-        self._deferred_retry_queue = DeferredBannerRetryQueue(max_entries=8, ttl_seconds=4.0)
+        self._deferred_retry_queue = DeferredBannerRetryQueue(
+            max_entries=64, ttl_seconds=8.0, max_bytes=3 * 1024 * 1024,
+        )
         self._accepted_slot_epochs: dict[str, tuple[int | None, str, float]] = {}
         self._recent_accepted_ring: deque[tuple[str, int | None, float, str | None, str, int | None]] = deque(maxlen=32)
         self._last_sample_backlog_pressure: bool = False
@@ -5317,10 +5320,6 @@ class DesktopOverlay:
             self._status_applied_region = None
             self._status_current_alpha = 0.0
             self._row3_motion_initialized = False
-            # Reset idle collapse timer while hidden/alt-tabbed so returning to gameplay
-            # always reveals Row 2 + side dock buttons for a fresh Auto-Hide Idle window.
-            self._status_idle_last_activity_at = None
-            self._status_idle_collapsed = False
         self._sync_farm_timer_dock()
         self._sync_status_watermark()
         self._sync_uid_mask()
@@ -5897,8 +5896,6 @@ class DesktopOverlay:
                 self._status_applied_region = None
                 self._status_current_alpha = 0.0
                 self._row3_motion_initialized = False
-                self._status_idle_last_activity_at = None
-                self._status_idle_collapsed = False
                 self._hide_status_watermark()
                 self._hide_orders_overlay()
             return False
@@ -5941,8 +5938,6 @@ class DesktopOverlay:
                 self._withdraw(self.status_root, getattr(self, "_status_native_hwnd", None))
             finally:
                 self._status_visible = False
-                self._status_idle_last_activity_at = None
-                self._status_idle_collapsed = False
         self._hide_farm_timer_dock()
         self._hide_status_watermark()
         self._hide_uid_mask()
@@ -6516,12 +6511,26 @@ class DesktopOverlay:
     def _note_status_activity(
         self,
         *,
+        event: ActivityEvent | None = None,
         now_mono: float | None = None,
         wake_orders: bool = True,
     ) -> bool:
-        """Record fresh gameplay or user interaction activity and wake Auto-Hide Idle if collapsed."""
+        """Record fresh Event Ledger activity (or explicit click-to-wake) and wake matching Auto-Hide timers.
+
+        Row 2 auto-hide wakes ONLY on Row 2 fauna commits; Row 3 auto-hide wakes ONLY
+        on Row 3 gather commits; Master Auto-Hide wakes on any committed Event Ledger
+        event or explicit user click-to-wake (never on menu/dialog/Alt-Tab/stamina ticks).
+        """
         clock_fn = getattr(self, "_clock", None)
         now = float(now_mono) if now_mono is not None else float(clock_fn() if callable(clock_fn) else time.monotonic())
+        if event is not None:
+            etype = str(getattr(event, "event_type", "") or "")
+            if etype in FAUNA_COIN_EVENT_TYPES:
+                self._row2_last_activity_at = now
+                self._row2_auto_hidden = False
+            elif etype in GATHER_EVENT_TYPES or etype == "coin_pickup":
+                self._row3_last_activity_at = now
+                self._row3_auto_hidden = False
         self._status_idle_last_activity_at = now
         if wake_orders:
             self._orders_last_activity_at = now
@@ -7832,15 +7841,9 @@ class DesktopOverlay:
         # Clear the canvas for Tk hosts as well as withdrawing its wrapper.
         # The draw is not visible while the card is unavailable, but avoids
         # stale pixels if a host reuses the canvas before the next banner.
-        last = getattr(self, "_last_view", None)
         if hasattr(self, "_canvas"):
             self._canvas.delete("all")
             self._activity_draw_key = self._activity_image = None
-        elif last is not None and hasattr(self, "_draw"):
-            try:
-                self._draw(ActivityPanelRenderer(last[0]).render(last[1], None))
-            except Exception:
-                _LOG.debug("activity card clear failed", exc_info=True)
         self._visible = False
         self._card_available = False
 
@@ -7991,11 +7994,11 @@ class DesktopOverlay:
         pending_outbox = self._history.pending_render_count(
             session.session_id, status_session_id=status_id,
         )
+        self._activity_last_rendered_seq = int(getattr(ledger, "ledger_seq", 0))
         if pending_outbox == 0 and ledger.last_event:
             ledger.last_event = self._activity_metadata(ledger.last_event)
             self._catch_retention.record(ledger.last_event)
-            self._last_banner_at = self._clock()
-            self._activity_idle_hidden = False
+            self._activity_idle_hidden = True
         _LOG.info("session_open=%s source=%s elapsed=%.1f restored=%d", session.session_id,
                   session.start_source, session.elapsed(self._clock()), ledger.event_count)
         if process and self._history.path != ":memory:":
@@ -8987,11 +8990,12 @@ class DesktopOverlay:
             self._sync_uid_mask(layout)
             self._sync_orders_overlay(layout)
         if (hasattr(self, "_canvas")
+                and getattr(self, "_visible", False)
                 and self._effective_activity_enabled()
                 and not getattr(self, "_activity_idle_hidden", False)):
             retention = getattr(self, "_catch_retention", None)
             display, _held = retention.current() if retention is not None else (None, False)
-            if display is not None:
+            if display is not None and display.verified_local:
                 database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
                 visual = getattr(self, "_event_visual", (None, None))[1]
                 active_burst = (
@@ -9160,6 +9164,12 @@ class DesktopOverlay:
         self._row3_auto_hidden = (now - last_at) >= float(auto_hide_s)
         return not bool(self._row3_auto_hidden)
 
+    _LEDGER_IDLE_WAKE_KEYS = frozenset({
+        "fish", "shellfish", "sea_creatures", "insect", "insects", "catches",
+        "flower", "fruit", "crop", "wood", "sap", "ore", "shell", "coral",
+        "mushroom", "weed", "coin_pickup",
+    }) | _GATHER_COUNT_KEYS
+
     def _effective_status_idle_collapsed(
         self,
         status_cfg: OverlaySettings | None,
@@ -9173,10 +9183,13 @@ class DesktopOverlay:
         if counts is not None:
             pairs: list[tuple[str, int]] = []
             for raw_k, raw_v in sorted(counts.items()):
+                key_s = str(raw_k).strip().casefold()
+                if key_s not in self._LEDGER_IDLE_WAKE_KEYS:
+                    continue
                 if isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool):
-                    pairs.append((str(raw_k), int(raw_v)))
+                    pairs.append((key_s, int(raw_v)))
                 elif isinstance(raw_v, str) and raw_v.strip().isdigit():
-                    pairs.append((str(raw_k), int(raw_v.strip())))
+                    pairs.append((key_s, int(raw_v.strip())))
             snap = tuple(pairs)
         if idle_s <= 0:
             self._status_idle_collapsed = False
@@ -10730,6 +10743,8 @@ class DesktopOverlay:
         if self._scene_expired(frame):
             self._gameplay_active = gate_open = False
         if not focus_valid or not gate_open:
+            menu_panels: list[CatchPanelFrame] = []
+            bg_menu_tracking = False
             if not gate_open:
                 self._menu_closed_pending_grace = True
                 if getattr(self, "_non_gameplay_since", None) is None:
@@ -10756,7 +10771,48 @@ class DesktopOverlay:
                         self._sampled_uid_obs = uid_adapter_idle.observe(frame)
                     except Exception:
                         _LOG.debug("non-gameplay uid observation skipped", exc_info=True)
+                # Background banner intake during non-fullscreen UI (Ba Lo /
+                # Gift Box / Mail / Star screens): overlays stay 100% hidden,
+                # while calibrated left reward ribbons feed Event Ledger &
+                # Status counters (strictly skipping chat & furniture-purchase
+                # "event" screens, and ignoring non-Status furniture items).
+                gate_reason = str(getattr(gate_evidence, "reason", "") or "") if gameplay_gate is not None else ""
+                if (
+                    focus_valid
+                    and not self._scene_expired(frame)
+                    and self._is_valid_inworld_probe_frame(frame)
+                    and not gate_reason.startswith("chat")
+                    and not gate_reason.startswith("event")
+                    and self.catch_panel_adapter is not None
+                    and self.catch_panel_recognizer is not None
+                ):
+                    from .live import LiveCatchPanelAdapter as _LiveMenuAdapter
+                    if isinstance(self.catch_panel_adapter, _LiveMenuAdapter):
+                        bg_menu_tracking = True
+                        self._bg_menu_tracking_active = True
+                        capture_menu = getattr(self.observer, "_capture", None)
+                        menu_replay = getattr(capture_menu, "last_captured_frames", ()) or (frame,)
+                        if menu_replay[-1].frame_id != frame.frame_id:
+                            menu_replay = (*menu_replay, frame)
+                        if day is not None:
+                            menu_replay = tuple(
+                                cf for cf in menu_replay if profile.server_day(cf.captured_at) == day
+                            )
+                        for menu_frame in menu_replay:
+                            if not self._is_valid_inworld_probe_frame(menu_frame):
+                                continue
+                            try:
+                                menu_panels.extend(
+                                    self.catch_panel_adapter.observe_many(
+                                        menu_frame,
+                                        gameplay_hud_verified=False,
+                                        allow_menu_ribbons=True,
+                                    )
+                                )
+                            except Exception:
+                                _LOG.debug("background menu ribbon observe failed", exc_info=True)
             if not focus_valid:
+                self._bg_menu_tracking_active = False
                 self._farm_toolbar_visible = False
                 self._status_dock_tier = STATUS_DOCK_DEFAULT
                 if getattr(self, "_status_dock_tier_tracker", None) is not None:
@@ -10776,23 +10832,26 @@ class DesktopOverlay:
             release_bufs = getattr(capture, "release_frame_buffers", None)
             if callable(release_bufs):
                 release_bufs()
-            self._reset_vision_evidence()
-            return observation, (), None
+            if not bg_menu_tracking:
+                self._reset_vision_evidence()
+            return observation, tuple(menu_panels), None
         away_since = getattr(self, "_non_gameplay_since", None)
+        was_bg_menu_tracking = bool(getattr(self, "_bg_menu_tracking_active", False))
         if away_since is not None:
             self._non_gameplay_since = None
+            self._bg_menu_tracking_active = False
             away_s = self._clock() - away_since
             # Brief (<0.80s) tool-equip HUD blink into Precision Farming (shovel)
-            # is NOT a full-screen menu close — arming 3s post-menu grace here
-            # resets _gather_queue and re-counts residual banners once grace ends
-            # (fixes live 2026-12-28 21:22:11->21:22:14 f=439 double-count).
+            # or continuous background menu banner tracking (Ba Lo / Gift / Mail)
+            # keeps slot/queue state continuous so closing Ba Lo never drops or
+            # double-counts a residual reward banner.
             brief_farm_switch = bool(
                 away_s < 0.80
                 and getattr(self, "_last_tool_kind", None) == "shovel"
             )
             if getattr(self, "_menu_closed_pending_grace", False):
                 self._menu_closed_pending_grace = False
-                if not brief_farm_switch:
+                if not brief_farm_switch and not was_bg_menu_tracking:
                     self._hud_lang_reprobe_needed = True
                     self._hud_lang_probe_attempts = 0
                     grace_s = float(getattr(self, "_POST_MENU_BANNER_GRACE_SECONDS", 3.0))
@@ -10839,7 +10898,8 @@ class DesktopOverlay:
                 if self._scene_expired(candidate_frame) or not self._is_gameplay(evidence):
                     replay = replay[index + 1:]
                     self._sample_crossed_scene = True
-                    self._reset_vision_evidence()
+                    if not was_bg_menu_tracking:
+                        self._reset_vision_evidence()
                     break
         # Suppress residual reward banners immediately after closing Ba Lô,
         # gift boxes ("Quà Của Khách"), star opening, mail, or other menus.
@@ -11915,9 +11975,11 @@ class DesktopOverlay:
                     if (history is not None and session is not None)
                     else 0
                 )
+                self._activity_last_rendered_seq = int(getattr(new_ledger, "ledger_seq", 0))
                 if pending_outbox == 0 and new_ledger.last_event:
                     new_ledger.last_event = self._activity_metadata(new_ledger.last_event)
                     self._catch_retention.record(new_ledger.last_event)
+                    self._activity_idle_hidden = True
                 _LOG.info("uid_switched from=%s to=%s mapped_name=%r status_session=%s restored=%d",
                           previous_uid or resumed_uid, uid, mapped_name, new_status_id, new_ledger.event_count)
 
@@ -12032,7 +12094,7 @@ class DesktopOverlay:
 
     def _on_accepted_activity(self, event: ActivityEvent) -> None:
         """Wake Status Bar Auto-Hide Idle, update active fauna stopwatch, feed Orders, and trigger Gameta."""
-        self._note_status_activity()
+        self._note_status_activity(event=event)
         controller = getattr(self, "_farm_timer_controller", None)
         if controller is not None and controller.record_event(event):
             if getattr(self, "_farm_timer_visible", False):
@@ -12049,7 +12111,7 @@ class DesktopOverlay:
 
     def _on_refined_activity(self, prev_event: ActivityEvent, refined: ActivityEvent) -> None:
         """Propagate in-place prefix refinement to FarmTimerController, OrderManager, and Gameta."""
-        self._note_status_activity()
+        self._note_status_activity(event=refined)
         controller = getattr(self, "_farm_timer_controller", None)
         if controller is not None and hasattr(controller, "reconcile_refined_event"):
             if controller.reconcile_refined_event(prev_event, refined):
@@ -12332,11 +12394,11 @@ class DesktopOverlay:
                 return False
             if getattr(self, "_lifetime", None) is not None:
                 self._lifetime += 1
-            self._ledger.project(event)
+            projected_rec = self._ledger.project(event)
         else:
             if not self._persist_activity(event):
                 return False
-            self._ledger.project(event)
+            projected_rec = self._ledger.project(event)
 
         accepted_slots = getattr(self, "_accepted_slot_epochs", None)
         if accepted_slots is not None and crop.anchor_name:
@@ -12352,12 +12414,17 @@ class DesktopOverlay:
             adapter._diag_deferred_promotions += 1
         ledger_backed = history is not None and session is not None
         gather_burst = getattr(self, "_gather_burst", None)
-        if not (ledger_backed and draw):
+        if not draw:
             self._catch_retention.record(event)
             if gather_burst is not None:
                 gather_burst.record(event, now)
                 if ledger_backed:
                     self._burst_dirty_from_headless = True
+            if projected_rec is not None:
+                self._activity_last_rendered_seq = max(
+                    int(getattr(self, "_activity_last_rendered_seq", 0)),
+                    int(projected_rec.ledger_seq),
+                )
         self._publish_notification(notification_from_event(event))
         self._on_accepted_activity(event)
         _LOG.info(
@@ -12465,6 +12532,92 @@ class DesktopOverlay:
                 self._cancel_activity_anim()
         return drained
 
+    def _prepare_activity_render_from_ledger(
+        self,
+        *,
+        now: float,
+    ) -> tuple[list[ActivityRenderSlot], int]:
+        """Subscribe Activity Overlay strictly from Event Ledger via cursor.
+
+        Uses the durable SQLite ``overlay_render_outbox`` when attached, or
+        subscribes directly to ``ActivityLedger.events_since(cursor)`` for
+        in-memory / non-SQLite hosts. Always honors ``GatherBurstTracker``'s
+        strict 1-3 most recent banners cap.
+        """
+        ledger = getattr(self, "_ledger", None)
+        ledger_seq = int(getattr(ledger, "ledger_seq", 0)) if ledger is not None else 0
+        history = getattr(self, "_history", None)
+        session = getattr(self, "_process_session", None)
+        if history is not None and session is not None:
+            drained = self._prepare_activity_render_slots(now=now)
+            return drained, ledger_seq
+        if ledger is None or not hasattr(ledger, "events_since"):
+            return [], 0
+        last_seq = int(getattr(self, "_activity_last_rendered_seq", 0))
+        new_records = ledger.events_since(last_seq)
+        if not new_records:
+            return [], last_seq
+        queue = self._ensure_render_queue()
+        self._pending_render_rollback = (
+            list(queue.burst_tracker._entries),
+            queue.burst_tracker._last_summary,
+            queue._last_burst_occurred_at,
+        )
+        pending = [
+            SimpleNamespace(
+                seq=rec.ledger_seq,
+                event_id=rec.event_key,
+                event=rec.event,
+            )
+            for rec in new_records
+        ]
+        drained: list[ActivityRenderSlot] = []
+        if queue.min_slot_duration_s > 0.0:
+            drained = queue.drain_next(pending, now)
+        else:
+            offset = 0
+            while offset < len(pending):
+                step = queue.drain_next(pending[offset:], now)
+                if not step:
+                    break
+                drained.extend(step)
+                consumed_ids = {eid for slot in step for eid in slot.event_ids}
+                advanced = 0
+                while offset + advanced < len(pending) and pending[offset + advanced].event_id in consumed_ids:
+                    advanced += 1
+                if advanced == 0:
+                    break
+                offset += advanced
+        if not drained:
+            return [], last_seq
+        latest = drained[-1]
+        display_ev = latest.display_event
+        if hasattr(self, "_activity_metadata"):
+            display_ev = self._activity_metadata(display_ev)
+        retention = getattr(self, "_catch_retention", None)
+        if retention is not None:
+            if isinstance(retention, _CatchResultRetention):
+                retention.record(display_ev, force=True)
+            else:
+                retention.record(display_ev)
+        self._activity_updated_at = now
+        self._last_banner_at = now
+        self._activity_idle_hidden = False
+        self._activity_event_seq = int(getattr(self, "_activity_event_seq", 0)) + 1
+        prev_anim = getattr(self, "_activity_anim", None)
+        if isinstance(prev_anim, dict) and prev_anim.get("mode") == "hide":
+            self._activity_recover_from = (
+                float(getattr(self, "_activity_current_alpha", 0.0)),
+                int(getattr(self, "_activity_current_dx", 0)),
+            )
+            if hasattr(self, "_cancel_activity_anim"):
+                self._cancel_activity_anim()
+        elif isinstance(prev_anim, dict) and prev_anim.get("mode") != "show":
+            if hasattr(self, "_cancel_activity_anim"):
+                self._cancel_activity_anim()
+        target_seq = max(int(s) for slot in drained for s in slot.outbox_seqs)
+        return drained, target_seq
+
     def _build_activity_render(
         self,
         layout: OverlayLayout,
@@ -12504,19 +12657,20 @@ class DesktopOverlay:
         layout: OverlayLayout | None = None,
         now: float | None = None,
     ) -> list[ActivityRenderSlot]:
-        """Drain and render the next FIFO batch from ``overlay_render_outbox`` without re-running OCR."""
+        """Drain and render the next FIFO batch from Event Ledger / outbox without re-running OCR."""
         if not getattr(self, "settings", OverlaySettings()).visible:
             return []
         history = getattr(self, "_history", None)
         session = getattr(self, "_process_session", None)
-        if history is None or session is None:
+        ledger = getattr(self, "_ledger", None)
+        if (history is None or session is None) and ledger is None:
             return []
         last = getattr(self, "_last_view", None)
         active_layout = layout or (last[0] if last is not None else None)
         if active_layout is None:
             return []
         now_mono = self._clock() if now is None else float(now)
-        drained = self._prepare_activity_render_slots(now=now_mono)
+        drained, target_seq = self._prepare_activity_render_from_ledger(now=now_mono)
         if not drained:
             return []
         try:
@@ -12556,10 +12710,248 @@ class DesktopOverlay:
             self._activity_consumed_seq = int(getattr(self, "_activity_event_seq", 0))
             self._show()
             self._ack_activity_render_slots(drained)
+            self._activity_last_rendered_seq = max(
+                int(getattr(self, "_activity_last_rendered_seq", 0)),
+                int(target_seq),
+            )
             return drained
         except Exception:
             self._release_unacked_render_slots(drained)
-            raise
+            _LOG.exception("activity_overlay_drain_isolated_error (ledger/status/orders preserved)")
+            return []
+
+    def _consume_background_menu_panels(self, observation, panels) -> int:
+        """Admit Status-tracked reward banners while overlays stay hidden in Ba Lo/Gift/Mail/Star screens.
+
+        Commits strictly through Event Ledger -> SQLite -> Orders/Status counters
+        WITHOUT showing any visual overlay or flashing Activity Overlay on exit.
+        """
+        if not panels:
+            return 0
+        if getattr(self, "stamina_profile", None) and not self._ledger.accepts_server_time(observation.captured_at):
+            return 0
+        self._roll_status_session(utcnow())
+        panels_seq = [panels] if isinstance(panels, CatchPanelFrame) else list(panels)
+        capture_groups: list[tuple[str, list[CatchPanelFrame]]] = []
+        for panel in panels_seq:
+            base_fid = panel.frame_id.split("|", 1)[0]
+            if capture_groups and capture_groups[-1][0] == base_fid:
+                capture_groups[-1][1].append(panel)
+            else:
+                capture_groups.append((base_fid, [panel]))
+
+        gather_queue = getattr(self, "_gather_queue", None)
+        fauna_queue = getattr(self, "_fauna_queue", None)
+        committed_count = 0
+        for _base_fid, group in capture_groups:
+            stationary_map: dict[str, str] = {}
+            slot_epochs_map: dict[str, int] = {}
+            group_mono: float | None = None
+            for p in group:
+                if p.captured_monotonic is not None:
+                    group_mono = p.captured_monotonic
+                if isinstance(getattr(p, "signal_evidence", None), Mapping):
+                    s = p.signal_evidence.get("stationary_slots")
+                    if isinstance(s, Mapping):
+                        stationary_map.update(s)
+                    ep = p.signal_evidence.get("slot_epochs")
+                    if isinstance(ep, Mapping):
+                        for k_ep, v_ep in ep.items():
+                            if isinstance(k_ep, str) and isinstance(v_ep, int) and not isinstance(v_ep, bool):
+                                slot_epochs_map[k_ep] = v_ep
+
+            recognized_gather: dict[int, ActivityEvent] = {}
+            recognized_fauna: dict[int, ActivityEvent] = {}
+            stack_entries: list[tuple[int, str, int | None, int | None, str | None]] = []
+            fauna_stack_entries: list[tuple[int, str, int | None, int | None, str | None]] = []
+            seen_row_names: set[str] = set()
+
+            def _menu_row_rank(name: str | None, fallback: int) -> int:
+                if isinstance(name, str) and name.startswith("activity_banner_row_"):
+                    suffix = name.rsplit("_", 1)[-1]
+                    if suffix.isdigit():
+                        return int(suffix)
+                return 100 + fallback
+
+            for idx, panel in enumerate(group):
+                if (panel.panel_visible
+                        and panel.ownership == "local_player"
+                        and (panel.ownership_evidence or "").strip()):
+                    ev = self._recognize_activity(panel)
+                    if ev is not None and (ev.event_type in GATHER_EVENT_TYPES or ev.event_type == "coin_pickup"):
+                        recognized_gather[idx] = ev
+                        if panel.anchor_name:
+                            seen_row_names.add(panel.anchor_name)
+                        stack_entries.append((
+                            _menu_row_rank(panel.anchor_name, idx),
+                            ev.canonical_id,
+                            idx,
+                            slot_epochs_map.get(panel.anchor_name or ""),
+                            panel.anchor_name,
+                        ))
+                    elif ev is not None and ev.event_type in FAUNA_COIN_EVENT_TYPES:
+                        recognized_fauna[idx] = ev
+                        if panel.anchor_name:
+                            seen_row_names.add(panel.anchor_name)
+                        fauna_stack_entries.append((
+                            _menu_row_rank(panel.anchor_name, idx),
+                            ev.canonical_id,
+                            idx,
+                            slot_epochs_map.get(panel.anchor_name or ""),
+                            panel.anchor_name,
+                        ))
+
+            for row_name, stat_cid in stationary_map.items():
+                if row_name in seen_row_names:
+                    continue
+                stat_rank = _menu_row_rank(row_name, 0)
+                if gather_queue is not None and stat_cid in getattr(gather_queue, "_prev_stack", ()):
+                    stack_entries.append((stat_rank, stat_cid, None, slot_epochs_map.get(row_name), row_name))
+                elif fauna_queue is not None and stat_cid in getattr(fauna_queue, "_prev_stack", ()):
+                    fauna_stack_entries.append((stat_rank, stat_cid, None, slot_epochs_map.get(row_name), row_name))
+
+            queue_now = group_mono if group_mono is not None else self._clock()
+            no_local_banner = not stack_entries and not fauna_stack_entries
+
+            def _menu_bind_arrivals(entries, arrivals_list):
+                bound: dict[int, str] = {}
+                for pos, occ_id in arrivals_list:
+                    panel_idx = entries[pos][2]
+                    if panel_idx is not None and panel_idx not in bound:
+                        bound[panel_idx] = occ_id
+                        continue
+                    target_cid = entries[pos][1]
+                    for _rank, cid, cand_idx, _ep, _sname in entries:
+                        if cand_idx is not None and cid == target_cid and cand_idx not in bound:
+                            bound[cand_idx] = occ_id
+                            break
+                return bound
+
+            new_gather_by_idx: dict[int, str] = {}
+            if gather_queue is not None:
+                if stack_entries:
+                    stack_entries.sort(key=lambda t: t[0])
+                    ordered_cids = tuple(t[1] for t in stack_entries)
+                    ordered_epochs = (
+                        tuple(t[3] for t in stack_entries)
+                        if any(t[3] is not None for t in stack_entries)
+                        else None
+                    )
+                    ordered_slots = (
+                        tuple(t[4] for t in stack_entries)
+                        if any(t[4] is not None for t in stack_entries)
+                        else None
+                    )
+                    arrivals = gather_queue.observe_stack(
+                        ordered_cids,
+                        slot_epochs=ordered_epochs,
+                        slot_names=ordered_slots,
+                        now=queue_now,
+                    )
+                    new_gather_by_idx = _menu_bind_arrivals(stack_entries, arrivals)
+                elif no_local_banner:
+                    gather_queue.observe_stack((), now=queue_now)
+            else:
+                new_gather_by_idx = {k: f"m:{k}" for k in recognized_gather}
+
+            new_fauna_by_idx: dict[int, str] = {}
+            if fauna_queue is not None:
+                if fauna_stack_entries:
+                    fauna_stack_entries.sort(key=lambda t: t[0])
+                    ordered_f_cids = tuple(t[1] for t in fauna_stack_entries)
+                    ordered_f_epochs = (
+                        tuple(t[3] for t in fauna_stack_entries)
+                        if any(t[3] is not None for t in fauna_stack_entries)
+                        else None
+                    )
+                    ordered_f_slots = (
+                        tuple(t[4] for t in fauna_stack_entries)
+                        if any(t[4] is not None for t in fauna_stack_entries)
+                        else None
+                    )
+                    f_arrivals = fauna_queue.observe_stack(
+                        ordered_f_cids,
+                        slot_epochs=ordered_f_epochs,
+                        slot_names=ordered_f_slots,
+                        now=queue_now,
+                    )
+                    new_fauna_by_idx = _menu_bind_arrivals(fauna_stack_entries, f_arrivals)
+                elif no_local_banner:
+                    fauna_queue.observe_stack((), now=queue_now)
+            else:
+                new_fauna_by_idx = {k: f"mf:{k}" for k in recognized_fauna}
+
+            accepted_slots = getattr(self, "_accepted_slot_epochs", None)
+            if accepted_slots is None:
+                accepted_slots = {}
+                self._accepted_slot_epochs = accepted_slots
+            last_slot_commit = getattr(self, "_last_slot_commit", None)
+            if last_slot_commit is None:
+                last_slot_commit = {}
+                self._last_slot_commit = last_slot_commit
+
+            for idx, panel in enumerate(group):
+                if not self._ledger.advance_frame(panel.frame_id, panel.captured_at, panel.captured_monotonic):
+                    continue
+                event = recognized_gather.get(idx) if idx in new_gather_by_idx else (
+                    recognized_fauna.get(idx) if idx in new_fauna_by_idx else None
+                )
+                if event is None or not event.verified_local:
+                    continue
+                if panel.anchor_name:
+                    cur_ep = slot_epochs_map.get(panel.anchor_name)
+                    prev_acc = accepted_slots.get(panel.anchor_name)
+                    if cur_ep is not None and prev_acc is not None and prev_acc[0] == cur_ep and prev_acc[1] == event.canonical_id:
+                        continue
+                    seq_tag = new_gather_by_idx.get(idx) or new_fauna_by_idx.get(idx) or (
+                        f"ep{cur_ep}" if cur_ep is not None else panel.frame_id
+                    )
+                    event = replace(event, banner_id=f"menu:{panel.anchor_name}:{seq_tag}:{event.canonical_id}")
+                committed_rec = self._ledger.commit(event, persist=self._persist_activity)
+                if committed_rec is None:
+                    continue
+                committed_count += 1
+                if panel.anchor_name:
+                    cur_ep = slot_epochs_map.get(panel.anchor_name)
+                    accepted_slots[panel.anchor_name] = (cur_ep, event.canonical_id, panel.captured_monotonic)
+                    last_slot_commit[panel.anchor_name] = (event.canonical_id, panel.captured_monotonic)
+                self._record_recent_accepted(
+                    frame_id=event.frame_id,
+                    captured_monotonic=panel.captured_monotonic,
+                    anchor_name=panel.anchor_name,
+                    canonical_id=event.canonical_id,
+                    slot_epoch=slot_epochs_map.get(panel.anchor_name or ""),
+                )
+                # Advance Activity cursor & ack any SQLite outbox rows silently so
+                # closing Ba Lo / Gift / Mail NEVER flashes a stale Activity card.
+                self._activity_last_rendered_seq = max(
+                    int(getattr(self, "_activity_last_rendered_seq", 0)),
+                    int(committed_rec.ledger_seq),
+                )
+                history = getattr(self, "_history", None)
+                session = getattr(self, "_process_session", None)
+                if history is not None and session is not None:
+                    try:
+                        pending_rows = history.pending_render_events(
+                            session.session_id,
+                            status_session_id=getattr(self, "_status_session_id", None),
+                            limit=32,
+                        )
+                        if pending_rows:
+                            history.ack_render_events(
+                                [r.event_id for r in pending_rows],
+                                session_id=session.session_id,
+                                status_session_id=getattr(self, "_status_session_id", None),
+                                render_mode="background_menu",
+                            )
+                    except Exception:
+                        _LOG.debug("background menu outbox ack skipped", exc_info=True)
+                self._on_accepted_activity(event)
+                _LOG.info(
+                    "local_activity_accepted_background_menu frame=%s id=%s name=%r type=%s qty=%s",
+                    event.frame_id, event.canonical_id, event.name, event.event_type, event.quantity,
+                )
+        return committed_count
 
     def _consume(self, observation, panels, hud, *, draw=True):
         if getattr(self, "_sample_crossed_scene", False):
@@ -12584,6 +12976,12 @@ class DesktopOverlay:
                     self._apply_detected_uid(uid_obs_idle, None, observed_at=observation.captured_at)
             self._hud_metrics = None
             self._suppress_scene(draw=draw)
+            if (
+                not self._scene_expired()
+                and getattr(self, "_sample_focus_valid", True)
+                and panels
+            ):
+                self._consume_background_menu_panels(observation, panels)
             return
         # Foreground can change while OCR runs. Validate before touching
         # presence, counters or history, not just when showing the windows.
@@ -13141,7 +13539,8 @@ class DesktopOverlay:
                                 prev_ev.name, refined.name, dict(self._ledger.counts),
                             )
                             continue
-                if not self._ledger.record(event, self._persist_activity):
+                committed_record = self._ledger.commit(event, self._persist_activity)
+                if committed_record is None:
                     continue
                 if anchor_key:
                     slot_commits[anchor_key] = (event, queue_now, cur_slot_epoch)
@@ -13177,38 +13576,30 @@ class DesktopOverlay:
                 if self._ledger.server_day_key is not None:
                     self._save_hud_metrics()
                 self._active_panel_key = panel_key
-                ledger_backed = (
-                    getattr(self, "_history", None) is not None
-                    and getattr(self, "_process_session", None) is not None
-                )
-                if not (ledger_backed and draw):
+                # Stage 3 (synchronous): update Status/Orders/Notifications from the
+                # committed LedgerRecord strictly BEFORE Activity Overlay subscribes.
+                # When draw=False (headless callers), keep _catch_retention/_gather_burst
+                # synchronized from the committed event without touching UI surfaces.
+                if not draw:
                     self._catch_retention.record(event)
                     if gather_burst is not None:
                         gather_burst.record(event, self._clock())
-                        if ledger_backed:
+                        if (getattr(self, "_history", None) is not None
+                                and getattr(self, "_process_session", None) is not None):
                             self._burst_dirty_from_headless = True
-                # The local notification is synchronous and presentation-only;
-                # optional Gameta enrichment is scheduled only after this point.
+                    self._activity_last_rendered_seq = max(
+                        int(getattr(self, "_activity_last_rendered_seq", 0)),
+                        int(committed_record.ledger_seq),
+                    )
                 self._publish_notification(notification_from_event(event))
                 self._on_accepted_activity(event)
                 accepted_new_activity = True
-                if not (ledger_backed and draw):
+                if not draw:
                     now_accept = self._clock()
                     self._activity_updated_at = now_accept
                     self._last_banner_at = now_accept
                     self._activity_idle_hidden = False
                     self._activity_event_seq = int(getattr(self, "_activity_event_seq", 0)) + 1
-                    prev_anim = getattr(self, "_activity_anim", None)
-                    if isinstance(prev_anim, dict) and prev_anim.get("mode") == "hide":
-                        self._activity_recover_from = (
-                            float(getattr(self, "_activity_current_alpha", 0.0)),
-                            int(getattr(self, "_activity_current_dx", 0)),
-                        )
-                        if hasattr(self, "_cancel_activity_anim"):
-                            self._cancel_activity_anim()
-                    elif isinstance(prev_anim, dict) and prev_anim.get("mode") != "show":
-                        if hasattr(self, "_cancel_activity_anim"):
-                            self._cancel_activity_anim()
                 _LOG.debug("session_stamina=%s frame=%s", self._ledger.stamina, event.frame_id)
                 catch = event.catch
                 _LOG.info("local_activity frame=%s type=%s id=%s name=%r category=%s quantity=%s "
@@ -13305,63 +13696,104 @@ class DesktopOverlay:
         if not draw:
             self._last_view = (layout, view)
             return
-        drained_slots: list[ActivityRenderSlot] = []
-        burst_override: GatherBurstSummary | None = None
-        use_burst_override = False
-        if (self._effective_activity_enabled()
-                and getattr(self, "_history", None) is not None
-                and getattr(self, "_process_session", None) is not None):
-            drained_slots = self._prepare_activity_render_slots(now=self._clock())
-            if drained_slots:
-                latest_slot = drained_slots[-1]
-                display = latest_slot.display_event
-                if hasattr(self, "_activity_metadata"):
-                    display = self._activity_metadata(display)
-                burst_override = latest_slot.burst_summary
-                use_burst_override = True
-        render = None
-        card_idle_hidden = self._check_activity_idle_hide() if hasattr(self, "_check_activity_idle_hide") else False
-        if self._effective_activity_enabled() and display is not None and not card_idle_hidden:
-            render = self._build_activity_render(
-                layout, view, display,
-                burst_override=burst_override, use_burst_override=use_burst_override,
-            )
+        # Stage 3 (STRICT ORDERING — BEFORE Activity Overlay):
+        # Build, draw, and position the Status Bar strictly from the committed
+        # Event Ledger first so Status Bar & Orders are 100% up-to-date even if
+        # Activity Overlay rendering is slow, paused, hidden, or raises.
         status = (
             self._render_status_model(layout, view)
             if (getattr(self, "status_settings", OverlaySettings()).visible and not defer_status_draw)
             else None
         )
-        # Finish both render plans before touching either Tk surface. Never
-        # pump the event loop between the banner and the matching counters.
-        snapshot = (layout, render, status)
         if self._scene_expired():
-            self._release_unacked_render_slots(drained_slots)
             self._suppress_scene(draw=True)
             return
         self._last_view = (layout, view)
         scene_stamp = getattr(self, "_sample_stamp", None)
-        activity_seq_pending = (
-            render is not None
+        status_changed = (
+            status is not None
             and (
-                bool(drained_slots)
-                or int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_consumed_seq", 0))
+                getattr(self, "_published_snapshot", None) is None
+                or getattr(self, "_published_snapshot", (None, None, None))[2] != status
+                or getattr(self, "_published_snapshot", (None, None, None))[0] != layout
             )
         )
-        if snapshot == getattr(self, "_published_snapshot", None) and not activity_seq_pending:
-            self._published_scene_stamp = scene_stamp
-            return
+        if status is not None and status_changed:
+            self._draw_status(status)
+            self._position_status_bar(layout)
+            if self._scene_expired():
+                self._suppress_scene(draw=True)
+                return
+        session = getattr(self, "_process_session", None)
+        now_mono = self._clock() if callable(getattr(self, "_clock", None)) else time.monotonic()
+        play_sec = (
+            int(session.elapsed(now_mono))
+            if session is not None and session.start_source in {"win32_process_creation", "first_valid_observation"}
+            else None
+        )
+        if not defer_status_draw:
+            self._last_status_tick_key = (play_sec, dashboard.get("clock"))
+
+        # Stage 4 (DECOUPLED & FAULT-ISOLATED — AFTER Status Bar & Orders):
+        # Activity Overlay subscribes purely from Event Ledger via cursor
+        # (durable outbox or in-memory ledger_seq), bounded to latest 1-3 banners.
+        # Any slow render or exception here MUST NEVER block or corrupt Ledger,
+        # SQLite, Status Bar, or Orders.
+        drained_slots: list[ActivityRenderSlot] = []
+        target_ledger_seq = int(getattr(self, "_activity_last_rendered_seq", 0))
+        burst_override: GatherBurstSummary | None = None
+        use_burst_override = False
+        render = None
+        card = None
         try:
-            card = self._place_card(layout, render) if render is not None else None
-            if status is not None:
-                self._draw_status(status)
-            if render is None and getattr(self, "_card_available", True):
+            if self._effective_activity_enabled():
+                drained_slots, target_ledger_seq = self._prepare_activity_render_from_ledger(now=now_mono)
+                if drained_slots:
+                    latest_slot = drained_slots[-1]
+                    display = latest_slot.display_event
+                    if hasattr(self, "_activity_metadata"):
+                        display = self._activity_metadata(display)
+                    burst_override = latest_slot.burst_summary
+                    use_burst_override = True
+            card_idle_hidden = self._check_activity_idle_hide() if hasattr(self, "_check_activity_idle_hide") else False
+            has_live_activity_update = bool(drained_slots) or (
+                int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_consumed_seq", 0))
+            )
+            activity_may_show = has_live_activity_update or bool(getattr(self, "_visible", False))
+            if (
+                self._effective_activity_enabled()
+                and display is not None
+                and display.verified_local
+                and activity_may_show
+                and not card_idle_hidden
+            ):
+                render = self._build_activity_render(
+                    layout, view, display,
+                    burst_override=burst_override, use_burst_override=use_burst_override,
+                )
+            snapshot = (layout, render, status)
+            if self._scene_expired():
+                self._release_unacked_render_slots(drained_slots)
+                self._suppress_scene(draw=True)
+                return
+            activity_seq_pending = (
+                render is not None
+                and (
+                    bool(drained_slots)
+                    or int(getattr(self, "_activity_event_seq", 0)) != int(getattr(self, "_activity_consumed_seq", 0))
+                )
+            )
+            if snapshot == getattr(self, "_published_snapshot", None) and not activity_seq_pending and not status_changed:
+                self._published_scene_stamp = scene_stamp
+                return
+            if render is not None:
+                card = self._place_card(layout, render)
+            elif getattr(self, "_card_available", True):
                 cur_act_anim = getattr(self, "_activity_anim", None)
                 if not (isinstance(cur_act_anim, dict) and cur_act_anim.get("mode") == "hide"):
                     self._hide_activity()
                     if card_idle_hidden:
                         self._activity_idle_hidden = True
-            if status is not None:
-                self._position_status_bar(layout)
             if self._scene_expired():
                 self._release_unacked_render_slots(drained_slots)
                 self._suppress_scene(draw=True)
@@ -13374,21 +13806,26 @@ class DesktopOverlay:
                 self._published_scene_stamp = scene_stamp
             if render is not None:
                 self._activity_consumed_seq = int(getattr(self, "_activity_event_seq", 0))
-            session = getattr(self, "_process_session", None)
-            now_mono = self._clock() if callable(getattr(self, "_clock", None)) else time.monotonic()
-            play_sec = (
-                int(session.elapsed(now_mono))
-                if session is not None and session.start_source in {"win32_process_creation", "first_valid_observation"}
-                else None
-            )
-            if not defer_status_draw:
-                self._last_status_tick_key = (play_sec, dashboard.get("clock"))
             self._show()
             if drained_slots and render is not None:
                 self._ack_activity_render_slots(drained_slots)
+                self._activity_last_rendered_seq = max(
+                    int(getattr(self, "_activity_last_rendered_seq", 0)),
+                    int(target_ledger_seq),
+                )
         except Exception:
+            # Fault isolation: release unacked Activity Overlay slots without
+            # reverting Event Ledger, SQLite, Orders, or Status Bar, and keep
+            # Status Bar visible if it was already updated above.
             self._release_unacked_render_slots(drained_slots)
-            raise
+            _LOG.exception("activity_overlay_render_isolated_error (ledger/status/orders preserved)")
+            if status is not None and not defer_status_draw:
+                self._published_snapshot = (layout, None, status)
+                self._published_scene_stamp = scene_stamp
+                try:
+                    self._show()
+                except Exception:
+                    pass
         actual = (card,
                   getattr(self, "_status_rect", None) if getattr(self, "_status_visible", False) else None,
                   layout.status_dock_tier)
@@ -13877,7 +14314,7 @@ class DesktopOverlay:
                 and not getattr(self, "_activity_idle_hidden", False)
                 and getattr(self, "settings", OverlaySettings()).visible):
             display, _held = self._catch_retention.current() if hasattr(self, "_catch_retention") else (None, False)
-            if display is not None:
+            if display is not None and display.verified_local:
                 database = getattr(getattr(self, "catch_panel_recognizer", None), "database", None)
                 visual = getattr(self, "_event_visual", (None, None))[1]
                 active_burst = (
@@ -14001,10 +14438,7 @@ class DesktopOverlay:
                 return
         elif executor:
             capture = getattr(getattr(self, "observer", None), "_capture", None)
-            reward_waiting = bool(
-                getattr(self, "_gameplay_active", True)
-                and getattr(capture, "has_pending_reward", False)
-            )
+            reward_waiting = bool(getattr(capture, "has_pending_reward", False))
             if time.monotonic() >= self._next_poll or reward_waiting:
                 poll_ms = (
                     self.refresh_ms

@@ -1107,8 +1107,28 @@ class ActivityBannerRecognizer:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class LedgerRecord:
+    """One immutable, strictly monotonic event committed to ``ActivityLedger``."""
+
+    ledger_seq: int
+    event_key: str
+    event: ActivityEvent
+    committed_at: datetime
+
+
+def make_ledger_event_key(event: ActivityEvent) -> str:
+    """Build a deterministic deduplication key for Event Ledger admission."""
+    if event.banner_id and not (
+        ":" in event.banner_id
+        and event.banner_id.split(":", 1)[0].startswith(("activity_banner_row_", "catch_result_"))
+    ):
+        return f"banner:{event.banner_id}"
+    return f"frame:{event.frame_id}|{event.banner_id or event.canonical_id}"
+
+
 class ActivityLedger:
-    """In-memory projection of the accepted, process-scoped event history."""
+    """Single-source-of-truth Event Ledger for accepted, process-scoped events."""
 
     def __init__(self, started_at: datetime, *, stamina_profile: StaminaServerProfile | None = None,
                  process_session_id: str | None = None,
@@ -1132,7 +1152,10 @@ class ActivityLedger:
         self._latest_frame_ids: set[str] = set()
         self._seen_frames: set[str] = set()
         self._seen_banners: set[str] = set()
+        self._seen_event_keys: set[str] = set()
         self._applied_event_ids: set[str] = set()
+        self._ledger_seq: int = 0
+        self._entries: list[LedgerRecord] = []
         self._stamina_applied_frames: set[str] = set()
         self._active_banner_id: str | None = None
         self._last_monotonic = float("-inf")
@@ -1403,19 +1426,53 @@ class ActivityLedger:
         self._latest_frame_ids.add(frame_id)
         return True
 
-    def record(self, event: ActivityEvent, persist=None) -> bool:
+    @property
+    def ledger_seq(self) -> int:
+        """Strictly monotonic sequence number of the latest committed LedgerRecord."""
+        return self._ledger_seq
+
+    @property
+    def entries(self) -> tuple[LedgerRecord, ...]:
+        """Immutable ordered view of all committed LedgerRecords in admission order."""
+        return tuple(self._entries)
+
+    def events_since(self, cursor_seq: int) -> tuple[LedgerRecord, ...]:
+        """Return all committed LedgerRecords strictly after ``cursor_seq`` in FIFO order."""
+        cutoff = int(cursor_seq)
+        if cutoff <= 0:
+            return tuple(self._entries)
+        if not self._entries or self._entries[-1].ledger_seq <= cutoff:
+            return ()
+        return tuple(rec for rec in self._entries if rec.ledger_seq > cutoff)
+
+    def commit(
+        self,
+        event: ActivityEvent,
+        persist=None,
+        *,
+        event_key: str | None = None,
+    ) -> LedgerRecord | None:
+        """Single admission gate: validate, dedup by event_key, persist, and project.
+
+        Returns the committed ``LedgerRecord`` with a strictly monotonic
+        ``ledger_seq``, or ``None`` if rejected, duplicate, or persistence failed.
+        """
+        resolved_key = event_key if (isinstance(event_key, str) and event_key) else make_ledger_event_key(event)
         if (
             not event.verified_local
             or event.occurred_at != self._latest_frame_at or event.frame_id not in self._latest_frame_ids
             or event.frame_id in self._seen_frames
+            or resolved_key in self._seen_event_keys
             or (event.banner_id and event.banner_id in self._seen_banners)
             or (not event.banner_id and event.identity == self.active)
         ):
-            return False
+            return None
         if persist is not None and not persist(event):
-            return False
-        self.project(event)
-        return True
+            return None
+        return self.project(event, event_key=resolved_key)
+
+    def record(self, event: ActivityEvent, persist=None) -> bool:
+        return self.commit(event, persist=persist) is not None
 
     def _accumulate_event(self, event: ActivityEvent, *, apply_hud_stamina: bool = True) -> None:
         self.last_event = event
@@ -1458,16 +1515,26 @@ class ActivityLedger:
             if tier:
                 self.tier_counts[key][tier] += item_quantity
 
-    def project(self, event: ActivityEvent, *, event_id: str | None = None) -> None:
+    def project(
+        self,
+        event: ActivityEvent,
+        *,
+        event_id: str | None = None,
+        event_key: str | None = None,
+    ) -> LedgerRecord | None:
         if not self.accepts_server_time(event.occurred_at):
-            return
+            return None
         if event_id is not None and event_id in self._applied_event_ids:
-            return
+            return None
+        resolved_key = event_key if (isinstance(event_key, str) and event_key) else make_ledger_event_key(event)
         if not event.verified_local or event.frame_id in self._seen_frames or (
+            resolved_key in self._seen_event_keys
+        ) or (
             event.banner_id and event.banner_id in self._seen_banners
         ):
-            return
+            return None
         self._seen_frames.add(event.frame_id)
+        self._seen_event_keys.add(resolved_key)
         if event_id is not None:
             self._applied_event_ids.add(event_id)
         if event.banner_id:
@@ -1486,6 +1553,15 @@ class ActivityLedger:
         self._active_banner_id = event.banner_id
         self.active = event.identity
         self._accumulate_event(event, apply_hud_stamina=True)
+        self._ledger_seq += 1
+        rec = LedgerRecord(
+            ledger_seq=self._ledger_seq,
+            event_key=resolved_key,
+            event=event,
+            committed_at=event.occurred_at,
+        )
+        self._entries.append(rec)
+        return rec
 
     def rebuild_from_events(
         self,
@@ -1517,6 +1593,8 @@ class ActivityLedger:
         if not preserve_presence:
             self._seen_frames.clear()
             self._seen_banners.clear()
+            self._seen_event_keys.clear()
+            self._entries.clear()
             self._active_banner_id = None
             self.active = None
         if not preserve_hud_metrics:
@@ -1533,6 +1611,8 @@ class ActivityLedger:
 
         seen_in_pass: set[str] = set()
         seen_frames_in_pass: set[str] = set()
+        existing_by_frame = {rec.event.frame_id: rec for rec in self._entries}
+        rebuilt_entries: list[LedgerRecord] = []
         for item in events:
             event_id: str | None = None
             if isinstance(item, ActivityEvent):
@@ -1557,12 +1637,26 @@ class ActivityLedger:
                 continue
             seen_frames_in_pass.add(event.frame_id)
             self._seen_frames.add(event.frame_id)
+            ev_key = make_ledger_event_key(event)
+            self._seen_event_keys.add(ev_key)
             if not preserve_presence:
                 if event.banner_id:
                     self._seen_banners.add(event.banner_id)
                 self._active_banner_id = event.banner_id
                 self.active = event.identity
             self._accumulate_event(event, apply_hud_stamina=True)
+            prev_rec = existing_by_frame.get(event.frame_id)
+            if prev_rec is not None:
+                rebuilt_entries.append(replace(prev_rec, event=event))
+            else:
+                self._ledger_seq += 1
+                rebuilt_entries.append(LedgerRecord(
+                    ledger_seq=self._ledger_seq,
+                    event_key=ev_key,
+                    event=event,
+                    committed_at=event.occurred_at,
+                ))
+        self._entries = rebuilt_entries
         return self.event_count
 
     _TIER_RANK = {None: 0, "grey": 1, "purple": 2, "gold": 3, "vivid": 4}
@@ -1635,6 +1729,8 @@ class ActivityLedger:
             is_new_codex=(cur.is_new_codex or bool(is_new_codex)),
         )
         self.last_event = upgraded
+        if self._entries and self._entries[-1].event.frame_id == upgraded.frame_id:
+            self._entries[-1] = replace(self._entries[-1], event=upgraded)
         return upgraded
 
     def upgrade_active_quantity(
@@ -1675,6 +1771,8 @@ class ActivityLedger:
                 self.quantities[key] += delta
         upgraded = replace(cur, quantity=quantity)
         self.last_event = upgraded
+        if self._entries and self._entries[-1].event.frame_id == upgraded.frame_id:
+            self._entries[-1] = replace(self._entries[-1], event=upgraded)
         return upgraded, delta
 
     def refine_active_event(
@@ -1779,6 +1877,8 @@ class ActivityLedger:
         self._active_banner_id = refined.banner_id
         self.active = refined.identity
         self.last_event = refined
+        if self._entries and self._entries[-1].event.frame_id == refined.frame_id:
+            self._entries[-1] = replace(self._entries[-1], event=refined)
         return refined
 
     def restore_presence(self, active: bool, visible_ids: set[str]) -> None:

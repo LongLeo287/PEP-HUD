@@ -718,13 +718,30 @@ class TestZeroFlickerInPlaceUpdatesAndOrdersUX(unittest.TestCase):
             r_woke = overlay._render_status_model(layout, view)
             self.assertGreaterEqual(len(r_woke.status_rows), 2)
 
-            # 3) Hide overlay (alt-tab to desktop/Manager for 120s), then return to game -> Row 2 MUST be visible!
+            # 3) Hide overlay (alt-tab to desktop/Manager for 120s), then return to game:
+            #    auto-hide timer is preserved across menu/Alt-Tab (never spontaneously wakes Row 2/3),
+            #    and only a new Event Ledger commit (or explicit click-to-wake) wakes it!
+            overlay.status_settings = OverlaySettings(
+                locale="vi",
+                language="vi",
+                master_auto_hide_enabled=True,
+                master_auto_hide_seconds=30,
+                row2_enabled=True,
+                show_status_gather_row=True,
+            )
+            overlay._status_idle_auto_hide_active_val = 30
+            overlay._status_idle_last_activity_at = 135.0
+            overlay._status_idle_collapsed = True
             overlay._hide()
             self.assertFalse(overlay._status_visible)
             self.assertFalse(overlay._farm_timer_visible)
             now[0] = 300.0
             r_resume = overlay._render_status_model(layout, view)
-            self.assertGreaterEqual(len(r_resume.status_rows), 2)
+            self.assertTrue(overlay._status_idle_collapsed)
+            self.assertEqual(len(r_resume.status_rows), 1)
+            overlay._note_status_activity(now_mono=now[0])
+            r_after_event = overlay._render_status_model(layout, view)
+            self.assertGreaterEqual(len(r_after_event.status_rows), 2)
             self.assertFalse(overlay._status_idle_collapsed)
             overlay._status_visible = True
             self.assertFalse(overlay._farm_timer_visible)

@@ -1882,7 +1882,10 @@ def _dialogue_glyphs(frame, panel):
 
 def _pending_reward_rows(frame: CaptureFrame) -> tuple[int, float]:
     """Return an occupancy mask and a ranking hint, never an event."""
-    if frame.width < 320 or frame.height < 180 or _blocking_menu(frame):
+    if frame.width < 320 or frame.height < 180:
+        return 0, 0.
+    menu = _blocking_menu(frame)
+    if menu in {"chat", "event"}:
         return 0, 0.
     ribbon = _supports_reward_ribbon(frame)
     rows = _STACKED_BANNER_ROWS_16_10 if ribbon else _STACKED_BANNER_ROWS_16_9
@@ -5457,32 +5460,54 @@ class DeferredBannerCrop:
 
 
 class DeferredBannerRetryQueue:
-    """Bounded in-memory queue (hard cap + TTL) for deferred banner re-OCR retries."""
+    """Bounded in-memory ring buffer (entry cap + byte cap + TTL) for deferred banner OCR."""
 
-    def __init__(self, *, max_entries: int = 8, ttl_seconds: float = 4.0) -> None:
+    def __init__(
+        self,
+        *,
+        max_entries: int = 64,
+        ttl_seconds: float = 8.0,
+        max_bytes: int = 3 * 1024 * 1024,
+    ) -> None:
         self.max_entries = max(1, int(max_entries))
         self.ttl_seconds = max(0.5, float(ttl_seconds))
+        self.max_bytes = max(0, int(max_bytes))
         self._items: deque[DeferredBannerCrop] = deque()
+        self._total_bytes: int = 0
         self.evicted_capacity: int = 0
         self.evicted_expired: int = 0
         self.skipped_already_accepted: int = 0
+
+    @staticmethod
+    def _entry_bytes(entry: DeferredBannerCrop) -> int:
+        payload = getattr(getattr(entry, "crop_frame", None), "payload", None)
+        return len(payload) if payload is not None else 0
+
+    @property
+    def total_bytes(self) -> int:
+        """Exact current payload bytes held in the bounded banner-crop buffer."""
+        return self._total_bytes
 
     def __len__(self) -> int:
         return len(self._items)
 
     def clear(self) -> None:
         self._items.clear()
+        self._total_bytes = 0
 
     def evict_expired(self, now: float) -> list[DeferredBannerCrop]:
         expired: list[DeferredBannerCrop] = []
         kept: deque[DeferredBannerCrop] = deque()
+        kept_bytes = 0
         for item in self._items:
             if (float(now) - float(item.enqueued_at)) > self.ttl_seconds:
                 expired.append(item)
                 self.evicted_expired += 1
             else:
                 kept.append(item)
+                kept_bytes += self._entry_bytes(item)
         self._items = kept
+        self._total_bytes = kept_bytes
         return expired
 
     def enqueue(self, entry: DeferredBannerCrop, now: float) -> None:
@@ -5492,12 +5517,19 @@ class DeferredBannerRetryQueue:
         if entry.slot_epoch is not None:
             for idx, existing in enumerate(self._items):
                 if existing.anchor_name == entry.anchor_name and existing.slot_epoch == entry.slot_epoch:
+                    self._total_bytes = max(0, self._total_bytes - self._entry_bytes(existing))
                     del self._items[idx]
                     break
-        while len(self._items) >= self.max_entries:
-            self._items.popleft()
+        entry_bytes = self._entry_bytes(entry)
+        while self._items and (
+            len(self._items) >= self.max_entries
+            or (self.max_bytes > 0 and (self._total_bytes + entry_bytes) > self.max_bytes)
+        ):
+            dropped = self._items.popleft()
+            self._total_bytes = max(0, self._total_bytes - self._entry_bytes(dropped))
             self.evicted_capacity += 1
         self._items.append(entry)
+        self._total_bytes += entry_bytes
 
     def attach_uncertain_queue_id(self, frame_id: str, queue_id: int | None) -> bool:
         if queue_id is None:
@@ -5518,6 +5550,7 @@ class DeferredBannerRetryQueue:
         self.evict_expired(now)
         while self._items:
             item = self._items.popleft()
+            self._total_bytes = max(0, self._total_bytes - self._entry_bytes(item))
             if is_already_accepted is not None and is_already_accepted(item):
                 self.skipped_already_accepted += 1
                 continue
@@ -5900,6 +5933,7 @@ class LiveCatchPanelAdapter:
         icon_verified: bool = False,
         has_line2_actor: bool = False,
         backlog_pressure: bool = False,
+        allow_menu_ribbons: bool = False,
     ) -> tuple[PanelOwnership, str | None]:
         """An explicit veto wins over every positive signal, including a local row label."""
         owner, evidence = self.ownership, self.ownership_evidence
@@ -5918,9 +5952,10 @@ class LiveCatchPanelAdapter:
         single_line_local_eligible = bool(
             ribbon and not action
             and not guest_layout and not upper_half_guest_layout and not subline_guest_layout
+            and not has_line2_actor
             and (gather_row or catalog_row)
             and ocr_confidence >= min_single_line_conf
-            and gameplay_hud
+            and (gameplay_hud or allow_menu_ribbons)
         )
         resolver = self.ownership_resolver
         if resolver is not None:
@@ -5991,11 +6026,12 @@ class LiveCatchPanelAdapter:
             # gameplay HUD) is already strictly local — skip center-screen
             # ownership_anchor ONNX OCR so bright flowers/scenery behind the
             # avatar never burn +1-2 wasted DBNet+Rec calls/frame.
-            if backlog_pressure and single_line_local_eligible:
+            if (backlog_pressure or (allow_menu_ribbons and not gameplay_hud)) and single_line_local_eligible:
                 kind = "gather" if gather_row else "fauna"
+                ctx_label = "menu/reward screen" if (allow_menu_ribbons and not gameplay_hud) else "gameplay HUD"
                 return (
                     PanelOwnership.LOCAL_PLAYER,
-                    f"single-line local {kind} ribbon on gameplay HUD in ROI {rect}",
+                    f"single-line local {kind} ribbon on {ctx_label} in ROI {rect}",
                 )
             primary_owner, primary_evidence = self._cached_primary_actor(frame, rect)
             if primary_owner == PanelOwnership.UNKNOWN and single_line_local_eligible:
@@ -6024,6 +6060,7 @@ class LiveCatchPanelAdapter:
         stop_after_local: bool = False,
         gameplay_hud_verified: bool | None = None,
         backlog_pressure: bool = False,
+        allow_menu_ribbons: bool = False,
     ) -> tuple[CatchPanelFrame, ...]:
         """Observe every visible result row in one frame.
 
@@ -6053,6 +6090,10 @@ class LiveCatchPanelAdapter:
                 for index, rect in enumerate(rows, 1)
             )
 
+        if allow_menu_ribbons:
+            # In menu/drawer/reward screens (Ba Lo, Gift Box, Mail, Star), only
+            # inspect calibrated left reward ribbon rows (never top-right or dialogue).
+            rois = [r for r in rois if r.name.startswith("activity_banner_row_")]
         observed: list[CatchPanelFrame] = []
         uncertain: list[CatchPanelFrame] = []
         prev_foreign_snapshot = dict(self._foreign_ribbons)
@@ -6067,6 +6108,7 @@ class LiveCatchPanelAdapter:
                     panel_rois=(roi,),
                     gameplay_hud_verified=gameplay_hud_verified,
                     backlog_pressure=backlog_pressure,
+                    allow_menu_ribbons=allow_menu_ribbons,
                 )
                 if panel.result_presence == "uncertain":
                     uncertain.append(panel)
@@ -6606,6 +6648,7 @@ class LiveCatchPanelAdapter:
         panel_rois: Iterable[RegionOfInterest] | None = None,
         gameplay_hud_verified: bool | None = None,
         backlog_pressure: bool = False,
+        allow_menu_ribbons: bool = False,
     ) -> CatchPanelFrame:
         candidates = []
         shaped_rois = []
@@ -6617,12 +6660,20 @@ class LiveCatchPanelAdapter:
             self.reset_capture_evidence()
         self._last_frame_dims = frame_dims
         if menu := _blocking_menu(frame):
-            self.reset_capture_evidence()
-            return CatchPanelFrame(
-                frame.frame_id, frame.captured_at, active_rois[0].for_frame(frame), panel_visible=False,
-                result_presence="absent", captured_monotonic=frame.captured_monotonic,
-                diagnostic=f"{menu} controls visible",
-            )
+            if not allow_menu_ribbons or menu in {"chat", "event"}:
+                self.reset_capture_evidence()
+                return CatchPanelFrame(
+                    frame.frame_id, frame.captured_at, active_rois[0].for_frame(frame), panel_visible=False,
+                    result_presence="absent", captured_monotonic=frame.captured_monotonic,
+                    diagnostic=f"{menu} controls visible",
+                )
+            active_rois = tuple(r for r in active_rois if r.name.startswith("activity_banner_row_"))
+            if not active_rois:
+                return CatchPanelFrame(
+                    frame.frame_id, frame.captured_at, (0, 0, 0, 0), panel_visible=False,
+                    result_presence="absent", captured_monotonic=frame.captured_monotonic,
+                    diagnostic=f"{menu} controls visible (no ribbon ROIs)",
+                )
         if backlog_pressure:
             self._diag_backlog_pressure_hits += 1
         for roi in active_rois:
@@ -6970,6 +7021,7 @@ class LiveCatchPanelAdapter:
             # strict 1-line local ribbon with ZERO guest/foreign/multi-line cues.
             icon_backup_attempted = False
             if (ribbon and not has_text_evidence and not provider_unavailable and not action_text
+                    and not allow_menu_ribbons
                     and self.icon_matcher is not None and live_icon_vec is not None
                     and not true_left_edge_slide
                     and not guest_compact_layout
@@ -6991,7 +7043,30 @@ class LiveCatchPanelAdapter:
                     if gameplay_hud_verified is not None
                     else bool(_main_hud_present(frame) or GameplaySurfaceGate._precision_farming_landmarks(frame))
                 )
-                if not has_blocking_actor and hud_ok_for_icon_only:
+                # Prevent phantom icon-only matches on empty background scenery:
+                # 1. A secondary stack row (activity_banner_row_2+) NEVER exists alone
+                #    in Petit Planet; require row_1 presence on this or a recent frame.
+                # 2. When OCR returned zero lines, require actual bright white glyph
+                #    ink inside the banner text lane before running icon-only match.
+                row_stack_ok = True
+                if roi.name.startswith("activity_banner_row_") and roi.name != "activity_banner_row_1":
+                    r1_tel = self._slot_ink_telemetry.get("activity_banner_row_1") or {}
+                    r1_last_mono = r1_tel.get("last_present_monotonic")
+                    r1_recent = (
+                        frame.captured_monotonic is not None
+                        and isinstance(r1_last_mono, (int, float))
+                        and 0.0 <= float(frame.captured_monotonic) - float(r1_last_mono) <= 1.0
+                    )
+                    row_stack_ok = (
+                        ("activity_banner_row_1" in shaped_anchors)
+                        or ("activity_banner_row_1" in self._local_ribbons)
+                        or r1_recent
+                    )
+                text_lane_has_ink = True
+                if not panel_lines and not (ocr_text and ocr_text.strip()):
+                    if frame.payload is not None and frame.pixel_format == "BGRA32":
+                        text_lane_has_ink = bool(_has_text(frame, regions["catch_name"]))
+                if not has_blocking_actor and hud_ok_for_icon_only and row_stack_ok and text_lane_has_ink:
                     icon_backup_attempted = True
                     self._ensure_icon_only_pool()
                     matched_id, matched_sim, matched_margin = self.icon_matcher.match_icon_only(live_icon_vec)
@@ -7227,6 +7302,7 @@ class LiveCatchPanelAdapter:
                 icon_verified=icon_verified,
                 has_line2_actor=has_line2_actor,
                 backlog_pressure=backlog_pressure,
+                allow_menu_ribbons=allow_menu_ribbons,
             )
             # Sticky foreign-banner continuity: once a visible ribbon row has
             # been proven to belong to a guest/foreign player (explicit Line-2
@@ -7581,6 +7657,8 @@ class LiveCatchPanelAdapter:
 
         canonical = None
         has_text = bool(ocr_text and ocr_text.strip())
+        if has_text and is_excluded_plant_stage_label(ocr_text):
+            return None
         if has_text:
             try:
                 canonical = identity_resolver(ocr_text.strip())
