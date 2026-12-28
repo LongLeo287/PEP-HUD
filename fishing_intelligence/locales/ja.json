@@ -26,11 +26,11 @@
       "origin": "app_ui"
     },
     "edition_latin": {
-      "value": "Standard",
+      "value": "標準版",
       "origin": "app_ui"
     },
     "edition_cjk": {
-      "value": "Extended",
+      "value": "拡張版",
       "origin": "app_ui"
     },
     "version_badge": {
@@ -80,7 +80,7 @@
       "origin": "app_ui"
     },
     "live_connected": {
-      "value": "Connected · Petit Planet",
+      "value": "接続済み · Petit Planet",
       "origin": "app_ui"
     },
     "live_waiting_overlay": {
@@ -88,15 +88,15 @@
       "origin": "app_ui"
     },
     "live_connecting": {
-      "value": "Connecting",
+      "value": "接続中",
       "origin": "app_ui"
     },
     "live_not_found": {
-      "value": "Game Not Found",
+      "value": "ゲーム未検出",
       "origin": "app_ui"
     },
     "live_error": {
-      "value": "Connection Error",
+      "value": "接続エラー",
       "origin": "app_ui"
     },
     "live_game_not_open": {
@@ -201,7 +201,7 @@
       "source": "gameta._i18n.fa.bug.crumb"
     },
     "shellfish_short": {
-      "value": "Shore",
+      "value": "海辺",
       "origin": "app_ui"
     }
   },
@@ -419,27 +419,27 @@
       "source": "gameta.detail.black-chafer-beetle.habitat"
     },
     "snowy_season": {
-      "value": "Snowy Season",
+      "value": "雪の季節",
       "origin": "app_ui"
     },
     "all_areas": {
-      "value": "All Areas",
+      "value": "全エリア",
       "origin": "app_ui"
     },
     "star_island_specialty": {
-      "value": "Star Island Specialty",
+      "value": "スターランド特産",
       "origin": "app_ui"
     },
     "star_island_hexia": {
-      "value": "Hexia (H83) Star Island Specialty",
+      "value": "H83 ヘシャ スターランド特産",
       "origin": "app_ui"
     },
     "star_island_taffeh": {
-      "value": "Taffeh (T31) Star Island Specialty",
+      "value": "T31 タファ スターランド特産",
       "origin": "app_ui"
     },
     "star_island_snowy": {
-      "value": "Snowy Season Star Island Specialty",
+      "value": "雪の季節 スターランド特産",
       "origin": "app_ui"
     }
   },
@@ -465,11 +465,11 @@
       "origin": "app_ui"
     },
     "option_local_reset": {
-      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} local",
+      "value": "{region_name} ({utc_short}) · 現地 {local_hhmm} リセット",
       "origin": "app_ui"
     },
     "reset_info_local": {
-      "value": "Daily reset at {local_hhmm} local ({hour:02d}:00 {timezone})",
+      "value": "毎日 現地 {local_hhmm} にリセット ({hour:02d}:00 {timezone})",
       "origin": "app_ui"
     }
   },
@@ -487,7 +487,7 @@
       "origin": "app_ui"
     },
     "orders": {
-      "value": "Orders",
+      "value": "オーダー",
       "origin": "app_ui"
     }
   },
@@ -583,31 +583,31 @@
       "source": "gameta._i18n.sc.nav"
     },
     "delete_profile": {
-      "value": "Delete Profile",
+      "value": "プロフィール削除",
       "origin": "app_ui"
     },
     "delete_confirm_title": {
-      "value": "Delete Profile",
+      "value": "プロフィール削除",
       "origin": "app_ui"
     },
     "delete_confirm_body": {
-      "value": "Delete profile for UID {uid}? Recorded events will be preserved safely.",
+      "value": "UID {uid} のプロフィールを削除しますか？記録済みイベントは安全に保持されます。",
       "origin": "app_ui"
     },
     "deleted_profile": {
-      "value": "Deleted profile for UID {uid}.",
+      "value": "UID {uid} のプロフィールを削除しました。",
       "origin": "app_ui"
     },
     "delete_active_blocked": {
-      "value": "Cannot delete UID {uid} while it is locked in-game.",
+      "value": "ゲーム内でロック中の UID {uid} は削除できません。",
       "origin": "app_ui"
     },
     "current_account": {
-      "value": "Current Account",
+      "value": "現在のアカウント",
       "origin": "app_ui"
     },
     "uid_unidentified": {
-      "value": "UID Not Detected",
+      "value": "UID 未検出",
       "origin": "app_ui"
     },
     "tracking_override_hint": {
@@ -619,47 +619,47 @@
       "origin": "app_ui"
     },
     "err_invalid_uid": {
-      "value": "UID must be 1 to 32 non-zero ASCII digits.",
+      "value": "UID は 0 のみでない 1〜32 桁の半角数字で入力してください。",
       "origin": "app_ui"
     },
     "err_star_code_type": {
-      "value": "Star Code must be a text string.",
+      "value": "星空コードは文字列で指定してください。",
       "origin": "app_ui"
     },
     "err_star_code_length": {
-      "value": "Star Code must be at most 64 characters without control characters.",
+      "value": "星空コードは制御文字を除く 64 文字以内で入力してください。",
       "origin": "app_ui"
     },
     "err_schema_unsupported": {
-      "value": "Unsupported profile database schema version.",
+      "value": "未対応のプロフィールデータベーススキーマバージョンです。",
       "origin": "app_ui"
     },
     "err_read_only": {
-      "value": "Profile store is opened in read-only mode.",
+      "value": "プロフィールストアは読み取り専用モードで開かれています。",
       "origin": "app_ui"
     },
     "err_invalid_label": {
-      "value": "Profile name must be 1–60 characters without control characters.",
+      "value": "プロフィール名は制御文字を除く 1〜60 文字で入力してください。",
       "origin": "app_ui"
     },
     "err_not_found": {
-      "value": "Matching profile for this UID was not found.",
+      "value": "この UID に一致するプロフィールが見つかりません。",
       "origin": "app_ui"
     },
     "err_uid_exists": {
-      "value": "A profile with this UID already exists.",
+      "value": "この UID のプロフィールはすでに存在します。",
       "origin": "app_ui"
     },
     "err_source_not_found": {
-      "value": "Source profile for UID rename was not found.",
+      "value": "UID 変更元のプロフィールが見つかりません。",
       "origin": "app_ui"
     },
     "err_target_uid_exists": {
-      "value": "The new UID already exists in profiles.",
+      "value": "新しい UID はすでにプロフィールに存在します。",
       "origin": "app_ui"
     },
     "err_truncated_uid": {
-      "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "value": "プロフィール作成を拒否しました: 既存の確認済み UID の先頭部分と一致しています。",
       "origin": "app_ui"
     },
     "tracking_uid_set": {
@@ -758,27 +758,27 @@
       "source": "gameta._i18n.fu.dough"
     },
     "search_placeholder": {
-      "value": "Search items...",
+      "value": "アイテムを検索...",
       "origin": "app_ui"
     },
     "filter_group": {
-      "value": "Group",
+      "value": "グループ",
       "origin": "app_ui"
     },
     "filter_tier": {
-      "value": "Tier",
+      "value": "レア度",
       "origin": "app_ui"
     },
     "filter_all": {
-      "value": "All",
+      "value": "すべて",
       "origin": "app_ui"
     },
     "fauna_shore_short": {
-      "value": "Shore",
+      "value": "海辺",
       "origin": "app_ui"
     },
     "kpi_empty": {
-      "value": "No activity recorded in this session.",
+      "value": "このセッションの活動記録はまだありません。",
       "origin": "app_ui"
     },
     "farm_rate": {
@@ -786,7 +786,7 @@
       "origin": "app_ui"
     },
     "preserved": {
-      "value": "Preserved",
+      "value": "保持済み",
       "origin": "app_ui"
     }
   },
@@ -796,11 +796,11 @@
       "origin": "app_ui"
     },
     "settings_subtitle": {
-      "value": "Customize appearance and HUD.",
+      "value": "外観と HUD をカスタマイズします。",
       "origin": "app_ui"
     },
     "settings_search_placeholder": {
-      "value": "Search settings...",
+      "value": "設定を検索...",
       "origin": "app_ui"
     },
     "section_appearance": {
@@ -856,11 +856,11 @@
       "origin": "app_ui"
     },
     "exclude_from_capture": {
-      "value": "Hide HUD from screenshots & OBS",
+      "value": "スクショ・OBS から HUD を隠す",
       "origin": "app_ui"
     },
     "exclude_from_capture_hint": {
-      "value": "Keeps HUD hidden in screenshots and OBS.",
+      "value": "スクリーンショットや OBS 録画に HUD を映しません。",
       "origin": "app_ui"
     },
     "streamer_mode": {
@@ -908,19 +908,19 @@
       "origin": "app_ui"
     },
     "close_confirm_title": {
-      "value": "Confirm close",
+      "value": "終了の確認",
       "origin": "app_ui"
     },
     "close_confirm_body": {
-      "value": "How should PEP HUD handle this window?",
+      "value": "このウィンドウを閉じる際の動作を選択してください。",
       "origin": "app_ui"
     },
     "close_confirm_remember": {
-      "value": "Remember my choice",
+      "value": "選択を記憶する",
       "origin": "app_ui"
     },
     "close_confirm_cancel": {
-      "value": "Cancel",
+      "value": "キャンセル",
       "origin": "app_ui"
     },
     "start_with_windows": {
@@ -964,15 +964,15 @@
       "origin": "app_ui"
     },
     "applying_update": {
-      "value": "Applying update and restarting PEP HUD...",
+      "value": "アップデートを適用して PEP HUD を再起動しています...",
       "origin": "app_ui"
     },
     "update_apply_error": {
-      "value": "Update failed: {error}",
+      "value": "アップデートに失敗しました: {error}",
       "origin": "app_ui"
     },
     "update_readonly_error": {
-      "value": "Cannot apply update here (folder is read-only or running from source).",
+      "value": "ここでは更新を適用できません（読み取り専用フォルダまたはソース実行中）。",
       "origin": "app_ui"
     },
     "saved_live": {
@@ -980,15 +980,15 @@
       "origin": "app_ui"
     },
     "nav_general": {
-      "value": "General & Theme",
+      "value": "一般とテーマ",
       "origin": "app_ui"
     },
     "nav_row3": {
-      "value": "Row 3 (10 Groups)",
+      "value": "3行目（10カテゴリー）",
       "origin": "app_ui"
     },
     "nav_system": {
-      "value": "Data & System",
+      "value": "データとシステム",
       "origin": "app_ui"
     },
     "nav_updates": {
@@ -996,19 +996,19 @@
       "origin": "app_ui"
     },
     "recommended_badge": {
-      "value": "Recommended",
+      "value": "推奨",
       "origin": "app_ui"
     },
     "row3_hint": {
-      "value": "Pick gather categories shown on Row 3.",
+      "value": "3行目に表示する採集カテゴリーを選択します。",
       "origin": "app_ui"
     },
     "update_badge_new": {
-      "value": "Update Available",
+      "value": "更新あり",
       "origin": "app_ui"
     },
     "auto_check_updates": {
-      "value": "Automatically check for updates on startup",
+      "value": "起動時に自動でアップデートを確認する",
       "origin": "app_ui"
     },
     "auto_install_updates": {
@@ -1020,11 +1020,11 @@
       "origin": "app_ui"
     },
     "nav_about": {
-      "value": "About",
+      "value": "このアプリについて",
       "origin": "app_ui"
     },
     "section_about": {
-      "value": "About & Legal",
+      "value": "アプリ情報と法的表記",
       "origin": "app_ui"
     },
     "about_watermark": {
@@ -1032,11 +1032,11 @@
       "origin": "app_ui"
     },
     "about_license_badge": {
-      "value": "AGPL-3.0 · Free & Open Source",
+      "value": "AGPL-3.0 · 無料・オープンソース",
       "origin": "app_ui"
     },
     "about_links_title": {
-      "value": "Official Links",
+      "value": "公式リンク",
       "origin": "app_ui"
     },
     "about_link_github": {
@@ -1048,55 +1048,55 @@
       "origin": "app_ui"
     },
     "about_link_issues": {
-      "value": "Report Issue",
+      "value": "問題を報告",
       "origin": "app_ui"
     },
     "about_link_donate": {
-      "value": "Support (Donate)",
+      "value": "支援する (Donate)",
       "origin": "app_ui"
     },
     "about_commitments_title": {
-      "value": "Free · Privacy · Security & DMCA",
+      "value": "無料 · プライバシー · セキュリティと DMCA",
       "origin": "app_ui"
     },
     "about_free_title": {
-      "value": "100% Free & Open Source (AGPL-3.0)",
+      "value": "100% 無料・オープンソース (AGPL-3.0)",
       "origin": "app_ui"
     },
     "about_free_body": {
-      "value": "Completely free with no fees, no ads, and no paywalled features.",
+      "value": "完全無料で料金・広告・有料ロック機能は一切ありません。",
       "origin": "app_ui"
     },
     "about_readonly_title": {
-      "value": "Safe Read-Only (100% Read-Only)",
+      "value": "安全な読み取り専用 (100% Read-Only)",
       "origin": "app_ui"
     },
     "about_readonly_body": {
-      "value": "Never reads/writes game memory, injects DLLs, modifies game files, or sends synthetic input.",
+      "value": "ゲームメモリの読み書き、DLL インジェクション、ゲームファイル改変、疑似入力は一切行いません。",
       "origin": "app_ui"
     },
     "about_privacy_title": {
-      "value": "Privacy & Local Data",
+      "value": "プライバシーとローカルデータ",
       "origin": "app_ui"
     },
     "about_privacy_body": {
-      "value": "History, UIDs, and Star Codes stay 100% local in ./data/ on your PC; zero telemetry and zero personal data uploads.",
+      "value": "履歴・UID・星空コードはお使いの PC の ./data/ に 100% ローカル保存され、テレメトリや個人データの送信は一切行いません。",
       "origin": "app_ui"
     },
     "about_dmca_title": {
-      "value": "Copyright & DMCA",
+      "value": "著作権と DMCA",
       "origin": "app_ui"
     },
     "about_dmca_body": {
-      "value": "Independent non-commercial fan-made project for Petit Planet, not affiliated with HoYoverse / Cognosphere; original assets belong to their respective owners, with transparent copyright / DMCA takedown handling via GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "value": "Petit Planet 向けの非営利ファンメイドプロジェクトであり、HoYoverse / Cognosphere とは無関係です。原作の権利は各権利者に帰属し、著作権・DMCA の削除依頼は GitHub Issues で透明に対応します (LICENSE & THIRD_PARTY_NOTICES.md)。",
       "origin": "app_ui"
     },
     "donate_title": {
-      "value": "Support PEP HUD",
+      "value": "PEP HUD を支援",
       "origin": "app_ui"
     },
     "donate_note": {
-      "value": "PEP HUD is 100% free and open-source (AGPL-3.0). Any support is completely voluntary — thank you for being part of the community!",
+      "value": "PEP HUD は 100% 無料のオープンソース (AGPL-3.0) です。ご支援は完全に任意です — コミュニティのご参加に感謝します！",
       "origin": "app_ui"
     },
     "donate_qr_mbbank": {
@@ -1108,11 +1108,11 @@
       "origin": "app_ui"
     },
     "donate_open_github": {
-      "value": "Open GitHub #support",
+      "value": "GitHub #support を開く",
       "origin": "app_ui"
     },
     "donate_close": {
-      "value": "Close",
+      "value": "閉じる",
       "origin": "app_ui"
     },
     "edition_note": {
@@ -1168,7 +1168,7 @@
       "origin": "app_ui"
     },
     "error_log_privacy_hint": {
-      "value": "Recent errors (UIDs and usernames auto-redacted).",
+      "value": "最近のエラー（UID とユーザー名は自動で伏せ字化）。",
       "origin": "app_ui"
     },
     "error_log_empty": {
@@ -1216,7 +1216,7 @@
       "origin": "app_ui"
     },
     "game_language_hint": {
-      "value": "Matches in-game text language for tracking.",
+      "value": "認識のためゲーム内の表示言語に合わせます。",
       "origin": "app_ui"
     },
     "section_status_extras": {
@@ -1224,11 +1224,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "Speed timer button on HUD",
+      "value": "HUD に速度計測ボタンを表示",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Shows stopwatch button for catch pace.",
+      "value": "捕獲ペース計測用のストップウォッチを表示します。",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1236,7 +1236,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Set independent targets per fauna category.",
+      "value": "生き物カテゴリーごとに個別の目標を設定できます。",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1268,7 +1268,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Speed & Goal dock side",
+      "value": "速度＆目標ドックの配置",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1288,7 +1288,7 @@
       "origin": "app_ui"
     },
     "row3_auto_hide_hint": {
-      "value": "Hides Row 3 when idle; keeps counting.",
+      "value": "アイドル時に3行目を隠します（カウント継続）。",
       "origin": "app_ui"
     },
     "row3_auto_hide_always": {
@@ -1300,175 +1300,175 @@
       "origin": "app_ui"
     },
     "auto_start_with_game_hint": {
-      "value": "Starts Overlay automatically when game opens.",
+      "value": "ゲーム起動時にオーバーレイを自動開始します。",
       "origin": "app_ui"
     },
     "show_farm_goal_button": {
-      "value": "Goal button on HUD",
+      "value": "HUD に目標ボタンを表示",
       "origin": "app_ui"
     },
     "show_farm_goal_button_hint": {
-      "value": "Quick toggle for session goal bars.",
+      "value": "セッション目標バーを素早く切り替えます。",
       "origin": "app_ui"
     },
     "status_auto_hide": {
-      "value": "Auto-collapse Status Bar when idle",
+      "value": "アイドル時にステータスバーを自動折りたたみ",
       "origin": "app_ui"
     },
     "status_auto_hide_hint": {
-      "value": "Keeps Row 1 when idle; expands on activity.",
+      "value": "アイドル時は1行目のみ表示し、活動時に展開します。",
       "origin": "app_ui"
     },
     "status_auto_hide_off": {
-      "value": "Off (Always show)",
+      "value": "オフ（常時表示）",
       "origin": "app_ui"
     },
     "status_auto_hide_30s": {
-      "value": "30 seconds",
+      "value": "30秒",
       "origin": "app_ui"
     },
     "status_auto_hide_1m": {
-      "value": "1 minute",
+      "value": "1分",
       "origin": "app_ui"
     },
     "status_auto_hide_3m": {
-      "value": "3 minutes",
+      "value": "3分",
       "origin": "app_ui"
     },
     "status_auto_hide_5m": {
-      "value": "5 minutes",
+      "value": "5分",
       "origin": "app_ui"
     },
     "status_auto_hide_10m": {
-      "value": "10 minutes",
+      "value": "10分",
       "origin": "app_ui"
     },
     "group_overlay": {
-      "value": "Overlay & HUD",
+      "value": "オーバーレイと HUD",
       "origin": "app_ui"
     },
     "group_system": {
-      "value": "System & Data",
+      "value": "システムとデータ",
       "origin": "app_ui"
     },
     "group_diagnostics": {
-      "value": "Diagnostics & Support",
+      "value": "診断とサポート",
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Language and light/dark theme.",
+      "value": "言語とライト/ダークテーマ。",
       "origin": "app_ui"
     },
     "subtitle_row3": {
-      "value": "Gather categories on Row 3.",
+      "value": "3行目に表示する採集カテゴリー。",
       "origin": "app_ui"
     },
     "subtitle_farm_goal": {
-      "value": "Speed dock and session fauna goals.",
+      "value": "速度ドックとセッション目標。",
       "origin": "app_ui"
     },
     "subtitle_system": {
-      "value": "Data folder, startup, and backup.",
+      "value": "データフォルダ、自動起動、バックアップ。",
       "origin": "app_ui"
     },
     "subtitle_updates": {
-      "value": "Check and manage app updates.",
+      "value": "アプリ更新の確認と管理。",
       "origin": "app_ui"
     },
     "subtitle_error_log": {
-      "value": "App health, redacted logs, and issue reports.",
+      "value": "稼働状態、伏せ字ログ、不具合報告。",
       "origin": "app_ui"
     },
     "subtitle_about": {
-      "value": "Official links, license, and support.",
+      "value": "公式リンク、ライセンス、支援情報。",
       "origin": "app_ui"
     },
     "settings_search_empty": {
-      "value": "No settings matched your search.",
+      "value": "一致する設定が見つかりません。",
       "origin": "app_ui"
     },
     "settings_search_count": {
-      "value": "{count} section(s) matched",
+      "value": "{count} 件のセクションが一致",
       "origin": "app_ui"
     },
     "toggle_on": {
-      "value": "ON",
+      "value": "オン",
       "origin": "app_ui"
     },
     "toggle_off": {
-      "value": "OFF",
+      "value": "オフ",
       "origin": "app_ui"
     },
     "app_language_hint": {
-      "value": "Display language for the app UI.",
+      "value": "アプリ UI の表示言語。",
       "origin": "app_ui"
     },
     "theme_hint": {
-      "value": "Choose Dark, Light, or follow Windows.",
+      "value": "ダーク、ライト、または Windows に合わせる。",
       "origin": "app_ui"
     },
     "opacity_hint": {
-      "value": "In-game HUD opacity (20%–100%).",
+      "value": "ゲーム内 HUD の不透明度 (20%–100%)。",
       "origin": "app_ui"
     },
     "data_folder_hint": {
-      "value": "Stores profiles, history, and settings.",
+      "value": "プロフィール・履歴・設定の保存先。",
       "origin": "app_ui"
     },
     "start_with_windows_hint": {
-      "value": "Starts minimized to tray on sign-in.",
+      "value": "サインイン時にトレイへ最小化して起動します。",
       "origin": "app_ui"
     },
     "section_backup_reset": {
-      "value": "Backup, Restore & Reset",
+      "value": "バックアップ・復元・リセット",
       "origin": "app_ui"
     },
     "backup_reset_hint": {
-      "value": "No UIDs included. Reset keeps history.",
+      "value": "UID は含まれません。リセットしても履歴は保持されます。",
       "origin": "app_ui"
     },
     "backup_export_btn": {
-      "value": "Export Backup",
+      "value": "バックアップ出力",
       "origin": "app_ui"
     },
     "backup_restore_btn": {
-      "value": "Restore Backup",
+      "value": "バックアップ復元",
       "origin": "app_ui"
     },
     "reset_defaults_btn": {
-      "value": "Reset Defaults",
+      "value": "初期値に戻す",
       "origin": "app_ui"
     },
     "backup_exported": {
-      "value": "Settings backup exported cleanly.",
+      "value": "設定バックアップを正常に書き出しました。",
       "origin": "app_ui"
     },
     "backup_restored": {
-      "value": "Settings restored from backup (previous files backed up as .bak).",
+      "value": "バックアップから設定を復元しました（旧ファイルは .bak として保存）。",
       "origin": "app_ui"
     },
     "backup_error": {
-      "value": "Settings backup/restore failed: {error}",
+      "value": "設定のバックアップ/復元に失敗しました: {error}",
       "origin": "app_ui"
     },
     "reset_confirm_title": {
-      "value": "Reset Settings to Defaults?",
+      "value": "設定を初期値に戻しますか？",
       "origin": "app_ui"
     },
     "reset_confirm_body": {
-      "value": "Overlay and Status Bar settings will be restored to default values. Your profiles, UID, and session history will NOT be deleted.",
+      "value": "オーバーレイとステータスバーの設定を初期値に戻します。プロフィール・UID・セッション履歴は削除されません。",
       "origin": "app_ui"
     },
     "reset_done": {
-      "value": "Settings reset to defaults (previous files saved as .bak).",
+      "value": "設定を初期値にリセットしました（旧ファイルは .bak に保存）。",
       "origin": "app_ui"
     },
     "section_diagnostics": {
-      "value": "Runtime Diagnostics (Read-Only)",
+      "value": "ランタイム診断（読み取り専用）",
       "origin": "app_ui"
     },
     "diagnostics_hint": {
-      "value": "Read-only health check with zero personal data.",
+      "value": "個人情報を含まない読み取り専用の稼働チェック。",
       "origin": "app_ui"
     },
     "diagnostics_refresh": {
@@ -1476,31 +1476,31 @@
       "origin": "app_ui"
     },
     "diagnostics_copy": {
-      "value": "Copy Diagnostics",
+      "value": "診断情報をコピー",
       "origin": "app_ui"
     },
     "diagnostics_copied": {
-      "value": "Redacted diagnostics copied to clipboard.",
+      "value": "伏せ字済みの診断情報をクリップボードにコピーしました。",
       "origin": "app_ui"
     },
     "diagnostics_export": {
-      "value": "Export Diagnostics ZIP",
+      "value": "診断 ZIP を出力",
       "origin": "app_ui"
     },
     "diagnostics_export_confirm_title": {
-      "value": "Export Local Diagnostics Bundle",
+      "value": "ローカル診断バンドルを出力",
       "origin": "app_ui"
     },
     "diagnostics_export_confirm_body": {
-      "value": "Save a redacted local diagnostics ZIP (strips UIDs, player names, local paths, tokens, and never includes raw frames or databases)? Nothing is sent over the network.",
+      "value": "UID・プレイヤー名・ローカルパス・トークンを除外し、画像や DB を含まない診断 ZIP をローカルに保存しますか？ネットワーク送信は行いません。",
       "origin": "app_ui"
     },
     "diagnostics_exported": {
-      "value": "Exported redacted local diagnostics bundle: {name}",
+      "value": "伏せ字済み診断バンドルを出力しました: {name}",
       "origin": "app_ui"
     },
     "diag_app_label": {
-      "value": "App & Edition",
+      "value": "アプリとエディション",
       "origin": "app_ui"
     },
     "diag_lang_label": {
@@ -1508,167 +1508,167 @@
       "origin": "app_ui"
     },
     "diag_db_label": {
-      "value": "Databases",
+      "value": "データベース",
       "origin": "app_ui"
     },
     "diag_runtime_label": {
-      "value": "Runtime & Reporter",
+      "value": "ランタイムと報告機能",
       "origin": "app_ui"
     },
     "nav_cleanup": {
-      "value": "Local Cleanup",
+      "value": "ローカル整理",
       "origin": "app_ui"
     },
     "subtitle_cleanup": {
-      "value": "Clear temp files and manage retention.",
+      "value": "一時ファイルの削除と保持期間の管理。",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding": {
-      "value": "Reset First-Run Wizard",
+      "value": "初回セットアップをリセット",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_confirm_title": {
-      "value": "Reset First-Run Wizard",
+      "value": "初回セットアップをリセット",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_confirm_body": {
-      "value": "Clear the first-run setup marker for this portable data folder? The setup screen will appear again the next time PEP HUD starts.",
+      "value": "このポータブルデータフォルダの初回設定完了マークを消去しますか？次回起動時にセットアップ画面が再表示されます。",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_done": {
-      "value": "First-run wizard marker reset. It will show on next launch.",
+      "value": "初回設定マークをリセットしました。次回起動時に表示されます。",
       "origin": "app_ui"
     },
     "nav_hud_overlay": {
-      "value": "HUD & Overlay",
+      "value": "HUD とオーバーレイ",
       "origin": "app_ui"
     },
     "section_hud_overlay": {
-      "value": "Display & Privacy",
+      "value": "表示とプライバシー",
       "origin": "app_ui"
     },
     "subtitle_hud_overlay": {
-      "value": "Opacity, privacy, and Row 3.",
+      "value": "不透明度、プライバシー、3行目設定。",
       "origin": "app_ui"
     },
     "nav_appearance_hud": {
-      "value": "Appearance & HUD",
+      "value": "外観と HUD",
       "origin": "app_ui"
     },
     "subtitle_appearance_hud": {
-      "value": "Languages, theme, auto-hide, Status Bar, Activity & Orders overlays",
+      "value": "言語、テーマ、自動非表示、ステータスバー、通知、オーダー表示",
       "origin": "app_ui"
     },
     "tab_general": {
-      "value": "General",
+      "value": "一般",
       "origin": "app_ui"
     },
     "tab_status_bar": {
-      "value": "Status Bar",
+      "value": "ステータスバー",
       "origin": "app_ui"
     },
     "tab_noti_orders": {
-      "value": "Activity & Orders",
+      "value": "通知とオーダー",
       "origin": "app_ui"
     },
     "section_display_privacy": {
-      "value": "Display & Privacy",
+      "value": "表示とプライバシー",
       "origin": "app_ui"
     },
     "master_auto_hide": {
-      "value": "Master Auto-Hide HUD when Idle",
+      "value": "アイドル時に HUD を一括自動非表示",
       "origin": "app_ui"
     },
     "master_auto_hide_hint": {
-      "value": "Auto-hide Rows 2–3, Activity Noti, and Orders together when idle.",
+      "value": "アイドル時に2〜3行目・通知・オーダーをまとめて隠します。",
       "origin": "app_ui"
     },
     "master_auto_hide_override_note": {
-      "value": "Controlled by Master Auto-Hide HUD",
+      "value": "一括自動非表示で制御中",
       "origin": "app_ui"
     },
     "hud_transition_speed": {
-      "value": "Hide/Show Animation Speed",
+      "value": "表示/非表示アニメ速度",
       "origin": "app_ui"
     },
     "transition_off": {
-      "value": "Off (0ms)",
+      "value": "オフ (0ms)",
       "origin": "app_ui"
     },
     "transition_fast": {
-      "value": "Fast (150ms)",
+      "value": "高速 (150ms)",
       "origin": "app_ui"
     },
     "transition_smooth": {
-      "value": "Smooth (250ms)",
+      "value": "なめらか (250ms)",
       "origin": "app_ui"
     },
     "transition_slow": {
-      "value": "Slow (400ms)",
+      "value": "低速 (400ms)",
       "origin": "app_ui"
     },
     "unit_minute_short": {
-      "value": "m",
+      "value": "分",
       "origin": "app_ui"
     },
     "display_style": {
-      "value": "Display style",
+      "value": "表示スタイル",
       "origin": "app_ui"
     },
     "mode_full_icons": {
-      "value": "Full (with icons)",
+      "value": "フル（アイコンあり）",
       "origin": "app_ui"
     },
     "mode_compact_no_icons": {
-      "value": "Compact (no icons)",
+      "value": "コンパクト（アイコンなし）",
       "origin": "app_ui"
     },
     "mode_full": {
-      "value": "Full",
+      "value": "フル",
       "origin": "app_ui"
     },
     "mode_compact": {
-      "value": "Compact",
+      "value": "コンパクト",
       "origin": "app_ui"
     },
     "row1_card_title": {
-      "value": "Row 1 — Session Stats",
+      "value": "1行目 — セッション統計",
       "origin": "app_ui"
     },
     "row1_always_visible_badge": {
-      "value": "Always visible",
+      "value": "常時表示",
       "origin": "app_ui"
     },
     "row2_card_title": {
-      "value": "Row 2 — Caught Creatures",
+      "value": "2行目 — 捕獲した生き物",
       "origin": "app_ui"
     },
     "row3_card_title": {
-      "value": "Row 3 — Gathered Items",
+      "value": "3行目 — 採集アイテム",
       "origin": "app_ui"
     },
     "per_item_auto_hide": {
-      "value": "Auto-hide when idle",
+      "value": "アイドル時に自動非表示",
       "origin": "app_ui"
     },
     "activity_card_title": {
-      "value": "Activity Notifications",
+      "value": "アクティビティ通知",
       "origin": "app_ui"
     },
     "activity_card_hint": {
-      "value": "Shows the latest catch/gather notification card and auto-hides after idle timeout.",
+      "value": "最新の捕獲/採集通知カードを表示し、アイドル後に自動で隠します。",
       "origin": "app_ui"
     },
     "orders_overlay_card_title": {
-      "value": "Orders Overlay",
+      "value": "オーダーオーバーレイ",
       "origin": "app_ui"
     },
     "donate_qr_missing": {
-      "value": "QR image not available.\nPlease open GitHub #support below.",
+      "value": "QR 画像がありません。\n下の GitHub #support を開いてください。",
       "origin": "app_ui"
     },
     "folder_not_writable": {
-      "value": "Directory is not writable: {path}",
+      "value": "フォルダに書き込み権限がありません: {path}",
       "origin": "app_ui"
     },
     "hud_motion_toggle": {
@@ -1680,7 +1680,7 @@
       "origin": "app_ui"
     },
     "updates_hero_tagline": {
-      "value": "Lightweight assistant for Petit Planet · Open-Source",
+      "value": "Petit Planet 向け軽量アシスタント · オープンソース",
       "origin": "app_ui"
     },
     "updates_hero_meta": {
@@ -1696,7 +1696,7 @@
       "origin": "app_ui"
     },
     "about_hero_subtitle": {
-      "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
+      "value": "制作: LongLeo · Petit Planet 向けの軽量無料オープンソース補助ツール",
       "origin": "app_ui"
     },
     "nav_lang_packs": {
@@ -1770,11 +1770,11 @@
       "origin": "app_ui"
     },
     "toggle_overlay": {
-      "value": "Toggle Overlay",
+      "value": "オーバーレイ切替",
       "origin": "app_ui"
     },
     "check_updates": {
-      "value": "Check for Updates",
+      "value": "アップデートを確認",
       "origin": "app_ui"
     },
     "minimized_notice": {
@@ -1786,11 +1786,11 @@
       "origin": "app_ui"
     },
     "update_balloon_title": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD — 新バージョン v{latest} が利用可能",
       "origin": "app_ui"
     },
     "update_balloon_body": {
-      "value": "Click to open Settings → Updates and install the new version.",
+      "value": "クリックして「設定 → アップデート」から最新版をインストールします。",
       "origin": "app_ui"
     },
     "status_stopped": {
@@ -1856,533 +1856,533 @@
       "origin": "app_ui"
     },
     "title": {
-      "value": "Report Issue to GitHub",
+      "value": "GitHub に問題を報告",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Automatically creates a GitHub Issue on PEP-HUD with all UIDs, names, and local paths redacted.",
+      "value": "UID・名前・ローカルパスをすべて伏せた状態で PEP-HUD の GitHub Issue を自動作成します。",
       "origin": "app_ui"
     },
     "category_label": {
-      "value": "Issue type",
+      "value": "問題の種類",
       "origin": "app_ui"
     },
     "cat_bug": {
-      "value": "Bug / Crash",
+      "value": "不具合 / クラッシュ",
       "origin": "app_ui"
     },
     "cat_ocr": {
-      "value": "OCR / Banner Detection",
+      "value": "OCR / バナー認識",
       "origin": "app_ui"
     },
     "cat_overlay_ui": {
-      "value": "Overlay / Window UI",
+      "value": "オーバーレイ / ウィンドウ UI",
       "origin": "app_ui"
     },
     "cat_updater": {
-      "value": "Auto-Updater",
+      "value": "自動アップデーター",
       "origin": "app_ui"
     },
     "cat_other": {
-      "value": "Other / Question",
+      "value": "その他 / 質問",
       "origin": "app_ui"
     },
     "summary_label": {
-      "value": "Short summary",
+      "value": "概要",
       "origin": "app_ui"
     },
     "summary_placeholder": {
-      "value": "Briefly describe what went wrong...",
+      "value": "起きた問題を簡潔に入力してください...",
       "origin": "app_ui"
     },
     "details_label": {
-      "value": "Details / steps (optional)",
+      "value": "詳細 / 再現手順（任意）",
       "origin": "app_ui"
     },
     "preview_label": {
-      "value": "Redacted preview (exact content sent — zero UID, player name, path, or screenshot)",
+      "value": "伏せ字済みプレビュー（送信される実内容 — UID・名前・パス・画像は含みません）",
       "origin": "app_ui"
     },
     "refresh_preview": {
-      "value": "Refresh Preview",
+      "value": "プレビュー更新",
       "origin": "app_ui"
     },
     "consent_label": {
-      "value": "I reviewed the redacted preview above and consent to send this report",
+      "value": "上記の伏せ字済みプレビューを確認し、送信に同意します",
       "origin": "app_ui"
     },
     "attach_zip_label": {
-      "value": "Also save redacted diagnostic ZIP bundle locally",
+      "value": "伏せ字済みの診断 ZIP もローカルに保存する",
       "origin": "app_ui"
     },
     "submit_btn": {
-      "value": "Submit Report",
+      "value": "報告を送信",
       "origin": "app_ui"
     },
     "fallback_btn": {
-      "value": "Export Diagnostic Bundle (.zip)",
+      "value": "診断バンドル (.zip) を書き出す",
       "origin": "app_ui"
     },
     "sign_in_btn": {
-      "value": "Sign in with GitHub",
+      "value": "GitHub でサインイン",
       "origin": "app_ui"
     },
     "sign_out_btn": {
-      "value": "Sign out",
+      "value": "サインアウト",
       "origin": "app_ui"
     },
     "auth_signed_in": {
-      "value": "GitHub authorized (issues write only)",
+      "value": "GitHub 認証済み（Issue 作成権限のみ）",
       "origin": "app_ui"
     },
     "auth_not_signed_in": {
-      "value": "Not signed in to GitHub — clicking Submit opens browser login or you can use ZIP fallback",
+      "value": "GitHub 未サインイン — 送信でブラウザログインを開くか ZIP を書き出せます",
       "origin": "app_ui"
     },
     "auth_device_prompt": {
-      "value": "Enter code {code} in browser ({url}) to authorize PEP HUD, waiting...",
+      "value": "ブラウザ ({url}) でコード {code} を入力して PEP HUD を認証してください。待機中...",
       "origin": "app_ui"
     },
     "consent_required": {
-      "value": "Please review the redacted preview and tick the consent checkbox first.",
+      "value": "伏せ字済みプレビューを確認し、同意チェックを入れてから送信してください。",
       "origin": "app_ui"
     },
     "submitting": {
-      "value": "Submitting redacted issue to GitHub...",
+      "value": "伏せ字済みの問題を GitHub へ送信中...",
       "origin": "app_ui"
     },
     "submit_success": {
-      "value": "Issue #{number} created: {url}",
+      "value": "Issue #{number} を作成しました: {url}",
       "origin": "app_ui"
     },
     "duplicate_blocked": {
-      "value": "An identical report was already submitted ({url}).",
+      "value": "同一内容の報告がすでに送信済みです ({url})。",
       "origin": "app_ui"
     },
     "fallback_success": {
-      "value": "Exported redacted ZIP ({filename}) and opened pre-filled GitHub Issue page.",
+      "value": "伏せ字済み ZIP ({filename}) を書き出し、GitHub Issue 作成ページを開きました。",
       "origin": "app_ui"
     },
     "api_failed_fallback": {
-      "value": "GitHub unavailable ({error}). Use Export ZIP & Open GitHub fallback.",
+      "value": "GitHub に接続できません ({error})。ZIP 書き出し＆GitHub を開くを使用してください。",
       "origin": "app_ui"
     },
     "close": {
-      "value": "Close",
+      "value": "閉じる",
       "origin": "app_ui"
     },
     "cat_general": {
-      "value": "Not sure / General issue",
+      "value": "不明 / 一般的な問題",
       "origin": "app_ui"
     },
     "cat_recognition": {
-      "value": "Detection / Wrong count",
+      "value": "未認識 / カウント誤差",
       "origin": "app_ui"
     },
     "cat_overlay": {
-      "value": "Overlay display / Position",
+      "value": "オーバーレイ表示 / 位置",
       "origin": "app_ui"
     },
     "cat_orders": {
-      "value": "Orders",
+      "value": "オーダー",
       "origin": "app_ui"
     },
     "cat_crash": {
-      "value": "Crash / Unexpected exit",
+      "value": "強制終了 / 異常終了",
       "origin": "app_ui"
     },
     "cat_feature": {
-      "value": "Feedback / Feature request",
+      "value": "要望 / 機能リクエスト",
       "origin": "app_ui"
     },
     "crash_dialog_title": {
-      "value": "PEP HUD encountered an unexpected error",
+      "value": "PEP HUD で予期せぬエラーが発生しました",
       "origin": "app_ui"
     },
     "crash_detected_banner": {
-      "value": "PEP HUD detected an unexpected crash or exit. Redacted diagnostics are pre-filled below — please review and confirm if you want to submit.",
+      "value": "PEP HUD の予期せぬ終了を検出しました。伏せ字済みの診断情報が下に入力済みです。内容を確認して送信するかご判断ください。",
       "origin": "app_ui"
     },
     "crash_summary_prior": {
-      "value": "App exited unexpectedly on previous run",
+      "value": "前回の起動時にアプリが異常終了しました",
       "origin": "app_ui"
     },
     "crash_summary_startup": {
-      "value": "App crashed during startup",
+      "value": "起動時にアプリがクラッシュしました",
       "origin": "app_ui"
     },
     "crash_summary_overlay": {
-      "value": "Overlay exited unexpectedly while running",
+      "value": "実行中にオーバーレイが予期せず終了しました",
       "origin": "app_ui"
     },
     "crash_summary_runtime": {
-      "value": "App encountered an unexpected error",
+      "value": "アプリで予期せぬエラーが発生しました",
       "origin": "app_ui"
     },
     "duplicate_in_flight": {
-      "value": "This report is already being submitted.",
+      "value": "この報告は現在送信中です。",
       "origin": "app_ui"
     },
     "duplicate_submitted": {
-      "value": "An identical report was already submitted moments ago.",
+      "value": "同一内容の報告が直前に送信されています。",
       "origin": "app_ui"
     },
     "relay_rate_limited": {
-      "value": "Too many or duplicate reports sent recently. Please try again in a few minutes or export the diagnostic bundle (.zip).",
+      "value": "短時間に送信が集中したか重複しています。数分後に再試行するか診断バンドル (.zip) を書き出してください。",
       "origin": "app_ui"
     },
     "relay_unavailable": {
-      "value": "The report relay is temporarily unavailable. You can export the diagnostic bundle (.zip) instead.",
+      "value": "報告サーバーが一時的に利用できません。診断バンドル (.zip) を書き出してご利用ください。",
       "origin": "app_ui"
     },
     "relay_network_error": {
-      "value": "Could not reach the report relay (network error or timeout). You can export the diagnostic bundle (.zip) instead.",
+      "value": "報告サーバーへ接続できませんでした（通信エラーまたはタイムアウト）。診断バンドル (.zip) を書き出してご利用ください。",
       "origin": "app_ui"
     },
     "relay_failed": {
-      "value": "Could not submit report: {error}",
+      "value": "報告を送信できませんでした: {error}",
       "origin": "app_ui"
     }
   },
   "onboarding": {
     "window_title": {
-      "value": "Welcome to PEP HUD",
+      "value": "PEP HUD へようこそ",
       "origin": "app_ui"
     },
     "title": {
-      "value": "Welcome to PEP HUD",
+      "value": "PEP HUD へようこそ",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Quick one-time setup for this portable data folder. No administrator rights required.",
+      "value": "このポータブルデータフォルダの初回設定です。管理者権限は不要です。",
       "origin": "app_ui"
     },
     "language_label": {
-      "value": "App Language",
+      "value": "アプリ言語",
       "origin": "app_ui"
     },
     "language_hint": {
-      "value": "Choose the display language for ManagerWindow, Status Bar, and History.",
+      "value": "管理ウィンドウ、ステータスバー、履歴の表示言語を選択します。",
       "origin": "app_ui"
     },
     "shortcut_label": {
-      "value": "Create Desktop Shortcut",
+      "value": "デスクトップにショートカットを作成",
       "origin": "app_ui"
     },
     "shortcut_hint": {
-      "value": "Optional per-user shortcut to launch PEP HUD. If creation fails, PEP HUD continues safely.",
+      "value": "PEP HUD を起動するユーザー用ショートカットを作成します（任意）。失敗しても安全に続行します。",
       "origin": "app_ui"
     },
     "shortcut_error_title": {
-      "value": "Shortcut Creation Failed",
+      "value": "ショートカット作成失敗",
       "origin": "app_ui"
     },
     "shortcut_error_body": {
-      "value": "Could not create the Desktop shortcut ({error}). PEP HUD will continue without it.",
+      "value": "デスクトップショートカットを作成できませんでした ({error})。このまま PEP HUD を続行できます。",
       "origin": "app_ui"
     },
     "portable_note": {
-      "value": "Saved only in this portable data folder.",
+      "value": "このポータブルデータフォルダ内のみに保存されます。",
       "origin": "app_ui"
     },
     "finish_btn": {
-      "value": "Get Started",
+      "value": "はじめる",
       "origin": "app_ui"
     },
     "auto_start_game_label": {
-      "value": "Auto-start when game launches",
+      "value": "ゲーム起動時に自動開始",
       "origin": "app_ui"
     },
     "auto_start_game_hint": {
-      "value": "Automatically start the Overlay as soon as Petit Planet launches.",
+      "value": "Petit Planet の起動時にオーバーレイを自動で開始します。",
       "origin": "app_ui"
     }
   },
   "cleanup": {
     "section_files": {
-      "value": "Cache & Temporary Files",
+      "value": "キャッシュと一時ファイル",
       "origin": "app_ui"
     },
     "files_hint": {
-      "value": "Clears cache and temp files only; keeps your data.",
+      "value": "キャッシュと一時ファイルのみ削除し、データは保持します。",
       "origin": "app_ui"
     },
     "cache_label": {
-      "value": "Cache files",
+      "value": "キャッシュファイル",
       "origin": "app_ui"
     },
     "temp_label": {
-      "value": "Temporary files",
+      "value": "一時ファイル",
       "origin": "app_ui"
     },
     "clear_cache_btn": {
-      "value": "Clear Cache",
+      "value": "キャッシュ削除",
       "origin": "app_ui"
     },
     "clear_temp_btn": {
-      "value": "Clear Temp Files",
+      "value": "一時ファイル削除",
       "origin": "app_ui"
     },
     "summary_files": {
-      "value": "{count} file(s) · {size}",
+      "value": "{count} 件 · {size}",
       "origin": "app_ui"
     },
     "section_retention": {
-      "value": "Logs & History Retention",
+      "value": "ログと履歴の保持期間",
       "origin": "app_ui"
     },
     "retention_hint": {
-      "value": "Pick a window, then click Apply manually.",
+      "value": "期間を選択し、手動で適用をクリックしてください。",
       "origin": "app_ui"
     },
     "retention_label": {
-      "value": "Retention period",
+      "value": "保持期間",
       "origin": "app_ui"
     },
     "retention_never": {
-      "value": "Do not delete",
+      "value": "削除しない",
       "origin": "app_ui"
     },
     "retention_7": {
-      "value": "7 days",
+      "value": "7日間",
       "origin": "app_ui"
     },
     "retention_15": {
-      "value": "15 days",
+      "value": "15日間",
       "origin": "app_ui"
     },
     "retention_30": {
-      "value": "30 days",
+      "value": "30日間",
       "origin": "app_ui"
     },
     "retention_saved": {
-      "value": "Retention preference saved: {choice}. Nothing was deleted.",
+      "value": "保持設定を保存しました: {choice}。まだ何も削除されていません。",
       "origin": "app_ui"
     },
     "retention_disabled_summary": {
-      "value": "Automatic and manual retention pruning is off (Do not delete).",
+      "value": "保持期間による削除はオフです（削除しない）。",
       "origin": "app_ui"
     },
     "retention_summary": {
-      "value": "Older than {days} days: {logs} log file(s), {sessions} ended session(s).",
+      "value": "{days} 日より古い項目: ログ {logs} 件、終了済みセッション {sessions} 件。",
       "origin": "app_ui"
     },
     "apply_retention_btn": {
-      "value": "Apply Retention",
+      "value": "保持期間を適用",
       "origin": "app_ui"
     },
     "confirm_cache_title": {
-      "value": "Clear Cache Files",
+      "value": "キャッシュファイルの削除",
       "origin": "app_ui"
     },
     "confirm_cache_body": {
-      "value": "Delete {count} allowlisted cache file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "value": "現在のポータブルデータフォルダ内の安全なキャッシュファイル {count} 件 ({size}) を削除しますか？個人情報を伏せた診断サマリーのみローカルに記録されます。",
       "origin": "app_ui"
     },
     "confirm_temp_title": {
-      "value": "Clear Temporary Files",
+      "value": "一時ファイルの削除",
       "origin": "app_ui"
     },
     "confirm_temp_body": {
-      "value": "Delete {count} allowlisted temporary file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "value": "現在のポータブルデータフォルダ内の安全な一時ファイル {count} 件 ({size}) を削除しますか？個人情報を伏せた診断サマリーのみローカルに記録されます。",
       "origin": "app_ui"
     },
     "confirm_retention_title": {
-      "value": "Apply Logs & History Retention",
+      "value": "ログと履歴の保持期間を適用",
       "origin": "app_ui"
     },
     "confirm_retention_body": {
-      "value": "Delete {logs} log file(s) and {sessions} ended session(s) older than {days} days inside the active portable data folder? Active sessions, profiles, and settings are preserved.",
+      "value": "現在のポータブルデータフォルダ内の {days} 日より古いログ {logs} 件と終了済みセッション {sessions} 件を削除しますか？進行中のセッション・プロフィール・設定は保持されます。",
       "origin": "app_ui"
     },
     "done_files": {
-      "value": "Deleted {count} file(s) ({size}).",
+      "value": "{count} 件のファイルを削除しました ({size})。",
       "origin": "app_ui"
     },
     "done_retention": {
-      "value": "Deleted {logs} log file(s) and {sessions} ended session(s).",
+      "value": "ログ {logs} 件と終了済みセッション {sessions} 件を削除しました。",
       "origin": "app_ui"
     },
     "cancelled": {
-      "value": "Cleanup cancelled. Nothing was deleted.",
+      "value": "クリーンアップをキャンセルしました。削除されたファイルはありません。",
       "origin": "app_ui"
     }
   },
   "orders": {
     "tab_title": {
-      "value": "Orders",
+      "value": "オーダー",
       "origin": "app_ui"
     },
     "overlay_toggle_label": {
-      "value": "Orders Overlay",
+      "value": "オーダー表示",
       "origin": "app_ui"
     },
     "btn_reset_overlay_pos": {
-      "value": "Reset Position",
+      "value": "位置をリセット",
       "origin": "app_ui"
     },
     "overlay_pos_reset": {
-      "value": "Orders Overlay position reset to default.",
+      "value": "オーダーオーバーレイの位置を初期位置にリセットしました。",
       "origin": "app_ui"
     },
     "btn_add_order": {
-      "value": "+ Add Order",
+      "value": "+ オーダー追加",
       "origin": "app_ui"
     },
     "btn_start": {
-      "value": "Start",
+      "value": "開始",
       "origin": "app_ui"
     },
     "btn_pause": {
-      "value": "Pause",
+      "value": "一時停止",
       "origin": "app_ui"
     },
     "btn_resume": {
-      "value": "Resume",
+      "value": "再開",
       "origin": "app_ui"
     },
     "btn_reset": {
-      "value": "Reset",
+      "value": "リセット",
       "origin": "app_ui"
     },
     "btn_cancel": {
-      "value": "Cancel",
+      "value": "キャンセル",
       "origin": "app_ui"
     },
     "btn_confirm_reset": {
-      "value": "Confirm?",
+      "value": "確定?",
       "origin": "app_ui"
     },
     "btn_confirm_cancel": {
-      "value": "Confirm?",
+      "value": "確定?",
       "origin": "app_ui"
     },
     "btn_next": {
-      "value": "Next",
+      "value": "次へ",
       "origin": "app_ui"
     },
     "btn_next_order": {
-      "value": "Start Next Order",
+      "value": "次のオーダーを開始",
       "origin": "app_ui"
     },
     "btn_done": {
-      "value": "Done",
+      "value": "完了",
       "origin": "app_ui"
     },
     "btn_complete_early": {
-      "value": "Complete Early",
+      "value": "早期完了",
       "origin": "app_ui"
     },
     "btn_edit": {
-      "value": "Edit",
+      "value": "編集",
       "origin": "app_ui"
     },
     "btn_delete": {
-      "value": "Delete",
+      "value": "削除",
       "origin": "app_ui"
     },
     "btn_all_three": {
-      "value": "All 3",
+      "value": "3種すべて",
       "origin": "app_ui"
     },
     "btn_add_to_queue": {
-      "value": "Add to Queue",
+      "value": "キューに追加",
       "origin": "app_ui"
     },
     "btn_add_and_start": {
-      "value": "Add & Start Now",
+      "value": "追加してすぐ開始",
       "origin": "app_ui"
     },
     "btn_save_changes": {
-      "value": "Save Changes",
+      "value": "変更を保存",
       "origin": "app_ui"
     },
     "btn_dialog_cancel": {
-      "value": "Close",
+      "value": "閉じる",
       "origin": "app_ui"
     },
     "status_idle": {
-      "value": "Idle",
+      "value": "待機",
       "origin": "app_ui"
     },
     "status_queued": {
-      "value": "Queued",
+      "value": "待機中",
       "origin": "app_ui"
     },
     "status_active": {
-      "value": "Farming",
+      "value": "周回中",
       "origin": "app_ui"
     },
     "status_paused": {
-      "value": "Paused",
+      "value": "一時停止",
       "origin": "app_ui"
     },
     "status_completed": {
-      "value": "Completed",
+      "value": "完了",
       "origin": "app_ui"
     },
     "status_cancelled": {
-      "value": "Cancelled",
+      "value": "キャンセル済",
       "origin": "app_ui"
     },
     "active_empty_title": {
-      "value": "No active order",
+      "value": "進行中のオーダーはありません",
       "origin": "app_ui"
     },
     "active_empty_hint": {
-      "value": "Click \"+ Add Order\" to create a new order or start one from the queue.",
+      "value": "「+ オーダー追加」で新規作成するか、キューから開始してください。",
       "origin": "app_ui"
     },
     "active_empty_with_queue": {
-      "value": "{count} queued order(s) waiting — click to start.",
+      "value": "キューに {count} 件待機中 — クリックして開始。",
       "origin": "app_ui"
     },
     "section_queue": {
-      "value": "Order Queue",
+      "value": "オーダーキュー",
       "origin": "app_ui"
     },
     "queue_empty": {
-      "value": "The order queue is currently empty.",
+      "value": "オーダーキューは現在空です。",
       "origin": "app_ui"
     },
     "section_history": {
-      "value": "Order History",
+      "value": "オーダー履歴",
       "origin": "app_ui"
     },
     "daily_summary_prefix": {
-      "value": "Today ({date}) · {completed} completed",
+      "value": "本日 ({date}) · 完了 {completed} 件",
       "origin": "app_ui"
     },
     "filter_queued": {
-      "value": "Queued",
+      "value": "待機中",
       "origin": "app_ui"
     },
     "filter_completed": {
-      "value": "Completed",
+      "value": "完了",
       "origin": "app_ui"
     },
     "filter_cancelled": {
-      "value": "Cancelled",
+      "value": "キャンセル済",
       "origin": "app_ui"
     },
     "filter_all": {
-      "value": "All",
+      "value": "すべて",
       "origin": "app_ui"
     },
     "search_placeholder": {
-      "value": "Search code, customer, UID...",
+      "value": "コード・依頼主・UIDを検索...",
       "origin": "app_ui"
     },
     "col_code": {
-      "value": "Code",
+      "value": "コード",
       "origin": "app_ui"
     },
     "col_completed_at": {
-      "value": "Completed At",
+      "value": "完了日時",
       "origin": "app_ui"
     },
     "col_customer": {
-      "value": "Customer",
+      "value": "依頼主",
       "origin": "app_ui"
     },
     "col_uid": {
@@ -2390,219 +2390,219 @@
       "origin": "app_ui"
     },
     "col_items": {
-      "value": "Items Detail",
+      "value": "項目詳細",
       "origin": "app_ui"
     },
     "col_actual_target": {
-      "value": "Actual/Target",
+      "value": "実績/目標",
       "origin": "app_ui"
     },
     "col_elapsed": {
-      "value": "Elapsed Time",
+      "value": "経過時間",
       "origin": "app_ui"
     },
     "col_status": {
-      "value": "Status",
+      "value": "状態",
       "origin": "app_ui"
     },
     "col_actions": {
-      "value": "Actions",
+      "value": "操作",
       "origin": "app_ui"
     },
     "overlay_idle_empty": {
-      "value": "Orders · Idle",
+      "value": "オーダー · 待機中",
       "origin": "app_ui"
     },
     "overlay_idle_queued": {
-      "value": "Orders · {count} queued",
+      "value": "オーダー · 待機 {count} 件",
       "origin": "app_ui"
     },
     "overlay_idle_hint": {
-      "value": "Hold Alt to drag or open Manager",
+      "value": "Alt長押しで移動または管理画面を開く",
       "origin": "app_ui"
     },
     "overlay_queue_short": {
-      "value": "Queue: {count}",
+      "value": "待機: {count}",
       "origin": "app_ui"
     },
     "overlay_completed_hint": {
-      "value": "Completed · Hold Alt for Next / Done",
+      "value": "完了 · Alt長押しで次へ / 完了",
       "origin": "app_ui"
     },
     "dialog_add_title": {
-      "value": "Add New Order",
+      "value": "新規オーダー追加",
       "origin": "app_ui"
     },
     "dialog_edit_title": {
-      "value": "Edit Order {code}",
+      "value": "オーダー {code} を編集",
       "origin": "app_ui"
     },
     "dialog_edit_preserve_hint": {
-      "value": "Existing catch counts for kept categories will be preserved.",
+      "value": "残すカテゴリーの既存カウントはそのまま保持されます。",
       "origin": "app_ui"
     },
     "form_categories_label": {
-      "value": "Select fauna categories & targets",
+      "value": "生き物カテゴリーと目標を選択",
       "origin": "app_ui"
     },
     "form_quick_presets": {
-      "value": "Presets:",
+      "value": "プリセット:",
       "origin": "app_ui"
     },
     "form_order_count": {
-      "value": "Order count",
+      "value": "オーダー件数",
       "origin": "app_ui"
     },
     "form_order_count_hint": {
-      "value": "Creates independent sequential orders in the queue",
+      "value": "キューに独立した連続オーダーを作成します",
       "origin": "app_ui"
     },
     "form_customer_name": {
-      "value": "Customer Name",
+      "value": "依頼主名",
       "origin": "app_ui"
     },
     "form_customer_uid": {
-      "value": "Customer UID",
+      "value": "依頼主 UID",
       "origin": "app_ui"
     },
     "form_customer_uid_hint": {
-      "value": "Stored locally only · Masked automatically in Streamer Mode",
+      "value": "ローカルのみに保存 · 配信モード時は自動で隠します",
       "origin": "app_ui"
     },
     "form_note": {
-      "value": "Note",
+      "value": "メモ",
       "origin": "app_ui"
     },
     "form_optional": {
-      "value": "Optional",
+      "value": "任意",
       "origin": "app_ui"
     },
     "error_select_category": {
-      "value": "Please select at least one fauna category.",
+      "value": "生き物カテゴリーを1つ以上選択してください。",
       "origin": "app_ui"
     },
     "error_invalid_target": {
-      "value": "Target count must be a positive integer.",
+      "value": "目標数は正の整数で入力してください。",
       "origin": "app_ui"
     },
     "error_invalid_batch": {
-      "value": "Order count must be an integer between 1 and 100.",
+      "value": "オーダー数は 1〜100 の整数で入力してください。",
       "origin": "app_ui"
     },
     "confirm_reset_title": {
-      "value": "Reset Order Progress",
+      "value": "オーダー進捗のリセット",
       "origin": "app_ui"
     },
     "confirm_reset_body": {
-      "value": "Reset counted progress for order {code} back to 0? Status Bar and session history will not be affected.",
+      "value": "オーダー {code} の進捗カウントを 0 にリセットしますか？ステータスバーやセッション履歴には影響しません。",
       "origin": "app_ui"
     },
     "confirm_cancel_title": {
-      "value": "Cancel Order",
+      "value": "オーダーのキャンセル",
       "origin": "app_ui"
     },
     "confirm_cancel_body": {
-      "value": "Cancel active order {code}? Status Bar and session history will not be affected.",
+      "value": "進行中のオーダー {code} をキャンセルしますか？ステータスバーやセッション履歴には影響しません。",
       "origin": "app_ui"
     },
     "quick_create_title": {
-      "value": "Quick Create Order",
+      "value": "クイックオーダー作成",
       "origin": "app_ui"
     },
     "tab_queue_fmt": {
-      "value": "Queue ({count})",
+      "value": "待機 ({count})",
       "origin": "app_ui"
     },
     "tab_history_fmt": {
-      "value": "History ({count})",
+      "value": "履歴 ({count})",
       "origin": "app_ui"
     },
     "queue_remaining_badge": {
-      "value": "{count} queued",
+      "value": "待機 {count} 件",
       "origin": "app_ui"
     },
     "queue_empty_badge": {
-      "value": "No queued orders",
+      "value": "待機中なし",
       "origin": "app_ui"
     },
     "quick_customer_placeholder": {
-      "value": "Customer (optional)",
+      "value": "依頼主（任意）",
       "origin": "app_ui"
     },
     "quick_uid_placeholder": {
-      "value": "UID (optional)",
+      "value": "UID（任意）",
       "origin": "app_ui"
     },
     "quick_count_label": {
-      "value": "Qty",
+      "value": "件数",
       "origin": "app_ui"
     },
     "btn_create_start_short": {
-      "value": "+ Create & Start",
+      "value": "+ 作成＆開始",
       "origin": "app_ui"
     },
     "btn_queue_short": {
-      "value": "+ Queue",
+      "value": "+ キュー",
       "origin": "app_ui"
     },
     "today_short": {
-      "value": "Today: {completed} done",
+      "value": "本日: {completed} 件完了",
       "origin": "app_ui"
     },
     "tab_in_progress_fmt": {
-      "value": "In Progress ({count})",
+      "value": "進行中 ({count})",
       "origin": "app_ui"
     },
     "in_progress_empty": {
-      "value": "No orders currently in progress.",
+      "value": "現在進行中のオーダーはありません。",
       "origin": "app_ui"
     },
     "btn_finish_short": {
-      "value": "Finish",
+      "value": "完了",
       "origin": "app_ui"
     },
     "active_empty_with_paused": {
-      "value": "{count} paused order(s) under In Progress — click to resume.",
+      "value": "一時停止中のオーダーが {count} 件あります — クリックして再開。",
       "origin": "app_ui"
     },
     "footer_queued_one": {
-      "value": "{count} queued order",
+      "value": "待機中 {count} 件",
       "origin": "app_ui"
     },
     "footer_queued": {
-      "value": "{count} queued orders",
+      "value": "待機中 {count} 件",
       "origin": "app_ui"
     },
     "footer_no_queued": {
-      "value": "No queued orders",
+      "value": "待機中のオーダーなし",
       "origin": "app_ui"
     },
     "footer_empty": {
-      "value": "No orders yet",
+      "value": "オーダーなし",
       "origin": "app_ui"
     },
     "form_assignee": {
-      "value": "Assignee",
+      "value": "担当者",
       "origin": "app_ui"
     },
     "assignee_chip_fmt": {
-      "value": "Assignee: {assignee}",
+      "value": "担当: {assignee}",
       "origin": "app_ui"
     },
     "btn_complete_short": {
-      "value": "✓ Complete",
+      "value": "✓ 完了",
       "origin": "app_ui"
     },
     "confirm_complete_title": {
-      "value": "Complete order {code}?",
+      "value": "オーダー {code} を完了しますか？",
       "origin": "app_ui"
     },
     "confirm_complete_body": {
-      "value": "Mark order {code} as completed and move it to History?",
+      "value": "オーダー {code} を完了にして履歴へ移動しますか？",
       "origin": "app_ui"
     },
     "btn_create_order": {
-      "value": "Create Order",
+      "value": "オーダー作成",
       "origin": "app_ui"
     },
     "chime_section_title": {
@@ -2662,23 +2662,23 @@
       "origin": "app_ui"
     },
     "notes_label": {
-      "value": "What is new",
+      "value": "新機能・変更点",
       "origin": "app_ui"
     },
     "notes_fallback": {
-      "value": "A new release is ready with improvements and bug fixes.",
+      "value": "改善と不具合修正を含む新しいリリースが利用可能です。",
       "origin": "app_ui"
     },
     "btn_update_now": {
-      "value": "Update Now",
+      "value": "今すぐ更新",
       "origin": "app_ui"
     },
     "btn_view_details": {
-      "value": "View Details",
+      "value": "詳細を見る",
       "origin": "app_ui"
     },
     "btn_later": {
-      "value": "Later",
+      "value": "あとで",
       "origin": "app_ui"
     },
     "safety_note": {

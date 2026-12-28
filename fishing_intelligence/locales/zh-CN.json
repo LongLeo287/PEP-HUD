@@ -26,11 +26,11 @@
       "origin": "app_ui"
     },
     "edition_latin": {
-      "value": "Standard",
+      "value": "标准版",
       "origin": "app_ui"
     },
     "edition_cjk": {
-      "value": "Extended",
+      "value": "扩展版",
       "origin": "app_ui"
     },
     "version_badge": {
@@ -80,7 +80,7 @@
       "origin": "app_ui"
     },
     "live_connected": {
-      "value": "Connected · Petit Planet",
+      "value": "已连接 · Petit Planet",
       "origin": "app_ui"
     },
     "live_waiting_overlay": {
@@ -88,15 +88,15 @@
       "origin": "app_ui"
     },
     "live_connecting": {
-      "value": "Connecting",
+      "value": "连接中",
       "origin": "app_ui"
     },
     "live_not_found": {
-      "value": "Game Not Found",
+      "value": "未检测到游戏",
       "origin": "app_ui"
     },
     "live_error": {
-      "value": "Connection Error",
+      "value": "连接错误",
       "origin": "app_ui"
     },
     "live_game_not_open": {
@@ -201,7 +201,7 @@
       "source": "gameta._i18n.fa.bug.crumb"
     },
     "shellfish_short": {
-      "value": "Shore",
+      "value": "海滨",
       "origin": "app_ui"
     }
   },
@@ -419,27 +419,27 @@
       "source": "gameta.detail.black-chafer-beetle.habitat"
     },
     "snowy_season": {
-      "value": "Snowy Season",
+      "value": "落雪季",
       "origin": "app_ui"
     },
     "all_areas": {
-      "value": "All Areas",
+      "value": "全区域",
       "origin": "app_ui"
     },
     "star_island_specialty": {
-      "value": "Star Island Specialty",
+      "value": "星屿特产",
       "origin": "app_ui"
     },
     "star_island_hexia": {
-      "value": "Hexia (H83) Star Island Specialty",
+      "value": "H83 禾夏 星屿特产",
       "origin": "app_ui"
     },
     "star_island_taffeh": {
-      "value": "Taffeh (T31) Star Island Specialty",
+      "value": "T31 塔法 星屿特产",
       "origin": "app_ui"
     },
     "star_island_snowy": {
-      "value": "Snowy Season Star Island Specialty",
+      "value": "落雪季星屿特产",
       "origin": "app_ui"
     }
   },
@@ -465,11 +465,11 @@
       "origin": "app_ui"
     },
     "option_local_reset": {
-      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} local",
+      "value": "{region_name} ({utc_short}) · 本地 {local_hhmm} 重置",
       "origin": "app_ui"
     },
     "reset_info_local": {
-      "value": "Daily reset at {local_hhmm} local ({hour:02d}:00 {timezone})",
+      "value": "每日本地 {local_hhmm} 重置 ({hour:02d}:00 {timezone})",
       "origin": "app_ui"
     }
   },
@@ -487,7 +487,7 @@
       "origin": "app_ui"
     },
     "orders": {
-      "value": "Orders",
+      "value": "订单",
       "origin": "app_ui"
     }
   },
@@ -583,31 +583,31 @@
       "source": "gameta._i18n.sc.nav"
     },
     "delete_profile": {
-      "value": "Delete Profile",
+      "value": "删除档案",
       "origin": "app_ui"
     },
     "delete_confirm_title": {
-      "value": "Delete Profile",
+      "value": "删除档案",
       "origin": "app_ui"
     },
     "delete_confirm_body": {
-      "value": "Delete profile for UID {uid}? Recorded events will be preserved safely.",
+      "value": "删除 UID {uid} 的档案？已记录的事件将安全保留。",
       "origin": "app_ui"
     },
     "deleted_profile": {
-      "value": "Deleted profile for UID {uid}.",
+      "value": "已删除 UID {uid} 的档案。",
       "origin": "app_ui"
     },
     "delete_active_blocked": {
-      "value": "Cannot delete UID {uid} while it is locked in-game.",
+      "value": "UID {uid} 正在游戏中锁定，无法删除。",
       "origin": "app_ui"
     },
     "current_account": {
-      "value": "Current Account",
+      "value": "当前账号",
       "origin": "app_ui"
     },
     "uid_unidentified": {
-      "value": "UID Not Detected",
+      "value": "未检测到 UID",
       "origin": "app_ui"
     },
     "tracking_override_hint": {
@@ -619,47 +619,47 @@
       "origin": "app_ui"
     },
     "err_invalid_uid": {
-      "value": "UID must be 1 to 32 non-zero ASCII digits.",
+      "value": "UID 必须为 1 至 32 位非零 ASCII 数字。",
       "origin": "app_ui"
     },
     "err_star_code_type": {
-      "value": "Star Code must be a text string.",
+      "value": "星空码必须为文本字符串。",
       "origin": "app_ui"
     },
     "err_star_code_length": {
-      "value": "Star Code must be at most 64 characters without control characters.",
+      "value": "星空码最长 64 个字符且不能包含控制字符。",
       "origin": "app_ui"
     },
     "err_schema_unsupported": {
-      "value": "Unsupported profile database schema version.",
+      "value": "不支持的档案数据库架构版本。",
       "origin": "app_ui"
     },
     "err_read_only": {
-      "value": "Profile store is opened in read-only mode.",
+      "value": "档案库当前以只读模式打开。",
       "origin": "app_ui"
     },
     "err_invalid_label": {
-      "value": "Profile name must be 1–60 characters without control characters.",
+      "value": "档案名称须为 1–60 个字符且不含控制字符。",
       "origin": "app_ui"
     },
     "err_not_found": {
-      "value": "Matching profile for this UID was not found.",
+      "value": "未找到匹配该 UID 的档案。",
       "origin": "app_ui"
     },
     "err_uid_exists": {
-      "value": "A profile with this UID already exists.",
+      "value": "该 UID 的档案已存在。",
       "origin": "app_ui"
     },
     "err_source_not_found": {
-      "value": "Source profile for UID rename was not found.",
+      "value": "未找到用于重命名 UID 的源档案。",
       "origin": "app_ui"
     },
     "err_target_uid_exists": {
-      "value": "The new UID already exists in profiles.",
+      "value": "新的 UID 已存在于档案列表中。",
       "origin": "app_ui"
     },
     "err_truncated_uid": {
-      "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "value": "拒绝创建档案：该 UID 是已确认 UID 的截断前缀。",
       "origin": "app_ui"
     },
     "tracking_uid_set": {
@@ -758,27 +758,27 @@
       "source": "gameta._i18n.fu.dough"
     },
     "search_placeholder": {
-      "value": "Search items...",
+      "value": "搜索物品...",
       "origin": "app_ui"
     },
     "filter_group": {
-      "value": "Group",
+      "value": "分类",
       "origin": "app_ui"
     },
     "filter_tier": {
-      "value": "Tier",
+      "value": "品质",
       "origin": "app_ui"
     },
     "filter_all": {
-      "value": "All",
+      "value": "全部",
       "origin": "app_ui"
     },
     "fauna_shore_short": {
-      "value": "Shore",
+      "value": "海滨",
       "origin": "app_ui"
     },
     "kpi_empty": {
-      "value": "No activity recorded in this session.",
+      "value": "本次会话暂无活动记录。",
       "origin": "app_ui"
     },
     "farm_rate": {
@@ -786,7 +786,7 @@
       "origin": "app_ui"
     },
     "preserved": {
-      "value": "Preserved",
+      "value": "已保留",
       "origin": "app_ui"
     }
   },
@@ -796,11 +796,11 @@
       "origin": "app_ui"
     },
     "settings_subtitle": {
-      "value": "Customize appearance and HUD.",
+      "value": "自定义外观与 HUD。",
       "origin": "app_ui"
     },
     "settings_search_placeholder": {
-      "value": "Search settings...",
+      "value": "搜索设置...",
       "origin": "app_ui"
     },
     "section_appearance": {
@@ -856,11 +856,11 @@
       "origin": "app_ui"
     },
     "exclude_from_capture": {
-      "value": "Hide HUD from screenshots & OBS",
+      "value": "在截图与 OBS 中隐藏 HUD",
       "origin": "app_ui"
     },
     "exclude_from_capture_hint": {
-      "value": "Keeps HUD hidden in screenshots and OBS.",
+      "value": "使 HUD 在截图和 OBS 录屏中不可见。",
       "origin": "app_ui"
     },
     "streamer_mode": {
@@ -908,19 +908,19 @@
       "origin": "app_ui"
     },
     "close_confirm_title": {
-      "value": "Confirm close",
+      "value": "确认关闭",
       "origin": "app_ui"
     },
     "close_confirm_body": {
-      "value": "How should PEP HUD handle this window?",
+      "value": "关闭窗口时希望 PEP HUD 如何处理？",
       "origin": "app_ui"
     },
     "close_confirm_remember": {
-      "value": "Remember my choice",
+      "value": "记住我的选择",
       "origin": "app_ui"
     },
     "close_confirm_cancel": {
-      "value": "Cancel",
+      "value": "取消",
       "origin": "app_ui"
     },
     "start_with_windows": {
@@ -964,15 +964,15 @@
       "origin": "app_ui"
     },
     "applying_update": {
-      "value": "Applying update and restarting PEP HUD...",
+      "value": "正在应用更新并重启 PEP HUD...",
       "origin": "app_ui"
     },
     "update_apply_error": {
-      "value": "Update failed: {error}",
+      "value": "更新失败：{error}",
       "origin": "app_ui"
     },
     "update_readonly_error": {
-      "value": "Cannot apply update here (folder is read-only or running from source).",
+      "value": "无法在此处应用更新（目录只读或正从源码运行）。",
       "origin": "app_ui"
     },
     "saved_live": {
@@ -980,15 +980,15 @@
       "origin": "app_ui"
     },
     "nav_general": {
-      "value": "General & Theme",
+      "value": "常规与主题",
       "origin": "app_ui"
     },
     "nav_row3": {
-      "value": "Row 3 (10 Groups)",
+      "value": "第 3 行（10 类）",
       "origin": "app_ui"
     },
     "nav_system": {
-      "value": "Data & System",
+      "value": "数据与系统",
       "origin": "app_ui"
     },
     "nav_updates": {
@@ -996,19 +996,19 @@
       "origin": "app_ui"
     },
     "recommended_badge": {
-      "value": "Recommended",
+      "value": "推荐",
       "origin": "app_ui"
     },
     "row3_hint": {
-      "value": "Pick gather categories shown on Row 3.",
+      "value": "选择第 3 行显示的采集类别。",
       "origin": "app_ui"
     },
     "update_badge_new": {
-      "value": "Update Available",
+      "value": "有新版本",
       "origin": "app_ui"
     },
     "auto_check_updates": {
-      "value": "Automatically check for updates on startup",
+      "value": "启动时自动检查更新",
       "origin": "app_ui"
     },
     "auto_install_updates": {
@@ -1020,11 +1020,11 @@
       "origin": "app_ui"
     },
     "nav_about": {
-      "value": "About",
+      "value": "关于",
       "origin": "app_ui"
     },
     "section_about": {
-      "value": "About & Legal",
+      "value": "关于与声明",
       "origin": "app_ui"
     },
     "about_watermark": {
@@ -1032,11 +1032,11 @@
       "origin": "app_ui"
     },
     "about_license_badge": {
-      "value": "AGPL-3.0 · Free & Open Source",
+      "value": "AGPL-3.0 · 免费开源",
       "origin": "app_ui"
     },
     "about_links_title": {
-      "value": "Official Links",
+      "value": "官方链接",
       "origin": "app_ui"
     },
     "about_link_github": {
@@ -1048,55 +1048,55 @@
       "origin": "app_ui"
     },
     "about_link_issues": {
-      "value": "Report Issue",
+      "value": "报告问题",
       "origin": "app_ui"
     },
     "about_link_donate": {
-      "value": "Support (Donate)",
+      "value": "支持作者 (Donate)",
       "origin": "app_ui"
     },
     "about_commitments_title": {
-      "value": "Free · Privacy · Security & DMCA",
+      "value": "免费 · 隐私 · 安全与 DMCA",
       "origin": "app_ui"
     },
     "about_free_title": {
-      "value": "100% Free & Open Source (AGPL-3.0)",
+      "value": "100% 免费开源 (AGPL-3.0)",
       "origin": "app_ui"
     },
     "about_free_body": {
-      "value": "Completely free with no fees, no ads, and no paywalled features.",
+      "value": "完全免费，无收费、无广告、无付费锁功能。",
       "origin": "app_ui"
     },
     "about_readonly_title": {
-      "value": "Safe Read-Only (100% Read-Only)",
+      "value": "安全只读 (100% Read-Only)",
       "origin": "app_ui"
     },
     "about_readonly_body": {
-      "value": "Never reads/writes game memory, injects DLLs, modifies game files, or sends synthetic input.",
+      "value": "绝不读写游戏内存、不注入 DLL、不修改游戏文件、不发送模拟输入。",
       "origin": "app_ui"
     },
     "about_privacy_title": {
-      "value": "Privacy & Local Data",
+      "value": "隐私与本地数据",
       "origin": "app_ui"
     },
     "about_privacy_body": {
-      "value": "History, UIDs, and Star Codes stay 100% local in ./data/ on your PC; zero telemetry and zero personal data uploads.",
+      "value": "历史记录、UID 和星空码 100% 仅保存在本机 ./data/ 目录，零遥测、零个人数据上传。",
       "origin": "app_ui"
     },
     "about_dmca_title": {
-      "value": "Copyright & DMCA",
+      "value": "版权与 DMCA",
       "origin": "app_ui"
     },
     "about_dmca_body": {
-      "value": "Independent non-commercial fan-made project for Petit Planet, not affiliated with HoYoverse / Cognosphere; original assets belong to their respective owners, with transparent copyright / DMCA takedown handling via GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "value": "独立非商业 Petit Planet 同人项目，与 HoYoverse / Cognosphere 无关；原素材版权归各自权利方所有，通过 GitHub Issues 透明处理版权 / DMCA 下架请求 (LICENSE & THIRD_PARTY_NOTICES.md)。",
       "origin": "app_ui"
     },
     "donate_title": {
-      "value": "Support PEP HUD",
+      "value": "支持 PEP HUD",
       "origin": "app_ui"
     },
     "donate_note": {
-      "value": "PEP HUD is 100% free and open-source (AGPL-3.0). Any support is completely voluntary — thank you for being part of the community!",
+      "value": "PEP HUD 100% 免费开源 (AGPL-3.0)。所有赞助完全自愿 — 感谢支持！",
       "origin": "app_ui"
     },
     "donate_qr_mbbank": {
@@ -1108,11 +1108,11 @@
       "origin": "app_ui"
     },
     "donate_open_github": {
-      "value": "Open GitHub #support",
+      "value": "打开 GitHub #support",
       "origin": "app_ui"
     },
     "donate_close": {
-      "value": "Close",
+      "value": "关闭",
       "origin": "app_ui"
     },
     "edition_note": {
@@ -1168,7 +1168,7 @@
       "origin": "app_ui"
     },
     "error_log_privacy_hint": {
-      "value": "Recent errors (UIDs and usernames auto-redacted).",
+      "value": "最近错误（已自动脱敏 UID 与用户名）。",
       "origin": "app_ui"
     },
     "error_log_empty": {
@@ -1216,7 +1216,7 @@
       "origin": "app_ui"
     },
     "game_language_hint": {
-      "value": "Matches in-game text language for tracking.",
+      "value": "匹配游戏内文本语言以便识别。",
       "origin": "app_ui"
     },
     "section_status_extras": {
@@ -1224,11 +1224,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "Speed timer button on HUD",
+      "value": "HUD 测速计时按钮",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Shows stopwatch button for catch pace.",
+      "value": "显示用于测量捕获效率的计时器按钮。",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1236,7 +1236,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Set independent targets per fauna category.",
+      "value": "为每种生物独立设置会话目标。",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1268,7 +1268,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Speed & Goal dock side",
+      "value": "速度与目标停靠侧",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1288,7 +1288,7 @@
       "origin": "app_ui"
     },
     "row3_auto_hide_hint": {
-      "value": "Hides Row 3 when idle; keeps counting.",
+      "value": "空闲时隐藏第 3 行，仍继续计数。",
       "origin": "app_ui"
     },
     "row3_auto_hide_always": {
@@ -1300,175 +1300,175 @@
       "origin": "app_ui"
     },
     "auto_start_with_game_hint": {
-      "value": "Starts Overlay automatically when game opens.",
+      "value": "打开游戏时自动启动浮窗。",
       "origin": "app_ui"
     },
     "show_farm_goal_button": {
-      "value": "Goal button on HUD",
+      "value": "HUD 目标按钮",
       "origin": "app_ui"
     },
     "show_farm_goal_button_hint": {
-      "value": "Quick toggle for session goal bars.",
+      "value": "快速开关会话目标进度条。",
       "origin": "app_ui"
     },
     "status_auto_hide": {
-      "value": "Auto-collapse Status Bar when idle",
+      "value": "空闲时自动折叠状态栏",
       "origin": "app_ui"
     },
     "status_auto_hide_hint": {
-      "value": "Keeps Row 1 when idle; expands on activity.",
+      "value": "空闲时仅保留第 1 行，有活动时自动展开。",
       "origin": "app_ui"
     },
     "status_auto_hide_off": {
-      "value": "Off (Always show)",
+      "value": "关闭（始终显示）",
       "origin": "app_ui"
     },
     "status_auto_hide_30s": {
-      "value": "30 seconds",
+      "value": "30 秒",
       "origin": "app_ui"
     },
     "status_auto_hide_1m": {
-      "value": "1 minute",
+      "value": "1 分钟",
       "origin": "app_ui"
     },
     "status_auto_hide_3m": {
-      "value": "3 minutes",
+      "value": "3 分钟",
       "origin": "app_ui"
     },
     "status_auto_hide_5m": {
-      "value": "5 minutes",
+      "value": "5 分钟",
       "origin": "app_ui"
     },
     "status_auto_hide_10m": {
-      "value": "10 minutes",
+      "value": "10 分钟",
       "origin": "app_ui"
     },
     "group_overlay": {
-      "value": "Overlay & HUD",
+      "value": "浮窗与 HUD",
       "origin": "app_ui"
     },
     "group_system": {
-      "value": "System & Data",
+      "value": "系统与数据",
       "origin": "app_ui"
     },
     "group_diagnostics": {
-      "value": "Diagnostics & Support",
+      "value": "诊断与支持",
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Language and light/dark theme.",
+      "value": "语言与浅色/深色主题。",
       "origin": "app_ui"
     },
     "subtitle_row3": {
-      "value": "Gather categories on Row 3.",
+      "value": "第 3 行采集类别。",
       "origin": "app_ui"
     },
     "subtitle_farm_goal": {
-      "value": "Speed dock and session fauna goals.",
+      "value": "测速按钮与会话生物目标。",
       "origin": "app_ui"
     },
     "subtitle_system": {
-      "value": "Data folder, startup, and backup.",
+      "value": "数据目录、开机启动与备份。",
       "origin": "app_ui"
     },
     "subtitle_updates": {
-      "value": "Check and manage app updates.",
+      "value": "检查并管理应用更新。",
       "origin": "app_ui"
     },
     "subtitle_error_log": {
-      "value": "App health, redacted logs, and issue reports.",
+      "value": "应用状态、脱敏日志与问题报告。",
       "origin": "app_ui"
     },
     "subtitle_about": {
-      "value": "Official links, license, and support.",
+      "value": "官方链接、许可证与支持。",
       "origin": "app_ui"
     },
     "settings_search_empty": {
-      "value": "No settings matched your search.",
+      "value": "未找到匹配的设置项。",
       "origin": "app_ui"
     },
     "settings_search_count": {
-      "value": "{count} section(s) matched",
+      "value": "匹配 {count} 个设置项",
       "origin": "app_ui"
     },
     "toggle_on": {
-      "value": "ON",
+      "value": "开",
       "origin": "app_ui"
     },
     "toggle_off": {
-      "value": "OFF",
+      "value": "关",
       "origin": "app_ui"
     },
     "app_language_hint": {
-      "value": "Display language for the app UI.",
+      "value": "应用界面的显示语言。",
       "origin": "app_ui"
     },
     "theme_hint": {
-      "value": "Choose Dark, Light, or follow Windows.",
+      "value": "选择深色、浅色或跟随 Windows。",
       "origin": "app_ui"
     },
     "opacity_hint": {
-      "value": "In-game HUD opacity (20%–100%).",
+      "value": "游戏内 HUD 不透明度 (20%–100%)。",
       "origin": "app_ui"
     },
     "data_folder_hint": {
-      "value": "Stores profiles, history, and settings.",
+      "value": "保存档案、历史记录和设置。",
       "origin": "app_ui"
     },
     "start_with_windows_hint": {
-      "value": "Starts minimized to tray on sign-in.",
+      "value": "登录 Windows 时最小化到托盘启动。",
       "origin": "app_ui"
     },
     "section_backup_reset": {
-      "value": "Backup, Restore & Reset",
+      "value": "备份、恢复与重置",
       "origin": "app_ui"
     },
     "backup_reset_hint": {
-      "value": "No UIDs included. Reset keeps history.",
+      "value": "不含 UID；重置会保留历史记录。",
       "origin": "app_ui"
     },
     "backup_export_btn": {
-      "value": "Export Backup",
+      "value": "导出备份",
       "origin": "app_ui"
     },
     "backup_restore_btn": {
-      "value": "Restore Backup",
+      "value": "恢复备份",
       "origin": "app_ui"
     },
     "reset_defaults_btn": {
-      "value": "Reset Defaults",
+      "value": "恢复默认",
       "origin": "app_ui"
     },
     "backup_exported": {
-      "value": "Settings backup exported cleanly.",
+      "value": "已安全导出设置备份。",
       "origin": "app_ui"
     },
     "backup_restored": {
-      "value": "Settings restored from backup (previous files backed up as .bak).",
+      "value": "已从备份恢复设置（原文件已备份为 .bak）。",
       "origin": "app_ui"
     },
     "backup_error": {
-      "value": "Settings backup/restore failed: {error}",
+      "value": "设置备份/恢复失败：{error}",
       "origin": "app_ui"
     },
     "reset_confirm_title": {
-      "value": "Reset Settings to Defaults?",
+      "value": "恢复默认设置？",
       "origin": "app_ui"
     },
     "reset_confirm_body": {
-      "value": "Overlay and Status Bar settings will be restored to default values. Your profiles, UID, and session history will NOT be deleted.",
+      "value": "浮窗和状态栏设置将恢复默认值，不会删除您的档案、UID 和会话历史。",
       "origin": "app_ui"
     },
     "reset_done": {
-      "value": "Settings reset to defaults (previous files saved as .bak).",
+      "value": "已恢复默认设置（原文件已保存为 .bak）。",
       "origin": "app_ui"
     },
     "section_diagnostics": {
-      "value": "Runtime Diagnostics (Read-Only)",
+      "value": "运行诊断（只读）",
       "origin": "app_ui"
     },
     "diagnostics_hint": {
-      "value": "Read-only health check with zero personal data.",
+      "value": "只读健康检查，不含任何个人数据。",
       "origin": "app_ui"
     },
     "diagnostics_refresh": {
@@ -1476,31 +1476,31 @@
       "origin": "app_ui"
     },
     "diagnostics_copy": {
-      "value": "Copy Diagnostics",
+      "value": "复制诊断",
       "origin": "app_ui"
     },
     "diagnostics_copied": {
-      "value": "Redacted diagnostics copied to clipboard.",
+      "value": "已复制脱敏诊断信息到剪贴板。",
       "origin": "app_ui"
     },
     "diagnostics_export": {
-      "value": "Export Diagnostics ZIP",
+      "value": "导出诊断 ZIP",
       "origin": "app_ui"
     },
     "diagnostics_export_confirm_title": {
-      "value": "Export Local Diagnostics Bundle",
+      "value": "导出本地诊断包",
       "origin": "app_ui"
     },
     "diagnostics_export_confirm_body": {
-      "value": "Save a redacted local diagnostics ZIP (strips UIDs, player names, local paths, tokens, and never includes raw frames or databases)? Nothing is sent over the network.",
+      "value": "在本地保存脱敏诊断 ZIP（已去除 UID、玩家名、本地路径和令牌，不含截图或数据库）？不会发送至网络。",
       "origin": "app_ui"
     },
     "diagnostics_exported": {
-      "value": "Exported redacted local diagnostics bundle: {name}",
+      "value": "已导出脱敏本地诊断包：{name}",
       "origin": "app_ui"
     },
     "diag_app_label": {
-      "value": "App & Edition",
+      "value": "应用与版本",
       "origin": "app_ui"
     },
     "diag_lang_label": {
@@ -1508,167 +1508,167 @@
       "origin": "app_ui"
     },
     "diag_db_label": {
-      "value": "Databases",
+      "value": "数据库",
       "origin": "app_ui"
     },
     "diag_runtime_label": {
-      "value": "Runtime & Reporter",
+      "value": "运行状态与报告器",
       "origin": "app_ui"
     },
     "nav_cleanup": {
-      "value": "Local Cleanup",
+      "value": "本地清理",
       "origin": "app_ui"
     },
     "subtitle_cleanup": {
-      "value": "Clear temp files and manage retention.",
+      "value": "清理临时文件与管理保留期限。",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding": {
-      "value": "Reset First-Run Wizard",
+      "value": "重置首次引导",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_confirm_title": {
-      "value": "Reset First-Run Wizard",
+      "value": "重置首次引导",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_confirm_body": {
-      "value": "Clear the first-run setup marker for this portable data folder? The setup screen will appear again the next time PEP HUD starts.",
+      "value": "清除当前便携数据目录的首次设置标记？下次启动 PEP HUD 时将重新显示引导页。",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_done": {
-      "value": "First-run wizard marker reset. It will show on next launch.",
+      "value": "已重置首次引导，下次启动时将重新显示。",
       "origin": "app_ui"
     },
     "nav_hud_overlay": {
-      "value": "HUD & Overlay",
+      "value": "HUD 与浮窗",
       "origin": "app_ui"
     },
     "section_hud_overlay": {
-      "value": "Display & Privacy",
+      "value": "显示与隐私",
       "origin": "app_ui"
     },
     "subtitle_hud_overlay": {
-      "value": "Opacity, privacy, and Row 3.",
+      "value": "透明度、隐私与第 3 行设置。",
       "origin": "app_ui"
     },
     "nav_appearance_hud": {
-      "value": "Appearance & HUD",
+      "value": "外观与 HUD",
       "origin": "app_ui"
     },
     "subtitle_appearance_hud": {
-      "value": "Languages, theme, auto-hide, Status Bar, Activity & Orders overlays",
+      "value": "语言、主题、自动隐藏、状态栏、活动通知与订单浮窗",
       "origin": "app_ui"
     },
     "tab_general": {
-      "value": "General",
+      "value": "常规",
       "origin": "app_ui"
     },
     "tab_status_bar": {
-      "value": "Status Bar",
+      "value": "状态栏",
       "origin": "app_ui"
     },
     "tab_noti_orders": {
-      "value": "Activity & Orders",
+      "value": "通知与订单",
       "origin": "app_ui"
     },
     "section_display_privacy": {
-      "value": "Display & Privacy",
+      "value": "显示与隐私",
       "origin": "app_ui"
     },
     "master_auto_hide": {
-      "value": "Master Auto-Hide HUD when Idle",
+      "value": "空闲时一键自动隐藏 HUD",
       "origin": "app_ui"
     },
     "master_auto_hide_hint": {
-      "value": "Auto-hide Rows 2–3, Activity Noti, and Orders together when idle.",
+      "value": "空闲时同步隐藏第 2–3 行、活动通知和订单浮窗。",
       "origin": "app_ui"
     },
     "master_auto_hide_override_note": {
-      "value": "Controlled by Master Auto-Hide HUD",
+      "value": "由 HUD 主自动隐藏统一控制",
       "origin": "app_ui"
     },
     "hud_transition_speed": {
-      "value": "Hide/Show Animation Speed",
+      "value": "隐藏/显示动画速度",
       "origin": "app_ui"
     },
     "transition_off": {
-      "value": "Off (0ms)",
+      "value": "关闭 (0ms)",
       "origin": "app_ui"
     },
     "transition_fast": {
-      "value": "Fast (150ms)",
+      "value": "快速 (150ms)",
       "origin": "app_ui"
     },
     "transition_smooth": {
-      "value": "Smooth (250ms)",
+      "value": "平滑 (250ms)",
       "origin": "app_ui"
     },
     "transition_slow": {
-      "value": "Slow (400ms)",
+      "value": "缓慢 (400ms)",
       "origin": "app_ui"
     },
     "unit_minute_short": {
-      "value": "m",
+      "value": "分",
       "origin": "app_ui"
     },
     "display_style": {
-      "value": "Display style",
+      "value": "显示样式",
       "origin": "app_ui"
     },
     "mode_full_icons": {
-      "value": "Full (with icons)",
+      "value": "完整（含图标）",
       "origin": "app_ui"
     },
     "mode_compact_no_icons": {
-      "value": "Compact (no icons)",
+      "value": "精简（无图标）",
       "origin": "app_ui"
     },
     "mode_full": {
-      "value": "Full",
+      "value": "完整",
       "origin": "app_ui"
     },
     "mode_compact": {
-      "value": "Compact",
+      "value": "精简",
       "origin": "app_ui"
     },
     "row1_card_title": {
-      "value": "Row 1 — Session Stats",
+      "value": "第 1 行 — 会话统计",
       "origin": "app_ui"
     },
     "row1_always_visible_badge": {
-      "value": "Always visible",
+      "value": "始终显示",
       "origin": "app_ui"
     },
     "row2_card_title": {
-      "value": "Row 2 — Caught Creatures",
+      "value": "第 2 行 — 已捕获生物",
       "origin": "app_ui"
     },
     "row3_card_title": {
-      "value": "Row 3 — Gathered Items",
+      "value": "第 3 行 — 采集物品",
       "origin": "app_ui"
     },
     "per_item_auto_hide": {
-      "value": "Auto-hide when idle",
+      "value": "空闲时自动隐藏",
       "origin": "app_ui"
     },
     "activity_card_title": {
-      "value": "Activity Notifications",
+      "value": "活动通知",
       "origin": "app_ui"
     },
     "activity_card_hint": {
-      "value": "Shows the latest catch/gather notification card and auto-hides after idle timeout.",
+      "value": "显示最新捕获/采集通知卡片，并在空闲后自动隐藏。",
       "origin": "app_ui"
     },
     "orders_overlay_card_title": {
-      "value": "Orders Overlay",
+      "value": "订单浮窗",
       "origin": "app_ui"
     },
     "donate_qr_missing": {
-      "value": "QR image not available.\nPlease open GitHub #support below.",
+      "value": "二维码图片不可用。\n请点击下方打开 GitHub #support。",
       "origin": "app_ui"
     },
     "folder_not_writable": {
-      "value": "Directory is not writable: {path}",
+      "value": "目录不可写：{path}",
       "origin": "app_ui"
     },
     "hud_motion_toggle": {
@@ -1680,7 +1680,7 @@
       "origin": "app_ui"
     },
     "updates_hero_tagline": {
-      "value": "Lightweight assistant for Petit Planet · Open-Source",
+      "value": "Petit Planet 轻量助手 · 开源免费",
       "origin": "app_ui"
     },
     "updates_hero_meta": {
@@ -1696,7 +1696,7 @@
       "origin": "app_ui"
     },
     "about_hero_subtitle": {
-      "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
+      "value": "作者：LongLeo · 轻量级免费开源 Petit Planet 助手",
       "origin": "app_ui"
     },
     "nav_lang_packs": {
@@ -1770,11 +1770,11 @@
       "origin": "app_ui"
     },
     "toggle_overlay": {
-      "value": "Toggle Overlay",
+      "value": "开关浮窗",
       "origin": "app_ui"
     },
     "check_updates": {
-      "value": "Check for Updates",
+      "value": "检查更新",
       "origin": "app_ui"
     },
     "minimized_notice": {
@@ -1786,11 +1786,11 @@
       "origin": "app_ui"
     },
     "update_balloon_title": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD — 发现新版本 v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_body": {
-      "value": "Click to open Settings → Updates and install the new version.",
+      "value": "点击打开“设置 → 更新”以安装新版本。",
       "origin": "app_ui"
     },
     "status_stopped": {
@@ -1856,533 +1856,533 @@
       "origin": "app_ui"
     },
     "title": {
-      "value": "Report Issue to GitHub",
+      "value": "向 GitHub 报告问题",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Automatically creates a GitHub Issue on PEP-HUD with all UIDs, names, and local paths redacted.",
+      "value": "自动在 PEP-HUD 创建 GitHub Issue，所有 UID、名称和本地路径均已脱敏。",
       "origin": "app_ui"
     },
     "category_label": {
-      "value": "Issue type",
+      "value": "问题类型",
       "origin": "app_ui"
     },
     "cat_bug": {
-      "value": "Bug / Crash",
+      "value": "缺陷 / 崩溃",
       "origin": "app_ui"
     },
     "cat_ocr": {
-      "value": "OCR / Banner Detection",
+      "value": "OCR / 横幅识别",
       "origin": "app_ui"
     },
     "cat_overlay_ui": {
-      "value": "Overlay / Window UI",
+      "value": "浮窗 / 窗口界面",
       "origin": "app_ui"
     },
     "cat_updater": {
-      "value": "Auto-Updater",
+      "value": "自动更新",
       "origin": "app_ui"
     },
     "cat_other": {
-      "value": "Other / Question",
+      "value": "其他 / 咨询",
       "origin": "app_ui"
     },
     "summary_label": {
-      "value": "Short summary",
+      "value": "简短摘要",
       "origin": "app_ui"
     },
     "summary_placeholder": {
-      "value": "Briefly describe what went wrong...",
+      "value": "简要描述遇到的问题...",
       "origin": "app_ui"
     },
     "details_label": {
-      "value": "Details / steps (optional)",
+      "value": "详情 / 复现步骤（可选）",
       "origin": "app_ui"
     },
     "preview_label": {
-      "value": "Redacted preview (exact content sent — zero UID, player name, path, or screenshot)",
+      "value": "脱敏预览（实际发送内容 — 不含 UID、玩家名、路径或截图）",
       "origin": "app_ui"
     },
     "refresh_preview": {
-      "value": "Refresh Preview",
+      "value": "刷新预览",
       "origin": "app_ui"
     },
     "consent_label": {
-      "value": "I reviewed the redacted preview above and consent to send this report",
+      "value": "我已查看上方脱敏预览并同意提交此报告",
       "origin": "app_ui"
     },
     "attach_zip_label": {
-      "value": "Also save redacted diagnostic ZIP bundle locally",
+      "value": "同时在本地保存脱敏诊断 ZIP 包",
       "origin": "app_ui"
     },
     "submit_btn": {
-      "value": "Submit Report",
+      "value": "提交报告",
       "origin": "app_ui"
     },
     "fallback_btn": {
-      "value": "Export Diagnostic Bundle (.zip)",
+      "value": "导出诊断包 (.zip)",
       "origin": "app_ui"
     },
     "sign_in_btn": {
-      "value": "Sign in with GitHub",
+      "value": "登录 GitHub",
       "origin": "app_ui"
     },
     "sign_out_btn": {
-      "value": "Sign out",
+      "value": "退出登录",
       "origin": "app_ui"
     },
     "auth_signed_in": {
-      "value": "GitHub authorized (issues write only)",
+      "value": "已授权 GitHub（仅限提交 Issue）",
       "origin": "app_ui"
     },
     "auth_not_signed_in": {
-      "value": "Not signed in to GitHub — clicking Submit opens browser login or you can use ZIP fallback",
+      "value": "未登录 GitHub — 点击提交将打开浏览器登录，或改用 ZIP 导出",
       "origin": "app_ui"
     },
     "auth_device_prompt": {
-      "value": "Enter code {code} in browser ({url}) to authorize PEP HUD, waiting...",
+      "value": "请在浏览器 ({url}) 中输入授权码 {code} 授权 PEP HUD，等待中...",
       "origin": "app_ui"
     },
     "consent_required": {
-      "value": "Please review the redacted preview and tick the consent checkbox first.",
+      "value": "请先查看脱敏预览并勾选同意复选框。",
       "origin": "app_ui"
     },
     "submitting": {
-      "value": "Submitting redacted issue to GitHub...",
+      "value": "正在向 GitHub 提交脱敏报告...",
       "origin": "app_ui"
     },
     "submit_success": {
-      "value": "Issue #{number} created: {url}",
+      "value": "已创建 Issue #{number}：{url}",
       "origin": "app_ui"
     },
     "duplicate_blocked": {
-      "value": "An identical report was already submitted ({url}).",
+      "value": "相同报告已提交 ({url})。",
       "origin": "app_ui"
     },
     "fallback_success": {
-      "value": "Exported redacted ZIP ({filename}) and opened pre-filled GitHub Issue page.",
+      "value": "已导出脱敏 ZIP ({filename}) 并打开 GitHub Issue 页面。",
       "origin": "app_ui"
     },
     "api_failed_fallback": {
-      "value": "GitHub unavailable ({error}). Use Export ZIP & Open GitHub fallback.",
+      "value": "无法连接 GitHub ({error})，请改用导出 ZIP 并打开 GitHub。",
       "origin": "app_ui"
     },
     "close": {
-      "value": "Close",
+      "value": "关闭",
       "origin": "app_ui"
     },
     "cat_general": {
-      "value": "Not sure / General issue",
+      "value": "不确定 / 一般问题",
       "origin": "app_ui"
     },
     "cat_recognition": {
-      "value": "Detection / Wrong count",
+      "value": "未识别 / 计数偏差",
       "origin": "app_ui"
     },
     "cat_overlay": {
-      "value": "Overlay display / Position",
+      "value": "浮窗显示 / 位置",
       "origin": "app_ui"
     },
     "cat_orders": {
-      "value": "Orders",
+      "value": "订单",
       "origin": "app_ui"
     },
     "cat_crash": {
-      "value": "Crash / Unexpected exit",
+      "value": "崩溃 / 异常退出",
       "origin": "app_ui"
     },
     "cat_feature": {
-      "value": "Feedback / Feature request",
+      "value": "建议 / 功能请求",
       "origin": "app_ui"
     },
     "crash_dialog_title": {
-      "value": "PEP HUD encountered an unexpected error",
+      "value": "PEP HUD 遇到意外错误",
       "origin": "app_ui"
     },
     "crash_detected_banner": {
-      "value": "PEP HUD detected an unexpected crash or exit. Redacted diagnostics are pre-filled below — please review and confirm if you want to submit.",
+      "value": "PEP HUD 检测到异常崩溃或退出。下方已预填脱敏诊断信息，请审阅后确认是否提交。",
       "origin": "app_ui"
     },
     "crash_summary_prior": {
-      "value": "App exited unexpectedly on previous run",
+      "value": "上次运行时应用异常退出",
       "origin": "app_ui"
     },
     "crash_summary_startup": {
-      "value": "App crashed during startup",
+      "value": "应用启动时发生崩溃",
       "origin": "app_ui"
     },
     "crash_summary_overlay": {
-      "value": "Overlay exited unexpectedly while running",
+      "value": "浮窗运行时意外退出",
       "origin": "app_ui"
     },
     "crash_summary_runtime": {
-      "value": "App encountered an unexpected error",
+      "value": "应用遇到意外错误",
       "origin": "app_ui"
     },
     "duplicate_in_flight": {
-      "value": "This report is already being submitted.",
+      "value": "此报告正在提交中。",
       "origin": "app_ui"
     },
     "duplicate_submitted": {
-      "value": "An identical report was already submitted moments ago.",
+      "value": "刚才已提交过相同报告。",
       "origin": "app_ui"
     },
     "relay_rate_limited": {
-      "value": "Too many or duplicate reports sent recently. Please try again in a few minutes or export the diagnostic bundle (.zip).",
+      "value": "近期提交次数过多或重复，请稍后再试或导出诊断包 (.zip)。",
       "origin": "app_ui"
     },
     "relay_unavailable": {
-      "value": "The report relay is temporarily unavailable. You can export the diagnostic bundle (.zip) instead.",
+      "value": "报告服务暂时不可用，可改用导出诊断包 (.zip)。",
       "origin": "app_ui"
     },
     "relay_network_error": {
-      "value": "Could not reach the report relay (network error or timeout). You can export the diagnostic bundle (.zip) instead.",
+      "value": "无法连接报告中继服务（网络错误或超时），可改用导出诊断包 (.zip)。",
       "origin": "app_ui"
     },
     "relay_failed": {
-      "value": "Could not submit report: {error}",
+      "value": "提交报告失败：{error}",
       "origin": "app_ui"
     }
   },
   "onboarding": {
     "window_title": {
-      "value": "Welcome to PEP HUD",
+      "value": "欢迎使用 PEP HUD",
       "origin": "app_ui"
     },
     "title": {
-      "value": "Welcome to PEP HUD",
+      "value": "欢迎使用 PEP HUD",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Quick one-time setup for this portable data folder. No administrator rights required.",
+      "value": "当前便携数据目录的首次快速设置，无需管理员权限。",
       "origin": "app_ui"
     },
     "language_label": {
-      "value": "App Language",
+      "value": "应用语言",
       "origin": "app_ui"
     },
     "language_hint": {
-      "value": "Choose the display language for ManagerWindow, Status Bar, and History.",
+      "value": "选择管理窗口、状态栏和历史记录的显示语言。",
       "origin": "app_ui"
     },
     "shortcut_label": {
-      "value": "Create Desktop Shortcut",
+      "value": "创建桌面快捷方式",
       "origin": "app_ui"
     },
     "shortcut_hint": {
-      "value": "Optional per-user shortcut to launch PEP HUD. If creation fails, PEP HUD continues safely.",
+      "value": "可选为当前用户创建启动快捷方式；创建失败不影响正常使用。",
       "origin": "app_ui"
     },
     "shortcut_error_title": {
-      "value": "Shortcut Creation Failed",
+      "value": "创建快捷方式失败",
       "origin": "app_ui"
     },
     "shortcut_error_body": {
-      "value": "Could not create the Desktop shortcut ({error}). PEP HUD will continue without it.",
+      "value": "无法创建桌面快捷方式 ({error})，PEP HUD 将继续正常运行。",
       "origin": "app_ui"
     },
     "portable_note": {
-      "value": "Saved only in this portable data folder.",
+      "value": "仅保存于当前便携数据目录中。",
       "origin": "app_ui"
     },
     "finish_btn": {
-      "value": "Get Started",
+      "value": "开始使用",
       "origin": "app_ui"
     },
     "auto_start_game_label": {
-      "value": "Auto-start when game launches",
+      "value": "游戏启动时自动开启",
       "origin": "app_ui"
     },
     "auto_start_game_hint": {
-      "value": "Automatically start the Overlay as soon as Petit Planet launches.",
+      "value": "检测到 Petit Planet 启动时自动开启浮窗。",
       "origin": "app_ui"
     }
   },
   "cleanup": {
     "section_files": {
-      "value": "Cache & Temporary Files",
+      "value": "缓存与临时文件",
       "origin": "app_ui"
     },
     "files_hint": {
-      "value": "Clears cache and temp files only; keeps your data.",
+      "value": "仅清理缓存与临时文件，保留您的数据。",
       "origin": "app_ui"
     },
     "cache_label": {
-      "value": "Cache files",
+      "value": "缓存文件",
       "origin": "app_ui"
     },
     "temp_label": {
-      "value": "Temporary files",
+      "value": "临时文件",
       "origin": "app_ui"
     },
     "clear_cache_btn": {
-      "value": "Clear Cache",
+      "value": "清理缓存",
       "origin": "app_ui"
     },
     "clear_temp_btn": {
-      "value": "Clear Temp Files",
+      "value": "清理临时文件",
       "origin": "app_ui"
     },
     "summary_files": {
-      "value": "{count} file(s) · {size}",
+      "value": "{count} 个文件 · {size}",
       "origin": "app_ui"
     },
     "section_retention": {
-      "value": "Logs & History Retention",
+      "value": "日志与历史保留期限",
       "origin": "app_ui"
     },
     "retention_hint": {
-      "value": "Pick a window, then click Apply manually.",
+      "value": "选择保留期限后手动点击清理。",
       "origin": "app_ui"
     },
     "retention_label": {
-      "value": "Retention period",
+      "value": "保留期限",
       "origin": "app_ui"
     },
     "retention_never": {
-      "value": "Do not delete",
+      "value": "不删除",
       "origin": "app_ui"
     },
     "retention_7": {
-      "value": "7 days",
+      "value": "7 天",
       "origin": "app_ui"
     },
     "retention_15": {
-      "value": "15 days",
+      "value": "15 天",
       "origin": "app_ui"
     },
     "retention_30": {
-      "value": "30 days",
+      "value": "30 天",
       "origin": "app_ui"
     },
     "retention_saved": {
-      "value": "Retention preference saved: {choice}. Nothing was deleted.",
+      "value": "已保存保留期限：{choice}。尚未删除任何内容。",
       "origin": "app_ui"
     },
     "retention_disabled_summary": {
-      "value": "Automatic and manual retention pruning is off (Do not delete).",
+      "value": "自动与手动期限清理均已关闭（不删除）。",
       "origin": "app_ui"
     },
     "retention_summary": {
-      "value": "Older than {days} days: {logs} log file(s), {sessions} ended session(s).",
+      "value": "超过 {days} 天：{logs} 个日志文件，{sessions} 条已结束会话。",
       "origin": "app_ui"
     },
     "apply_retention_btn": {
-      "value": "Apply Retention",
+      "value": "按期限清理",
       "origin": "app_ui"
     },
     "confirm_cache_title": {
-      "value": "Clear Cache Files",
+      "value": "清理缓存文件",
       "origin": "app_ui"
     },
     "confirm_cache_body": {
-      "value": "Delete {count} allowlisted cache file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "value": "删除当前便携数据目录中 {count} 个安全缓存文件 ({size})？仅在本地记录脱敏诊断摘要。",
       "origin": "app_ui"
     },
     "confirm_temp_title": {
-      "value": "Clear Temporary Files",
+      "value": "清理临时文件",
       "origin": "app_ui"
     },
     "confirm_temp_body": {
-      "value": "Delete {count} allowlisted temporary file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "value": "删除当前便携数据目录中 {count} 个安全临时文件 ({size})？仅在本地记录脱敏诊断摘要。",
       "origin": "app_ui"
     },
     "confirm_retention_title": {
-      "value": "Apply Logs & History Retention",
+      "value": "应用日志与历史保留期限",
       "origin": "app_ui"
     },
     "confirm_retention_body": {
-      "value": "Delete {logs} log file(s) and {sessions} ended session(s) older than {days} days inside the active portable data folder? Active sessions, profiles, and settings are preserved.",
+      "value": "删除当前便携数据目录中超过 {days} 天的 {logs} 个日志文件和 {sessions} 条已结束会话？当前会话、档案和设置将完整保留。",
       "origin": "app_ui"
     },
     "done_files": {
-      "value": "Deleted {count} file(s) ({size}).",
+      "value": "已删除 {count} 个文件 ({size})。",
       "origin": "app_ui"
     },
     "done_retention": {
-      "value": "Deleted {logs} log file(s) and {sessions} ended session(s).",
+      "value": "已删除 {logs} 个日志文件和 {sessions} 条已结束会话。",
       "origin": "app_ui"
     },
     "cancelled": {
-      "value": "Cleanup cancelled. Nothing was deleted.",
+      "value": "已取消清理，未删除任何文件。",
       "origin": "app_ui"
     }
   },
   "orders": {
     "tab_title": {
-      "value": "Orders",
+      "value": "订单",
       "origin": "app_ui"
     },
     "overlay_toggle_label": {
-      "value": "Orders Overlay",
+      "value": "订单浮窗",
       "origin": "app_ui"
     },
     "btn_reset_overlay_pos": {
-      "value": "Reset Position",
+      "value": "重置位置",
       "origin": "app_ui"
     },
     "overlay_pos_reset": {
-      "value": "Orders Overlay position reset to default.",
+      "value": "订单浮窗位置已重置为默认。",
       "origin": "app_ui"
     },
     "btn_add_order": {
-      "value": "+ Add Order",
+      "value": "+ 新增订单",
       "origin": "app_ui"
     },
     "btn_start": {
-      "value": "Start",
+      "value": "开始",
       "origin": "app_ui"
     },
     "btn_pause": {
-      "value": "Pause",
+      "value": "暂停",
       "origin": "app_ui"
     },
     "btn_resume": {
-      "value": "Resume",
+      "value": "继续",
       "origin": "app_ui"
     },
     "btn_reset": {
-      "value": "Reset",
+      "value": "重置",
       "origin": "app_ui"
     },
     "btn_cancel": {
-      "value": "Cancel",
+      "value": "取消",
       "origin": "app_ui"
     },
     "btn_confirm_reset": {
-      "value": "Confirm?",
+      "value": "确认重置?",
       "origin": "app_ui"
     },
     "btn_confirm_cancel": {
-      "value": "Confirm?",
+      "value": "确认取消?",
       "origin": "app_ui"
     },
     "btn_next": {
-      "value": "Next",
+      "value": "下一单",
       "origin": "app_ui"
     },
     "btn_next_order": {
-      "value": "Start Next Order",
+      "value": "开始下一单",
       "origin": "app_ui"
     },
     "btn_done": {
-      "value": "Done",
+      "value": "完成",
       "origin": "app_ui"
     },
     "btn_complete_early": {
-      "value": "Complete Early",
+      "value": "提前完成",
       "origin": "app_ui"
     },
     "btn_edit": {
-      "value": "Edit",
+      "value": "编辑",
       "origin": "app_ui"
     },
     "btn_delete": {
-      "value": "Delete",
+      "value": "删除",
       "origin": "app_ui"
     },
     "btn_all_three": {
-      "value": "All 3",
+      "value": "全选 3 类",
       "origin": "app_ui"
     },
     "btn_add_to_queue": {
-      "value": "Add to Queue",
+      "value": "加入队列",
       "origin": "app_ui"
     },
     "btn_add_and_start": {
-      "value": "Add & Start Now",
+      "value": "添加并立即开始",
       "origin": "app_ui"
     },
     "btn_save_changes": {
-      "value": "Save Changes",
+      "value": "保存更改",
       "origin": "app_ui"
     },
     "btn_dialog_cancel": {
-      "value": "Close",
+      "value": "关闭",
       "origin": "app_ui"
     },
     "status_idle": {
-      "value": "Idle",
+      "value": "空闲",
       "origin": "app_ui"
     },
     "status_queued": {
-      "value": "Queued",
+      "value": "排队中",
       "origin": "app_ui"
     },
     "status_active": {
-      "value": "Farming",
+      "value": "进行中",
       "origin": "app_ui"
     },
     "status_paused": {
-      "value": "Paused",
+      "value": "已暂停",
       "origin": "app_ui"
     },
     "status_completed": {
-      "value": "Completed",
+      "value": "已完成",
       "origin": "app_ui"
     },
     "status_cancelled": {
-      "value": "Cancelled",
+      "value": "已取消",
       "origin": "app_ui"
     },
     "active_empty_title": {
-      "value": "No active order",
+      "value": "暂无进行中的订单",
       "origin": "app_ui"
     },
     "active_empty_hint": {
-      "value": "Click \"+ Add Order\" to create a new order or start one from the queue.",
+      "value": "点击“+ 新增订单”创建新订单，或从队列中开始。",
       "origin": "app_ui"
     },
     "active_empty_with_queue": {
-      "value": "{count} queued order(s) waiting — click to start.",
+      "value": "队列中有 {count} 个待办订单 — 点击开始。",
       "origin": "app_ui"
     },
     "section_queue": {
-      "value": "Order Queue",
+      "value": "订单队列",
       "origin": "app_ui"
     },
     "queue_empty": {
-      "value": "The order queue is currently empty.",
+      "value": "当前订单队列为空。",
       "origin": "app_ui"
     },
     "section_history": {
-      "value": "Order History",
+      "value": "订单历史",
       "origin": "app_ui"
     },
     "daily_summary_prefix": {
-      "value": "Today ({date}) · {completed} completed",
+      "value": "今日 ({date}) · 已完成 {completed} 单",
       "origin": "app_ui"
     },
     "filter_queued": {
-      "value": "Queued",
+      "value": "排队中",
       "origin": "app_ui"
     },
     "filter_completed": {
-      "value": "Completed",
+      "value": "已完成",
       "origin": "app_ui"
     },
     "filter_cancelled": {
-      "value": "Cancelled",
+      "value": "已取消",
       "origin": "app_ui"
     },
     "filter_all": {
-      "value": "All",
+      "value": "全部",
       "origin": "app_ui"
     },
     "search_placeholder": {
-      "value": "Search code, customer, UID...",
+      "value": "搜索单号、客户、UID...",
       "origin": "app_ui"
     },
     "col_code": {
-      "value": "Code",
+      "value": "单号",
       "origin": "app_ui"
     },
     "col_completed_at": {
-      "value": "Completed At",
+      "value": "完成时间",
       "origin": "app_ui"
     },
     "col_customer": {
-      "value": "Customer",
+      "value": "客户",
       "origin": "app_ui"
     },
     "col_uid": {
@@ -2390,219 +2390,219 @@
       "origin": "app_ui"
     },
     "col_items": {
-      "value": "Items Detail",
+      "value": "目标明细",
       "origin": "app_ui"
     },
     "col_actual_target": {
-      "value": "Actual/Target",
+      "value": "实际/目标",
       "origin": "app_ui"
     },
     "col_elapsed": {
-      "value": "Elapsed Time",
+      "value": "耗时",
       "origin": "app_ui"
     },
     "col_status": {
-      "value": "Status",
+      "value": "状态",
       "origin": "app_ui"
     },
     "col_actions": {
-      "value": "Actions",
+      "value": "操作",
       "origin": "app_ui"
     },
     "overlay_idle_empty": {
-      "value": "Orders · Idle",
+      "value": "订单 · 空闲",
       "origin": "app_ui"
     },
     "overlay_idle_queued": {
-      "value": "Orders · {count} queued",
+      "value": "订单 · 待办 {count} 单",
       "origin": "app_ui"
     },
     "overlay_idle_hint": {
-      "value": "Hold Alt to drag or open Manager",
+      "value": "按住 Alt 拖动或打开管理器",
       "origin": "app_ui"
     },
     "overlay_queue_short": {
-      "value": "Queue: {count}",
+      "value": "排队：{count}",
       "origin": "app_ui"
     },
     "overlay_completed_hint": {
-      "value": "Completed · Hold Alt for Next / Done",
+      "value": "已完成 · 按住 Alt 选择下一单 / 完成",
       "origin": "app_ui"
     },
     "dialog_add_title": {
-      "value": "Add New Order",
+      "value": "新增订单",
       "origin": "app_ui"
     },
     "dialog_edit_title": {
-      "value": "Edit Order {code}",
+      "value": "编辑订单 {code}",
       "origin": "app_ui"
     },
     "dialog_edit_preserve_hint": {
-      "value": "Existing catch counts for kept categories will be preserved.",
+      "value": "保留类别的已捕获数量将完整保留。",
       "origin": "app_ui"
     },
     "form_categories_label": {
-      "value": "Select fauna categories & targets",
+      "value": "选择生物类别与目标",
       "origin": "app_ui"
     },
     "form_quick_presets": {
-      "value": "Presets:",
+      "value": "快捷预设：",
       "origin": "app_ui"
     },
     "form_order_count": {
-      "value": "Order count",
+      "value": "订单数量",
       "origin": "app_ui"
     },
     "form_order_count_hint": {
-      "value": "Creates independent sequential orders in the queue",
+      "value": "在队列中连续创建多个独立订单",
       "origin": "app_ui"
     },
     "form_customer_name": {
-      "value": "Customer Name",
+      "value": "客户名称",
       "origin": "app_ui"
     },
     "form_customer_uid": {
-      "value": "Customer UID",
+      "value": "客户 UID",
       "origin": "app_ui"
     },
     "form_customer_uid_hint": {
-      "value": "Stored locally only · Masked automatically in Streamer Mode",
+      "value": "仅存本地 · 开启主播模式后自动遮挡",
       "origin": "app_ui"
     },
     "form_note": {
-      "value": "Note",
+      "value": "备注",
       "origin": "app_ui"
     },
     "form_optional": {
-      "value": "Optional",
+      "value": "可选",
       "origin": "app_ui"
     },
     "error_select_category": {
-      "value": "Please select at least one fauna category.",
+      "value": "请至少选择 1 个生物类别。",
       "origin": "app_ui"
     },
     "error_invalid_target": {
-      "value": "Target count must be a positive integer.",
+      "value": "目标数量必须为正整数。",
       "origin": "app_ui"
     },
     "error_invalid_batch": {
-      "value": "Order count must be an integer between 1 and 100.",
+      "value": "订单数量必须为 1 到 100 之间的整数。",
       "origin": "app_ui"
     },
     "confirm_reset_title": {
-      "value": "Reset Order Progress",
+      "value": "重置订单进度",
       "origin": "app_ui"
     },
     "confirm_reset_body": {
-      "value": "Reset counted progress for order {code} back to 0? Status Bar and session history will not be affected.",
+      "value": "将订单 {code} 的已计数进度重置为 0？不会影响状态栏和会话历史。",
       "origin": "app_ui"
     },
     "confirm_cancel_title": {
-      "value": "Cancel Order",
+      "value": "取消订单",
       "origin": "app_ui"
     },
     "confirm_cancel_body": {
-      "value": "Cancel active order {code}? Status Bar and session history will not be affected.",
+      "value": "取消进行中的订单 {code}？不会影响状态栏和会话历史。",
       "origin": "app_ui"
     },
     "quick_create_title": {
-      "value": "Quick Create Order",
+      "value": "快速创建订单",
       "origin": "app_ui"
     },
     "tab_queue_fmt": {
-      "value": "Queue ({count})",
+      "value": "队列 ({count})",
       "origin": "app_ui"
     },
     "tab_history_fmt": {
-      "value": "History ({count})",
+      "value": "历史 ({count})",
       "origin": "app_ui"
     },
     "queue_remaining_badge": {
-      "value": "{count} queued",
+      "value": "排队 {count} 单",
       "origin": "app_ui"
     },
     "queue_empty_badge": {
-      "value": "No queued orders",
+      "value": "无排队订单",
       "origin": "app_ui"
     },
     "quick_customer_placeholder": {
-      "value": "Customer (optional)",
+      "value": "客户（可选）",
       "origin": "app_ui"
     },
     "quick_uid_placeholder": {
-      "value": "UID (optional)",
+      "value": "UID（可选）",
       "origin": "app_ui"
     },
     "quick_count_label": {
-      "value": "Qty",
+      "value": "数量",
       "origin": "app_ui"
     },
     "btn_create_start_short": {
-      "value": "+ Create & Start",
+      "value": "+ 创建并开始",
       "origin": "app_ui"
     },
     "btn_queue_short": {
-      "value": "+ Queue",
+      "value": "+ 队列",
       "origin": "app_ui"
     },
     "today_short": {
-      "value": "Today: {completed} done",
+      "value": "今日：完成 {completed}",
       "origin": "app_ui"
     },
     "tab_in_progress_fmt": {
-      "value": "In Progress ({count})",
+      "value": "进行中 ({count})",
       "origin": "app_ui"
     },
     "in_progress_empty": {
-      "value": "No orders currently in progress.",
+      "value": "当前没有进行中的订单。",
       "origin": "app_ui"
     },
     "btn_finish_short": {
-      "value": "Finish",
+      "value": "完成",
       "origin": "app_ui"
     },
     "active_empty_with_paused": {
-      "value": "{count} paused order(s) under In Progress — click to resume.",
+      "value": "进行中有 {count} 个已暂停订单 — 点击继续。",
       "origin": "app_ui"
     },
     "footer_queued_one": {
-      "value": "{count} queued order",
+      "value": "待办 {count} 单",
       "origin": "app_ui"
     },
     "footer_queued": {
-      "value": "{count} queued orders",
+      "value": "待办 {count} 单",
       "origin": "app_ui"
     },
     "footer_no_queued": {
-      "value": "No queued orders",
+      "value": "无排队订单",
       "origin": "app_ui"
     },
     "footer_empty": {
-      "value": "No orders yet",
+      "value": "暂无订单",
       "origin": "app_ui"
     },
     "form_assignee": {
-      "value": "Assignee",
+      "value": "接单人",
       "origin": "app_ui"
     },
     "assignee_chip_fmt": {
-      "value": "Assignee: {assignee}",
+      "value": "接单人：{assignee}",
       "origin": "app_ui"
     },
     "btn_complete_short": {
-      "value": "✓ Complete",
+      "value": "✓ 完成",
       "origin": "app_ui"
     },
     "confirm_complete_title": {
-      "value": "Complete order {code}?",
+      "value": "完成订单 {code}？",
       "origin": "app_ui"
     },
     "confirm_complete_body": {
-      "value": "Mark order {code} as completed and move it to History?",
+      "value": "将订单 {code} 标记为已完成并移入历史？",
       "origin": "app_ui"
     },
     "btn_create_order": {
-      "value": "Create Order",
+      "value": "创建订单",
       "origin": "app_ui"
     },
     "chime_section_title": {
@@ -2662,23 +2662,23 @@
       "origin": "app_ui"
     },
     "notes_label": {
-      "value": "What is new",
+      "value": "更新内容",
       "origin": "app_ui"
     },
     "notes_fallback": {
-      "value": "A new release is ready with improvements and bug fixes.",
+      "value": "新版本已就绪，包含体验优化与问题修复。",
       "origin": "app_ui"
     },
     "btn_update_now": {
-      "value": "Update Now",
+      "value": "立即更新",
       "origin": "app_ui"
     },
     "btn_view_details": {
-      "value": "View Details",
+      "value": "查看详情",
       "origin": "app_ui"
     },
     "btn_later": {
-      "value": "Later",
+      "value": "稍后",
       "origin": "app_ui"
     },
     "safety_note": {

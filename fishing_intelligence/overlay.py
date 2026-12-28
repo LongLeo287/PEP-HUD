@@ -4818,7 +4818,9 @@ class DesktopOverlay:
         self._activity_bg_image = None
         self._status_bg_images: dict[str, Any] = {}
         init_locale = self._active_app_language()
-        private_family, _ = register_private_font(self._asset_root, locale=init_locale)
+        private_family, _ = register_private_font(
+            self._asset_root, locale=init_locale, data_dir=self._resolve_data_dir(),
+        )
         self._ui_font_family = resolve_tk_font_family(self.root, private_family, fallback="Segoe UI")
         # ``None`` keeps pure-data/unit hosts backwards compatible.  The live
         # desktop wiring supplies the fail-closed gate below.
@@ -8899,6 +8901,13 @@ class DesktopOverlay:
                 self._active_app_language(),
             )
             self._save_hud_metrics()
+        # Hot-reload OCR live when auto-detected language requires another script recognizer
+        # (e.g. Thai, Japanese, Korean, Chinese, Cyrillic) whose pack is installed on disk.
+        if changed or source == "hud_top_right":
+            try:
+                self._hot_reload_ocr_for_language(norm_lang)
+            except Exception:
+                _LOG.debug("OCR hot-reload after auto-detect skipped", exc_info=True)
         if rerender and (changed or self._active_app_language() != prev_effective):
             self._activity_draw_key = None
             self._status_draw_key = None
@@ -8930,33 +8939,110 @@ class DesktopOverlay:
                 return self._detected_game_language
         return getattr(self, "_detected_game_language", None)
 
+    def _resolve_data_dir(self) -> Path | None:
+        """Return the active portable data directory for settings, lang packs, and fonts."""
+        for store_attr in ("_settings_store", "_status_settings_store"):
+            store = getattr(self, store_attr, None)
+            path = getattr(store, "path", None)
+            if path is not None:
+                try:
+                    return Path(path).parent
+                except Exception:
+                    continue
+        return None
+
     def _refresh_ui_font_for_language(self, lang: str) -> None:
         if not hasattr(self, "root"):
             return
         try:
             from .hud_render import clear_font_caches
             clear_font_caches()
-            private_family, _ = register_private_font(getattr(self, "_asset_root", None), locale=lang)
+            private_family, _ = register_private_font(
+                getattr(self, "_asset_root", None),
+                locale=lang,
+                data_dir=self._resolve_data_dir(),
+            )
             self._ui_font_family = resolve_tk_font_family(self.root, private_family, fallback="Segoe UI")
         except Exception:
             pass
 
+    def _installed_nonlatin_probe_providers(
+        self,
+        *,
+        active_recognizer: str | None = None,
+        allowed_languages: Sequence[str] | None = None,
+    ) -> list[tuple[Any, tuple[str, ...]]]:
+        """Build 1-shot fallback OCR providers for installed non-Latin language packs.
+
+        Strictly inspects only non-Latin packs that are genuinely installed in
+        ``<data_dir>/lang_packs/`` so auto-detect works for ``th``/``ja``/``ko``/
+        ``zh-CN``/``zh-TW``/``ru`` without ever scanning uninstalled packs.
+        """
+        from .i18n import LATIN_LANGUAGES
+        from .lang_packs import LANGUAGE_OCR_RECOGNIZER, is_language_installed
+        from .ocr import OnnxOcrProvider, catch_panel_ocr_provider
+
+        data_dir = self._resolve_data_dir()
+        allowed_set = (
+            {normalize_language(c, default="") for c in allowed_languages}
+            if allowed_languages is not None
+            else None
+        )
+        providers: list[tuple[Any, tuple[str, ...]]] = []
+        # If the live OCR is currently a non-Latin recognizer (e.g. player switched
+        # from Thai/Japanese back to Vietnamese/English inside Petit Planet Settings),
+        # include the always-bundled Latin recognizer as the first 1-shot fallback.
+        if active_recognizer and active_recognizer != "latin":
+            latin_scoped = tuple(
+                c for c in LATIN_LANGUAGES if allowed_set is None or c in allowed_set
+            )
+            if latin_scoped:
+                try:
+                    lat_prov = catch_panel_ocr_provider("vi-VN", data_dir=data_dir)
+                    if isinstance(lat_prov, OnnxOcrProvider):
+                        providers.append((lat_prov, latin_scoped))
+                except Exception:
+                    pass
+        # Group non-Latin languages by recognizer family (1 provider load per installed script).
+        rec_to_langs: dict[str, list[str]] = {}
+        for code in ("th", "ja", "ko", "zh-CN", "zh-TW", "ru"):
+            if allowed_set is not None and code not in allowed_set:
+                continue
+            rec_key = LANGUAGE_OCR_RECOGNIZER.get(code, "latin")
+            if rec_key == "latin" or rec_key == active_recognizer:
+                continue
+            if not is_language_installed(code, data_dir=data_dir):
+                continue
+            rec_to_langs.setdefault(rec_key, []).append(code)
+
+        for rec_key, langs in rec_to_langs.items():
+            try:
+                prov = catch_panel_ocr_provider(langs[0], data_dir=data_dir)
+                if isinstance(prov, OnnxOcrProvider):
+                    providers.append((prov, tuple(langs)))
+            except Exception:
+                continue
+        return providers
+
     def _hot_reload_ocr_for_language(self, game_language: str, *, data_dir: Path | None = None) -> bool:
-        """Hot-reload the live OCR provider when game_language switches to another script recognizer."""
+        """Hot-reload the live OCR provider across all real adapters when game_language switches script."""
         from .lang_packs import LANGUAGE_OCR_RECOGNIZER
         from .ocr import OnnxOcrProvider, UnavailableOcrProvider, catch_panel_ocr_provider
 
+        resolved_data_dir = data_dir if data_dir is not None else self._resolve_data_dir()
         norm_game = normalize_game_language(game_language, default=DEFAULT_GAME_LANGUAGE)
         target_lang = "vi-VN" if norm_game == GAME_LANGUAGE_AUTO else norm_game
         target_rec = LANGUAGE_OCR_RECOGNIZER.get(norm_game, "latin") if norm_game != GAME_LANGUAGE_AUTO else "latin"
 
-        current_ocr = getattr(getattr(self, "observer", None), "_ocr", None)
+        current_ocr = getattr(getattr(self, "catch_panel_adapter", None), "ocr", None)
+        if current_ocr is None:
+            current_ocr = getattr(getattr(self, "observer", None), "_ocr", None)
         if current_ocr is None:
             current_ocr = getattr(getattr(self, "catch_panel", None), "_ocr", None)
         if isinstance(current_ocr, OnnxOcrProvider) and getattr(current_ocr, "recognizer_language", None) == target_rec:
             return False
 
-        new_ocr = catch_panel_ocr_provider(target_lang, data_dir=data_dir)
+        new_ocr = catch_panel_ocr_provider(target_lang, data_dir=resolved_data_dir)
         if isinstance(new_ocr, UnavailableOcrProvider):
             # Keep previous working provider intact if the requested pack is not installed yet.
             if isinstance(current_ocr, OnnxOcrProvider):
@@ -8964,17 +9050,31 @@ class DesktopOverlay:
                 return False
             return False
 
-        for target_obj, attr_name in (
+        cp_adapter = getattr(self, "catch_panel_adapter", None)
+        targets: list[tuple[Any, str]] = [
             (getattr(self, "observer", None), "_ocr"),
+            (cp_adapter, "ocr"),
+            (getattr(cp_adapter, "_primary_actor", None), "ocr"),
+            (getattr(cp_adapter, "ownership_resolver", None), "ocr"),
+            (getattr(self, "hud_metrics_adapter", None), "ocr"),
+            (getattr(self, "current_fish_adapter", None), "ocr"),
+            (getattr(self, "uid_adapter", None), "ocr"),
+            # Legacy attribute names preserved for mock/test compatibility
             (getattr(self, "catch_panel", None), "_ocr"),
             (getattr(self, "hud_metrics", None), "_ocr"),
             (getattr(self, "ownership_resolver", None), "_ocr"),
-        ):
+        ]
+        for target_obj, attr_name in targets:
             if target_obj is not None and hasattr(target_obj, attr_name):
                 try:
                     setattr(target_obj, attr_name, new_ocr)
                 except Exception:
                     pass
+        if cp_adapter is not None and hasattr(cp_adapter, "_slot_ocr_cache"):
+            try:
+                cp_adapter._slot_ocr_cache.clear()
+            except Exception:
+                pass
         _LOG.info("OCR engine hot-reloaded live for language=%s recognizer=%s", target_lang, target_rec)
         return True
 
@@ -10093,6 +10193,10 @@ class DesktopOverlay:
                 self._hot_reload_ocr_for_language(settings.game_language)
             except Exception:
                 _LOG.debug("OCR hot-reload skipped", exc_info=True)
+            if normalize_game_language(settings.game_language, default=DEFAULT_GAME_LANGUAGE) == GAME_LANGUAGE_AUTO:
+                self._hud_lang_reprobe_needed = True
+                self._hud_lang_probe_attempts = 0
+                self._hud_lang_last_probe_mono = -999.0
         self._sync_recognizer_game_language()
         prev_uid_override = getattr(prev_settings, "tracking_uid_override", None)
         new_uid_override = getattr(settings, "tracking_uid_override", None)
@@ -10343,6 +10447,10 @@ class DesktopOverlay:
                 self._hot_reload_ocr_for_language(settings.game_language)
             except Exception:
                 _LOG.debug("OCR hot-reload skipped", exc_info=True)
+            if normalize_game_language(settings.game_language, default=DEFAULT_GAME_LANGUAGE) == GAME_LANGUAGE_AUTO:
+                self._hud_lang_reprobe_needed = True
+                self._hud_lang_probe_attempts = 0
+                self._hud_lang_last_probe_mono = -999.0
         self._sync_recognizer_game_language()
         cur_status_fade = getattr(self, "_status_fade_anim", None)
         if isinstance(cur_status_fade, dict) and not cur_status_fade.get("hide_on_complete"):
@@ -10723,6 +10831,39 @@ class DesktopOverlay:
             self._status_settings_changed(new_st, _rerender=True)
         if self.reload_orders(force=force):
             reloaded = True
+        # Hot-activate newly installed/removed on-demand language packs without restarting Overlay.
+        data_dir = self._resolve_data_dir()
+        if data_dir is not None:
+            lp_installed = data_dir / "lang_packs" / "installed.json"
+            lp_sig = settings_file_signature(lp_installed)
+            if lp_sig is not None and stamp_map.get(lp_installed) != lp_sig:
+                had_prev = lp_installed in stamp_map
+                stamp_map[lp_installed] = lp_sig
+                if had_prev:
+                    try:
+                        from .i18n import clear_locale_cache
+
+                        clear_locale_cache()
+                    except Exception:
+                        pass
+                    cur_game_lang = normalize_game_language(
+                        getattr(getattr(self, "settings", None), "game_language", DEFAULT_GAME_LANGUAGE),
+                        default=DEFAULT_GAME_LANGUAGE,
+                    )
+                    if cur_game_lang == GAME_LANGUAGE_AUTO:
+                        det = getattr(self, "_detected_game_language", None)
+                        if det:
+                            self._hot_reload_ocr_for_language(det)
+                        else:
+                            self._hud_lang_reprobe_needed = True
+                            self._hud_lang_probe_attempts = 0
+                            self._hud_lang_last_probe_mono = -999.0
+                    else:
+                        self._hot_reload_ocr_for_language(cur_game_lang)
+                    self._invalidate_all_layered_surfaces()
+                    self._refresh_ui_font_for_language(self._active_app_language())
+                    self._rerender_visible_surfaces_for_settings()
+                    reloaded = True
         return reloaded
 
     @staticmethod
@@ -11218,8 +11359,15 @@ class DesktopOverlay:
                         GAME_LANGUAGE_AUTO,
                         edition=getattr(settings_for_lang, "edition", None),
                     )
+                    fallback_provs = self._installed_nonlatin_probe_providers(
+                        active_recognizer=getattr(ocr_for_lang, "recognizer_language", None),
+                        allowed_languages=allowed_hud_langs,
+                    )
                     det_lang, det_hits = detect_game_language_from_hud_frame(
-                        frame, ocr_for_lang, allowed_languages=allowed_hud_langs,
+                        frame,
+                        ocr_for_lang,
+                        allowed_languages=allowed_hud_langs,
+                        fallback_ocr_providers=fallback_provs or None,
                     )
                     if det_lang:
                         self._sampled_hud_lang = (det_lang, det_hits)

@@ -6705,6 +6705,7 @@ class PepHudManagerWindow:
         self._about_wrap_labels: list[Any] = []
         self._row3_grid_cols = 0
         self._kpi_last_avail_w = 0
+        self._last_built_language = self.language
 
         self.window.title(self._t("app.name"))
         self.window.configure(bg=p.window_bg)
@@ -13750,6 +13751,9 @@ class PepHudManagerWindow:
                     self._hist_tier_var.set("")
                     self._persist_overlay_and_status_settings()
                     self._rebuild_preserving_state()
+                    self._lang_packs_status_var.set(
+                        self._t("lang_packs.installed_toast", language=info.native_name)
+                    )
                 elif target_slot == "game":
                     self.game_language = norm
                     self._suppress_settings_events = True
@@ -19006,6 +19010,29 @@ class PepHudManagerWindow:
 
     def _rebuild_preserving_state(self) -> None:
         selected_tab = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
+        lang_changed = getattr(self, "_last_built_language", None) != self.language
+        if lang_changed:
+            for var_name in (
+                "_lang_pending_note_var",
+                "_lang_dl_status_var",
+                "_lang_packs_status_var",
+                "_update_status_var",
+                "_error_log_status_var",
+                "_settings_backup_status_var",
+                "_data_backup_status_var",
+                "_hotkeys_status_var",
+                "_settings_search_status_var",
+                "_diagnostics_status_var",
+                "_cleanup_status_var",
+                "_hist_group_var",
+                "_hist_tier_var",
+            ):
+                var = getattr(self, var_name, None)
+                if var is not None:
+                    try:
+                        var.set("")
+                    except Exception:
+                        pass
         with self._atomic_redraw(full_frame=True):
             self._build_ui()
             self._apply_theme_styles()

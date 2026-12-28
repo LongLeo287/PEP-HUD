@@ -27,11 +27,11 @@
       "origin": "app_ui"
     },
     "edition_latin": {
-      "value": "Standard",
+      "value": "Standar",
       "origin": "app_ui"
     },
     "edition_cjk": {
-      "value": "Extended",
+      "value": "Edisi Lanjutan",
       "origin": "app_ui"
     },
     "version_badge": {
@@ -81,7 +81,7 @@
       "origin": "app_ui"
     },
     "live_connected": {
-      "value": "Connected · Petit Planet",
+      "value": "Terhubung · Petit Planet",
       "origin": "app_ui"
     },
     "live_waiting_overlay": {
@@ -89,15 +89,15 @@
       "origin": "app_ui"
     },
     "live_connecting": {
-      "value": "Connecting",
+      "value": "Menghubungkan",
       "origin": "app_ui"
     },
     "live_not_found": {
-      "value": "Game Not Found",
+      "value": "Game tidak ditemukan",
       "origin": "app_ui"
     },
     "live_error": {
-      "value": "Connection Error",
+      "value": "Kesalahan koneksi",
       "origin": "app_ui"
     },
     "live_game_not_open": {
@@ -202,7 +202,7 @@
       "source": "gameta._i18n.fa.bug.crumb"
     },
     "shellfish_short": {
-      "value": "Shore",
+      "value": "Pantai",
       "origin": "app_ui"
     }
   },
@@ -420,45 +420,45 @@
       "source": "gameta.detail.black-chafer-beetle.habitat"
     },
     "snowy_season": {
-      "value": "Snowy Season",
+      "value": "Musim bersalju",
       "origin": "app_ui"
     },
     "all_areas": {
-      "value": "All Areas",
+      "value": "Semua area",
       "origin": "app_ui"
     },
     "star_island_specialty": {
-      "value": "Star Island Specialty",
+      "value": "Khas Pulau",
       "origin": "app_ui"
     },
     "star_island_hexia": {
-      "value": "Hexia (H83) Star Island Specialty",
+      "value": "Khas Pulau Hexia (H83)",
       "origin": "app_ui"
     },
     "star_island_taffeh": {
-      "value": "Taffeh (T31) Star Island Specialty",
+      "value": "Khas Pulau Taffeh (T31)",
       "origin": "app_ui"
     },
     "star_island_snowy": {
-      "value": "Snowy Season Star Island Specialty",
+      "value": "Khas Pulau (Musim bersalju)",
       "origin": "app_ui"
     }
   },
   "servers": {
     "asia": {
-      "value": "Asia (UTC+8 · Reset 06:00)",
+      "value": "Asia (UTC+8 · Atur ulang 06:00)",
       "origin": "app_ui"
     },
     "america": {
-      "value": "America (UTC-5 · Reset 06:00)",
+      "value": "Amerika (UTC-5 · Reset 06:00)",
       "origin": "app_ui"
     },
     "europe": {
-      "value": "Europe (UTC+1 · Reset 06:00)",
+      "value": "Eropa (UTC+1 · Reset 06:00)",
       "origin": "app_ui"
     },
     "tw_hk_mo": {
-      "value": "TW, HK, MO (UTC+8 · Reset 06:00)",
+      "value": "TW, HK, MO (UTC+8 · Atur ulang 06:00)",
       "origin": "app_ui"
     },
     "reset_info": {
@@ -466,11 +466,11 @@
       "origin": "app_ui"
     },
     "option_local_reset": {
-      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} local",
+      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} lokal",
       "origin": "app_ui"
     },
     "reset_info_local": {
-      "value": "Daily reset at {local_hhmm} local ({hour:02d}:00 {timezone})",
+      "value": "Reset harian pukul {local_hhmm} lokal ({hour:02d}:00 {timezone})",
       "origin": "app_ui"
     }
   },
@@ -488,7 +488,7 @@
       "origin": "app_ui"
     },
     "orders": {
-      "value": "Orders",
+      "value": "Pesanan",
       "origin": "app_ui"
     }
   },
@@ -584,31 +584,31 @@
       "source": "gameta._i18n.sc.nav"
     },
     "delete_profile": {
-      "value": "Delete Profile",
+      "value": "Hapus profil",
       "origin": "app_ui"
     },
     "delete_confirm_title": {
-      "value": "Delete Profile",
+      "value": "Hapus profil",
       "origin": "app_ui"
     },
     "delete_confirm_body": {
-      "value": "Delete profile for UID {uid}? Recorded events will be preserved safely.",
+      "value": "Hapus profil untuk UID {uid}? Riwayat aktivitas tetap tersimpan aman.",
       "origin": "app_ui"
     },
     "deleted_profile": {
-      "value": "Deleted profile for UID {uid}.",
+      "value": "Profil UID {uid} telah dihapus.",
       "origin": "app_ui"
     },
     "delete_active_blocked": {
-      "value": "Cannot delete UID {uid} while it is locked in-game.",
+      "value": "Tidak dapat menghapus UID {uid} saat terkunci di dalam game.",
       "origin": "app_ui"
     },
     "current_account": {
-      "value": "Current Account",
+      "value": "Akun saat ini",
       "origin": "app_ui"
     },
     "uid_unidentified": {
-      "value": "UID Not Detected",
+      "value": "UID belum terdeteksi",
       "origin": "app_ui"
     },
     "tracking_override_hint": {
@@ -620,47 +620,47 @@
       "origin": "app_ui"
     },
     "err_invalid_uid": {
-      "value": "UID must be 1 to 32 non-zero ASCII digits.",
+      "value": "UID harus 1 sampai 32 digit ASCII bukan nol.",
       "origin": "app_ui"
     },
     "err_star_code_type": {
-      "value": "Star Code must be a text string.",
+      "value": "Star Code harus berupa teks.",
       "origin": "app_ui"
     },
     "err_star_code_length": {
-      "value": "Star Code must be at most 64 characters without control characters.",
+      "value": "Star Code maksimal 64 karakter tanpa karakter kontrol.",
       "origin": "app_ui"
     },
     "err_schema_unsupported": {
-      "value": "Unsupported profile database schema version.",
+      "value": "Versi skema basis data profil tidak didukung.",
       "origin": "app_ui"
     },
     "err_read_only": {
-      "value": "Profile store is opened in read-only mode.",
+      "value": "Penyimpanan profil dibuka dalam mode baca-saja.",
       "origin": "app_ui"
     },
     "err_invalid_label": {
-      "value": "Profile name must be 1–60 characters without control characters.",
+      "value": "Nama profil harus 1–60 karakter tanpa karakter kontrol.",
       "origin": "app_ui"
     },
     "err_not_found": {
-      "value": "Matching profile for this UID was not found.",
+      "value": "Profil untuk UID ini tidak ditemukan.",
       "origin": "app_ui"
     },
     "err_uid_exists": {
-      "value": "A profile with this UID already exists.",
+      "value": "Profil dengan UID ini sudah ada.",
       "origin": "app_ui"
     },
     "err_source_not_found": {
-      "value": "Source profile for UID rename was not found.",
+      "value": "Profil sumber untuk ubah UID tidak ditemukan.",
       "origin": "app_ui"
     },
     "err_target_uid_exists": {
-      "value": "The new UID already exists in profiles.",
+      "value": "UID baru sudah ada di daftar profil.",
       "origin": "app_ui"
     },
     "err_truncated_uid": {
-      "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "value": "Ditolak: UID adalah awalan terpotong dari UID yang sudah dikonfirmasi.",
       "origin": "app_ui"
     },
     "tracking_uid_set": {
@@ -759,27 +759,27 @@
       "source": "gameta._i18n.fu.dough"
     },
     "search_placeholder": {
-      "value": "Search items...",
+      "value": "Cari item...",
       "origin": "app_ui"
     },
     "filter_group": {
-      "value": "Group",
+      "value": "Grup",
       "origin": "app_ui"
     },
     "filter_tier": {
-      "value": "Tier",
+      "value": "Tingkat",
       "origin": "app_ui"
     },
     "filter_all": {
-      "value": "All",
+      "value": "Semua",
       "origin": "app_ui"
     },
     "fauna_shore_short": {
-      "value": "Shore",
+      "value": "Pantai",
       "origin": "app_ui"
     },
     "kpi_empty": {
-      "value": "No activity recorded in this session.",
+      "value": "Belum ada aktivitas tercatat di sesi ini.",
       "origin": "app_ui"
     },
     "farm_rate": {
@@ -787,7 +787,7 @@
       "origin": "app_ui"
     },
     "preserved": {
-      "value": "Preserved",
+      "value": "Tersimpan",
       "origin": "app_ui"
     }
   },
@@ -797,11 +797,11 @@
       "origin": "app_ui"
     },
     "settings_subtitle": {
-      "value": "Customize appearance and HUD.",
+      "value": "Sesuaikan tampilan dan HUD.",
       "origin": "app_ui"
     },
     "settings_search_placeholder": {
-      "value": "Search settings...",
+      "value": "Cari pengaturan...",
       "origin": "app_ui"
     },
     "section_appearance": {
@@ -857,11 +857,11 @@
       "origin": "app_ui"
     },
     "exclude_from_capture": {
-      "value": "Hide HUD from screenshots & OBS",
+      "value": "Sembunyikan HUD dari tangkapan layar & OBS",
       "origin": "app_ui"
     },
     "exclude_from_capture_hint": {
-      "value": "Keeps HUD hidden in screenshots and OBS.",
+      "value": "Menjaga HUD tersembunyi di tangkapan layar dan OBS.",
       "origin": "app_ui"
     },
     "streamer_mode": {
@@ -909,19 +909,19 @@
       "origin": "app_ui"
     },
     "close_confirm_title": {
-      "value": "Confirm close",
+      "value": "Konfirmasi tutup",
       "origin": "app_ui"
     },
     "close_confirm_body": {
-      "value": "How should PEP HUD handle this window?",
+      "value": "Apa yang harus dilakukan PEP HUD saat jendela ini ditutup?",
       "origin": "app_ui"
     },
     "close_confirm_remember": {
-      "value": "Remember my choice",
+      "value": "Ingat pilihan saya",
       "origin": "app_ui"
     },
     "close_confirm_cancel": {
-      "value": "Cancel",
+      "value": "Batal",
       "origin": "app_ui"
     },
     "start_with_windows": {
@@ -965,15 +965,15 @@
       "origin": "app_ui"
     },
     "applying_update": {
-      "value": "Applying update and restarting PEP HUD...",
+      "value": "Menerapkan pembaruan dan memulai ulang PEP HUD...",
       "origin": "app_ui"
     },
     "update_apply_error": {
-      "value": "Update failed: {error}",
+      "value": "Pembaruan gagal: {error}",
       "origin": "app_ui"
     },
     "update_readonly_error": {
-      "value": "Cannot apply update here (folder is read-only or running from source).",
+      "value": "Tidak dapat menerapkan pembaruan di sini (folder baca-saja atau berjalan dari kode sumber).",
       "origin": "app_ui"
     },
     "saved_live": {
@@ -981,15 +981,15 @@
       "origin": "app_ui"
     },
     "nav_general": {
-      "value": "General & Theme",
+      "value": "Umum & tema",
       "origin": "app_ui"
     },
     "nav_row3": {
-      "value": "Row 3 (10 Groups)",
+      "value": "Baris 3 (10 grup)",
       "origin": "app_ui"
     },
     "nav_system": {
-      "value": "Data & System",
+      "value": "Data & sistem",
       "origin": "app_ui"
     },
     "nav_updates": {
@@ -997,19 +997,19 @@
       "origin": "app_ui"
     },
     "recommended_badge": {
-      "value": "Recommended",
+      "value": "Disarankan",
       "origin": "app_ui"
     },
     "row3_hint": {
-      "value": "Pick gather categories shown on Row 3.",
+      "value": "Pilih kategori pengumpulan yang tampil di baris 3.",
       "origin": "app_ui"
     },
     "update_badge_new": {
-      "value": "Update Available",
+      "value": "Pembaruan tersedia",
       "origin": "app_ui"
     },
     "auto_check_updates": {
-      "value": "Automatically check for updates on startup",
+      "value": "Periksa pembaruan otomatis saat mulai",
       "origin": "app_ui"
     },
     "auto_install_updates": {
@@ -1021,11 +1021,11 @@
       "origin": "app_ui"
     },
     "nav_about": {
-      "value": "About",
+      "value": "Tentang",
       "origin": "app_ui"
     },
     "section_about": {
-      "value": "About & Legal",
+      "value": "Tentang & legal",
       "origin": "app_ui"
     },
     "about_watermark": {
@@ -1033,11 +1033,11 @@
       "origin": "app_ui"
     },
     "about_license_badge": {
-      "value": "AGPL-3.0 · Free & Open Source",
+      "value": "AGPL-3.0 · Gratis & sumber terbuka",
       "origin": "app_ui"
     },
     "about_links_title": {
-      "value": "Official Links",
+      "value": "Tautan resmi",
       "origin": "app_ui"
     },
     "about_link_github": {
@@ -1049,55 +1049,55 @@
       "origin": "app_ui"
     },
     "about_link_issues": {
-      "value": "Report Issue",
+      "value": "Laporkan masalah",
       "origin": "app_ui"
     },
     "about_link_donate": {
-      "value": "Support (Donate)",
+      "value": "Dukung (Donate)",
       "origin": "app_ui"
     },
     "about_commitments_title": {
-      "value": "Free · Privacy · Security & DMCA",
+      "value": "Gratis · Privasi · Keamanan & DMCA",
       "origin": "app_ui"
     },
     "about_free_title": {
-      "value": "100% Free & Open Source (AGPL-3.0)",
+      "value": "100% gratis & sumber terbuka (AGPL-3.0)",
       "origin": "app_ui"
     },
     "about_free_body": {
-      "value": "Completely free with no fees, no ads, and no paywalled features.",
+      "value": "Sepenuhnya gratis: tanpa biaya, tanpa iklan, tanpa fitur berbayar.",
       "origin": "app_ui"
     },
     "about_readonly_title": {
-      "value": "Safe Read-Only (100% Read-Only)",
+      "value": "Baca-saja aman (100% Read-Only)",
       "origin": "app_ui"
     },
     "about_readonly_body": {
-      "value": "Never reads/writes game memory, injects DLLs, modifies game files, or sends synthetic input.",
+      "value": "Tidak pernah membaca/menulis memori game, menyuntikkan DLL, mengubah file game, atau mengirim input buatan.",
       "origin": "app_ui"
     },
     "about_privacy_title": {
-      "value": "Privacy & Local Data",
+      "value": "Privasi & data lokal",
       "origin": "app_ui"
     },
     "about_privacy_body": {
-      "value": "History, UIDs, and Star Codes stay 100% local in ./data/ on your PC; zero telemetry and zero personal data uploads.",
+      "value": "Riwayat, UID, dan Star Code tersimpan 100% lokal di ./data/ pada PC Anda; nol telemetri dan nol unggahan data pribadi.",
       "origin": "app_ui"
     },
     "about_dmca_title": {
-      "value": "Copyright & DMCA",
+      "value": "Hak cipta & DMCA",
       "origin": "app_ui"
     },
     "about_dmca_body": {
-      "value": "Independent non-commercial fan-made project for Petit Planet, not affiliated with HoYoverse / Cognosphere; original assets belong to their respective owners, with transparent copyright / DMCA takedown handling via GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "value": "Proyek penggemar independen non-komersial untuk Petit Planet, tidak berafiliasi dengan HoYoverse / Cognosphere; aset asli milik pemegang hak masing-masing, dengan penanganan hak cipta / DMCA transparan melalui GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
       "origin": "app_ui"
     },
     "donate_title": {
-      "value": "Support PEP HUD",
+      "value": "Dukung PEP HUD",
       "origin": "app_ui"
     },
     "donate_note": {
-      "value": "PEP HUD is 100% free and open-source (AGPL-3.0). Any support is completely voluntary — thank you for being part of the community!",
+      "value": "PEP HUD 100% gratis dan sumber terbuka (AGPL-3.0). Dukungan bersifat sukarela — terima kasih telah menjadi bagian dari komunitas!",
       "origin": "app_ui"
     },
     "donate_qr_mbbank": {
@@ -1109,11 +1109,11 @@
       "origin": "app_ui"
     },
     "donate_open_github": {
-      "value": "Open GitHub #support",
+      "value": "Buka GitHub #support",
       "origin": "app_ui"
     },
     "donate_close": {
-      "value": "Close",
+      "value": "Tutup",
       "origin": "app_ui"
     },
     "edition_note": {
@@ -1169,7 +1169,7 @@
       "origin": "app_ui"
     },
     "error_log_privacy_hint": {
-      "value": "Recent errors (UIDs and usernames auto-redacted).",
+      "value": "Kesalahan terbaru (UID dan nama pengguna disensor otomatis).",
       "origin": "app_ui"
     },
     "error_log_empty": {
@@ -1217,7 +1217,7 @@
       "origin": "app_ui"
     },
     "game_language_hint": {
-      "value": "Matches in-game text language for tracking.",
+      "value": "Menyesuaikan bahasa teks dalam game untuk pelacakan.",
       "origin": "app_ui"
     },
     "section_status_extras": {
@@ -1225,11 +1225,11 @@
       "origin": "app_ui"
     },
     "show_farm_rate": {
-      "value": "Speed timer button on HUD",
+      "value": "Tombol stopwatch kecepatan di HUD",
       "origin": "app_ui"
     },
     "show_farm_rate_hint": {
-      "value": "Shows stopwatch button for catch pace.",
+      "value": "Menampilkan stopwatch untuk mengukur kecepatan tangkap.",
       "origin": "app_ui"
     },
     "session_goal_enabled": {
@@ -1237,7 +1237,7 @@
       "origin": "app_ui"
     },
     "session_goal_hint": {
-      "value": "Set independent targets per fauna category.",
+      "value": "Atur target terpisah untuk setiap kategori fauna.",
       "origin": "app_ui"
     },
     "session_goal_metric": {
@@ -1269,7 +1269,7 @@
       "origin": "app_ui"
     },
     "farm_timer_side": {
-      "value": "Speed & Goal dock side",
+      "value": "Sisi dock kecepatan & target",
       "origin": "app_ui"
     },
     "farm_timer_side_left": {
@@ -1289,7 +1289,7 @@
       "origin": "app_ui"
     },
     "row3_auto_hide_hint": {
-      "value": "Hides Row 3 when idle; keeps counting.",
+      "value": "Menyembunyikan baris 3 saat diam; hitungan tetap berjalan.",
       "origin": "app_ui"
     },
     "row3_auto_hide_always": {
@@ -1301,47 +1301,47 @@
       "origin": "app_ui"
     },
     "auto_start_with_game_hint": {
-      "value": "Starts Overlay automatically when game opens.",
+      "value": "Otomatis memulai overlay saat game dibuka.",
       "origin": "app_ui"
     },
     "show_farm_goal_button": {
-      "value": "Goal button on HUD",
+      "value": "Tombol target di HUD",
       "origin": "app_ui"
     },
     "show_farm_goal_button_hint": {
-      "value": "Quick toggle for session goal bars.",
+      "value": "Beralih cepat ke bilah target sesi.",
       "origin": "app_ui"
     },
     "status_auto_hide": {
-      "value": "Auto-collapse Status Bar when idle",
+      "value": "Ciutkan bilah status saat diam",
       "origin": "app_ui"
     },
     "status_auto_hide_hint": {
-      "value": "Keeps Row 1 when idle; expands on activity.",
+      "value": "Mempertahankan baris 1 saat diam; melebar saat aktif.",
       "origin": "app_ui"
     },
     "status_auto_hide_off": {
-      "value": "Off (Always show)",
+      "value": "Nonaktif (selalu tampil)",
       "origin": "app_ui"
     },
     "status_auto_hide_30s": {
-      "value": "30 seconds",
+      "value": "30 detik",
       "origin": "app_ui"
     },
     "status_auto_hide_1m": {
-      "value": "1 minute",
+      "value": "1 menit",
       "origin": "app_ui"
     },
     "status_auto_hide_3m": {
-      "value": "3 minutes",
+      "value": "3 menit",
       "origin": "app_ui"
     },
     "status_auto_hide_5m": {
-      "value": "5 minutes",
+      "value": "5 menit",
       "origin": "app_ui"
     },
     "status_auto_hide_10m": {
-      "value": "10 minutes",
+      "value": "10 menit",
       "origin": "app_ui"
     },
     "group_overlay": {
@@ -1349,127 +1349,127 @@
       "origin": "app_ui"
     },
     "group_system": {
-      "value": "System & Data",
+      "value": "Sistem & data",
       "origin": "app_ui"
     },
     "group_diagnostics": {
-      "value": "Diagnostics & Support",
+      "value": "Diagnostik & dukungan",
       "origin": "app_ui"
     },
     "subtitle_general": {
-      "value": "Language and light/dark theme.",
+      "value": "Bahasa dan tema terang/gelap.",
       "origin": "app_ui"
     },
     "subtitle_row3": {
-      "value": "Gather categories on Row 3.",
+      "value": "Kategori pengumpulan di baris 3.",
       "origin": "app_ui"
     },
     "subtitle_farm_goal": {
-      "value": "Speed dock and session fauna goals.",
+      "value": "Dock kecepatan dan target sesi.",
       "origin": "app_ui"
     },
     "subtitle_system": {
-      "value": "Data folder, startup, and backup.",
+      "value": "Folder data, mulai otomatis, dan cadangan.",
       "origin": "app_ui"
     },
     "subtitle_updates": {
-      "value": "Check and manage app updates.",
+      "value": "Periksa dan kelola pembaruan aplikasi.",
       "origin": "app_ui"
     },
     "subtitle_error_log": {
-      "value": "App health, redacted logs, and issue reports.",
+      "value": "Status aplikasi, log tersensor, dan laporan masalah.",
       "origin": "app_ui"
     },
     "subtitle_about": {
-      "value": "Official links, license, and support.",
+      "value": "Tautan resmi, lisensi, dan dukungan.",
       "origin": "app_ui"
     },
     "settings_search_empty": {
-      "value": "No settings matched your search.",
+      "value": "Tidak ada pengaturan yang cocok dengan pencarian.",
       "origin": "app_ui"
     },
     "settings_search_count": {
-      "value": "{count} section(s) matched",
+      "value": "{count} bagian cocok",
       "origin": "app_ui"
     },
     "toggle_on": {
-      "value": "ON",
+      "value": "NYALA",
       "origin": "app_ui"
     },
     "toggle_off": {
-      "value": "OFF",
+      "value": "MATI",
       "origin": "app_ui"
     },
     "app_language_hint": {
-      "value": "Display language for the app UI.",
+      "value": "Bahasa tampilan antarmuka aplikasi.",
       "origin": "app_ui"
     },
     "theme_hint": {
-      "value": "Choose Dark, Light, or follow Windows.",
+      "value": "Pilih Gelap, Terang, atau ikuti Windows.",
       "origin": "app_ui"
     },
     "opacity_hint": {
-      "value": "In-game HUD opacity (20%–100%).",
+      "value": "Opasitas HUD dalam game (20%–100%).",
       "origin": "app_ui"
     },
     "data_folder_hint": {
-      "value": "Stores profiles, history, and settings.",
+      "value": "Menyimpan profil, riwayat, dan pengaturan.",
       "origin": "app_ui"
     },
     "start_with_windows_hint": {
-      "value": "Starts minimized to tray on sign-in.",
+      "value": "Mulai diminimalkan ke tray saat masuk Windows.",
       "origin": "app_ui"
     },
     "section_backup_reset": {
-      "value": "Backup, Restore & Reset",
+      "value": "Cadangan, pulihkan & reset",
       "origin": "app_ui"
     },
     "backup_reset_hint": {
-      "value": "No UIDs included. Reset keeps history.",
+      "value": "Tanpa UID. Reset tetap menyimpan riwayat.",
       "origin": "app_ui"
     },
     "backup_export_btn": {
-      "value": "Export Backup",
+      "value": "Ekspor cadangan",
       "origin": "app_ui"
     },
     "backup_restore_btn": {
-      "value": "Restore Backup",
+      "value": "Pulihkan",
       "origin": "app_ui"
     },
     "reset_defaults_btn": {
-      "value": "Reset Defaults",
+      "value": "Reset default",
       "origin": "app_ui"
     },
     "backup_exported": {
-      "value": "Settings backup exported cleanly.",
+      "value": "Cadangan pengaturan berhasil diekspor.",
       "origin": "app_ui"
     },
     "backup_restored": {
-      "value": "Settings restored from backup (previous files backed up as .bak).",
+      "value": "Pengaturan dipulihkan dari cadangan (file lama disimpan sebagai .bak).",
       "origin": "app_ui"
     },
     "backup_error": {
-      "value": "Settings backup/restore failed: {error}",
+      "value": "Gagal mencadangkan/memulihkan pengaturan: {error}",
       "origin": "app_ui"
     },
     "reset_confirm_title": {
-      "value": "Reset Settings to Defaults?",
+      "value": "Reset pengaturan ke default?",
       "origin": "app_ui"
     },
     "reset_confirm_body": {
-      "value": "Overlay and Status Bar settings will be restored to default values. Your profiles, UID, and session history will NOT be deleted.",
+      "value": "Pengaturan overlay dan bilah status akan kembali ke default. Profil, UID, dan riwayat sesi Anda TIDAK akan dihapus.",
       "origin": "app_ui"
     },
     "reset_done": {
-      "value": "Settings reset to defaults (previous files saved as .bak).",
+      "value": "Pengaturan direset ke default (file lama disimpan sebagai .bak).",
       "origin": "app_ui"
     },
     "section_diagnostics": {
-      "value": "Runtime Diagnostics (Read-Only)",
+      "value": "Diagnostik runtime (baca-saja)",
       "origin": "app_ui"
     },
     "diagnostics_hint": {
-      "value": "Read-only health check with zero personal data.",
+      "value": "Pemeriksaan baca-saja tanpa data pribadi.",
       "origin": "app_ui"
     },
     "diagnostics_refresh": {
@@ -1477,31 +1477,31 @@
       "origin": "app_ui"
     },
     "diagnostics_copy": {
-      "value": "Copy Diagnostics",
+      "value": "Salin diagnostik",
       "origin": "app_ui"
     },
     "diagnostics_copied": {
-      "value": "Redacted diagnostics copied to clipboard.",
+      "value": "Diagnostik tersensor disalin ke papan klip.",
       "origin": "app_ui"
     },
     "diagnostics_export": {
-      "value": "Export Diagnostics ZIP",
+      "value": "Ekspor ZIP diagnostik",
       "origin": "app_ui"
     },
     "diagnostics_export_confirm_title": {
-      "value": "Export Local Diagnostics Bundle",
+      "value": "Ekspor paket diagnostik lokal",
       "origin": "app_ui"
     },
     "diagnostics_export_confirm_body": {
-      "value": "Save a redacted local diagnostics ZIP (strips UIDs, player names, local paths, tokens, and never includes raw frames or databases)? Nothing is sent over the network.",
+      "value": "Simpan ZIP diagnostik lokal tersensor (menghapus UID, nama pemain, jalur lokal, token, tanpa tangkapan layar atau basis data)? Tidak ada yang dikirim ke internet.",
       "origin": "app_ui"
     },
     "diagnostics_exported": {
-      "value": "Exported redacted local diagnostics bundle: {name}",
+      "value": "Paket diagnostik lokal diekspor: {name}",
       "origin": "app_ui"
     },
     "diag_app_label": {
-      "value": "App & Edition",
+      "value": "Aplikasi & edisi",
       "origin": "app_ui"
     },
     "diag_lang_label": {
@@ -1509,167 +1509,167 @@
       "origin": "app_ui"
     },
     "diag_db_label": {
-      "value": "Databases",
+      "value": "Basis data",
       "origin": "app_ui"
     },
     "diag_runtime_label": {
-      "value": "Runtime & Reporter",
+      "value": "Runtime & pelapor",
       "origin": "app_ui"
     },
     "nav_cleanup": {
-      "value": "Local Cleanup",
+      "value": "Pembersihan lokal",
       "origin": "app_ui"
     },
     "subtitle_cleanup": {
-      "value": "Clear temp files and manage retention.",
+      "value": "Hapus file sementara dan kelola masa simpan.",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding": {
-      "value": "Reset First-Run Wizard",
+      "value": "Reset panduan awal",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_confirm_title": {
-      "value": "Reset First-Run Wizard",
+      "value": "Reset panduan awal",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_confirm_body": {
-      "value": "Clear the first-run setup marker for this portable data folder? The setup screen will appear again the next time PEP HUD starts.",
+      "value": "Hapus tanda pengaturan awal untuk folder data portabel ini? Layar sambutan akan muncul lagi saat PEP HUD dibuka berikutnya.",
       "origin": "app_ui"
     },
     "diagnostics_reset_onboarding_done": {
-      "value": "First-run wizard marker reset. It will show on next launch.",
+      "value": "Panduan awal direset. Akan tampil saat peluncuran berikutnya.",
       "origin": "app_ui"
     },
     "nav_hud_overlay": {
-      "value": "HUD & Overlay",
+      "value": "HUD & overlay",
       "origin": "app_ui"
     },
     "section_hud_overlay": {
-      "value": "Display & Privacy",
+      "value": "Tampilan & privasi",
       "origin": "app_ui"
     },
     "subtitle_hud_overlay": {
-      "value": "Opacity, privacy, and Row 3.",
+      "value": "Opasitas, privasi, dan baris 3.",
       "origin": "app_ui"
     },
     "nav_appearance_hud": {
-      "value": "Appearance & HUD",
+      "value": "Tampilan & HUD",
       "origin": "app_ui"
     },
     "subtitle_appearance_hud": {
-      "value": "Languages, theme, auto-hide, Status Bar, Activity & Orders overlays",
+      "value": "Bahasa, tema, sembunyi otomatis, bilah status, notifikasi & pesanan",
       "origin": "app_ui"
     },
     "tab_general": {
-      "value": "General",
+      "value": "Umum",
       "origin": "app_ui"
     },
     "tab_status_bar": {
-      "value": "Status Bar",
+      "value": "Bilah status",
       "origin": "app_ui"
     },
     "tab_noti_orders": {
-      "value": "Activity & Orders",
+      "value": "Notifikasi & pesanan",
       "origin": "app_ui"
     },
     "section_display_privacy": {
-      "value": "Display & Privacy",
+      "value": "Tampilan & privasi",
       "origin": "app_ui"
     },
     "master_auto_hide": {
-      "value": "Master Auto-Hide HUD when Idle",
+      "value": "Sembunyikan seluruh HUD otomatis saat diam",
       "origin": "app_ui"
     },
     "master_auto_hide_hint": {
-      "value": "Auto-hide Rows 2–3, Activity Noti, and Orders together when idle.",
+      "value": "Menyembunyikan Baris 2–3, notifikasi, dan pesanan bersamaan saat diam.",
       "origin": "app_ui"
     },
     "master_auto_hide_override_note": {
-      "value": "Controlled by Master Auto-Hide HUD",
+      "value": "Dikontrol oleh Sembunyikan HUD Utama",
       "origin": "app_ui"
     },
     "hud_transition_speed": {
-      "value": "Hide/Show Animation Speed",
+      "value": "Kecepatan animasi tampil/sembunyi",
       "origin": "app_ui"
     },
     "transition_off": {
-      "value": "Off (0ms)",
+      "value": "Mati (0ms)",
       "origin": "app_ui"
     },
     "transition_fast": {
-      "value": "Fast (150ms)",
+      "value": "Cepat (150ms)",
       "origin": "app_ui"
     },
     "transition_smooth": {
-      "value": "Smooth (250ms)",
+      "value": "Halus (250ms)",
       "origin": "app_ui"
     },
     "transition_slow": {
-      "value": "Slow (400ms)",
+      "value": "Lambat (400ms)",
       "origin": "app_ui"
     },
     "unit_minute_short": {
-      "value": "m",
+      "value": "mnt",
       "origin": "app_ui"
     },
     "display_style": {
-      "value": "Display style",
+      "value": "Gaya tampilan",
       "origin": "app_ui"
     },
     "mode_full_icons": {
-      "value": "Full (with icons)",
+      "value": "Penuh (dengan ikon)",
       "origin": "app_ui"
     },
     "mode_compact_no_icons": {
-      "value": "Compact (no icons)",
+      "value": "Ringkas (tanpa ikon)",
       "origin": "app_ui"
     },
     "mode_full": {
-      "value": "Full",
+      "value": "Penuh",
       "origin": "app_ui"
     },
     "mode_compact": {
-      "value": "Compact",
+      "value": "Ringkas",
       "origin": "app_ui"
     },
     "row1_card_title": {
-      "value": "Row 1 — Session Stats",
+      "value": "Baris 1 — Statistik sesi",
       "origin": "app_ui"
     },
     "row1_always_visible_badge": {
-      "value": "Always visible",
+      "value": "Selalu tampil",
       "origin": "app_ui"
     },
     "row2_card_title": {
-      "value": "Row 2 — Caught Creatures",
+      "value": "Baris 2 — Makhluk tertangkap",
       "origin": "app_ui"
     },
     "row3_card_title": {
-      "value": "Row 3 — Gathered Items",
+      "value": "Baris 3 — Item terkumpul",
       "origin": "app_ui"
     },
     "per_item_auto_hide": {
-      "value": "Auto-hide when idle",
+      "value": "Sembunyikan otomatis saat diam",
       "origin": "app_ui"
     },
     "activity_card_title": {
-      "value": "Activity Notifications",
+      "value": "Notifikasi aktivitas",
       "origin": "app_ui"
     },
     "activity_card_hint": {
-      "value": "Shows the latest catch/gather notification card and auto-hides after idle timeout.",
+      "value": "Menampilkan kartu tangkapan/kumpulan terbaru dan sembunyi otomatis saat diam.",
       "origin": "app_ui"
     },
     "orders_overlay_card_title": {
-      "value": "Orders Overlay",
+      "value": "Overlay Pesanan",
       "origin": "app_ui"
     },
     "donate_qr_missing": {
-      "value": "QR image not available.\nPlease open GitHub #support below.",
+      "value": "Gambar QR tidak tersedia.\nSilakan buka GitHub #support di bawah.",
       "origin": "app_ui"
     },
     "folder_not_writable": {
-      "value": "Directory is not writable: {path}",
+      "value": "Folder tidak dapat ditulis: {path}",
       "origin": "app_ui"
     },
     "hud_motion_toggle": {
@@ -1681,7 +1681,7 @@
       "origin": "app_ui"
     },
     "updates_hero_tagline": {
-      "value": "Lightweight assistant for Petit Planet · Open-Source",
+      "value": "Asisten ringan untuk Petit Planet · Sumber Terbuka",
       "origin": "app_ui"
     },
     "updates_hero_meta": {
@@ -1697,7 +1697,7 @@
       "origin": "app_ui"
     },
     "about_hero_subtitle": {
-      "value": "By LongLeo · Free & open-source lightweight assistant for Petit Planet",
+      "value": "Oleh LongLeo · Asisten ringan, gratis & sumber terbuka untuk Petit Planet",
       "origin": "app_ui"
     },
     "nav_lang_packs": {
@@ -1771,11 +1771,11 @@
       "origin": "app_ui"
     },
     "toggle_overlay": {
-      "value": "Toggle Overlay",
+      "value": "Beralih overlay",
       "origin": "app_ui"
     },
     "check_updates": {
-      "value": "Check for Updates",
+      "value": "Periksa pembaruan",
       "origin": "app_ui"
     },
     "minimized_notice": {
@@ -1787,11 +1787,11 @@
       "origin": "app_ui"
     },
     "update_balloon_title": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD — Versi baru v{latest} tersedia",
       "origin": "app_ui"
     },
     "update_balloon_body": {
-      "value": "Click to open Settings → Updates and install the new version.",
+      "value": "Klik untuk membuka Pengaturan → Pembaruan dan pasang versi baru.",
       "origin": "app_ui"
     },
     "status_stopped": {
@@ -1857,15 +1857,15 @@
       "origin": "app_ui"
     },
     "title": {
-      "value": "Report Issue to GitHub",
+      "value": "Laporkan masalah ke GitHub",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Automatically creates a GitHub Issue on PEP-HUD with all UIDs, names, and local paths redacted.",
+      "value": "Otomatis membuat GitHub Issue di PEP-HUD dengan semua UID, nama, dan jalur lokal disensor.",
       "origin": "app_ui"
     },
     "category_label": {
-      "value": "Issue type",
+      "value": "Jenis masalah",
       "origin": "app_ui"
     },
     "cat_bug": {
@@ -1873,517 +1873,517 @@
       "origin": "app_ui"
     },
     "cat_ocr": {
-      "value": "OCR / Banner Detection",
+      "value": "OCR / Deteksi banner",
       "origin": "app_ui"
     },
     "cat_overlay_ui": {
-      "value": "Overlay / Window UI",
+      "value": "Antarmuka overlay / Jendela",
       "origin": "app_ui"
     },
     "cat_updater": {
-      "value": "Auto-Updater",
+      "value": "Pembaruan otomatis",
       "origin": "app_ui"
     },
     "cat_other": {
-      "value": "Other / Question",
+      "value": "Lainnya / Pertanyaan",
       "origin": "app_ui"
     },
     "summary_label": {
-      "value": "Short summary",
+      "value": "Ringkasan singkat",
       "origin": "app_ui"
     },
     "summary_placeholder": {
-      "value": "Briefly describe what went wrong...",
+      "value": "Jelaskan singkat kendala yang dialami...",
       "origin": "app_ui"
     },
     "details_label": {
-      "value": "Details / steps (optional)",
+      "value": "Detail / langkah reproduksi (opsional)",
       "origin": "app_ui"
     },
     "preview_label": {
-      "value": "Redacted preview (exact content sent — zero UID, player name, path, or screenshot)",
+      "value": "Pratinjau tersensor (isi persis — tanpa UID, nama, jalur lokal, atau tangkapan layar)",
       "origin": "app_ui"
     },
     "refresh_preview": {
-      "value": "Refresh Preview",
+      "value": "Segarkan pratinjau",
       "origin": "app_ui"
     },
     "consent_label": {
-      "value": "I reviewed the redacted preview above and consent to send this report",
+      "value": "Saya telah memeriksa pratinjau tersensor di atas dan setuju mengirim laporan ini",
       "origin": "app_ui"
     },
     "attach_zip_label": {
-      "value": "Also save redacted diagnostic ZIP bundle locally",
+      "value": "Juga simpan paket ZIP diagnostik tersensor secara lokal",
       "origin": "app_ui"
     },
     "submit_btn": {
-      "value": "Submit Report",
+      "value": "Kirim laporan",
       "origin": "app_ui"
     },
     "fallback_btn": {
-      "value": "Export Diagnostic Bundle (.zip)",
+      "value": "Ekspor paket diagnostik (.zip)",
       "origin": "app_ui"
     },
     "sign_in_btn": {
-      "value": "Sign in with GitHub",
+      "value": "Masuk dengan GitHub",
       "origin": "app_ui"
     },
     "sign_out_btn": {
-      "value": "Sign out",
+      "value": "Keluar",
       "origin": "app_ui"
     },
     "auth_signed_in": {
-      "value": "GitHub authorized (issues write only)",
+      "value": "GitHub terotorisasi (khusus buat Issue)",
       "origin": "app_ui"
     },
     "auth_not_signed_in": {
-      "value": "Not signed in to GitHub — clicking Submit opens browser login or you can use ZIP fallback",
+      "value": "Belum masuk GitHub — Kirim membuka login browser atau gunakan ekspor ZIP",
       "origin": "app_ui"
     },
     "auth_device_prompt": {
-      "value": "Enter code {code} in browser ({url}) to authorize PEP HUD, waiting...",
+      "value": "Masukkan kode {code} di browser ({url}) untuk mengizinkan PEP HUD, menunggu...",
       "origin": "app_ui"
     },
     "consent_required": {
-      "value": "Please review the redacted preview and tick the consent checkbox first.",
+      "value": "Periksa pratinjau tersensor dan centang kotak persetujuan terlebih dahulu.",
       "origin": "app_ui"
     },
     "submitting": {
-      "value": "Submitting redacted issue to GitHub...",
+      "value": "Mengirim laporan tersensor ke GitHub...",
       "origin": "app_ui"
     },
     "submit_success": {
-      "value": "Issue #{number} created: {url}",
+      "value": "Issue #{number} dibuat: {url}",
       "origin": "app_ui"
     },
     "duplicate_blocked": {
-      "value": "An identical report was already submitted ({url}).",
+      "value": "Laporan yang sama sudah dikirim ({url}).",
       "origin": "app_ui"
     },
     "fallback_success": {
-      "value": "Exported redacted ZIP ({filename}) and opened pre-filled GitHub Issue page.",
+      "value": "ZIP tersensor ({filename}) diekspor dan halaman GitHub Issue dibuka.",
       "origin": "app_ui"
     },
     "api_failed_fallback": {
-      "value": "GitHub unavailable ({error}). Use Export ZIP & Open GitHub fallback.",
+      "value": "GitHub tidak tersedia ({error}). Gunakan Ekspor ZIP & Buka GitHub.",
       "origin": "app_ui"
     },
     "close": {
-      "value": "Close",
+      "value": "Tutup",
       "origin": "app_ui"
     },
     "cat_general": {
-      "value": "Not sure / General issue",
+      "value": "Tidak yakin / Masalah umum",
       "origin": "app_ui"
     },
     "cat_recognition": {
-      "value": "Detection / Wrong count",
+      "value": "Tidak terdeteksi / Hitungan salah",
       "origin": "app_ui"
     },
     "cat_overlay": {
-      "value": "Overlay display / Position",
+      "value": "Tampilan / Posisi overlay",
       "origin": "app_ui"
     },
     "cat_orders": {
-      "value": "Orders",
+      "value": "Pesanan",
       "origin": "app_ui"
     },
     "cat_crash": {
-      "value": "Crash / Unexpected exit",
+      "value": "Crash / Keluar mendadak",
       "origin": "app_ui"
     },
     "cat_feature": {
-      "value": "Feedback / Feature request",
+      "value": "Masukan / Permintaan fitur",
       "origin": "app_ui"
     },
     "crash_dialog_title": {
-      "value": "PEP HUD encountered an unexpected error",
+      "value": "PEP HUD mengalami kesalahan tak terduga",
       "origin": "app_ui"
     },
     "crash_detected_banner": {
-      "value": "PEP HUD detected an unexpected crash or exit. Redacted diagnostics are pre-filled below — please review and confirm if you want to submit.",
+      "value": "PEP HUD mendeteksi penutupan tak terduga. Diagnostik tersensor sudah diisi di bawah — periksa lalu konfirmasi jika ingin mengirim.",
       "origin": "app_ui"
     },
     "crash_summary_prior": {
-      "value": "App exited unexpectedly on previous run",
+      "value": "Aplikasi keluar mendadak pada sesi sebelumnya",
       "origin": "app_ui"
     },
     "crash_summary_startup": {
-      "value": "App crashed during startup",
+      "value": "Aplikasi crash saat memulai",
       "origin": "app_ui"
     },
     "crash_summary_overlay": {
-      "value": "Overlay exited unexpectedly while running",
+      "value": "Overlay keluar mendadak saat berjalan",
       "origin": "app_ui"
     },
     "crash_summary_runtime": {
-      "value": "App encountered an unexpected error",
+      "value": "Aplikasi mengalami kesalahan tak terduga",
       "origin": "app_ui"
     },
     "duplicate_in_flight": {
-      "value": "This report is already being submitted.",
+      "value": "Laporan ini sedang dikirim.",
       "origin": "app_ui"
     },
     "duplicate_submitted": {
-      "value": "An identical report was already submitted moments ago.",
+      "value": "Laporan yang sama baru saja dikirim beberapa saat lalu.",
       "origin": "app_ui"
     },
     "relay_rate_limited": {
-      "value": "Too many or duplicate reports sent recently. Please try again in a few minutes or export the diagnostic bundle (.zip).",
+      "value": "Terlalu banyak atau duplikat laporan baru-baru ini. Coba lagi beberapa menit lagi atau ekspor paket (.zip).",
       "origin": "app_ui"
     },
     "relay_unavailable": {
-      "value": "The report relay is temporarily unavailable. You can export the diagnostic bundle (.zip) instead.",
+      "value": "Server laporan sedang tidak tersedia sementara. Ekspor paket diagnostik (.zip) saja.",
       "origin": "app_ui"
     },
     "relay_network_error": {
-      "value": "Could not reach the report relay (network error or timeout). You can export the diagnostic bundle (.zip) instead.",
+      "value": "Tidak dapat menghubungi server laporan (gangguan jaringan atau waktu habis). Ekspor paket diagnostik (.zip) saja.",
       "origin": "app_ui"
     },
     "relay_failed": {
-      "value": "Could not submit report: {error}",
+      "value": "Gagal mengirim laporan: {error}",
       "origin": "app_ui"
     }
   },
   "onboarding": {
     "window_title": {
-      "value": "Welcome to PEP HUD",
+      "value": "Selamat datang di PEP HUD",
       "origin": "app_ui"
     },
     "title": {
-      "value": "Welcome to PEP HUD",
+      "value": "Selamat datang di PEP HUD",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Quick one-time setup for this portable data folder. No administrator rights required.",
+      "value": "Pengaturan cepat satu kali untuk folder data portabel ini. Tidak perlu hak administrator.",
       "origin": "app_ui"
     },
     "language_label": {
-      "value": "App Language",
+      "value": "Bahasa aplikasi",
       "origin": "app_ui"
     },
     "language_hint": {
-      "value": "Choose the display language for ManagerWindow, Status Bar, and History.",
+      "value": "Pilih bahasa tampilan untuk jendela pengelola, bilah status, dan riwayat.",
       "origin": "app_ui"
     },
     "shortcut_label": {
-      "value": "Create Desktop Shortcut",
+      "value": "Buat pintasan Desktop",
       "origin": "app_ui"
     },
     "shortcut_hint": {
-      "value": "Optional per-user shortcut to launch PEP HUD. If creation fails, PEP HUD continues safely.",
+      "value": "Pintasan opsional untuk membuka PEP HUD. Jika gagal, aplikasi tetap berjalan aman.",
       "origin": "app_ui"
     },
     "shortcut_error_title": {
-      "value": "Shortcut Creation Failed",
+      "value": "Gagal membuat pintasan",
       "origin": "app_ui"
     },
     "shortcut_error_body": {
-      "value": "Could not create the Desktop shortcut ({error}). PEP HUD will continue without it.",
+      "value": "Gagal membuat pintasan Desktop ({error}). PEP HUD tetap berjalan tanpa pintasan.",
       "origin": "app_ui"
     },
     "portable_note": {
-      "value": "Saved only in this portable data folder.",
+      "value": "Hanya disimpan di folder data portabel ini.",
       "origin": "app_ui"
     },
     "finish_btn": {
-      "value": "Get Started",
+      "value": "Mulai",
       "origin": "app_ui"
     },
     "auto_start_game_label": {
-      "value": "Auto-start when game launches",
+      "value": "Mulai otomatis saat game dibuka",
       "origin": "app_ui"
     },
     "auto_start_game_hint": {
-      "value": "Automatically start the Overlay as soon as Petit Planet launches.",
+      "value": "Otomatis memulai overlay begitu Petit Planet dibuka.",
       "origin": "app_ui"
     }
   },
   "cleanup": {
     "section_files": {
-      "value": "Cache & Temporary Files",
+      "value": "Cache & file sementara",
       "origin": "app_ui"
     },
     "files_hint": {
-      "value": "Clears cache and temp files only; keeps your data.",
+      "value": "Hanya menghapus cache dan file sementara; data Anda tetap aman.",
       "origin": "app_ui"
     },
     "cache_label": {
-      "value": "Cache files",
+      "value": "File cache",
       "origin": "app_ui"
     },
     "temp_label": {
-      "value": "Temporary files",
+      "value": "File sementara",
       "origin": "app_ui"
     },
     "clear_cache_btn": {
-      "value": "Clear Cache",
+      "value": "Hapus cache",
       "origin": "app_ui"
     },
     "clear_temp_btn": {
-      "value": "Clear Temp Files",
+      "value": "Hapus file sementara",
       "origin": "app_ui"
     },
     "summary_files": {
-      "value": "{count} file(s) · {size}",
+      "value": "{count} file · {size}",
       "origin": "app_ui"
     },
     "section_retention": {
-      "value": "Logs & History Retention",
+      "value": "Masa simpan log & riwayat",
       "origin": "app_ui"
     },
     "retention_hint": {
-      "value": "Pick a window, then click Apply manually.",
+      "value": "Pilih jangka waktu, lalu klik Terapkan secara manual.",
       "origin": "app_ui"
     },
     "retention_label": {
-      "value": "Retention period",
+      "value": "Masa simpan",
       "origin": "app_ui"
     },
     "retention_never": {
-      "value": "Do not delete",
+      "value": "Jangan hapus",
       "origin": "app_ui"
     },
     "retention_7": {
-      "value": "7 days",
+      "value": "7 hari",
       "origin": "app_ui"
     },
     "retention_15": {
-      "value": "15 days",
+      "value": "15 hari",
       "origin": "app_ui"
     },
     "retention_30": {
-      "value": "30 days",
+      "value": "30 hari",
       "origin": "app_ui"
     },
     "retention_saved": {
-      "value": "Retention preference saved: {choice}. Nothing was deleted.",
+      "value": "Preferensi masa simpan disimpan: {choice}. Belum ada yang dihapus.",
       "origin": "app_ui"
     },
     "retention_disabled_summary": {
-      "value": "Automatic and manual retention pruning is off (Do not delete).",
+      "value": "Pembersihan retensi otomatis & manual nonaktif (Jangan hapus).",
       "origin": "app_ui"
     },
     "retention_summary": {
-      "value": "Older than {days} days: {logs} log file(s), {sessions} ended session(s).",
+      "value": "Lebih dari {days} hari: {logs} file log, {sessions} sesi selesai.",
       "origin": "app_ui"
     },
     "apply_retention_btn": {
-      "value": "Apply Retention",
+      "value": "Terapkan retensi",
       "origin": "app_ui"
     },
     "confirm_cache_title": {
-      "value": "Clear Cache Files",
+      "value": "Hapus file cache",
       "origin": "app_ui"
     },
     "confirm_cache_body": {
-      "value": "Delete {count} allowlisted cache file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "value": "Hapus {count} file cache aman ({size}) di folder data portabel aktif? Hanya ringkasan diagnostik tersensor yang disimpan secara lokal.",
       "origin": "app_ui"
     },
     "confirm_temp_title": {
-      "value": "Clear Temporary Files",
+      "value": "Hapus file sementara",
       "origin": "app_ui"
     },
     "confirm_temp_body": {
-      "value": "Delete {count} allowlisted temporary file(s) ({size}) inside the active portable data folder? A redacted diagnostic summary will be recorded locally.",
+      "value": "Hapus {count} file sementara aman ({size}) di folder data portabel aktif? Hanya ringkasan diagnostik tersensor yang disimpan secara lokal.",
       "origin": "app_ui"
     },
     "confirm_retention_title": {
-      "value": "Apply Logs & History Retention",
+      "value": "Terapkan retensi log & riwayat",
       "origin": "app_ui"
     },
     "confirm_retention_body": {
-      "value": "Delete {logs} log file(s) and {sessions} ended session(s) older than {days} days inside the active portable data folder? Active sessions, profiles, and settings are preserved.",
+      "value": "Hapus {logs} file log dan {sessions} sesi selesai yang lebih lama dari {days} hari di folder data portabel? Sesi aktif, profil, dan pengaturan tetap aman.",
       "origin": "app_ui"
     },
     "done_files": {
-      "value": "Deleted {count} file(s) ({size}).",
+      "value": "Menghapus {count} file ({size}).",
       "origin": "app_ui"
     },
     "done_retention": {
-      "value": "Deleted {logs} log file(s) and {sessions} ended session(s).",
+      "value": "Menghapus {logs} log dan {sessions} sesi selesai.",
       "origin": "app_ui"
     },
     "cancelled": {
-      "value": "Cleanup cancelled. Nothing was deleted.",
+      "value": "Pembersihan dibatalkan. Tidak ada yang dihapus.",
       "origin": "app_ui"
     }
   },
   "orders": {
     "tab_title": {
-      "value": "Orders",
+      "value": "Pesanan",
       "origin": "app_ui"
     },
     "overlay_toggle_label": {
-      "value": "Orders Overlay",
+      "value": "Overlay Pesanan",
       "origin": "app_ui"
     },
     "btn_reset_overlay_pos": {
-      "value": "Reset Position",
+      "value": "Reset posisi",
       "origin": "app_ui"
     },
     "overlay_pos_reset": {
-      "value": "Orders Overlay position reset to default.",
+      "value": "Posisi overlay Pesanan dikembalikan ke default.",
       "origin": "app_ui"
     },
     "btn_add_order": {
-      "value": "+ Add Order",
+      "value": "+ Tambah pesanan",
       "origin": "app_ui"
     },
     "btn_start": {
-      "value": "Start",
+      "value": "Mulai",
       "origin": "app_ui"
     },
     "btn_pause": {
-      "value": "Pause",
+      "value": "Jeda",
       "origin": "app_ui"
     },
     "btn_resume": {
-      "value": "Resume",
+      "value": "Lanjutkan",
       "origin": "app_ui"
     },
     "btn_reset": {
-      "value": "Reset",
+      "value": "Atur ulang",
       "origin": "app_ui"
     },
     "btn_cancel": {
-      "value": "Cancel",
+      "value": "Batal",
       "origin": "app_ui"
     },
     "btn_confirm_reset": {
-      "value": "Confirm?",
+      "value": "Yakin?",
       "origin": "app_ui"
     },
     "btn_confirm_cancel": {
-      "value": "Confirm?",
+      "value": "Yakin?",
       "origin": "app_ui"
     },
     "btn_next": {
-      "value": "Next",
+      "value": "Berikutnya",
       "origin": "app_ui"
     },
     "btn_next_order": {
-      "value": "Start Next Order",
+      "value": "Mulai berikutnya",
       "origin": "app_ui"
     },
     "btn_done": {
-      "value": "Done",
+      "value": "Selesai",
       "origin": "app_ui"
     },
     "btn_complete_early": {
-      "value": "Complete Early",
+      "value": "Selesaikan lebih awal",
       "origin": "app_ui"
     },
     "btn_edit": {
-      "value": "Edit",
+      "value": "Ubah",
       "origin": "app_ui"
     },
     "btn_delete": {
-      "value": "Delete",
+      "value": "Hapus",
       "origin": "app_ui"
     },
     "btn_all_three": {
-      "value": "All 3",
+      "value": "Semua 3",
       "origin": "app_ui"
     },
     "btn_add_to_queue": {
-      "value": "Add to Queue",
+      "value": "Masukkan antrean",
       "origin": "app_ui"
     },
     "btn_add_and_start": {
-      "value": "Add & Start Now",
+      "value": "Tambah & mulai",
       "origin": "app_ui"
     },
     "btn_save_changes": {
-      "value": "Save Changes",
+      "value": "Simpan perubahan",
       "origin": "app_ui"
     },
     "btn_dialog_cancel": {
-      "value": "Close",
+      "value": "Tutup",
       "origin": "app_ui"
     },
     "status_idle": {
-      "value": "Idle",
+      "value": "Siaga",
       "origin": "app_ui"
     },
     "status_queued": {
-      "value": "Queued",
+      "value": "Antrean",
       "origin": "app_ui"
     },
     "status_active": {
-      "value": "Farming",
+      "value": "Berlangsung",
       "origin": "app_ui"
     },
     "status_paused": {
-      "value": "Paused",
+      "value": "Dijeda",
       "origin": "app_ui"
     },
     "status_completed": {
-      "value": "Completed",
+      "value": "Selesai",
       "origin": "app_ui"
     },
     "status_cancelled": {
-      "value": "Cancelled",
+      "value": "Dibatalkan",
       "origin": "app_ui"
     },
     "active_empty_title": {
-      "value": "No active order",
+      "value": "Tidak ada pesanan aktif",
       "origin": "app_ui"
     },
     "active_empty_hint": {
-      "value": "Click \"+ Add Order\" to create a new order or start one from the queue.",
+      "value": "Klik \"+ Tambah pesanan\" untuk membuat pesanan baru atau mulai dari antrean.",
       "origin": "app_ui"
     },
     "active_empty_with_queue": {
-      "value": "{count} queued order(s) waiting — click to start.",
+      "value": "{count} pesanan di antrean — klik untuk memulai.",
       "origin": "app_ui"
     },
     "section_queue": {
-      "value": "Order Queue",
+      "value": "Antrean pesanan",
       "origin": "app_ui"
     },
     "queue_empty": {
-      "value": "The order queue is currently empty.",
+      "value": "Antrean pesanan sedang kosong.",
       "origin": "app_ui"
     },
     "section_history": {
-      "value": "Order History",
+      "value": "Riwayat pesanan",
       "origin": "app_ui"
     },
     "daily_summary_prefix": {
-      "value": "Today ({date}) · {completed} completed",
+      "value": "Hari ini ({date}) · {completed} selesai",
       "origin": "app_ui"
     },
     "filter_queued": {
-      "value": "Queued",
+      "value": "Antrean",
       "origin": "app_ui"
     },
     "filter_completed": {
-      "value": "Completed",
+      "value": "Selesai",
       "origin": "app_ui"
     },
     "filter_cancelled": {
-      "value": "Cancelled",
+      "value": "Dibatalkan",
       "origin": "app_ui"
     },
     "filter_all": {
-      "value": "All",
+      "value": "Semua",
       "origin": "app_ui"
     },
     "search_placeholder": {
-      "value": "Search code, customer, UID...",
+      "value": "Cari kode, pelanggan, UID...",
       "origin": "app_ui"
     },
     "col_code": {
-      "value": "Code",
+      "value": "Kode",
       "origin": "app_ui"
     },
     "col_completed_at": {
-      "value": "Completed At",
+      "value": "Selesai pada",
       "origin": "app_ui"
     },
     "col_customer": {
-      "value": "Customer",
+      "value": "Pelanggan",
       "origin": "app_ui"
     },
     "col_uid": {
@@ -2391,15 +2391,15 @@
       "origin": "app_ui"
     },
     "col_items": {
-      "value": "Items Detail",
+      "value": "Rincian target",
       "origin": "app_ui"
     },
     "col_actual_target": {
-      "value": "Actual/Target",
+      "value": "Aktual/Target",
       "origin": "app_ui"
     },
     "col_elapsed": {
-      "value": "Elapsed Time",
+      "value": "Durasi",
       "origin": "app_ui"
     },
     "col_status": {
@@ -2407,203 +2407,203 @@
       "origin": "app_ui"
     },
     "col_actions": {
-      "value": "Actions",
+      "value": "Aksi",
       "origin": "app_ui"
     },
     "overlay_idle_empty": {
-      "value": "Orders · Idle",
+      "value": "Pesanan · Siaga",
       "origin": "app_ui"
     },
     "overlay_idle_queued": {
-      "value": "Orders · {count} queued",
+      "value": "Pesanan · {count} antre",
       "origin": "app_ui"
     },
     "overlay_idle_hint": {
-      "value": "Hold Alt to drag or open Manager",
+      "value": "Tahan Alt untuk menggeser atau membuka pengelola",
       "origin": "app_ui"
     },
     "overlay_queue_short": {
-      "value": "Queue: {count}",
+      "value": "Antrean: {count}",
       "origin": "app_ui"
     },
     "overlay_completed_hint": {
-      "value": "Completed · Hold Alt for Next / Done",
+      "value": "Selesai · Tahan Alt untuk Berikutnya / Selesai",
       "origin": "app_ui"
     },
     "dialog_add_title": {
-      "value": "Add New Order",
+      "value": "Tambah pesanan baru",
       "origin": "app_ui"
     },
     "dialog_edit_title": {
-      "value": "Edit Order {code}",
+      "value": "Ubah pesanan {code}",
       "origin": "app_ui"
     },
     "dialog_edit_preserve_hint": {
-      "value": "Existing catch counts for kept categories will be preserved.",
+      "value": "Jumlah tangkapan yang ada untuk kategori yang dipertahankan tetap disimpan.",
       "origin": "app_ui"
     },
     "form_categories_label": {
-      "value": "Select fauna categories & targets",
+      "value": "Pilih kategori fauna & target",
       "origin": "app_ui"
     },
     "form_quick_presets": {
-      "value": "Presets:",
+      "value": "Preset:",
       "origin": "app_ui"
     },
     "form_order_count": {
-      "value": "Order count",
+      "value": "Jumlah pesanan",
       "origin": "app_ui"
     },
     "form_order_count_hint": {
-      "value": "Creates independent sequential orders in the queue",
+      "value": "Membuat beberapa pesanan terpisah berurutan di antrean",
       "origin": "app_ui"
     },
     "form_customer_name": {
-      "value": "Customer Name",
+      "value": "Nama pelanggan",
       "origin": "app_ui"
     },
     "form_customer_uid": {
-      "value": "Customer UID",
+      "value": "UID pelanggan",
       "origin": "app_ui"
     },
     "form_customer_uid_hint": {
-      "value": "Stored locally only · Masked automatically in Streamer Mode",
+      "value": "Disimpan lokal saja · Disembunyikan otomatis di Mode Streamer",
       "origin": "app_ui"
     },
     "form_note": {
-      "value": "Note",
+      "value": "Catatan",
       "origin": "app_ui"
     },
     "form_optional": {
-      "value": "Optional",
+      "value": "Opsional",
       "origin": "app_ui"
     },
     "error_select_category": {
-      "value": "Please select at least one fauna category.",
+      "value": "Pilih minimal satu kategori fauna.",
       "origin": "app_ui"
     },
     "error_invalid_target": {
-      "value": "Target count must be a positive integer.",
+      "value": "Target harus bilangan bulat positif.",
       "origin": "app_ui"
     },
     "error_invalid_batch": {
-      "value": "Order count must be an integer between 1 and 100.",
+      "value": "Jumlah pesanan harus bilangan bulat antara 1 dan 100.",
       "origin": "app_ui"
     },
     "confirm_reset_title": {
-      "value": "Reset Order Progress",
+      "value": "Reset progres pesanan",
       "origin": "app_ui"
     },
     "confirm_reset_body": {
-      "value": "Reset counted progress for order {code} back to 0? Status Bar and session history will not be affected.",
+      "value": "Reset progres pesanan {code} kembali ke 0? Bilah status dan riwayat sesi tidak terpengaruh.",
       "origin": "app_ui"
     },
     "confirm_cancel_title": {
-      "value": "Cancel Order",
+      "value": "Batalkan pesanan",
       "origin": "app_ui"
     },
     "confirm_cancel_body": {
-      "value": "Cancel active order {code}? Status Bar and session history will not be affected.",
+      "value": "Batalkan pesanan aktif {code}? Bilah status dan riwayat sesi tidak terpengaruh.",
       "origin": "app_ui"
     },
     "quick_create_title": {
-      "value": "Quick Create Order",
+      "value": "Buat pesanan cepat",
       "origin": "app_ui"
     },
     "tab_queue_fmt": {
-      "value": "Queue ({count})",
+      "value": "Antrean ({count})",
       "origin": "app_ui"
     },
     "tab_history_fmt": {
-      "value": "History ({count})",
+      "value": "Riwayat ({count})",
       "origin": "app_ui"
     },
     "queue_remaining_badge": {
-      "value": "{count} queued",
+      "value": "{count} antre",
       "origin": "app_ui"
     },
     "queue_empty_badge": {
-      "value": "No queued orders",
+      "value": "Antrean kosong",
       "origin": "app_ui"
     },
     "quick_customer_placeholder": {
-      "value": "Customer (optional)",
+      "value": "Pelanggan (opsional)",
       "origin": "app_ui"
     },
     "quick_uid_placeholder": {
-      "value": "UID (optional)",
+      "value": "UID (opsional)",
       "origin": "app_ui"
     },
     "quick_count_label": {
-      "value": "Qty",
+      "value": "Jml",
       "origin": "app_ui"
     },
     "btn_create_start_short": {
-      "value": "+ Create & Start",
+      "value": "+ Buat & mulai",
       "origin": "app_ui"
     },
     "btn_queue_short": {
-      "value": "+ Queue",
+      "value": "+ Antrean",
       "origin": "app_ui"
     },
     "today_short": {
-      "value": "Today: {completed} done",
+      "value": "Hari ini: {completed} selesai",
       "origin": "app_ui"
     },
     "tab_in_progress_fmt": {
-      "value": "In Progress ({count})",
+      "value": "Berlangsung ({count})",
       "origin": "app_ui"
     },
     "in_progress_empty": {
-      "value": "No orders currently in progress.",
+      "value": "Belum ada pesanan yang berlangsung.",
       "origin": "app_ui"
     },
     "btn_finish_short": {
-      "value": "Finish",
+      "value": "Selesai",
       "origin": "app_ui"
     },
     "active_empty_with_paused": {
-      "value": "{count} paused order(s) under In Progress — click to resume.",
+      "value": "{count} pesanan dijeda di Berlangsung — klik untuk melanjutkan.",
       "origin": "app_ui"
     },
     "footer_queued_one": {
-      "value": "{count} queued order",
+      "value": "{count} pesanan antre",
       "origin": "app_ui"
     },
     "footer_queued": {
-      "value": "{count} queued orders",
+      "value": "{count} pesanan antre",
       "origin": "app_ui"
     },
     "footer_no_queued": {
-      "value": "No queued orders",
+      "value": "Tidak ada antrean",
       "origin": "app_ui"
     },
     "footer_empty": {
-      "value": "No orders yet",
+      "value": "Belum ada pesanan",
       "origin": "app_ui"
     },
     "form_assignee": {
-      "value": "Assignee",
+      "value": "Penerima",
       "origin": "app_ui"
     },
     "assignee_chip_fmt": {
-      "value": "Assignee: {assignee}",
+      "value": "Penerima: {assignee}",
       "origin": "app_ui"
     },
     "btn_complete_short": {
-      "value": "✓ Complete",
+      "value": "✓ Selesai",
       "origin": "app_ui"
     },
     "confirm_complete_title": {
-      "value": "Complete order {code}?",
+      "value": "Selesaikan pesanan {code}?",
       "origin": "app_ui"
     },
     "confirm_complete_body": {
-      "value": "Mark order {code} as completed and move it to History?",
+      "value": "Tandai pesanan {code} selesai dan pindahkan ke Riwayat?",
       "origin": "app_ui"
     },
     "btn_create_order": {
-      "value": "Create Order",
+      "value": "Buat pesanan",
       "origin": "app_ui"
     },
     "chime_section_title": {
@@ -2663,23 +2663,23 @@
       "origin": "app_ui"
     },
     "notes_label": {
-      "value": "What is new",
+      "value": "Yang baru",
       "origin": "app_ui"
     },
     "notes_fallback": {
-      "value": "A new release is ready with improvements and bug fixes.",
+      "value": "Rilis baru telah siap dengan peningkatan dan perbaikan bug.",
       "origin": "app_ui"
     },
     "btn_update_now": {
-      "value": "Update Now",
+      "value": "Perbarui sekarang",
       "origin": "app_ui"
     },
     "btn_view_details": {
-      "value": "View Details",
+      "value": "Lihat detail",
       "origin": "app_ui"
     },
     "btn_later": {
-      "value": "Later",
+      "value": "Nanti",
       "origin": "app_ui"
     },
     "safety_note": {

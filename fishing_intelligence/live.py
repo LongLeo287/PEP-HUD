@@ -1713,6 +1713,7 @@ def detect_game_language_from_hud_frame(
     ocr: OcrProvider | None,
     *,
     allowed_languages: Sequence[str] | None = None,
+    fallback_ocr_providers: Sequence[tuple[OcrProvider, Sequence[str]]] | None = None,
 ) -> tuple[str | None, tuple[str, ...]]:
     """Read-only 1-shot probe of Petit Planet's top-right `[E]` Backpack caption.
 
@@ -1721,7 +1722,12 @@ def detect_game_language_from_hud_frame(
     label across all 15 game languages). Falls back ONCE on the same single attempt
     to the broader top-right HUD strip ONLY if the Backpack crop returns empty,
     unmatched, or tied across locales sharing one word (e.g. ``Mochila`` in ES/PT
-    or ``背包`` in zh-CN/zh-TW). Returns ``(None, ())`` fail-closed on missing
+    or ``背包`` in zh-CN/zh-TW).
+
+    When ``fallback_ocr_providers`` is provided (e.g. installed non-Latin language
+    pack ONNX recognizers while ``game_language == 'auto'``), and the primary OCR
+    returns no match, probes each installed fallback recognizer once against its
+    matching language subset. Returns ``(None, ())`` fail-closed on missing
     frame/OCR or ambiguous text.
     """
     if (
@@ -1734,13 +1740,17 @@ def detect_game_language_from_hud_frame(
         or WindowsWindowCaptureProvider._is_all_black_frame(frame.width, frame.height, frame.payload)
     ):
         return None, ()
-    from .i18n import detect_hud_game_language
+    from .i18n import detect_hud_game_language, normalize_language
 
-    def _probe_roi(roi_obj: RegionOfInterest) -> tuple[str | None, tuple[str, ...]]:
+    def _probe_roi(
+        provider: OcrProvider,
+        roi_obj: RegionOfInterest,
+        langs: Sequence[str] | None,
+    ) -> tuple[str | None, tuple[str, ...]]:
         rect = roi_obj.for_frame(frame)
         vision = VisionResult(ui_visible=True, confidence=1.0, regions={"hud_lang": rect})
         try:
-            result = ocr.read(frame, vision)
+            result = provider.read(frame, vision)
         except Exception:
             return None, ()
         raw_lines = result.lines.get("hud_lang", ()) if result is not None else ()
@@ -1756,12 +1766,41 @@ def detect_game_language_from_hud_frame(
                 confident_texts = [fallback_text.strip()]
         if not confident_texts:
             return None, ()
-        return detect_hud_game_language(confident_texts, allowed_languages=allowed_languages)
+        return detect_hud_game_language(confident_texts, allowed_languages=langs)
 
-    det_lang, det_hits = _probe_roi(_HUD_LANGUAGE_BACKPACK_ROI)
-    if det_lang is not None:
+    def _probe_provider(
+        provider: OcrProvider,
+        langs: Sequence[str] | None,
+    ) -> tuple[str | None, tuple[str, ...]]:
+        det_lang, det_hits = _probe_roi(provider, _HUD_LANGUAGE_BACKPACK_ROI, langs)
+        if det_lang is not None:
+            return det_lang, det_hits
+        return _probe_roi(provider, _HUD_LANGUAGE_TOP_RIGHT, langs)
+
+    det_lang, det_hits = _probe_provider(ocr, allowed_languages)
+    if det_lang is not None or not fallback_ocr_providers:
         return det_lang, det_hits
-    return _probe_roi(_HUD_LANGUAGE_TOP_RIGHT)
+
+    allowed_norm = (
+        {normalize_language(c, default="") for c in allowed_languages}
+        if allowed_languages is not None
+        else None
+    )
+    for alt_ocr, alt_langs in fallback_ocr_providers:
+        if alt_ocr is None or not alt_langs:
+            continue
+        scoped = tuple(
+            norm
+            for raw in alt_langs
+            if (norm := normalize_language(raw, default=""))
+            and (allowed_norm is None or norm in allowed_norm)
+        )
+        if not scoped:
+            continue
+        det_lang, det_hits = _probe_provider(alt_ocr, scoped)
+        if det_lang is not None:
+            return det_lang, det_hits
+    return None, ()
 
 
 def _button_caption(frame: CaptureFrame, roi: RegionOfInterest) -> bool:

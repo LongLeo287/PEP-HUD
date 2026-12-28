@@ -398,19 +398,19 @@
   },
   "servers": {
     "asia": {
-      "value": "Asia (UTC+8 · Reset 06:00)",
+      "value": "Châu Á (UTC+8 · Làm mới 06:00)",
       "origin": "app_ui"
     },
     "america": {
-      "value": "America (UTC-5 · Reset 06:00)",
+      "value": "Châu Mỹ (UTC-5 · Làm mới 06:00)",
       "origin": "app_ui"
     },
     "europe": {
-      "value": "Europe (UTC+1 · Reset 06:00)",
+      "value": "Châu Âu (UTC+1 · Làm mới 06:00)",
       "origin": "app_ui"
     },
     "tw_hk_mo": {
-      "value": "TW, HK, MO (UTC+8 · Reset 06:00)",
+      "value": "TW, HK, MO (UTC+8 · Làm mới 06:00)",
       "origin": "app_ui"
     },
     "reset_info": {
@@ -482,7 +482,7 @@
       "origin": "app_ui"
     },
     "col_server": {
-      "value": "Server",
+      "value": "Máy chủ",
       "origin": "app_ui"
     },
     "col_star_code": {
@@ -498,7 +498,7 @@
       "origin": "app_ui"
     },
     "field_server": {
-      "value": "Server",
+      "value": "Máy chủ",
       "origin": "app_ui"
     },
     "field_star_code": {

@@ -1030,7 +1030,6 @@ HUD_LANGUAGE_LANDMARKS: dict[str, tuple[tuple[str, int], ...]] = {
     ),
     "pt": (
         ("central de eventos", 3),
-        ("centro de eventos", 3),
         ("mochila", 2),
         ("pegadas", 2),
         ("eventos", 2),
