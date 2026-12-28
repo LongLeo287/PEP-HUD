@@ -204,6 +204,7 @@ from .error_log import (
     disable_crash_faulthandler,
     install_global_exception_hooks,
     log_unhandled_exception,
+    redact_log_text,
 )
 from .crash_guard import (
     CrashReportRecord,
@@ -12746,6 +12747,10 @@ class PepHudManagerWindow:
 
         for child in list(host.winfo_children()):
             child.destroy()
+        self._themed_cards = [
+            c for c in self._themed_cards
+            if c is not None and hasattr(c, "winfo_exists") and c.winfo_exists()
+        ]
         self._lang_pack_row_widgets = {}
         self._lang_pack_flag_refs = []
 
@@ -13481,37 +13486,6 @@ class PepHudManagerWindow:
         def _worker() -> None:
             err_msg: str | None = None
             cancelled = False
-            try:
-                kwargs: dict[str, Any] = {
-                    "data_dir": self.data_dir,
-                    "manifest": self._lang_pack_manifest,
-                    "cancel_event": cancel_ev,
-                }
-                supports_detail = False
-                try:
-                    sig = inspect.signature(self._lang_pack_installer)
-                    supports_detail = (
-                        "progress_detail_callback" in sig.parameters
-                        or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
-                    )
-                except (TypeError, ValueError):
-                    supports_detail = False
-                if supports_detail:
-                    kwargs["progress_detail_callback"] = _on_progress_detail
-                else:
-                    kwargs["progress_callback"] = _on_progress
-                self._lang_pack_installer(norm, **kwargs)
-            except LanguagePackCancelledError:
-                cancelled = True
-            except LanguagePackChecksumError:
-                err_msg = self._t("lang_packs.error_checksum")
-            except LanguagePackError as exc:
-                err_msg = self._t("lang_packs.error_download", error=redact_log_text(str(exc)))
-            except Exception as exc:
-                err_msg = self._t(
-                    "lang_packs.error_download",
-                    error=redact_log_text(str(exc)) or type(exc).__name__,
-                )
 
             def _finish() -> None:
                 self._lang_pack_dl_in_progress = False
@@ -13524,6 +13498,8 @@ class PepHudManagerWindow:
                     self._lang_pack_dl_retry_code = norm
                     self._lang_pack_dl_retry_slot = target_slot
                     self._lang_dl_error_var.set(self._lang_pack_dl_error)
+                    self._lang_packs_status_var.set(self._lang_pack_dl_error)
+                    self._status_bar_var.set(self._lang_pack_dl_error)
                     self._sync_general_lang_dl_visibility()
                     self._sync_autoprompt_banner()
                     self._refresh_language_dropdowns_meta()
@@ -13534,15 +13510,23 @@ class PepHudManagerWindow:
                     self._lang_pack_dl_retry_code = norm
                     self._lang_pack_dl_retry_slot = target_slot
                     self._lang_dl_error_var.set(err_msg)
+                    self._lang_packs_status_var.set(err_msg)
+                    self._status_bar_var.set(err_msg)
                     self._sync_general_lang_dl_visibility()
                     self._sync_autoprompt_banner()
                     self._refresh_language_dropdowns_meta()
                     self._refresh_lang_packs_panel()
                     return
 
-                # Success: hot-register font, update dropdowns, live-switch language if requested
+                # Success: reload cached manifest if updated, hot-register font, update dropdowns, live-switch language if requested
                 self._lang_pack_dl_error = ""
                 self._lang_dl_error_var.set("")
+                try:
+                    refreshed_mf = load_lang_packs_manifest(app_root=self.app_root, data_dir=self.data_dir)
+                    if isinstance(refreshed_mf, dict) and refreshed_mf.get("packs"):
+                        self._lang_pack_manifest = refreshed_mf
+                except Exception:
+                    pass
                 try:
                     register_private_font(self._asset_root, locale=norm, data_dir=self.data_dir)
                 except Exception:
@@ -13550,6 +13534,8 @@ class PepHudManagerWindow:
                 self._sync_general_lang_dl_visibility()
                 self._sync_autoprompt_banner()
                 self._refresh_language_dropdowns_meta()
+                installed_msg = self._t("lang_packs.installed_toast", language=info.native_name)
+                self._lang_packs_status_var.set(installed_msg)
 
                 if target_slot == "ui":
                     self.language = norm
@@ -13590,7 +13576,39 @@ class PepHudManagerWindow:
                         self._t("lang_packs.installed_toast", language=info.native_name)
                     )
 
-            self._dispatch_to_ui(_finish)
+            try:
+                kwargs: dict[str, Any] = {
+                    "data_dir": self.data_dir,
+                    "manifest": self._lang_pack_manifest,
+                    "cancel_event": cancel_ev,
+                }
+                supports_detail = False
+                try:
+                    sig = inspect.signature(self._lang_pack_installer)
+                    supports_detail = (
+                        "progress_detail_callback" in sig.parameters
+                        or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+                    )
+                except (TypeError, ValueError):
+                    supports_detail = False
+                if supports_detail:
+                    kwargs["progress_detail_callback"] = _on_progress_detail
+                else:
+                    kwargs["progress_callback"] = _on_progress
+                self._lang_pack_installer(norm, **kwargs)
+            except LanguagePackCancelledError:
+                cancelled = True
+            except LanguagePackChecksumError:
+                err_msg = self._t("lang_packs.error_checksum")
+            except LanguagePackError as exc:
+                err_msg = self._t("lang_packs.error_download", error=redact_log_text(str(exc)))
+            except Exception as exc:
+                err_msg = self._t(
+                    "lang_packs.error_download",
+                    error=redact_log_text(str(exc)) or type(exc).__name__,
+                )
+            finally:
+                self._dispatch_to_ui(_finish)
 
         threading.Thread(target=_worker, name=f"pep-langpack-dl-{norm}", daemon=True).start()
 

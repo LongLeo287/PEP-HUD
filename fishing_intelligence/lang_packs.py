@@ -36,6 +36,7 @@ import tempfile
 import time
 from typing import Any, Callable, Mapping, Sequence
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -329,6 +330,57 @@ def release_download_base_url(version: str = APP_VERSION) -> str:
     return f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/v{clean_ver}"
 
 
+def release_latest_download_base_url() -> str:
+    """Return canonical HTTPS GitHub Releases ``latest`` download base URL (Tier 2 fallback)."""
+    return f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest/download"
+
+
+def validate_lang_pack_url(url: object) -> str:
+    """Enforce OWASP ASVS V15.3.2 strict HTTPS allowlist for language pack manifest & archive URLs."""
+    if not isinstance(url, str):
+        raise LanguagePackError(f"invalid language pack URL type: {url!r}")
+    clean = url.strip()
+    parsed = urlsplit(clean)
+    if parsed.scheme.lower() != "https":
+        raise LanguagePackError(f"refusing non-HTTPS language pack URL: {clean!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise LanguagePackError(f"refusing language pack URL with embedded credentials: {clean!r}")
+    host = (parsed.hostname or "").lower()
+    if parsed.port not in (None, 443):
+        raise LanguagePackError(f"refusing non-standard HTTPS port in language pack URL: {clean!r}")
+    path = parsed.path or ""
+    if ".." in path.split("/") or "\\" in path:
+        raise LanguagePackError(f"refusing path traversal in language pack URL: {clean!r}")
+    allowed_gh_prefixes = (
+        f"/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/",
+        f"/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest/download/",
+    )
+    if host == "github.com":
+        if not any(path.startswith(pref) and len(path) > len(pref) for pref in allowed_gh_prefixes):
+            raise LanguagePackError(
+                f"GitHub language pack URL outside allowed repository releases path: {clean!r}"
+            )
+        return clean
+    if host in ("objects.githubusercontent.com", "release-assets.githubusercontent.com"):
+        if not path or path == "/":
+            raise LanguagePackError(f"empty path on {host}: {clean!r}")
+        return clean
+    raise LanguagePackError(f"untrusted language pack download host {host!r} in URL: {clean!r}")
+
+
+def _unfrozen_dev_dist_dir() -> Path | None:
+    """Return dynamic local ``<repo_root>/dist`` ONLY in unfrozen source dev runs (NEVER frozen EXEs)."""
+    if getattr(sys, "frozen", False):
+        return None
+    cand = Path(__file__).resolve().parent.parent / "dist"
+    try:
+        if (cand / MANIFEST_FILENAME).is_file():
+            return cand
+    except OSError:
+        pass
+    return None
+
+
 def lang_packs_dir(data_dir: Path | None = None, *, create: bool = False) -> Path:
     """Return ``<data_dir>/lang_packs`` inside the active portable data directory."""
     base = Path(data_dir).expanduser().resolve() if data_dir is not None else resolve_data_dir(create=create)
@@ -578,6 +630,9 @@ def _manifest_candidate_paths(
         root / "assets" / MANIFEST_FILENAME,
         Path(__file__).resolve().with_name(MANIFEST_FILENAME),
     ))
+    dev_dist = _unfrozen_dev_dist_dir()
+    if dev_dist is not None:
+        candidates.append(dev_dist / MANIFEST_FILENAME)
     return candidates
 
 
@@ -644,19 +699,69 @@ def fetch_remote_manifest(
     opener: Callable[[Request], Any] | None = None,
     cache_data_dir: Path | None = None,
 ) -> dict[str, Any] | None:
-    """Fetch and validate ``lang-packs-manifest.json`` over HTTPS; returns ``None`` on failure."""
-    url = manifest_url or f"{release_download_base_url(version)}/{MANIFEST_FILENAME}"
-    if not isinstance(url, str) or not url.startswith("https://"):
+    """Fetch and validate ``lang-packs-manifest.json`` with resilient multi-tier fallback.
+
+    Resolution tiers:
+    - Tier 1 (Primary): ``https://github.com/LongLeo287/PEP-HUD/releases/download/v<ver>/lang-packs-manifest.json``
+    - Tier 2 (Fallback on HTTP 404): ``https://github.com/LongLeo287/PEP-HUD/releases/latest/download/lang-packs-manifest.json``
+    - Tier 3 (Unfrozen local dev ONLY, never active in frozen EXEs): dynamic ``<repo_root>/dist/lang-packs-manifest.json``
+      when GitHub returns HTTP 404 (e.g. testing unreleased version locally before tag publish).
+    """
+    urls_to_try: list[str] = []
+    if manifest_url is not None:
+        if not isinstance(manifest_url, str) or not manifest_url.startswith("https://"):
+            return None
+        if opener is None:
+            try:
+                validate_lang_pack_url(manifest_url)
+            except LanguagePackError:
+                return None
+        urls_to_try.append(manifest_url)
+    else:
+        urls_to_try.append(f"{release_download_base_url(version)}/{MANIFEST_FILENAME}")
+        urls_to_try.append(f"{release_latest_download_base_url()}/{MANIFEST_FILENAME}")
+
+    validated: dict[str, Any] | None = None
+    saw_404 = False
+    for idx, url in enumerate(urls_to_try):
+        if opener is None:
+            try:
+                validate_lang_pack_url(url)
+            except LanguagePackError:
+                continue
+        req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        try:
+            cm = opener(req) if opener is not None else urlopen(req, timeout=timeout)
+            with cm as resp:
+                raw_bytes = bytes(resp.read())
+            parsed = json.loads(raw_bytes.decode("utf-8"))
+            validated = validate_manifest(parsed)
+            if idx == 1 and manifest_url is None:
+                validated["release_base_url"] = release_latest_download_base_url()
+            break
+        except HTTPError as exc:
+            if int(getattr(exc, "code", 0) or 0) == 404:
+                saw_404 = True
+                continue
+            return None
+        except (URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError):
+            if idx == 0 and len(urls_to_try) > 1:
+                return None
+            return None
+
+    # Tier 3: Unfrozen local dev fallback ONLY when GitHub returned HTTP 404
+    if validated is None and saw_404 and manifest_url is None:
+        dev_dist = _unfrozen_dev_dist_dir()
+        if dev_dist is not None:
+            try:
+                raw = json.loads((dev_dist / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+                validated = validate_manifest(raw)
+            except (OSError, ValueError, json.JSONDecodeError):
+                validated = None
+
+    if validated is None:
         return None
-    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    try:
-        cm = opener(req) if opener is not None else urlopen(req, timeout=timeout)
-        with cm as resp:
-            raw_bytes = bytes(resp.read())
-        parsed = json.loads(raw_bytes.decode("utf-8"))
-        validated = validate_manifest(parsed)
-    except (HTTPError, URLError, OSError, TimeoutError, ValueError, json.JSONDecodeError):
-        return None
+
     if cache_data_dir is not None:
         try:
             cache_dir = lang_packs_dir(cache_data_dir, create=True)
@@ -1048,6 +1153,8 @@ def _stream_download_file(
     """
     if not isinstance(url, str) or not url.startswith("https://"):
         raise LanguagePackError(f"refusing non-HTTPS language pack URL: {url!r}")
+    if opener is None:
+        validate_lang_pack_url(url)
     attempts = max(1, int(max_attempts))
     delays = tuple(float(d) for d in retry_delays) if retry_delays else DEFAULT_RETRY_BACKOFF_SECONDS
     read_sz = max(4096, int(chunk_size))
@@ -1201,6 +1308,26 @@ def install_language_pack(
     req_packs = tuple(lang_entry["packs"])
     missing_packs = tuple(pid for pid in req_packs if not _pack_files_present(pid, state, mf, lp_dir))
 
+    # If the loaded offline manifest lacks SHA-256 hashes (e.g. synthesized source fallback),
+    # automatically refresh via multi-tier manifest resolution (Tier 1 -> Tier 2 -> Tier 3 dev)
+    # before rejecting with LanguagePackChecksumError.
+    if missing_packs and any(
+        not _SHA256_RE.fullmatch(str((packs_map.get(pid) or {}).get("sha256") or "").strip().lower())
+        for pid in missing_packs
+    ):
+        refreshed = fetch_remote_manifest(
+            version=str(mf.get("app_version") or APP_VERSION),
+            timeout=min(float(timeout), 15.0),
+            opener=opener,
+            cache_data_dir=data_dir,
+        )
+        if refreshed is not None:
+            mf = refreshed
+            packs_map = mf["packs"]
+            lang_entry = mf["languages"].get(norm) or lang_entry
+            req_packs = tuple(lang_entry["packs"])
+            missing_packs = tuple(pid for pid in req_packs if not _pack_files_present(pid, state, mf, lp_dir))
+
     now_fn = clock_fn or time.monotonic
     dl_start_mono: float | None = None
     stream_bytes_total = 0
@@ -1263,6 +1390,8 @@ def install_language_pack(
     staging_root = Path(tempfile.mkdtemp(prefix=".staging-", dir=lp_dir))
     committed_files: list[Path] = []
     replaced_backups: list[tuple[Path, Path]] = []
+    latest_manifest_checked = False
+    latest_manifest_cache: dict[str, Any] | None = None
 
     try:
         staged_packs: list[tuple[str, Path, list[str], str, int]] = []
@@ -1283,10 +1412,8 @@ def install_language_pack(
                 last_speed_mono = dl_start_mono
             _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
 
-            if local_archives_dir is not None:
-                local_zip = Path(local_archives_dir) / archive_name
-                if not local_zip.is_file():
-                    raise LanguagePackError(f"local language pack archive missing: {local_zip}")
+            def _stream_local_archive(local_zip: Path) -> tuple[str, int]:
+                nonlocal downloaded_so_far, stream_bytes_total, last_emit
                 hasher = hashlib.sha256()
                 written = 0
                 with local_zip.open("rb") as src_h, tmp_zip.open("wb") as dst_h:
@@ -1304,10 +1431,17 @@ def install_language_pack(
                         if (now - last_emit) >= 0.05:
                             last_emit = now
                             _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
-                actual_sha = hasher.hexdigest().lower()
-                zip_bytes = written
+                _emit("downloading", downloaded_so_far, total_bytes, attempt=current_attempt)
+                return hasher.hexdigest().lower(), written
+
+            if local_archives_dir is not None:
+                local_zip = Path(local_archives_dir) / archive_name
+                if not local_zip.is_file():
+                    raise LanguagePackError(f"local language pack archive missing: {local_zip}")
+                actual_sha, zip_bytes = _stream_local_archive(local_zip)
             else:
-                pack_url = str(pack_meta.get("url") or f"{base_url}/{archive_name}")
+                explicit_url = pack_meta.get("url")
+                pack_url = str(explicit_url or f"{base_url}/{archive_name}")
 
                 def _on_chunk(n: int) -> None:
                     nonlocal downloaded_so_far, stream_bytes_total, last_emit
@@ -1346,7 +1480,85 @@ def install_language_pack(
                     )
                 except LanguagePackCancelledError:
                     raise
-                except (HTTPError, URLError, OSError, TimeoutError, http.client.HTTPException) as exc:
+                except HTTPError as exc:
+                    if int(getattr(exc, "code", 0) or 0) == 404 and not explicit_url:
+                        # Tier 2: fallback to GitHub Releases /latest/download/ ONLY if latest
+                        # actually publishes a valid lang-packs-manifest.json containing this pack.
+                        resolved_from_fallback = False
+                        latest_base = release_latest_download_base_url()
+                        if base_url != latest_base:
+                            if not latest_manifest_checked:
+                                latest_manifest_checked = True
+                                latest_manifest_cache = fetch_remote_manifest(
+                                    manifest_url=f"{latest_base}/{MANIFEST_FILENAME}",
+                                    timeout=min(float(timeout), 15.0),
+                                    opener=opener,
+                                    cache_data_dir=data_dir,
+                                )
+                            latest_pack_meta = (
+                                (latest_manifest_cache.get("packs") or {}).get(pid)
+                                if isinstance(latest_manifest_cache, Mapping)
+                                else None
+                            )
+                            if isinstance(latest_pack_meta, Mapping):
+                                latest_archive = str(latest_pack_meta.get("archive") or "").strip()
+                                latest_sha = str(latest_pack_meta.get("sha256") or "").strip().lower()
+                                latest_size = int(latest_pack_meta.get("size") or 0)
+                                if latest_archive and _SHA256_RE.fullmatch(latest_sha):
+                                    latest_url = f"{latest_base}/{latest_archive}"
+                                    try:
+                                        if tmp_zip.is_file():
+                                            tmp_zip.unlink()
+                                    except OSError:
+                                        pass
+                                    try:
+                                        actual_sha, zip_bytes = _stream_download_file(
+                                            latest_url,
+                                            tmp_zip,
+                                            timeout=timeout,
+                                            opener=opener,
+                                            cancel_event=cancel_event,
+                                            on_chunk=_on_chunk,
+                                            on_reset=_on_reset,
+                                            on_retry=_on_retry,
+                                            expected_size=latest_size,
+                                            max_attempts=eff_attempts,
+                                            retry_delays=retry_delays,
+                                            sleep_fn=sleep_fn,
+                                            chunk_size=chunk_size,
+                                        )
+                                        expected_sha = latest_sha
+                                        pack_meta = latest_pack_meta
+                                        archive_name = latest_archive
+                                        resolved_from_fallback = True
+                                    except LanguagePackCancelledError:
+                                        raise
+                                    except HTTPError as exc2:
+                                        if int(getattr(exc2, "code", 0) or 0) != 404:
+                                            raise LanguagePackError(f"failed to download language pack {pid!r}: {exc2}") from exc2
+                                    except (URLError, OSError, TimeoutError, http.client.HTTPException) as exc2:
+                                        raise LanguagePackError(f"failed to download language pack {pid!r}: {exc2}") from exc2
+                        # Tier 3: Unfrozen local dev dist/ fallback ONLY (NEVER active in frozen EXEs)
+                        if not resolved_from_fallback:
+                            dev_dist = _unfrozen_dev_dist_dir()
+                            local_dev_zip = (
+                                (dev_dist / archive_name)
+                                if (dev_dist is not None and (dev_dist / MANIFEST_FILENAME).is_file())
+                                else None
+                            )
+                            if local_dev_zip is not None and local_dev_zip.is_file():
+                                try:
+                                    if tmp_zip.is_file():
+                                        tmp_zip.unlink()
+                                except OSError:
+                                    pass
+                                actual_sha, zip_bytes = _stream_local_archive(local_dev_zip)
+                                resolved_from_fallback = True
+                        if not resolved_from_fallback:
+                            raise LanguagePackError(f"failed to download language pack {pid!r}: {exc}") from exc
+                    else:
+                        raise LanguagePackError(f"failed to download language pack {pid!r}: {exc}") from exc
+                except (URLError, OSError, TimeoutError, http.client.HTTPException) as exc:
                     raise LanguagePackError(f"failed to download language pack {pid!r}: {exc}") from exc
 
             _emit("verifying", min(downloaded_so_far, max(downloaded_so_far, total_bytes)), max(downloaded_so_far, total_bytes))
@@ -1913,10 +2125,12 @@ __all__ = [
     "load_manifest",
     "migrate_from_v103",
     "release_download_base_url",
+    "release_latest_download_base_url",
     "resolve_installed_font_path",
     "resolve_installed_locale_path",
     "resolve_installed_ocr_model",
     "save_installed_state",
     "total_installed_disk_bytes",
+    "validate_lang_pack_url",
     "validate_manifest",
 ]

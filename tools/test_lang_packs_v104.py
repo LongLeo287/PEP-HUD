@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -32,19 +33,25 @@ from fishing_intelligence.lang_packs import (
     ALL_OFFICIAL_LANGUAGES,
     BUILTIN_LANGUAGES,
     DOWNLOADABLE_LANGUAGES,
+    DownloadProgress,
     LanguagePackActiveError,
     LanguagePackCancelledError,
     LanguagePackChecksumError,
+    LanguagePackError,
     LanguagePackUnsafeArchiveError,
     build_lang_packs_manifest,
     delete_language_pack,
+    fetch_remote_manifest,
     get_language_pack_status,
     install_language_pack,
     is_language_installed,
     lang_packs_dir,
     list_installed_languages,
     migrate_from_v103,
+    release_download_base_url,
+    release_latest_download_base_url,
     total_installed_disk_bytes,
+    validate_lang_pack_url,
     validate_manifest,
 )
 from fishing_intelligence.ocr import OcrUnavailable, _verified_models
@@ -423,6 +430,92 @@ class TestLangPacksV104Core(unittest.TestCase):
                 if code != "vi":
                     for vm in vi_markers:
                         self.assertNotIn(vm, val, f"Vietnamese leak {vm!r} in {code}.{key}")
+
+    def test_multitier_fallback_owasp_allowlist_and_frozen_guard(self) -> None:
+        from urllib.error import HTTPError
+
+        # 1. OWASP HTTPS allowlist checks
+        self.assertEqual(
+            validate_lang_pack_url(f"{release_download_base_url(APP_VERSION)}/lang-packs-manifest.json"),
+            f"{release_download_base_url(APP_VERSION)}/lang-packs-manifest.json",
+        )
+        self.assertEqual(
+            validate_lang_pack_url(f"{release_latest_download_base_url()}/lang-packs-manifest.json"),
+            f"{release_latest_download_base_url()}/lang-packs-manifest.json",
+        )
+        self.assertTrue(validate_lang_pack_url("https://objects.githubusercontent.com/github-production-release-asset/foo.zip"))
+        for bad_url in (
+            "http://github.com/LongLeo287/PEP-HUD/releases/download/v1.0.4/es.zip",
+            "https://evil.example.com/LongLeo287/PEP-HUD/releases/download/v1.0.4/es.zip",
+            "https://user:pass@github.com/LongLeo287/PEP-HUD/releases/download/v1.0.4/es.zip",
+            "https://github.com/OtherOwner/PEP-HUD/releases/download/v1.0.4/es.zip",
+            "https://github.com/LongLeo287/PEP-HUD/releases/download/v1.0.4/../secret.zip",
+        ):
+            with self.assertRaises(LanguagePackError):
+                validate_lang_pack_url(bad_url)
+
+        # 2. Tier 1 (404) -> Tier 2 (/releases/latest/download/) succeeds for manifest + pack
+        requested_urls: list[str] = []
+
+        def _tier2_opener(req):
+            url = req.full_url
+            requested_urls.append(url)
+            if "/releases/download/" in url:
+                raise HTTPError(url, 404, "Not Found", {}, None)
+            fname = url.rsplit("/", 1)[-1]
+            if fname == "lang-packs-manifest.json":
+                return _FakeHttpResponse(json.dumps(self.manifest).encode("utf-8"))
+            return _FakeHttpResponse((self.packs_dir / fname).read_bytes())
+
+        with tempfile.TemporaryDirectory(prefix="pep-lp-tier2-") as tmp:
+            data_dir = Path(tmp) / "data"
+            data_dir.mkdir()
+            mf_t2 = fetch_remote_manifest(opener=_tier2_opener, cache_data_dir=data_dir)
+            self.assertIsNotNone(mf_t2)
+            self.assertTrue(any("/releases/download/" in u for u in requested_urls))
+            self.assertTrue(any("/releases/latest/download/" in u for u in requested_urls))
+            st_t2 = install_language_pack("fr", data_dir=data_dir, manifest=mf_t2, opener=_tier2_opener)
+            self.assertTrue(st_t2.installed)
+
+        # 3. Tier 1 & Tier 2 return 404 -> Unfrozen dev falls back to local dist/ (with full SHA-256 + SafeArchive + progress)
+        def _always_404_opener(req):
+            raise HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+        hashless_manifest = build_lang_packs_manifest(ROOT, version=APP_VERSION, build_zips=False)
+        self.assertEqual(hashless_manifest["packs"]["de"]["sha256"], "")
+
+        with tempfile.TemporaryDirectory(prefix="pep-lp-tier3-") as tmp:
+            data_dir = Path(tmp) / "data"
+            data_dir.mkdir()
+            details: list[DownloadProgress] = []
+            with mock.patch("fishing_intelligence.lang_packs._unfrozen_dev_dist_dir", return_value=self.packs_dir):
+                st_dev = install_language_pack(
+                    "de",
+                    data_dir=data_dir,
+                    manifest=hashless_manifest,
+                    opener=_always_404_opener,
+                    progress_detail_callback=details.append,
+                )
+            self.assertTrue(st_dev.installed)
+            self.assertTrue(any(d.stage == "downloading" for d in details))
+            self.assertEqual(details[-1].stage, "done")
+            res = delete_language_pack("de", data_dir=data_dir)
+            self.assertEqual(res["deleted_language"], "de")
+            self.assertFalse(is_language_installed("de", data_dir=data_dir, manifest=self.manifest))
+
+        # 4. Frozen production build (sys.frozen = True) NEVER falls back to local dist/
+        with tempfile.TemporaryDirectory(prefix="pep-lp-frozen-") as tmp:
+            data_dir = Path(tmp) / "data"
+            data_dir.mkdir()
+            with mock.patch.object(sys, "frozen", True, create=True):
+                with self.assertRaises(LanguagePackError):
+                    install_language_pack(
+                        "it",
+                        data_dir=data_dir,
+                        manifest=self.manifest,
+                        opener=_always_404_opener,
+                    )
+            self.assertFalse(is_language_installed("it", data_dir=data_dir, manifest=self.manifest))
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from urllib.error import HTTPError, URLError
 import zipfile
 
@@ -467,17 +468,27 @@ class TestV104Wave2ResilientDownloader(unittest.TestCase):
             self.assertEqual(seen_calls[0], 1)
             self.assertFalse(is_language_installed("es", data_dir=data_dir_b, manifest=mf))
 
-            # 3) Non-retryable 404 fails fast on attempt 1
+            # 3) Non-retryable 404 fails fast on attempt 1 (zero retry backoff; isolates from dev dist/)
             data_dir_c = work / "data_c"
-            calls_404 = [0]
+            seen_404_urls: list[str] = []
+            sleeps_404: list[float] = []
 
             def opener_404(req):
-                calls_404[0] += 1
+                seen_404_urls.append(req.full_url)
                 raise HTTPError(req.full_url, 404, "Not Found", {}, None)
 
-            with self.assertRaises(LanguagePackError):
-                install_language_pack("es", data_dir=data_dir_c, manifest=mf, opener=opener_404)
-            self.assertEqual(calls_404[0], 1)
+            with mock.patch("fishing_intelligence.lang_packs._unfrozen_dev_dist_dir", return_value=None):
+                with self.assertRaises(LanguagePackError):
+                    install_language_pack(
+                        "es",
+                        data_dir=data_dir_c,
+                        manifest=mf,
+                        opener=opener_404,
+                        sleep_fn=sleeps_404.append,
+                    )
+            self.assertEqual(sleeps_404, [])
+            self.assertEqual(len(seen_404_urls), len(set(seen_404_urls)))
+            self.assertLessEqual(len(seen_404_urls), 2)
 
 
 class TestV104Wave2LocaleParity(unittest.TestCase):

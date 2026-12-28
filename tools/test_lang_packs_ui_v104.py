@@ -5,10 +5,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 import tempfile
 import time
 import tkinter as tk
+from types import SimpleNamespace
 import unittest
+from unittest import mock
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -171,6 +175,104 @@ class TestLangPacksUiV104(unittest.TestCase):
                         app.root.destroy()
                     except Exception:
                         pass
+
+    def test_live_download_button_click_dev_fallback_and_frozen_404_error_ui(self) -> None:
+        """Clicking Download button in Manager & dimmed dropdown works via dev dist/ fallback and handles frozen 404 cleanly."""
+        def _always_404(req, timeout=None):
+            raise HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+        # 1. Unfrozen dev: real Download button click -> inline progress -> local dist/ fallback -> Installed -> Delete
+        with tempfile.TemporaryDirectory(prefix="pep-mgr-devdl-") as tmp:
+            data_dir = Path(tmp) / "data"
+            data_dir.mkdir()
+            complete_onboarding(data_dir, language="vi", shortcut_requested=False)
+
+            with (
+                mock.patch("fishing_intelligence.lang_packs.urlopen", side_effect=_always_404),
+                mock.patch("fishing_intelligence.lang_packs._unfrozen_dev_dist_dir", return_value=self.packs_dir),
+            ):
+                app = PepHudManagerWindow(
+                    data_dir=data_dir,
+                    app_root=ROOT,
+                    edition="unified",
+                    enable_tray=False,
+                    run_onboarding=False,
+                    auto_check_on_startup=False,
+                    game_running_fn=lambda: False,
+                    overlay_running_fn=lambda: False,
+                    lang_pack_confirm_fn=lambda _t, _b: True,
+                )
+                try:
+                    app.window.withdraw()
+                    app.select_settings_section("lang_packs")
+                    app.root.update()
+                    dl_btn = app._lang_pack_row_widgets["fr"]["download_btn"]
+                    self.assertEqual(dl_btn.cget("state"), "normal")
+                    # Simulate genuine pointer click press+release on Download CozyCapsuleButton
+                    dl_btn._on_press(SimpleNamespace(x=10, y=10))
+                    dl_btn._on_release(SimpleNamespace(x=10, y=10))
+                    ok = self._pump_until(
+                        app.root,
+                        lambda: (not app._lang_pack_dl_in_progress)
+                        and is_language_installed("fr", data_dir=data_dir, manifest=self.manifest),
+                        timeout=8.0,
+                    )
+                    self.assertTrue(ok, f"Download did not finish; err={app._lang_pack_dl_error!r}")
+                    self.assertIn("delete_btn", app._lang_pack_row_widgets["fr"])
+                    self.assertEqual(app._lang_pack_dl_error, "")
+                    self.assertTrue(app.delete_lang_pack_from_ui("fr"))
+                    self.assertFalse(is_language_installed("fr", data_dir=data_dir, manifest=self.manifest))
+                finally:
+                    try:
+                        app.exit_application(cleanup_staged_update=True)
+                    except Exception:
+                        try:
+                            app.root.destroy()
+                        except Exception:
+                            pass
+
+        # 2. Frozen production: GitHub 404 NEVER touches dist/, shows localized error & re-enables buttons cleanly
+        with tempfile.TemporaryDirectory(prefix="pep-mgr-frozendl-") as tmp:
+            data_dir = Path(tmp) / "data"
+            data_dir.mkdir()
+            complete_onboarding(data_dir, language="vi", shortcut_requested=False)
+
+            with (
+                mock.patch.object(sys, "frozen", True, create=True),
+                mock.patch("fishing_intelligence.lang_packs.urlopen", side_effect=_always_404),
+            ):
+                app = PepHudManagerWindow(
+                    data_dir=data_dir,
+                    app_root=ROOT,
+                    edition="unified",
+                    enable_tray=False,
+                    run_onboarding=False,
+                    auto_check_on_startup=False,
+                    game_running_fn=lambda: False,
+                    overlay_running_fn=lambda: False,
+                    lang_pack_manifest=self.manifest,
+                )
+                try:
+                    app.window.withdraw()
+                    app.language_combo._choose("Français")
+                    ok = self._pump_until(
+                        app.root,
+                        lambda: (not app._lang_pack_dl_in_progress) and bool(app._lang_pack_dl_error),
+                        timeout=8.0,
+                    )
+                    self.assertTrue(ok, "Expected clear localized error on frozen 404")
+                    self.assertFalse(is_language_installed("fr", data_dir=data_dir, manifest=self.manifest))
+                    self.assertIn("404", app._lang_dl_error_var.get())
+                    self.assertEqual(app._status_bar_var.get(), app._lang_dl_error_var.get())
+                    self.assertEqual(app._lang_pack_row_widgets["fr"]["download_btn"].cget("state"), "normal")
+                finally:
+                    try:
+                        app.exit_application(cleanup_staged_update=True)
+                    except Exception:
+                        try:
+                            app.root.destroy()
+                        except Exception:
+                            pass
 
 
 if __name__ == "__main__":
