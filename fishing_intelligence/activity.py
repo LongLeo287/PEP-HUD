@@ -80,19 +80,42 @@ GATHER_EVENT_TYPES = frozenset({"gather", *_HARVEST_GROUPS})
 FAUNA_COIN_EVENT_TYPES = frozenset({"catch", "shellfish_pickup", "insect_catch"})
 COIN_PICKUP_CANONICAL_ID = "currency:xu"
 COIN_PICKUP_CANONICAL_NAME = "Xu"
+_EXCLUDED_GATHER_ENTITY_KINDS = frozenset({
+    "flower_seed",
+    "flower_breeding",
+    "dug_plant",
+    "seedling",
+    "crop_seed",
+    "tree_seed",
+})
 _EXCLUDED_GATHER_MARKERS = re.compile(
-    r"\b(?:flower trees?|seeds?|seedlings?|saplings?|breeding|recipes?|hybrid|crop family|"
-    r"min(?:e|ing) points?|(?:ore|resource) nodes?|deposits?|cay hoa|hat giong|hat hoa|"
+    r"\b(?:flower trees?|flower plants?|seeds?|seedlings?|saplings?|buds?|sprouts?|shrubs?|bushes?|"
+    r"breeding|recipes?|hybrid|crop family|"
+    r"min(?:e|ing) points?|(?:ore|resource) nodes?|deposits?|cay hoa|nu hoa|mam hoa|hat giong|hat hoa|"
     r"cay con|cay giong|lai tao|lai hoa|diem khai thac|mo (?:quang|thach anh|vang|da)|"
     r"quang (?:sat|dong|thach anh) (?:kim luu|nguyen chat)|"
     r"actions?|tools?|setup|preview|selection|planting|sowing|watering|digging|xem truoc|"
-    r"chi dao|dao dat|xeng|binh tuoi|tuoi nuoc|chat cay)\b|"
-    r"^cay\b|"
+    r"chi dao|dao dat|xeng|binh tuoi|tuoi nuoc|chat cay|"
+    r"knospen?|setzlinge?|samen|pflanzen?|strauch|"
+    r"boutons?|germes?|graines?|arbustes?|"
+    r"plantulas?|semillas?|matas?|"
+    r"botoes|botao|mudas?|sementes?|"
+    r"bocciol[io]|piantin[ae]|semi|piant[ae]|"
+    r"tomurcugu|tomurcuk|fidesi|fide|tohumu|tohum|bitkisi|bitki)\b|"
+    r"^(?:cay|nu|mam|brote|brotes)\b|"
+    r"\b(?:plant|plants)\b|"
     r"^(?:(?:chi|da|dang) )?(?:xuc|cuoc|gieo|trong|tuoi|chon|shovel|hoe|dig|sow|plant|select)\b"
 )
+_EXCLUDED_PLANT_STAGE_NONLATIN = re.compile(
+    r"(?:の株|の蕾|の苗|の種|꽃봉오리|모종|씨앗|"
+    r"花苞|花蕾|幼苗|花苗|种子|種子|植株|盆栽|"
+    r"бутон|росток|семена|куст|саженец|"
+    r"ดอกตูม|ต้นกล้า|เมล็ด|^ต้น)"
+)
+_EXCLUDED_PLANT_STAGE_EXEMPT = frozenset({"brote de bambu"})
 _EXCLUDED_WEED_MARKERS = re.compile(
-    r"\b(?:flower trees?|seeds?|seedlings?|saplings?|breeding|recipes?|hybrid|crop family|"
-    r"cay hoa|hat giong|hat hoa|cay con|cay giong|lai tao|lai hoa|"
+    r"\b(?:flower trees?|seeds?|seedlings?|saplings?|buds?|sprouts?|breeding|recipes?|hybrid|crop family|"
+    r"cay hoa|nu hoa|mam hoa|hat giong|hat hoa|cay con|cay giong|lai tao|lai hoa|"
     r"actions?|tools?|setup|preview|selection|planting|sowing|watering|digging|xem truoc|"
     r"chi dao|dao dat|xeng|binh tuoi|tuoi nuoc|chat cay)\b"
 )
@@ -375,10 +398,30 @@ _ORE_EXTRA_NAMES = (
 )
 
 
+def is_excluded_plant_stage_label(value: str | None) -> bool:
+    """Return True when ``value`` names a dug plant, bud, seedling, or seed across 15 languages."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    raw = " ".join(value.strip().split())
+    if _EXCLUDED_PLANT_STAGE_NONLATIN.search(raw.casefold()):
+        return True
+    keys = _tokens(raw)
+    if keys & _EXCLUDED_PLANT_STAGE_EXEMPT:
+        return False
+    return any(
+        _EXCLUDED_GATHER_MARKERS.search(key.replace("_", " ").replace("-", " "))
+        for key in keys
+    )
+
+
 def _non_reward(keys: set[str], *, allow_weed_prefix: bool = False) -> bool:
+    if keys & _EXCLUDED_PLANT_STAGE_EXEMPT:
+        return False
     pattern = _EXCLUDED_WEED_MARKERS if allow_weed_prefix else _EXCLUDED_GATHER_MARKERS
     return bool(keys & _DEFERRED_ACTIONS) or any(
-        pattern.search(key.replace("_", " ").replace("-", " ")) for key in keys
+        pattern.search(key.replace("_", " ").replace("-", " "))
+        or (not allow_weed_prefix and _EXCLUDED_PLANT_STAGE_NONLATIN.search(key))
+        for key in keys
     )
 
 
@@ -733,7 +776,7 @@ class ActivityBannerRecognizer:
         rows = {row["id"]: dict(row) for row in connection.execute(
             """SELECT id, canonical_id, canonical_name, domain, entity_kind, category, verification_status
                FROM catalog_entities WHERE active=1 AND verification_status NOT IN ('stale','conflict')"""
-        ) if row["domain"] in allowed}
+        ) if row["domain"] in allowed and row["entity_kind"] not in _EXCLUDED_GATHER_ENTITY_KINDS}
         all_aliases = defaultdict(list)
         indexed_aliases: dict[int, list[tuple[str, str]]] = defaultdict(list)
         alias_cols = {r[1] for r in connection.execute("PRAGMA table_info(catalog_entity_aliases)")}
@@ -906,6 +949,8 @@ class ActivityBannerRecognizer:
         if "groups" in row:
             return row["groups"]
         row = dict(row)
+        if row.get("entity_kind") in _EXCLUDED_GATHER_ENTITY_KINDS:
+            return set()
         domain = row["domain"]
         if domain not in _GATHER_DOMAINS:
             return set()
@@ -1828,6 +1873,7 @@ class BannerStackQueueTracker:
         self._recent_slot_commits: dict[str, tuple[str, int | None, float]] = {}
         self._shrink_frames: int = 0
         self._last_saturated_pulse_at: float | None = None
+        self._last_pulse_item: str | None = None
         self._empty_frames = 0
         self._empty_since: float | None = None
         self._seq = 0
@@ -1928,6 +1974,7 @@ class BannerStackQueueTracker:
                 self._recent_slot_commits.clear()
                 self._shrink_frames = 0
                 self._last_saturated_pulse_at = None
+                self._last_pulse_item = None
             return []
         self._empty_frames = 0
         self._empty_since = None
@@ -1990,6 +2037,25 @@ class BannerStackQueueTracker:
                     if rs is not None and rs[0] == s_item and 0.0 <= (float(now) - rs[2]) <= 0.85:
                         if s_ep is None or rs[1] is None or s_ep <= rs[1]:
                             return True
+                    # Dual-slot synchronized shift coalesce guard (fixes live
+                    # 2026-12-28 f=869->870 (+136ms), f=895->896 (+186ms),
+                    # f=1508->1509 (+206ms)): when one slot briefly dropped OCR
+                    # on the shift frame and returns 1-2 frames later with its
+                    # shifted epoch while its sibling ALREADY emitted +1 for the
+                    # exact same item within saturated_coalesce_seconds, absorb
+                    # the returning sibling instead of double-counting.
+                    prev_ep_rec = self._prev_slot_epochs.get(s_name)
+                    coalesce_win = max(self.saturated_coalesce_seconds, 0.40)
+                    if (
+                        prev_ep_rec is not None
+                        and prev_ep_rec[0] == s_item
+                        and s_ep is not None
+                        and s_ep > prev_ep_rec[1]
+                        and self._last_pulse_item == s_item
+                        and self._last_saturated_pulse_at is not None
+                        and 0.0 <= (float(now) - self._last_saturated_pulse_at) < coalesce_win
+                    ):
+                        return True
                 return False
 
             if all(_slot_already_known(it, ep, sn) for it, ep, sn in filtered):
@@ -2050,8 +2116,10 @@ class BannerStackQueueTracker:
                     new_indices = (pulsed_slots[-1],)
                     if now is not None:
                         self._last_saturated_pulse_at = float(now)
+                        self._last_pulse_item = curr[pulsed_slots[-1]]
         elif new_indices and now is not None:
             self._last_saturated_pulse_at = float(now)
+            self._last_pulse_item = curr[new_indices[-1]]
 
         # 1-frame blink shrink hysteresis (fixes live Manh Go Vo 3775->3776:
         # [B, A] -> [B] (1-frame row_2 blink) -> [B, A] in 0.218s):
@@ -2110,14 +2178,10 @@ class BannerStackQueueTracker:
         self._recent_slot_commits.clear()
         self._shrink_frames = 0
         self._last_saturated_pulse_at = None
+        self._last_pulse_item = None
         self._empty_frames = 0
         self._empty_since = None
-        self._prev_epochs = ()
-        self._prev_slot_epochs.clear()
-        self._recent_seen.clear()
-        self._last_saturated_pulse_at = None
-        self._empty_frames = 0
-        self._empty_since = None
+        return
 
 
 @dataclass(frozen=True, slots=True)

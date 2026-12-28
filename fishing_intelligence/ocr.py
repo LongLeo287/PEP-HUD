@@ -851,6 +851,45 @@ class _RoiOcrProvider:
                         break
                 if max_variants is not None and len(readings) >= max_variants:
                     break
+            # Co-op Guest Line-2 Safeguard under backlog_pressure / primary_only:
+            # if 'crop' detected upper-half Line-1 or subline strokes below
+            # Line 1 without confirming Line 2 yet, ALWAYS pay for ONE 'upscale'
+            # pass so dim guest names (e.g. 'Cloud') are never bypassed by
+            # backlog_pressure=True (fixes live 2026-12-28 f=852 row_2 leak).
+            if (
+                check is not None
+                and has_any_variant
+                and (upper_half_seen or subline_ink_seen or getattr(self, "_last_banner_subline_suspect", False))
+                and not has_line2_seen
+                and "upscale" not in readings
+                and raw_crop_image is not None
+                and raw_crop_image.width >= 40
+                and raw_crop_image.height >= 20
+            ):
+                from PIL import Image as _PilImage
+                up_img = raw_crop_image.resize(
+                    (raw_crop_image.width * 2, raw_crop_image.height * 2),
+                    _PilImage.Resampling.LANCZOS,
+                )
+                if hasattr(self, "_last_banner_has_line2"):
+                    self._last_banner_has_line2 = False
+                if hasattr(self, "_last_banner_line2_labels"):
+                    self._last_banner_line2_labels = set()
+                if hasattr(self, "_read_banner_lines"):
+                    self._current_banner_variant = "upscale"
+                    self._current_banner_single_pass = False
+                    try:
+                        readings["upscale"] = self._read_banner_lines(up_img, check)
+                    finally:
+                        self._current_banner_variant = None
+                        self._current_banner_single_pass = False
+                else:
+                    readings["upscale"] = self._read_lines(up_img)
+                if getattr(self, "_last_banner_has_line2", False):
+                    has_line2_seen = True
+                if getattr(self, "_last_banner_box_geometry_checked", False):
+                    box_geometry_checked = True
+                line2_texts["upscale"] = set(getattr(self, "_last_banner_line2_labels", ()))
             if not has_any_variant:
                 if name == "catch_name":
                     self._last_read_banner_upper_half = False
@@ -1555,11 +1594,24 @@ class OnnxOcrProvider(_RoiOcrProvider):
         y0, y1 = int(active_ys[0]), int(active_ys[-1])
         ink_h = y1 - y0 + 1
         cy = (y0 + y1) / 2.0
-        # Reject upper-half guest layout (top<=0.18, center<=0.41) or tall 2-line stacks
-        if y0 < round(0.18 * img_h) or y1 > round(0.86 * img_h):
+        # Strictly reject guest 2-line upper-half layout (empirically top<=0.20,
+        # center<=0.41, bottom<=0.58) and any tall 2-line stack; only unmistakably
+        # centered 1-line local banners (top>=0.21, center>=0.44, bottom>=0.62)
+        # may bypass full DBNet det+rec (fixes live 2026-12-28 Co-op leaks).
+        if y0 < round(0.21 * img_h) or y1 > round(0.86 * img_h) or y1 < round(0.62 * img_h):
             return None
-        if not (0.38 * img_h <= cy <= 0.65 * img_h) or not (0.14 * img_h <= ink_h <= 0.56 * img_h):
+        if not (0.44 * img_h <= cy <= 0.65 * img_h) or not (0.14 * img_h <= ink_h <= 0.56 * img_h):
             return None
+        # Reject any 2-band vertical gap inside [y0..y1] (two stacked lines).
+        gap_min = max(3, round(0.03 * img_h))
+        empty_run = 0
+        for row_cnt in row_counts[y0:y1 + 1]:
+            if int(row_cnt) < 2:
+                empty_run += 1
+                if empty_run >= gap_min:
+                    return None
+            else:
+                empty_run = 0
         col_counts = ink[y0:y1 + 1, :].sum(axis=0)
         active_xs = np.flatnonzero(col_counts >= 2)
         if len(active_xs) < 12:

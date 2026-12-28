@@ -48,7 +48,7 @@ from .catch_panel import (
     _panel_ownership,
 )
 from .icon_matcher import CatalogIconMatcher
-from .activity import ACTIVE_ACTIVITY_TYPES, activity_action
+from .activity import ACTIVE_ACTIVITY_TYPES, activity_action, is_excluded_plant_stage_label
 from .ocr import (
     DEFAULT_LANGUAGE, HsvStaminaOcr, OcrUnavailable, OnnxOcrProvider, UnavailableOcrProvider,
     WindowsNativeOcrProvider, catch_panel_ocr_provider, optional_ocr_provider,
@@ -1592,12 +1592,22 @@ _SHARE_PROMPT_CANDIDATES = (
 
 STATUS_DOCK_DEFAULT = "bottom_default"
 STATUS_DOCK_ABOVE_SHARE = "above_share_prompt"
+STATUS_DOCK_ABOVE_CHAT = "above_chat_input"
 STATUS_DOCK_ABOVE_FARM = "above_farming_hotbar"
 STATUS_DOCK_TIERS = (
     STATUS_DOCK_DEFAULT,
     STATUS_DOCK_ABOVE_SHARE,
+    STATUS_DOCK_ABOVE_CHAT,
     STATUS_DOCK_ABOVE_FARM,
 )
+# In-game Chat Input Bar (opened with Enter): bottom-center dark-espresso capsule
+# with continuous warm-gold outline (x~31%..76%, y~89.8%..97.7% on 16:10) and
+# solid warm-gold Send pill button on the right end (x~70%..76.3%, y~90.5%..96.8%).
+# 100% language-agnostic pure pixel CV (0% OCR, works across all 15 languages).
+_CHAT_INPUT_CAPSULE = _anchored_roi("chat_input_capsule", (794, 1437, 1158, 126), (2560, 1600), "bottom_center")
+_CHAT_INPUT_SEND_PILL = _anchored_roi("chat_input_send_pill", (1792, 1448, 160, 100), (2560, 1600), "bottom_center")
+_CHAT_INPUT_TOP_BORDER = _anchored_roi("chat_input_top_border", (845, 1428, 1050, 26), (2560, 1600), "bottom_center")
+_CHAT_INPUT_INTERIOR = _anchored_roi("chat_input_interior", (896, 1456, 845, 80), (2560, 1600), "bottom_center")
 _BANNER_STACK_DIFF_16_10 = _anchored_roi("banner_stack_diff_16_10", (0, 854, 667, 200), (2560, 1600), "center_left")
 _BANNER_STACK_DIFF_16_9 = _anchored_roi("banner_stack_diff_16_9", (0, 576, 500, 136), (1920, 1080), "center_left")
 _INTERACTION_KEY = _anchored_roi("key_f", (1685, 953, 36, 32), (2560, 1600), "center")
@@ -3982,6 +3992,17 @@ class GameplaySurfaceGate:
                     True, 0.0, 0.0, shortcut_count,
                     "precision farming HUD present", tool_kind="shovel",
                 )
+            # In-game Chat Input Bar (opened with Enter) hides bottom-left
+            # Q/C/Enter and bottom-right Tab while keeping the live world open;
+            # keep Status Bar visible so it smoothly glides above the chat bar.
+            if chat_input_bar_present(frame):
+                self._was_active = True
+                self._last_active_tool = "main_hud"
+                self._transient_misses = 0
+                return GameplaySurfaceEvidence(
+                    True, 0.0, 0.0, shortcut_count,
+                    "in-game chat input bar present", tool_kind="main_hud",
+                )
             if self.hysteresis_frames > 0 and self._was_active:
                 self._transient_misses += 1
                 if self._transient_misses <= self.hysteresis_frames:
@@ -4122,24 +4143,91 @@ def share_prompt_present(frame: CaptureFrame) -> bool:
     return False
 
 
+def chat_input_bar_present(frame: CaptureFrame) -> bool:
+    """Pure-CV, 100% language-agnostic check for the in-game Chat Input Bar (Enter).
+
+    Detects the bottom-center dark-espresso capsule with warm-gold outline and
+    right-side solid warm-gold Send pill button across 16:10, 16:9, 21:9, and
+    4:3 viewports without running OCR. Strictly rejects full contacts/menu
+    screens and normal gameplay frames where ``Q/C/Enter`` shortcuts are open.
+    """
+    if (
+        frame.payload is None
+        or frame.pixel_format != "BGRA32"
+        or frame.width < 320
+        or frame.height < 180
+    ):
+        return False
+    if _blocking_menu(frame) is not None:
+        return False
+    if _main_shortcuts(frame) >= 2:
+        return False
+    import numpy as np
+
+    try:
+        send_rect = _CHAT_INPUT_SEND_PILL.for_frame(frame)
+        top_rect = _CHAT_INPUT_TOP_BORDER.for_frame(frame)
+        int_rect = _CHAT_INPUT_INTERIOR.for_frame(frame)
+    except ValueError:
+        return False
+
+    def _warm_gold_mask(bgr):
+        b = bgr[:, :, 0].astype(np.int16)
+        g = bgr[:, :, 1].astype(np.int16)
+        r = bgr[:, :, 2].astype(np.int16)
+        return (
+            (r >= 200) & (g >= 175) & (b <= 160)
+            & ((r - b) >= 60) & ((g - b) >= 40) & ((r - g) <= 55)
+        )
+
+    # 1. Right-end warm-gold Send pill with dark paper-plane icon strokes.
+    send_bgr = _bgr(frame, send_rect)
+    send_gold = _warm_gold_mask(send_bgr)
+    if float(send_gold.mean()) < 0.35:
+        return False
+    sb, sg, sr = send_bgr.transpose(2, 0, 1)
+    send_dark = (sr <= 125) & (sg <= 120) & (sb <= 115)
+    if float(send_dark.mean()) < 0.03:
+        return False
+
+    # 2. Continuous thin warm-gold top border across the capsule width
+    #    (high column coverage >= 0.65, thin stroke area <= 0.48 so solid
+    #    yellow floors or flower beds never false-trigger).
+    top_bgr = _bgr(frame, top_rect)
+    top_gold = _warm_gold_mask(top_bgr)
+    if float(top_gold.any(axis=0).mean()) < 0.65 or float(top_gold.mean()) > 0.48:
+        return False
+
+    # 3. Dark warm-espresso capsule interior behind the text field.
+    int_bgr = _bgr(frame, int_rect)
+    ib = int_bgr[:, :, 0].astype(np.int16)
+    ig = int_bgr[:, :, 1].astype(np.int16)
+    ir = int_bgr[:, :, 2].astype(np.int16)
+    dark_interior = (np.maximum(np.maximum(ir, ig), ib) < 125) & (ir >= ib - 8)
+    return float(dark_interior.mean()) >= 0.45
+
+
 def detect_status_dock_tier(frame: CaptureFrame, *, current_tier: str | None = None) -> str:
-    """Classify which of the 3 vertical Status Bar dock tiers a frame requires.
+    """Classify which of the 4 vertical Status Bar dock tiers a frame requires.
 
     Priority order:
       1. ``above_farming_hotbar`` — Precision Farming (all 3 sub-tools [1]/[2]/[3]).
-      2. Precision Farming lock: when already in ``above_farming_hotbar`` and
+      2. ``above_chat_input`` — In-game Chat Input Bar (opened with Enter).
+      3. Precision Farming lock: when already in ``above_farming_hotbar`` and
          normal gameplay HUD (top-left ``Esc`` + bottom-left ``Q/C/Enter``) is
          still absent, stay locked at ``above_farming_hotbar`` so watering
          animations, Tool 3 4-slot switches, or center toasts never drop the
          Status Bar onto the farming toolbar.
-      3. ``above_share_prompt`` — Normal HUD with bottom-center ``[T] Chia Sẻ``.
-      4. ``bottom_default`` — Normal HUD with open bottom-center edge.
+      4. ``above_share_prompt`` — Normal HUD with bottom-center ``[T] Chia Sẻ``.
+      5. ``bottom_default`` — Normal HUD with open bottom-center edge.
     """
     if (frame.payload is None or frame.pixel_format != "BGRA32"
             or frame.width < 320 or frame.height < 180):
         return STATUS_DOCK_DEFAULT
     if GameplaySurfaceGate._precision_farming_landmarks(frame):
         return STATUS_DOCK_ABOVE_FARM
+    if chat_input_bar_present(frame):
+        return STATUS_DOCK_ABOVE_CHAT
     if current_tier == STATUS_DOCK_ABOVE_FARM and not _main_hud_present(frame):
         return STATUS_DOCK_ABOVE_FARM
     if share_prompt_present(frame):
@@ -4150,7 +4238,8 @@ def detect_status_dock_tier(frame: CaptureFrame, *, current_tier: str | None = N
 _STATUS_DOCK_RANK: Mapping[str, int] = {
     STATUS_DOCK_DEFAULT: 0,
     STATUS_DOCK_ABOVE_SHARE: 1,
-    STATUS_DOCK_ABOVE_FARM: 2,
+    STATUS_DOCK_ABOVE_CHAT: 2,
+    STATUS_DOCK_ABOVE_FARM: 3,
 }
 
 
@@ -4216,11 +4305,12 @@ class StatusDockTierTracker:
                 return self._tier
             cur_rank = _STATUS_DOCK_RANK.get(self._tier, 0)
             cand_rank = _STATUS_DOCK_RANK.get(candidate, 0)
-            if cur_rank == 2 and cand_rank < 2:
+            farm_rank = _STATUS_DOCK_RANK[STATUS_DOCK_ABOVE_FARM]
+            if cur_rank == farm_rank and cand_rank < farm_rank:
                 # Exiting Precision Farming: accumulate consecutive non-farm
                 # frames and land directly on the latest settled normal tier
                 # (avoids bottom_default -> above_share_prompt double-bounce).
-                if self._pending_tier is not None and _STATUS_DOCK_RANK.get(self._pending_tier, 0) < 2:
+                if self._pending_tier is not None and _STATUS_DOCK_RANK.get(self._pending_tier, 0) < farm_rank:
                     self._pending_count += 1
                     self._pending_tier = candidate
                 else:
@@ -5557,6 +5647,7 @@ class LiveCatchPanelAdapter:
         self._diag_silent_ribbon_drop_reasons: dict[str, int] = {}
         self._diag_silent_drop_last_log: float = 0.0
         self._slot_slide_defer_counts: dict[str, int] = {}
+        self._recent_excluded_plant_drops: dict[str, tuple[str, float | None]] = {}
         self._last_frame_dims: tuple[int, int, tuple[int, int, int, int] | None] | None = None
         self._icon_pool_registered = False
         self._staged_deferred_crops: list[DeferredBannerCrop] = []
@@ -5713,6 +5804,7 @@ class LiveCatchPanelAdapter:
         self._prev_slot_icon_sigs.clear()
         self._slot_ocr_cache.clear()
         self._foreign_confirm_counts.clear()
+        self._recent_excluded_plant_drops.clear()
         self._staged_deferred_crops.clear()
 
     def _ribbon_actor_labels(
@@ -6935,6 +7027,11 @@ class LiveCatchPanelAdapter:
                         if (isinstance(ocr_text, str) and ocr_text.strip())
                         else (panel_lines[0][0] if panel_lines else "")
                     )
+                    if raw_drop_snippet and is_excluded_plant_stage_label(raw_drop_snippet):
+                        self._recent_excluded_plant_drops[roi.name] = (
+                            raw_drop_snippet,
+                            frame.captured_monotonic,
+                        )
                     self._record_silent_ribbon_drop(
                         drop_reason,
                         frame_id=frame.frame_id,
@@ -7028,6 +7125,29 @@ class LiveCatchPanelAdapter:
                          or (not is_saturated_now and previous is None))):
                 self._diag_settle_waits += 1
                 continue
+            # Left-clipped plant-stage prefix guard (fixes live 2026-12-28
+            # f=822->f=823 where sliding "Nụ Cúc Dại Xanh" had "Nụ " inside
+            # x<96 so catch_name read "Cúc Dai Xanh" on Frame 1): when a fresh
+            # non-saturated slot's OCR box hugs the left edge of catch_name
+            # while white strokes already sit in the pre-margin strip right
+            # before catch_name, defer 1 frame (capped at 2) so the prefix
+            # slides into view and is cleanly rejected before ledger admission.
+            if (ribbon and self.overlay_sampling and has_text_evidence
+                    and not is_saturated_now and previous is None
+                    and not guest_compact_layout and frame.payload is not None
+                    and frame.pixel_format == "BGRA32"
+                    and isinstance(left_x_ratio, (int, float)) and float(left_x_ratio) <= 0.045):
+                cn_x = regions["catch_name"][0]
+                if cn_x > rect[0] + 12:
+                    pre_w = min(cn_x - rect[0], max(12, round((cn_x - rect[0]) * 0.48)))
+                    _, gy_pre, _, gh_pre = _ribbon_row_rect(frame, rect, "glyphs")
+                    pre_strip = (cn_x - pre_w, gy_pre, pre_w, gh_pre)
+                    if _has_text(frame, pre_strip):
+                        defer_n = self._slot_slide_defer_counts.get(roi.name, 0)
+                        if defer_n < 2:
+                            self._slot_slide_defer_counts[roi.name] = defer_n + 1
+                            self._diag_settle_waits += 1
+                            continue
             # Cross-Verification (Fail-Closed Anti-False-Positive): cross-check
             # low-confidence (<0.85) or vowel-repaired borderline (<0.90) readings
             # against the circular banner icon (vetoing mismatches), and also
@@ -7107,17 +7227,32 @@ class LiveCatchPanelAdapter:
                     prev_foreign = self._foreign_ribbons.get(roi.name)
                     if prev_foreign is not None:
                         prev_key, prev_stamp, prev_absent = prev_foreign
-                        within_window = (
-                            frame.captured_monotonic is None
-                            or prev_stamp is None
-                            or 0.0 <= frame.captured_monotonic - prev_stamp <= 5.0
+                        elapsed_f = (
+                            (float(frame.captured_monotonic) - float(prev_stamp))
+                            if (frame.captured_monotonic is not None and prev_stamp is not None)
+                            else None
                         )
-                        if prev_key == row_item_key and prev_absent < 2 and within_window and not slot_pulse_armed:
+                        within_window = elapsed_f is None or (0.0 <= elapsed_f <= 5.0)
+                        slot_state = self._slot_ink_telemetry.get(roi.name) or {}
+                        pulse_reasons = slot_state.get("pulse_reasons") or set()
+                        # Only a genuine absence gap or a brand-new left-edge
+                        # slide-in after >=0.45s may clear sticky foreign; fade,
+                        # drift, or left_jump pulses happen precisely when Line 2
+                        # fades out first and MUST NEVER flip a guest banner to
+                        # LOCAL_PLAYER (fixes live 2026-12-28 f=890->891, 902->903).
+                        foreign_broken_by_pulse = bool(
+                            slot_pulse_armed
+                            and (
+                                "absent" in pulse_reasons
+                                or ("slide" in pulse_reasons and (elapsed_f is None or elapsed_f >= 0.45))
+                            )
+                        )
+                        if prev_key == row_item_key and prev_absent < 2 and within_window and not foreign_broken_by_pulse:
                             ownership = PanelOwnership.FOREIGN_PLAYER
                             ownership_evidence = f"sticky foreign ribbon continuity for {row_item_key}"
                             self._foreign_ribbons[roi.name] = (row_item_key, frame.captured_monotonic, 0)
                             confirmed_foreign = True
-                        elif prev_key != row_item_key or not within_window or slot_pulse_armed:
+                        elif prev_key != row_item_key or not within_window or foreign_broken_by_pulse:
                             self._foreign_ribbons.pop(roi.name, None)
             # Advisory models cannot establish ownership. Keep rejected rows
             # out of the expensive inference path while retaining OCR evidence.
@@ -7126,7 +7261,10 @@ class LiveCatchPanelAdapter:
             if (local and ribbon and has_text_evidence and isinstance(canonical, str) and canonical
                     and roi.name == "activity_banner_row_2"
                     and self.icon_matcher is not None and live_icon_vec is not None):
-                prev_s1 = self._prev_slot_icon_sigs.get("activity_banner_row_1")
+                prev_s1 = (
+                    self._prev_slot_icon_sigs.get("activity_banner_row_1")
+                    or self._slot_icon_sigs.get("activity_banner_row_1")
+                )
                 if (prev_s1 is not None and prev_s1[0] == canonical and prev_s1[1] is not None
                         and self.icon_matcher.visual_same_icon(prev_s1[1], live_icon_vec)):
                     visual_shift_continuation = True

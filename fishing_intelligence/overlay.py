@@ -96,12 +96,14 @@ from .live import (
     GameplaySurfaceGate,
     LiveCurrentFishAdapter,
     LiveUidAdapter,
+    STATUS_DOCK_ABOVE_CHAT,
     STATUS_DOCK_ABOVE_FARM,
     STATUS_DOCK_ABOVE_SHARE,
     STATUS_DOCK_DEFAULT,
     STATUS_DOCK_TIERS,
     StatusDockTierTracker,
     WindowsWindowCaptureProvider,
+    _CHAT_INPUT_CAPSULE,
     _uid_watermark_present,
     detect_game_language_from_hud_frame,
     detect_status_dock_tier,
@@ -465,6 +467,7 @@ class OverlayLayout:
         # ~5px @ 720p, ~8px @ 1080p, ~11px @ 1440p, ~12px @ 1600p, ~16px @ 4K.
         bar_bottom_margin = min(inset, max(4, round(8.0 * scale)))
         share_gap = min(inset, max(4, round(8.0 * scale)))
+        chat_gap = min(inset, max(8, round(10.0 * scale)))
         farm_gap = min(inset, max(6, round(11.0 * scale)))
         status_bottom_limit = max(safe.y + 1, visible_bottom - bar_bottom_margin)
 
@@ -504,6 +507,22 @@ class OverlayLayout:
                 share_width,
                 max(1, (sy + sh) - share_top),
             )
+        if tier == STATUS_DOCK_ABOVE_CHAT:
+            try:
+                cx, cy, cw, _ch = _CHAT_INPUT_CAPSULE.map_to(sw, sh)
+                chat_top = min(sy + round(sh * 0.896), sy + cy)
+                chat_left = sx + cx
+                chat_width = cw
+            except ValueError:
+                chat_width = min(sw, max(1, round(sw * 0.46)))
+                chat_left = sx + max(0, (sw - chat_width) // 2)
+                chat_top = sy + round(sh * 0.896)
+            reserved["bottom_center_chat_input"] = Rect(
+                chat_left,
+                max(sy, chat_top),
+                min(sw, chat_width),
+                max(1, (sy + sh) - max(sy, chat_top)),
+            )
 
         top = max(safe.y, reserved["top_center_icons"].bottom + inset, reserved["top_left_menu"].bottom + inset)
         bottom_names = ["bottom_left_fish_result", "bottom_right_stamina_food", "gauge"]
@@ -541,9 +560,12 @@ class OverlayLayout:
             left = max(safe.x, reserved["bottom_left_fish_result"].right + inset)
             right = min(safe.right, reserved["bottom_right_stamina_food"].x - inset, reserved["gauge"].x - inset)
             toolbar = reserved.get("bottom_center_farm_toolbar")
+            chat_input = reserved.get("bottom_center_chat_input")
             share_prompt = reserved.get("bottom_center_share_prompt")
             if toolbar is not None:
                 bar_bottom = min(status_bottom_limit, toolbar.y - farm_gap)
+            elif chat_input is not None:
+                bar_bottom = min(status_bottom_limit, chat_input.y - chat_gap)
             elif share_prompt is not None:
                 bar_bottom = min(status_bottom_limit, share_prompt.y - share_gap)
             else:
@@ -10759,18 +10781,27 @@ class DesktopOverlay:
         away_since = getattr(self, "_non_gameplay_since", None)
         if away_since is not None:
             self._non_gameplay_since = None
+            away_s = self._clock() - away_since
+            # Brief (<0.80s) tool-equip HUD blink into Precision Farming (shovel)
+            # is NOT a full-screen menu close — arming 3s post-menu grace here
+            # resets _gather_queue and re-counts residual banners once grace ends
+            # (fixes live 2026-12-28 21:22:11->21:22:14 f=439 double-count).
+            brief_farm_switch = bool(
+                away_s < 0.80
+                and getattr(self, "_last_tool_kind", None) == "shovel"
+            )
             if getattr(self, "_menu_closed_pending_grace", False):
                 self._menu_closed_pending_grace = False
-                self._hud_lang_reprobe_needed = True
-                self._hud_lang_probe_attempts = 0
-                grace_s = float(getattr(self, "_POST_MENU_BANNER_GRACE_SECONDS", 3.0))
-                if grace_s > 0.0:
-                    self._post_menu_banner_grace_until = float(self._clock()) + grace_s
-                    self._post_menu_grace_logged = True
-                    _LOG.info("post-menu banner grace armed for %.1fs", grace_s)
+                if not brief_farm_switch:
+                    self._hud_lang_reprobe_needed = True
+                    self._hud_lang_probe_attempts = 0
+                    grace_s = float(getattr(self, "_POST_MENU_BANNER_GRACE_SECONDS", 3.0))
+                    if grace_s > 0.0:
+                        self._post_menu_banner_grace_until = float(self._clock()) + grace_s
+                        self._post_menu_grace_logged = True
+                        _LOG.info("post-menu banner grace armed for %.1fs", grace_s)
             uid_absent_frames = int(getattr(self, "_uid_absent_non_gameplay_frames", 0))
             self._uid_absent_non_gameplay_frames = 0
-            away_s = self._clock() - away_since
             uid_adapter_rearm = getattr(self, "uid_adapter", None)
             threshold = float(getattr(self, "_UID_RESCAN_AFTER_NON_GAMEPLAY_S", 15.0))
             if away_s >= threshold and uid_adapter_rearm is not None:
@@ -12640,6 +12671,75 @@ class DesktopOverlay:
                 capture_groups[-1][1].append(panel)
             else:
                 capture_groups.append((base_fid, [panel]))
+
+        # Intra-batch retroactive foreign & excluded-plant veto:
+        # 1. If a later frame in the same WGC capture batch proves FOREIGN_PLAYER
+        #    on the same (anchor_name, item) within <=0.60s (e.g. live 2026-12-28
+        #    f=852 row_2 missed Line-2 under backlog right before f=853 row_2
+        #    proved foreign_player), retroactively mark the earlier panel foreign.
+        # 2. If the adapter saw an excluded plant/bud/seed drop (e.g. "Nu Cuc Dai
+        #    Xanh") on the same slot within <=0.45s after a clipped flower name
+        #    ("Cuc Dai Xanh") in this batch, veto the clipped panel before admission.
+        if len(capture_groups) >= 2:
+            later_foreign: list[tuple[int, str, str, float | None]] = []
+            for g_idx, (_bfid, grp) in enumerate(capture_groups):
+                for p in grp:
+                    if (
+                        p.panel_visible
+                        and p.ownership == PanelOwnership.FOREIGN_PLAYER
+                        and p.anchor_name
+                        and p.ocr_text
+                    ):
+                        later_foreign.append((
+                            g_idx,
+                            p.anchor_name,
+                            normalize_ocr_text(p.ocr_text),
+                            p.captured_monotonic,
+                        ))
+            if later_foreign:
+                for g_idx, (_bfid, grp) in enumerate(capture_groups):
+                    for p_idx, p in enumerate(grp):
+                        if not (p.panel_visible and p.ownership == PanelOwnership.LOCAL_PLAYER and p.anchor_name and p.ocr_text):
+                            continue
+                        p_key = normalize_ocr_text(p.ocr_text)
+                        for f_gidx, f_anchor, f_key, f_mono in later_foreign:
+                            if f_gidx <= g_idx or f_anchor != p.anchor_name or f_key != p_key:
+                                continue
+                            dt_ok = (
+                                p.captured_monotonic is None
+                                or f_mono is None
+                                or (0.0 <= float(f_mono) - float(p.captured_monotonic) <= 0.60)
+                            )
+                            if dt_ok:
+                                grp[p_idx] = replace(
+                                    p,
+                                    ownership=PanelOwnership.FOREIGN_PLAYER,
+                                    ownership_evidence=f"intra-batch retroactive foreign veto on {f_anchor}",
+                                )
+                                break
+        excl_drops = getattr(getattr(self, "catch_panel_adapter", None), "_recent_excluded_plant_drops", None)
+        if excl_drops:
+            from .activity import is_same_banner_prefix_refinement as _is_prefix_ref
+            for _bfid, grp in capture_groups:
+                for p_idx, p in enumerate(grp):
+                    if not (p.panel_visible and p.ownership == PanelOwnership.LOCAL_PLAYER and p.anchor_name and p.ocr_text):
+                        continue
+                    drop_rec = excl_drops.get(p.anchor_name)
+                    if drop_rec is None:
+                        continue
+                    drop_text, drop_mono = drop_rec
+                    dt_ok = (
+                        p.captured_monotonic is None
+                        or drop_mono is None
+                        or (-0.10 <= float(drop_mono) - float(p.captured_monotonic) <= 0.45)
+                    )
+                    if dt_ok and _is_prefix_ref(p.ocr_text, drop_text):
+                        grp[p_idx] = replace(
+                            p,
+                            panel_visible=False,
+                            result_presence="absent",
+                            diagnostic=f"excluded plant-stage prefix veto ({drop_text!r})",
+                        )
 
         gather_queue = getattr(self, "_gather_queue", None)
         fauna_queue = getattr(self, "_fauna_queue", None)
