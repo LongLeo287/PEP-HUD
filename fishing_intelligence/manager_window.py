@@ -223,11 +223,14 @@ from .issue_reporter import (
     DeviceAuthChallenge,
     DiagnosticPreview,
     DuplicateSubmissionError,
+    FEEDBACK_TYPES,
     GitHubApiError,
     GitHubIssueReporter,
     ISSUE_CATEGORIES,
     IssueRelayError,
     IssueSubmitResult,
+    build_feedback_fallback_url,
+    build_feedback_preview,
     build_redacted_diagnostic_preview,
     normalize_issue_category,
 )
@@ -344,6 +347,7 @@ from .updater import (
     StagedUpdate,
     UpdateCancelledError,
     UpdateCheckResult,
+    UpdateProgress,
     check_for_update,
     cleanup_stale_update_artifacts,
     download_and_verify_update,
@@ -2421,6 +2425,48 @@ def _render_button_lead_icon_photo(widget, kind: str, fg_hex: str, *, size_px: i
         for y_in, y_out in ((0.44, 0.36), (0.58, 0.58), (0.72, 0.82)):
             d.line([_p(0.30, y_in), _p(0.11, y_out)], fill=col, width=lw)
             d.line([_p(0.70, y_in), _p(0.89, y_out)], fill=col, width=lw)
+    elif kind == "download":
+        # Crisp downward arrow + tray bar for 1-click update notification button
+        lw = max(2, round(0.105 * w))
+        # Vertical shaft
+        d.line([_p(0.50, 0.14), _p(0.50, 0.62)], fill=col, width=lw)
+        # Arrow head
+        d.polygon(
+            [_p(0.25, 0.44), _p(0.75, 0.44), _p(0.50, 0.72)],
+            fill=col,
+        )
+        # Bottom tray line with subtle side lips
+        d.line(
+            [_p(0.18, 0.72), _p(0.18, 0.85), _p(0.82, 0.85), _p(0.82, 0.72)],
+            fill=col,
+            width=lw,
+            joint="curve",
+        )
+    elif kind == "feedback":
+        # Crisp lightbulb idea icon (bulb dome, neck, screw base, subtle spark rays)
+        lw = max(2, round(0.08 * w))
+        # Bulb globe
+        d.ellipse((_p(0.24, 0.14), _p(0.76, 0.64)), fill=col)
+        # Inner filament cutout for crisp silhouette
+        d.ellipse((_p(0.38, 0.27), _p(0.62, 0.50)), fill=clr)
+        # Neck tapering into screw base
+        d.polygon([_p(0.35, 0.56), _p(0.65, 0.56), _p(0.60, 0.73), _p(0.40, 0.73)], fill=col)
+        # Screw base bars
+        d.line([_p(0.39, 0.78), _p(0.61, 0.78)], fill=col, width=lw)
+        d.line([_p(0.43, 0.88), _p(0.57, 0.88)], fill=col, width=lw)
+        # Top & side sparkle rays
+        rlw = max(2, round(0.065 * w))
+        d.line([_p(0.50, 0.03), _p(0.50, 0.10)], fill=col, width=rlw)
+        d.line([_p(0.10, 0.36), _p(0.18, 0.38)], fill=col, width=rlw)
+        d.line([_p(0.90, 0.36), _p(0.82, 0.38)], fill=col, width=rlw)
+    elif kind == "heart":
+        # Crisp symmetric heart icon for Donate / Support button
+        d.ellipse((_p(0.12, 0.18), _p(0.52, 0.58)), fill=col)
+        d.ellipse((_p(0.48, 0.18), _p(0.88, 0.58)), fill=col)
+        d.polygon(
+            [_p(0.14, 0.44), _p(0.86, 0.44), _p(0.50, 0.86)],
+            fill=col,
+        )
     else:
         return None
 
@@ -2842,6 +2888,8 @@ def _build_ui_primitives(tk_mod):
             self._redraw()
 
         def _compute_width(self, host=None) -> int:
+            if not self._text and self._lead_icon:
+                return max(self._min_width, self._height + 4)
             tw = _measure_text_px(
                 host or self.master,
                 self._text,
@@ -2849,7 +2897,7 @@ def _build_ui_primitives(tk_mod):
                 self._font_size,
                 bold=self._bold,
             )
-            icon_extra = 28 if self._lead_icon == "play" else (22 if self._lead_icon in ("github", "releases", "bug") else (18 if self._lead_icon else 0))
+            icon_extra = 28 if self._lead_icon == "play" else (22 if self._lead_icon in ("github", "releases", "bug", "download", "feedback", "heart") else (18 if self._lead_icon else 0))
             dot_extra = 12 if self._badge_dot else 0
             est = tw + self._padx * 2 + icon_extra + dot_extra + 4
             return max(self._min_width, est)
@@ -2926,12 +2974,16 @@ def _build_ui_primitives(tk_mod):
             if self._variant == "danger":
                 if disabled:
                     return (p.pill_bg, p.card_border, p.muted)
+                if self._pressed:
+                    return ("#4B1E1E" if p.is_dark else "#F4C9C9", p.danger_border, p.danger_fg)
                 if self._hovered:
                     return (p.danger_hover, p.danger_border, p.danger_fg)
                 return (p.danger_bg, p.danger_border, p.danger_fg)
             if self._variant == "success":
                 if disabled:
                     return (p.pill_bg, p.card_border, p.muted)
+                if self._pressed:
+                    return ("#1F3828" if p.is_dark else "#BFE6CD", p.status_green_border, p.status_green_fg)
                 if self._hovered:
                     return (
                         "#284532" if p.is_dark else "#D5F1DF",
@@ -2950,6 +3002,8 @@ def _build_ui_primitives(tk_mod):
             if self._variant == "amber":
                 if disabled:
                     return (p.pill_bg, p.card_border, p.muted)
+                if self._pressed:
+                    return ("#3C2E19" if p.is_dark else "#F5DBA6", p.status_amber_border, p.status_amber_fg)
                 if self._hovered:
                     return (
                         "#4B3A21" if p.is_dark else "#FCEAC5",
@@ -2960,12 +3014,15 @@ def _build_ui_primitives(tk_mod):
             # secondary / default
             if disabled:
                 return (p.input_readonly_bg, p.card_border, p.muted)
+            if self._pressed:
+                return (p.card_alt if p.is_dark else p.card_hover, p.accent_gold if p.is_dark else p.input_focus, p.fg)
             if self._hovered:
                 return (p.pill_hover, p.input_focus if not p.is_dark else p.pill_border, p.fg)
             return (p.pill_bg, p.pill_border, p.fg)
 
         def _redraw(self) -> None:
-            w = self._compute_width()
+            actual_w = int(self.winfo_width())
+            w = max(self._compute_width(), actual_w if actual_w > 1 else 0)
             h = self._height
             p = self._palette
             parent_bg = self._parent_bg or p.card_bg
@@ -3011,9 +3068,9 @@ def _build_ui_primitives(tk_mod):
                 cx = x0 + sq
                 self.create_rectangle(cx - sq, cy - sq, cx + sq, cy + sq, fill=fg, outline="")
                 self.create_text(cx + sq + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
-            elif self._lead_icon in ("github", "releases", "bug"):
-                icon_sz = 15 if self._height >= 32 else 13
-                gap = 7.0
+            elif self._lead_icon in ("github", "releases", "bug", "download", "feedback", "heart"):
+                icon_sz = 15 if self._height >= 32 else 14
+                gap = 7.0 if self._text else 0.0
                 icon_key = (str(self._lead_icon), str(fg), icon_sz)
                 icon_photo = self._lead_icon_cache.get(icon_key)
                 if icon_photo is None:
@@ -3024,19 +3081,24 @@ def _build_ui_primitives(tk_mod):
                         self._lead_icon_cache[icon_key] = icon_photo
                 self._lead_icon_photo = icon_photo
                 if icon_photo is not None:
-                    content_w = icon_sz + gap + tw
-                    x0 = max(10.0, (w - content_w) / 2.0)
-                    self.create_image(x0 + icon_sz / 2.0, cy, anchor="center", image=icon_photo)
-                    self.create_text(x0 + icon_sz + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
+                    if self._text:
+                        content_w = icon_sz + gap + tw
+                        x0 = max(10.0, (w - content_w) / 2.0)
+                        self.create_image(x0 + icon_sz / 2.0, cy, anchor="center", image=icon_photo)
+                        self.create_text(x0 + icon_sz + gap, cy, text=self._text, anchor="w", fill=fg, font=font_spec)
+                    else:
+                        self.create_image(w / 2.0, cy, anchor="center", image=icon_photo)
                 else:
-                    self.create_text(w / 2.0, cy, text=self._text, anchor="center", fill=fg, font=font_spec)
+                    fallback_lbl = self._text or ("↓" if self._lead_icon == "download" else "")
+                    self.create_text(w / 2.0, cy, text=fallback_lbl, anchor="center", fill=fg, font=font_spec)
             else:
                 tx = (w / 2.0) - (4 if self._badge_dot else 0)
                 self.create_text(tx, cy, text=self._text, anchor="center", fill=fg, font=font_spec)
 
             if self._badge_dot and self._state != "disabled":
-                dx, dy = w - 11, 10
-                self.create_oval(dx - 4, dy - 4, dx + 4, dy + 4, fill=p.status_red_dot, outline=fill, width=1.2)
+                dx, dy = (w - 7, 7) if (not self._text and self._lead_icon) else (w - 11, 10)
+                r_dot = 3.5 if (not self._text and self._lead_icon) else 4.0
+                self.create_oval(dx - r_dot, dy - r_dot, dx + r_dot, dy + r_dot, fill=p.status_red_dot, outline=fill, width=1.2)
             if self._focused and self._state == "normal":
                 _draw_canvas_rounded_box(self, 1, 1, w - 1, h - 1, self._radius, fill="", outline=p.accent_gold, width=1.6)
 
@@ -3060,7 +3122,6 @@ def _build_ui_primitives(tk_mod):
 
         def _on_leave(self, _e) -> None:
             self._hovered = False
-            self._pressed = False
             self._redraw()
 
         def _on_press(self, _e) -> None:
@@ -3073,7 +3134,13 @@ def _build_ui_primitives(tk_mod):
             self._pressed = False
             self._redraw()
             if was_pressed and self._state == "normal" and self._command is not None:
-                if 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height():
+                if event is None:
+                    self._command()
+                    return
+                eff_w = max(int(self.winfo_width()), self._compute_width())
+                eff_h = max(int(self.winfo_height()), self._height)
+                tol = 12
+                if -tol <= event.x <= eff_w + tol and -tol <= event.y <= eff_h + tol:
                     self._command()
 
     class CozyToggleSwitch(tk_mod.Canvas):
@@ -3111,7 +3178,9 @@ def _build_ui_primitives(tk_mod):
             )
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonPress-1>", self._on_press)
             self.bind("<ButtonRelease-1>", self._toggle)
+            self._pressed = False
             self.bind("<FocusIn>", lambda _e: self._set_focus(True))
             self.bind("<FocusOut>", lambda _e: self._set_focus(False))
             self.bind("<space>", self._on_key_toggle)
@@ -3180,9 +3249,23 @@ def _build_ui_primitives(tk_mod):
             self._toggle()
             return "break"
 
-        def _toggle(self, _e=None) -> None:
+        def _on_press(self, _e=None) -> None:
+            if not self._disabled:
+                self._pressed = True
+
+        def _toggle(self, event=None) -> None:
+            was_pressed = getattr(self, "_pressed", True)
+            self._pressed = False
             if self._disabled:
                 return
+            if event is not None:
+                if not was_pressed:
+                    return
+                eff_w = max(int(self.winfo_width()), self._box_w)
+                eff_h = max(int(self.winfo_height()), self._box_h)
+                tol = 12
+                if not (-tol <= event.x <= eff_w + tol and -tol <= event.y <= eff_h + tol):
+                    return
             self._var.set(not bool(self._var.get()))
             if self._command is not None:
                 self._command()
@@ -3432,7 +3515,9 @@ def _build_ui_primitives(tk_mod):
             )
             self.bind("<Enter>", lambda _e: self._set_hover(True))
             self.bind("<Leave>", lambda _e: self._set_hover(False))
+            self.bind("<ButtonPress-1>", self._on_press)
             self.bind("<ButtonRelease-1>", self._toggle)
+            self._pressed = False
             self.bind("<FocusIn>", lambda _e: self._set_focus(True))
             self.bind("<FocusOut>", lambda _e: self._set_focus(False))
             self.bind("<space>", self._on_key_toggle)
@@ -3501,9 +3586,23 @@ def _build_ui_primitives(tk_mod):
             self._toggle()
             return "break"
 
-        def _toggle(self, _e=None) -> None:
+        def _on_press(self, _e=None) -> None:
+            if not self._disabled:
+                self._pressed = True
+
+        def _toggle(self, event=None) -> None:
+            was_pressed = getattr(self, "_pressed", True)
+            self._pressed = False
             if self._disabled:
                 return
+            if event is not None:
+                if not was_pressed:
+                    return
+                eff_w = max(int(self.winfo_width()), self._box_w)
+                eff_h = max(int(self.winfo_height()), self._box_h)
+                tol = 12
+                if not (-tol <= event.x <= eff_w + tol and -tol <= event.y <= eff_h + tol):
+                    return
             self._var.set(not bool(self._var.get()))
             if self._command is not None:
                 self._command()
@@ -5037,7 +5136,6 @@ def _build_ui_primitives(tk_mod):
 
         def _on_leave(self, _e=None) -> None:
             self._hovered = False
-            self._pressed = False
             self._redraw()
 
         def _on_press(self, _e=None) -> None:
@@ -5050,7 +5148,10 @@ def _build_ui_primitives(tk_mod):
             self._redraw()
             if not was_pressed or self._command is None:
                 return
-            if event is None or (0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height()):
+            eff_w = max(int(self.winfo_width()), self._width)
+            eff_h = max(int(self.winfo_height()), self._height)
+            tol = 12
+            if event is None or (-tol <= event.x <= eff_w + tol and -tol <= event.y <= eff_h + tol):
                 self._command()
 
     class NavRailButton(tk_mod.Canvas):
@@ -5176,12 +5277,17 @@ def _build_ui_primitives(tk_mod):
                 self._on_hover(False)
 
         def _handle_press(self, _e=None) -> None:
+            self._pressed = True
             if self._on_hover is not None:
                 self._on_hover(False)
 
         def _handle_release(self, event=None) -> None:
+            self._pressed = False
             if event is not None:
-                if not (0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height()):
+                eff_w = max(int(self.winfo_width()), self._width)
+                eff_h = max(int(self.winfo_height()), self._height)
+                tol = 12
+                if not (-tol <= event.x <= eff_w + tol and -tol <= event.y <= eff_h + tol):
                     return
             if self._command is not None:
                 self._command()
@@ -5814,6 +5920,7 @@ class PepHudManagerWindow:
         self._donate_dialog = None
         self._close_confirm_dialog = None
         self._report_issue_dialog = None
+        self._feedback_dialog = None
         self._issue_reporter = GitHubIssueReporter(data_dir=self.data_dir)
         self._overlay_start_without_game: bool = False
         self._donate_qr_photos: list[object] = []
@@ -5828,10 +5935,19 @@ class PepHudManagerWindow:
         self._pending_apply_payload: tuple[UpdateCheckResult, Path, Path, str] | None = None
         self._update_confirm_dialog = None
         self._update_available_dialog = None
+        self._changelog_dialog = None
+        self._pending_install_confirm_result: UpdateCheckResult | None = None
+        self._overlay_had_live_game: bool = False
+        self._overlay_last_game_pid: int | None = None
+        self._overlay_game_absent_since: float | None = None
+        self._auto_stop_debounce_seconds: float = 2.0
         self._notified_update_versions: set[str] = set()
+        self._shown_update_popup_versions: set[str] = set()
         self._dismissed_update_popup_versions: set[str] = set()
         self._pending_update_popup_result: UpdateCheckResult | None = None
         self._update_progress_visible = False
+        self._update_error_visible = False
+        self._update_last_error: str = ""
         self._selected_uid: str | None = None
         self._active_live_uid: str | None = None
         self._detected_game_language: str | None = None
@@ -6041,6 +6157,8 @@ class PepHudManagerWindow:
         self._auto_check_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_check_updates))
         self._auto_install_updates_var = tk.BooleanVar(value=bool(self.overlay_settings.auto_install_updates))
         self._update_status_var = tk.StringVar(value="")
+        self._update_stage_var = tk.StringVar(value="")
+        self._update_pct_var = tk.StringVar(value="")
         self._update_progress_meta_var = tk.StringVar(value="")
         self._error_log_status_var = tk.StringVar(value="")
         self._error_log_raw_text: str = ""
@@ -6229,9 +6347,22 @@ class PepHudManagerWindow:
         except Exception:
             return
         if not text:
+            lbl = getattr(self, "_footer_status_lbl", None)
+            if lbl is not None:
+                try:
+                    lbl.configure(fg=self._palette.muted)
+                except Exception:
+                    pass
             return
+        lbl = getattr(self, "_footer_status_lbl", None)
+        if lbl is not None:
+            try:
+                p = self._palette
+                lbl.configure(fg=p.accent_gold if p.is_dark else p.badge_fg)
+            except Exception:
+                pass
         try:
-            self._status_bar_clear_job = self.root.after(3500, self._clear_transient_status_bar)
+            self._status_bar_clear_job = self.root.after(4200, self._clear_transient_status_bar)
         except Exception:
             self._status_bar_clear_job = None
 
@@ -6763,6 +6894,8 @@ class PepHudManagerWindow:
         )
         self._footer_watermark_lbl.pack(side="right", padx=(10, 0))
 
+        # Unified Footer right cluster (right-to-left pack -> left-to-right visual order):
+        # [↓ vX.Y.Z ●]  [💡 Góp ý]  [🪲 Gửi báo lỗi]  v1.0.4 · © 2026 LongLeo
         self.report_issue_btn = self._ui["CozyCapsuleButton"](
             self._footer_inner,
             text=self._t("report_issue.button"),
@@ -6771,13 +6904,58 @@ class PepHudManagerWindow:
             variant="secondary",
             parent_bg=p.header_bg,
             height=28,
-            min_width=88,
-            padx=12,
+            min_width=102,
+            padx=11,
+            radius=14,
+            lead_icon="bug",
             font_size=8,
             bold=False,
         )
-        self.report_issue_btn.pack(side="right", padx=(8, 0))
+        self.report_issue_btn.pack(side="right", padx=(6, 0))
         self._themed_controls.append(self.report_issue_btn)
+
+        self.footer_feedback_btn = self._ui["CozyCapsuleButton"](
+            self._footer_inner,
+            text=self._t("feedback.button"),
+            command=self.open_feedback_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.header_bg,
+            height=28,
+            min_width=76,
+            padx=11,
+            radius=14,
+            lead_icon="feedback",
+            font_size=8,
+            bold=False,
+        )
+        self.footer_feedback_btn.pack(side="right", padx=(6, 0))
+        self._themed_controls.append(self.footer_feedback_btn)
+
+        # Clean compact [↓ vX.Y.Z ●] Download update pill right beside Feedback & Bug Report
+        # (hidden when up-to-date; appears immediately when a newer version is available/staged).
+        has_footer_upd = self._has_newer_version(self._last_update_result) or self._has_ready_staged_update()
+        footer_upd_ver = self._footer_update_version_label()
+        self.footer_update_btn = self._ui["CozyCapsuleButton"](
+            self._footer_inner,
+            text=footer_upd_ver,
+            command=self.on_footer_update_click,
+            palette=p,
+            variant="primary",
+            parent_bg=p.header_bg,
+            height=28,
+            min_width=72,
+            padx=10,
+            radius=14,
+            lead_icon="download",
+            font_size=8,
+            bold=True,
+            badge_dot=True,
+        )
+        self._attach_hover_tooltip(self.footer_update_btn, self._footer_update_tooltip_text)
+        self._themed_controls.append(self.footer_update_btn)
+        if has_footer_upd:
+            self.footer_update_btn.pack(side="right", padx=(6, 0))
 
         self._footer_status_lbl = tk.Label(
             self._footer_inner,
@@ -6888,8 +7066,8 @@ class PepHudManagerWindow:
             except Exception:
                 pass
 
-    def _attach_hover_tooltip(self, widget, text: str) -> None:
-        """Attach a crisp themed hover tooltip to compact icon buttons (e.g. Refresh ↻)."""
+    def _attach_hover_tooltip(self, widget, text: str | Callable[[], str]) -> None:
+        """Attach a crisp themed hover tooltip to compact icon buttons (supports dynamic text)."""
         tip_box: dict[str, Any] = {"win": None}
 
         def _hide(_e=None) -> None:
@@ -6904,7 +7082,8 @@ class PepHudManagerWindow:
 
         def _show(_e=None) -> None:
             _hide()
-            if getattr(self, "_closed", False) or not text:
+            resolved = text() if callable(text) else str(text or "")
+            if getattr(self, "_closed", False) or not resolved:
                 return
             try:
                 if not widget.winfo_exists():
@@ -6917,7 +7096,7 @@ class PepHudManagerWindow:
                 tip.configure(bg=p.card_border)
                 lbl = self._tk.Label(
                     tip,
-                    text=text,
+                    text=resolved,
                     bg=p.popup_bg,
                     fg=p.fg,
                     font=(p.font_family, 8),
@@ -6926,8 +7105,17 @@ class PepHudManagerWindow:
                 )
                 lbl.pack(padx=1, pady=1)
                 tip.update_idletasks()
-                rx = int(widget.winfo_rootx()) + max(0, (int(widget.winfo_width()) - int(tip.winfo_reqwidth())) // 2)
-                ry = int(widget.winfo_rooty()) + int(widget.winfo_height()) + 6
+                tw = max(40, int(tip.winfo_reqwidth()))
+                th = max(22, int(tip.winfo_reqheight()))
+                rx = int(widget.winfo_rootx()) + max(0, (int(widget.winfo_width()) - tw) // 2)
+                scr_w = int(self.window.winfo_screenwidth() or 1920)
+                rx = max(8, min(rx, scr_w - tw - 8))
+                ry_below = int(widget.winfo_rooty()) + int(widget.winfo_height()) + 6
+                scr_h = int(self.window.winfo_screenheight() or 1080)
+                if ry_below + th + 8 > scr_h:
+                    ry = max(8, int(widget.winfo_rooty()) - th - 6)
+                else:
+                    ry = ry_below
                 tip.geometry(f"+{rx}+{ry}")
                 tip.deiconify()
                 tip_box["win"] = tip
@@ -7012,7 +7200,7 @@ class PepHudManagerWindow:
         refresh_btn = self._ui["CozyCapsuleButton"](
             live_right,
             text="↻",
-            command=self.refresh_profiles,
+            command=lambda: self.refresh_profiles(announce=True),
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
@@ -7137,6 +7325,20 @@ class PepHudManagerWindow:
 
         btn_group = tk.Frame(act_row, bg=p.card_bg, bd=0, highlightthickness=0)
         btn_group.pack(side="right")
+
+        self.set_tracking_uid_btn = self._ui["CozyCapsuleButton"](
+            btn_group,
+            text=self._t("profiles.set_tracking_uid"),
+            command=self.set_selected_profile_as_tracking_uid,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=126,
+            padx=12,
+        )
+        self.set_tracking_uid_btn.pack(side="left", padx=(0, 8))
+        self._themed_controls.append(self.set_tracking_uid_btn)
 
         self.delete_profile_btn = self._ui["CozyCapsuleButton"](
             btn_group,
@@ -7375,7 +7577,7 @@ class PepHudManagerWindow:
         hist_refresh = self._ui["CozyCapsuleButton"](
             filters,
             text="↻",
-            command=self.refresh_history,
+            command=lambda: self.refresh_history(announce=True),
             palette=p,
             variant="secondary",
             parent_bg=p.window_bg,
@@ -8418,9 +8620,11 @@ class PepHudManagerWindow:
         if dlg is not None:
             dlg.close()
 
-    def _on_orders_mutated(self, _action: str = "") -> None:
+    def _on_orders_mutated(self, action: str = "") -> None:
         self._record_orders_file_stamp()
         self.refresh_orders(reload_disk=False)
+        if action:
+            self._status_bar_var.set(self._t("settings.saved_live"))
 
     def start_next_order_action(self) -> bool:
         self._sync_orders_from_disk_if_changed()
@@ -10056,7 +10260,7 @@ class PepHudManagerWindow:
             )
             lbl._icon_photo = icon_photo
             lbl.pack(side="left", fill="both", expand=True)
-            dot = tk.Canvas(row, width=10, height=10, bg=p.card_bg, bd=0, highlightthickness=0)
+            dot = tk.Canvas(row, width=10, height=10, bg=p.card_bg, bd=0, highlightthickness=0, cursor="hand2")
             dot.pack(side="right", padx=(0, 4))
             self._settings_nav_rows[sec_key] = (row, bar, lbl, dot)
             self._settings_nav_labels[sec_key] = sec_title
@@ -12283,7 +12487,10 @@ class PepHudManagerWindow:
 
     def clear_hotkey_binding(self, action: str) -> None:
         """Unbind (disable) an individual hotkey action."""
-        self.set_hotkey_binding(action, "")
+        if self.set_hotkey_binding(action, ""):
+            msg = self._t("hotkeys.cleared_toast")
+            self._hotkeys_status_var.set(msg)
+            self._status_bar_var.set(msg)
 
     def reset_hotkeys_to_defaults(self) -> None:
         """Restore default global hotkeys (Ctrl+Shift+H / S / R) and hot-apply immediately."""
@@ -13700,7 +13907,9 @@ class PepHudManagerWindow:
 
     def refresh_lang_pack_manifest_async(self) -> None:
         """Refresh ``lang-packs-manifest.json`` from GitHub Releases in a background thread."""
-        self._lang_packs_status_var.set(self._t("lang_packs.refreshing"))
+        msg_start = self._t("lang_packs.refreshing")
+        self._lang_packs_status_var.set(msg_start)
+        self._status_bar_var.set(msg_start)
 
         def _worker() -> None:
             remote = fetch_remote_manifest(version=APP_VERSION, cache_data_dir=self.data_dir)
@@ -13710,11 +13919,15 @@ class PepHudManagerWindow:
                     return
                 if remote is not None:
                     self._lang_pack_manifest = remote
-                    self._lang_packs_status_var.set(self._t("lang_packs.refreshed_ok"))
+                    msg_ok = self._t("lang_packs.refreshed_ok")
+                    self._lang_packs_status_var.set(msg_ok)
+                    self._status_bar_var.set(msg_ok)
                     self._refresh_language_dropdowns_meta()
                     self._refresh_lang_packs_panel()
                 else:
-                    self._lang_packs_status_var.set(self._t("lang_packs.refresh_offline_fallback"))
+                    msg_fb = self._t("lang_packs.refresh_offline_fallback")
+                    self._lang_packs_status_var.set(msg_fb)
+                    self._status_bar_var.set(msg_fb)
 
             self._dispatch_to_ui(_apply)
 
@@ -13984,6 +14197,20 @@ class PepHudManagerWindow:
         )
         self.data_backup_restore_btn.pack(side="left", padx=(0, 8))
         self._themed_controls.append(self.data_backup_restore_btn)
+
+        self.data_backup_open_folder_btn = self._ui["CozyCapsuleButton"](
+            data_bak_btn_row,
+            text=self._t("backup.open_folder_btn"),
+            command=self.open_backups_folder,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.card_bg,
+            height=32,
+            min_width=136,
+            padx=12,
+        )
+        self.data_backup_open_folder_btn.pack(side="left")
+        self._themed_controls.append(self.data_backup_open_folder_btn)
 
         self._data_backup_status_lbl = tk.Label(
             data_bak_card.body,
@@ -14561,7 +14788,16 @@ class PepHudManagerWindow:
         tagline = self._t("settings.updates_hero_tagline")
         meta_line = self._t("settings.updates_hero_meta", edition=ed_name)
         has_upd = self._has_newer_version(self._last_update_result)
-        badge_new_txt = self._t("settings.update_badge_new") if has_upd else ""
+        latest_clean = (
+            str(self._last_update_result.latest_version or "").strip().lstrip("vV")
+            if (has_upd and self._last_update_result is not None)
+            else ""
+        )
+        badge_new_txt = (
+            f"{self._t('settings.update_badge_new')} v{latest_clean}"
+            if (has_upd and latest_clean)
+            else (self._t("settings.update_badge_new") if has_upd else "")
+        )
 
         self._render_cozy_hero_banner_bg(canvas, w, h, photo_attr="_updates_hero_bg_photo")
 
@@ -14591,7 +14827,7 @@ class PepHudManagerWindow:
         )
         if has_upd and badge_new_txt:
             nx = ver_x + ver_w + 8
-            nw = max(92, len(badge_new_txt) * 7 + 22)
+            nw = max(108, _measure_text_px(canvas, f"● {badge_new_txt}", p.font_family, 8, bold=True) + 20)
             _draw_canvas_rounded_box(
                 canvas, nx, 22, nx + nw, 44, 11,
                 fill=p.accent_gold, outline=p.accent_gold,
@@ -14600,7 +14836,7 @@ class PepHudManagerWindow:
                 nx + nw / 2, 33,
                 text=f"● {badge_new_txt}",
                 anchor="center",
-                fill=p.accent_fg,
+                fill=p.accent_gold_fg,
                 font=(p.font_family, 8, "bold"),
             )
 
@@ -14749,10 +14985,15 @@ class PepHudManagerWindow:
         self.check_updates_btn.pack(side="left", padx=(0, 8))
         self._themed_controls.append(self.check_updates_btn)
 
+        staged_ver = self._staged_update_version()
         apply_label = (
-            self._t("settings.install_restart_now")
-            if self._has_ready_staged_update()
-            else self._t("settings.apply_update")
+            self._t("settings.install_staged_ready_btn", latest=staged_ver)
+            if (self._has_ready_staged_update() and staged_ver)
+            else (
+                self._t("settings.install_restart_now")
+                if self._has_ready_staged_update()
+                else self._t("settings.apply_update")
+            )
         )
         self.apply_update_btn = self._ui["CozyCapsuleButton"](
             btn_row,
@@ -14791,10 +15032,28 @@ class PepHudManagerWindow:
         if self._update_in_progress and self._update_cancel_event is not None:
             self.cancel_update_btn.pack(side="left", padx=(0, 8))
 
+        self.retry_update_btn = self._ui["CozyCapsuleButton"](
+            btn_row,
+            text=self._t("settings.retry_update"),
+            command=self.apply_update_async,
+            palette=p,
+            variant="primary",
+            parent_bg=p.card_bg,
+            height=34,
+            min_width=92,
+            padx=12,
+            font_size=9,
+            bold=True,
+            state="normal" if (can_apply and not self._update_in_progress) else "disabled",
+        )
+        self._themed_controls.append(self.retry_update_btn)
+        if self._update_error_visible and can_apply and not self._update_in_progress:
+            self.retry_update_btn.pack(side="left", padx=(0, 8))
+
         self.updates_changelog_btn = self._ui["CozyCapsuleButton"](
             btn_row,
             text=f"{self._t('settings.updates_changelog_btn')} ›",
-            command=lambda: self.open_external_url(GITHUB_RELEASES_URL),
+            command=self.open_changelog_dialog,
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
@@ -14821,29 +15080,58 @@ class PepHudManagerWindow:
         self.updates_homepage_btn.pack(side="right", padx=(0, 8))
         self._themed_controls.append(self.updates_homepage_btn)
 
-        # Collapsible progress bar + transfer telemetry (hidden when idle)
-        self._update_progress_frame = tk.Frame(hero_card.body, bg=p.card_bg, bd=0, highlightthickness=0)
-        self._update_progress_bar = self._ui["CozyProgressBar"](
-            self._update_progress_frame,
-            palette=p,
-            parent_bg=p.card_bg,
-            height=12,
+        # Collapsible warm Download Progress Card (stage label, % badge, honey-gold bar, MB/MB · speed · ETA)
+        self._update_progress_frame = tk.Frame(
+            hero_card.body,
+            bg=p.card_alt,
+            bd=0,
+            highlightthickness=1,
+            highlightbackground=p.card_border,
         )
-        self._update_progress_bar.pack(fill="x", pady=(10, 4))
+        prog_inner = tk.Frame(self._update_progress_frame, bg=p.card_alt, bd=0, highlightthickness=0)
+        prog_inner.pack(fill="x", padx=12, pady=10)
+        prog_top = tk.Frame(prog_inner, bg=p.card_alt, bd=0, highlightthickness=0)
+        prog_top.pack(fill="x", pady=(0, 6))
+        self._update_stage_lbl = tk.Label(
+            prog_top,
+            textvariable=self._update_stage_var,
+            bg=p.card_alt,
+            fg=p.fg,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+            justify="left",
+        )
+        self._update_stage_lbl.pack(side="left", fill="x", expand=True)
+        self._update_pct_lbl = tk.Label(
+            prog_top,
+            textvariable=self._update_pct_var,
+            bg=p.card_alt,
+            fg=p.accent_gold if p.is_dark else p.badge_fg,
+            font=(p.font_family, 9, "bold"),
+            anchor="e",
+        )
+        self._update_pct_lbl.pack(side="right", padx=(8, 0))
+        self._update_progress_bar = self._ui["CozyProgressBar"](
+            prog_inner,
+            palette=p,
+            parent_bg=p.card_alt,
+            height=14,
+        )
+        self._update_progress_bar.pack(fill="x", pady=(0, 6))
         self._themed_controls.append(self._update_progress_bar)
         self._update_progress_meta_lbl = tk.Label(
-            self._update_progress_frame,
+            prog_inner,
             textvariable=self._update_progress_meta_var,
-            bg=p.card_bg,
+            bg=p.card_alt,
             fg=p.fg_secondary,
             font=(p.font_family, 8),
             anchor="w",
             justify="left",
-            wraplength=540,
+            wraplength=520,
         )
         self._update_progress_meta_lbl.pack(anchor="w")
         if self._update_progress_visible:
-            self._update_progress_frame.pack(fill="x")
+            self._update_progress_frame.pack(fill="x", pady=(10, 0))
 
         # Collapsible update status row — hidden when empty (ZERO blank dead line!)
         self._update_status_lbl = tk.Label(
@@ -14995,7 +15283,7 @@ class PepHudManagerWindow:
         self.diagnostics_refresh_btn = self._ui["CozyCapsuleButton"](
             diag_hdr,
             text="↻",
-            command=self.refresh_diagnostics,
+            command=lambda: self.refresh_diagnostics(announce=True),
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
@@ -15131,7 +15419,7 @@ class PepHudManagerWindow:
         self.error_log_refresh_btn = self._ui["CozyCapsuleButton"](
             btn_row,
             text="↻",
-            command=self.refresh_error_log,
+            command=lambda: self.refresh_error_log(announce=True),
             palette=p,
             variant="secondary",
             parent_bg=p.card_bg,
@@ -15302,8 +15590,9 @@ class PepHudManagerWindow:
         link_specs = (
             ("github", "settings.about_link_github", lambda: self.open_external_url(GITHUB_REPO_URL), "github", "left", "github"),
             ("releases", "settings.about_link_releases", lambda: self.open_external_url(GITHUB_RELEASES_URL), "secondary", "left", "releases"),
+            ("feedback", "feedback.button", self.open_feedback_dialog, "secondary", "left", "feedback"),
             ("issues", "report_issue.button", self.open_report_issue_dialog, "secondary", "left", "bug"),
-            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary", "right", None),
+            ("donate", "settings.about_link_donate", self.open_donate_dialog, "primary", "right", "heart"),
         )
         for key, label_key, cmd, variant, pack_side, lead_icon in link_specs:
             btn = self._ui["CozyCapsuleButton"](
@@ -15314,8 +15603,9 @@ class PepHudManagerWindow:
                 variant=variant,
                 parent_bg=p.card_bg,
                 height=34,
-                min_width=94 if lead_icon else 88,
-                padx=14,
+                min_width=86,
+                padx=12,
+                radius=17,
                 lead_icon=lead_icon,
                 font_size=9,
                 bold=(variant in ("primary", "github")),
@@ -15389,9 +15679,12 @@ class PepHudManagerWindow:
         if not isinstance(url, str) or not url.startswith("https://"):
             return False
         try:
-            return bool(self._open_url_fn(url))
+            ok = bool(self._open_url_fn(url))
+            if ok:
+                self._status_bar_var.set(self._t("settings.link_opened"))
+            return ok
         except Exception as exc:
-            self._status_bar_var.set(str(exc))
+            self._status_bar_var.set(redact_log_text(str(exc)))
             return False
 
     def _apply_dialog_chrome_and_icons(self, dlg, *, hide_minmax: bool = True) -> None:
@@ -15625,6 +15918,387 @@ class PepHudManagerWindow:
             hide_minmax=True,
             modal=False,
         )
+        return dlg
+
+    # ------------------------------------------------------------------
+    # 1-Click Cozy Feedback / Feature Suggestion Modal (GitHub Issues Relay)
+    # ------------------------------------------------------------------
+
+    def build_feedback_preview_for_ui(
+        self,
+        *,
+        feedback_type: str = "feature",
+        summary: str = "",
+        details: str = "",
+    ) -> DiagnosticPreview:
+        """Build a minimal, strictly redacted Feedback payload (no heavy error logs)."""
+        return build_feedback_preview(
+            feedback_type=feedback_type,
+            user_summary=summary,
+            user_details=details,
+            data_dir=self.data_dir,
+            app_root=self.app_root,
+            app_version=APP_VERSION,
+            ui_language=self.language,
+        )
+
+    def _close_feedback_dialog(self) -> None:
+        dlg = getattr(self, "_feedback_dialog", None)
+        self._feedback_dialog = None
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    try:
+                        dlg.grab_release()
+                    except Exception:
+                        pass
+                    dlg.destroy()
+            except Exception:
+                pass
+
+    def open_feedback_dialog(self, *, show: bool = True):
+        """Open a lightweight Cozy Feedback Dialog submitting directly to GitHub Issues."""
+        if self._closed:
+            return None
+        self._close_feedback_dialog()
+        tk = self._tk
+        p = self._palette
+
+        dlg = tk.Toplevel(self.window)
+        self._feedback_dialog = dlg
+        dlg.withdraw()
+        dlg.title(self._t("feedback.title"))
+        dlg.configure(bg=p.window_bg)
+        dlg.resizable(False, False)
+        dlg.transient(self.window)
+        dlg.protocol("WM_DELETE_WINDOW", self._close_feedback_dialog)
+        try:
+            ico = self._branding_ico or resolve_branding_icon(self._asset_root)
+            if ico is not None and ico.is_file():
+                dlg.iconbitmap(default=str(ico))
+        except Exception:
+            pass
+
+        state_box: dict[str, Any] = {
+            "type": "feature",
+            "busy": False,
+            "issue_url": "",
+        }
+        title_var = tk.StringVar(value="")
+        status_var = tk.StringVar(value="")
+        issue_link_var = tk.StringVar(value="")
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True, padx=18, pady=16)
+
+        hdr = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        hdr.pack(fill="x", pady=(0, 10))
+        tk.Label(
+            hdr,
+            text=self._t("feedback.title"),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 12, "bold"),
+            anchor="w",
+        ).pack(anchor="w")
+        tk.Label(
+            hdr,
+            text=self._t("feedback.subtitle"),
+            bg=p.window_bg,
+            fg=p.muted,
+            font=(p.font_family, 8),
+            wraplength=470,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", pady=(2, 0))
+
+        # 4 clean type selector pills
+        tk.Label(
+            outer,
+            text=self._t("feedback.type_label"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 5))
+        type_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        type_row.pack(fill="x", pady=(0, 10))
+        type_btns: dict[str, Any] = {}
+
+        def _select_type(tkey: str) -> None:
+            state_box["type"] = tkey
+            for k, b in type_btns.items():
+                act = k == tkey
+                try:
+                    b.configure(variant="primary" if act else "secondary", bold=act)
+                except Exception:
+                    pass
+
+        for tkey in FEEDBACK_TYPES:
+            act = tkey == state_box["type"]
+            tbtn = self._ui["CozyCapsuleButton"](
+                type_row,
+                text=self._t(f"feedback.type_{tkey}"),
+                command=lambda k=tkey: _select_type(k),
+                palette=p,
+                variant="primary" if act else "secondary",
+                parent_bg=p.window_bg,
+                height=28,
+                min_width=86,
+                padx=10,
+                font_size=8,
+                bold=act,
+            )
+            tbtn.pack(side="left", padx=(0, 6))
+            type_btns[tkey] = tbtn
+
+        # Short title input
+        tk.Label(
+            outer,
+            text=self._t("feedback.summary_label"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 4))
+        title_entry = self._ui["CozyEntry"](
+            outer,
+            textvariable=title_var,
+            palette=p,
+            parent_bg=p.window_bg,
+            placeholder=self._t("feedback.summary_placeholder"),
+            width=48,
+            height=34,
+        )
+        title_entry.pack(fill="x", pady=(0, 10))
+
+        # Description textarea
+        tk.Label(
+            outer,
+            text=self._t("feedback.details_label"),
+            bg=p.window_bg,
+            fg=p.fg_secondary,
+            font=(p.font_family, 9, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 4))
+        desc_wrap = tk.Frame(
+            outer, bg=p.input_bg, bd=0, highlightthickness=1, highlightbackground=p.input_border,
+        )
+        desc_wrap.pack(fill="both", expand=True, pady=(0, 8))
+        desc_text = tk.Text(
+            desc_wrap,
+            height=5,
+            wrap="word",
+            bd=0,
+            highlightthickness=0,
+            bg=p.input_bg,
+            fg=p.fg,
+            insertbackground=p.accent_gold,
+            selectbackground=p.tree_sel_bg,
+            selectforeground=p.tree_sel_fg,
+            font=(p.font_family, 9),
+            padx=8,
+            pady=6,
+        )
+        desc_text.pack(fill="both", expand=True)
+
+        # Privacy reassurance line (zero logs / zero UID / zero personal paths)
+        tk.Label(
+            outer,
+            text=self._t("feedback.privacy_note"),
+            bg=p.window_bg,
+            fg=p.status_green_fg,
+            font=(p.font_family, 8),
+            wraplength=470,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 6))
+
+        status_lbl = tk.Label(
+            outer,
+            textvariable=status_var,
+            bg=p.window_bg,
+            fg=p.accent_gold if p.is_dark else p.badge_fg,
+            font=(p.font_family, 9),
+            wraplength=470,
+            justify="left",
+            anchor="w",
+        )
+        status_lbl.pack(fill="x", pady=(0, 2))
+
+        link_lbl = tk.Label(
+            outer,
+            textvariable=issue_link_var,
+            bg=p.window_bg,
+            fg=p.accent_gold if p.is_dark else p.badge_fg,
+            font=(p.font_family, 9, "underline"),
+            cursor="hand2",
+            anchor="w",
+        )
+
+        def _open_created_link(_e=None) -> None:
+            url = str(state_box.get("issue_url") or "").strip()
+            if url:
+                self.open_external_url(url)
+
+        link_lbl.bind("<Button-1>", _open_created_link)
+
+        def _build_current_preview() -> DiagnosticPreview:
+            raw_title = "" if getattr(title_entry, "_showing_placeholder", False) else title_entry.entry.get()
+            raw_desc = desc_text.get("1.0", "end-1c")
+            return self.build_feedback_preview_for_ui(
+                feedback_type=state_box["type"],
+                summary=raw_title,
+                details=raw_desc,
+            )
+
+        def _on_open_github_fallback() -> None:
+            prev = _build_current_preview()
+            url = build_feedback_fallback_url(prev)
+            self.open_external_url(url)
+            status_var.set(self._t("feedback.fallback_opened"))
+
+        def _on_submit() -> None:
+            if state_box["busy"]:
+                return
+            raw_title = "" if getattr(title_entry, "_showing_placeholder", False) else title_entry.entry.get().strip()
+            raw_desc = desc_text.get("1.0", "end-1c").strip()
+            if not raw_title and not raw_desc:
+                status_var.set(self._t("feedback.empty_error"))
+                return
+            preview = self.build_feedback_preview_for_ui(
+                feedback_type=state_box["type"],
+                summary=raw_title or raw_desc[:80],
+                details=raw_desc,
+            )
+            state_box["busy"] = True
+            submit_btn.configure(state="disabled")
+            status_var.set(self._t("feedback.submitting"))
+
+            def _worker() -> None:
+                try:
+                    res = self._issue_reporter.submit_issue_via_relay(
+                        preview,
+                        consent_confirmed=True,
+                        is_crash=False,
+                        export_zip_bundle=False,
+                        locale=self.language,
+                        app_root=self.app_root,
+                    )
+
+                    def _done_ok() -> None:
+                        state_box["busy"] = False
+                        if not dlg.winfo_exists():
+                            return
+                        submit_btn.configure(state="normal")
+                        state_box["issue_url"] = res.issue_url
+                        msg = self._t("feedback.submit_success")
+                        status_var.set(msg)
+                        self._status_bar_var.set(msg)
+                        issue_link_var.set(res.issue_url)
+                        if not link_lbl.winfo_manager():
+                            link_lbl.pack(anchor="w", pady=(0, 6))
+
+                    self._dispatch_to_ui(_done_ok)
+                except DuplicateSubmissionError as exc:
+                    def _done_dup() -> None:
+                        state_box["busy"] = False
+                        if not dlg.winfo_exists():
+                            return
+                        submit_btn.configure(state="normal")
+                        status_var.set(self._t("report_issue.duplicate_blocked"))
+                        if exc.existing_url:
+                            state_box["issue_url"] = exc.existing_url
+                            issue_link_var.set(exc.existing_url)
+                            if not link_lbl.winfo_manager():
+                                link_lbl.pack(anchor="w", pady=(0, 6))
+
+                    self._dispatch_to_ui(_done_dup)
+                except Exception as exc:
+                    safe_err = redact_log_text(str(exc)) or type(exc).__name__
+
+                    def _done_err() -> None:
+                        state_box["busy"] = False
+                        if not dlg.winfo_exists():
+                            return
+                        submit_btn.configure(state="normal")
+                        status_var.set(self._t("feedback.submit_failed", error=safe_err))
+
+                    self._dispatch_to_ui(_done_err)
+
+            threading.Thread(target=_worker, name="pep-hud-feedback-submit", daemon=True).start()
+
+        footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        footer.pack(fill="x", pady=(6, 0))
+
+        fallback_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("feedback.fallback_btn"),
+            command=_on_open_github_fallback,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=136,
+            padx=12,
+            lead_icon="github",
+            font_size=8,
+        )
+        fallback_btn.pack(side="left")
+
+        submit_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("feedback.submit_btn"),
+            command=_on_submit,
+            palette=p,
+            variant="primary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=118,
+            padx=16,
+            lead_icon="feedback",
+            font_size=9,
+            bold=True,
+        )
+        submit_btn.pack(side="right")
+
+        close_btn = self._ui["CozyCapsuleButton"](
+            footer,
+            text=self._t("report_issue.close"),
+            command=self._close_feedback_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=34,
+            min_width=76,
+            padx=12,
+            font_size=9,
+        )
+        close_btn.pack(side="right", padx=(0, 8))
+
+        dlg._feedback_type_btns = type_btns
+        dlg._feedback_title_entry = title_entry
+        dlg._feedback_desc_text = desc_text
+        dlg._feedback_status_var = status_var
+        dlg._feedback_state = state_box
+        dlg._btn_submit = submit_btn
+        dlg._btn_fallback = fallback_btn
+        dlg._btn_close = close_btn
+        dlg.bind("<Escape>", lambda _e: self._close_feedback_dialog())
+
+        if show:
+            self._present_modal_dialog(
+                dlg,
+                min_width=520,
+                min_height=390,
+                pad_w=10,
+                pad_h=8,
+                hide_minmax=True,
+                modal=False,
+            )
+        else:
+            dlg.update_idletasks()
+            _lift_all_rounded_cards(dlg, redraw_cards=True)
         return dlg
 
     # ------------------------------------------------------------------
@@ -16008,10 +16682,12 @@ class PepHudManagerWindow:
             off_text=toggle_off_txt,
         )
         consent_toggle.pack(side="left", padx=(0, 8))
-        tk.Label(
+        consent_lbl = tk.Label(
             consent_row, text=self._t("report_issue.consent_label"),
-            bg=p.window_bg, fg=p.fg, font=(p.font_family, 9, "bold"), anchor="w",
-        ).pack(side="left", fill="x", expand=True)
+            bg=p.window_bg, fg=p.fg, font=(p.font_family, 9, "bold"), anchor="w", cursor="hand2",
+        )
+        consent_lbl.pack(side="left", fill="x", expand=True)
+        consent_lbl.bind("<ButtonRelease-1>", lambda _e: consent_toggle._toggle())
 
         zip_row = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
         zip_row.pack(fill="x", pady=(0, 8))
@@ -16024,10 +16700,12 @@ class PepHudManagerWindow:
             off_text=toggle_off_txt,
         )
         attach_zip_toggle.pack(side="left", padx=(0, 8))
-        tk.Label(
+        zip_lbl = tk.Label(
             zip_row, text=self._t("report_issue.attach_zip_label"),
-            bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9), anchor="w",
-        ).pack(side="left", fill="x", expand=True)
+            bg=p.window_bg, fg=p.fg_secondary, font=(p.font_family, 9), anchor="w", cursor="hand2",
+        )
+        zip_lbl.pack(side="left", fill="x", expand=True)
+        zip_lbl.bind("<ButtonRelease-1>", lambda _e: attach_zip_toggle._toggle())
 
         status_lbl = tk.Label(
             outer, textvariable=status_var, bg=p.window_bg, fg=p.accent_gold if p.is_dark else p.badge_fg,
@@ -16220,12 +16898,22 @@ class PepHudManagerWindow:
         pack_before = {"before": divider} if use_before else {}
         if hasattr(self, "_update_progress_frame"):
             if self._update_progress_visible:
-                self._update_progress_frame.pack(fill="x", **pack_before)
+                self._update_progress_frame.pack(fill="x", pady=(10, 0), **pack_before)
             else:
                 self._update_progress_frame.pack_forget()
         if not hasattr(self, "_update_status_lbl"):
             return
-        if self._update_status_var.get().strip():
+        try:
+            p = self._palette
+            if self._update_error_visible:
+                self._update_status_lbl.configure(fg=p.danger_fg)
+            elif self._has_ready_staged_update():
+                self._update_status_lbl.configure(fg=p.status_green_fg)
+            else:
+                self._update_status_lbl.configure(fg=p.muted)
+        except Exception:
+            pass
+        if self._update_status_var.get().strip() and not self._update_progress_visible:
             self._update_status_lbl.pack(anchor="w", pady=(8, 0), **pack_before)
         else:
             self._update_status_lbl.pack_forget()
@@ -17175,7 +17863,7 @@ class PepHudManagerWindow:
                     continue
         return active_uid
 
-    def refresh_profiles(self) -> list[LauncherProfile]:
+    def refresh_profiles(self, *, announce: bool = False) -> list[LauncherProfile]:
         active_uid = self._sync_detected_uids_from_history()
         self._active_live_uid = active_uid
         self._active_uid_var.set(
@@ -17208,6 +17896,8 @@ class PepHudManagerWindow:
             self._prof_star_code_var.set("")
             self._prof_server_var.set(self._server_code_to_display[DEFAULT_SERVER_REGION])
             self._update_server_reset_hint()
+        if announce:
+            self._status_bar_var.set(self._t("settings.refreshed_toast"))
         return list(self._profiles_cache)
 
     def _on_profile_selected(self, _event=None) -> None:
@@ -17256,7 +17946,7 @@ class PepHudManagerWindow:
             return None
         self._tracking_uid_override = clean_uid
         self._persist_overlay_and_status_settings()
-        self._status_bar_var.set(self._t("profiles.saved_profile", uid=self._format_uid_for_ui(clean_uid)))
+        self._status_bar_var.set(self._t("profiles.tracking_uid_set", uid=self._format_uid_for_ui(clean_uid)))
         return clean_uid
 
     def save_selected_profile(self) -> LauncherProfile | None:
@@ -17490,7 +18180,7 @@ class PepHudManagerWindow:
         self.refresh_history()
         return True
 
-    def refresh_history(self) -> list[SessionSummaryRow]:
+    def refresh_history(self, *, announce: bool = False) -> list[SessionSummaryRow]:
         self._reconcile_orphan_history_sessions()
         prev_selected = getattr(self, "_selected_session", None)
         prev_key = (
@@ -17619,6 +18309,8 @@ class PepHudManagerWindow:
             self._build_kpi_pills(None)
             self._apply_history_item_filters()
         self._history_live_signature = self._history_db_signature()
+        if announce:
+            self._status_bar_var.set(self._t("settings.refreshed_toast"))
         return summaries
 
     def _on_session_selected(self, _event=None) -> None:
@@ -18301,12 +18993,16 @@ class PepHudManagerWindow:
 
     def preview_order_complete_chime(self, *, play_fn=None) -> bool:
         """Play a non-blocking preview of the selected Order Complete Chime tone & volume."""
-        return play_order_complete_chime(
+        ok = play_order_complete_chime(
             tone=self._order_chime_tone_code,
             volume=self._order_chime_volume_val,
             enabled=True,
             play_fn=play_fn,
         )
+        self._status_bar_var.set(
+            self._t("orders.chime_preview_toast", volume=self._order_chime_volume_val)
+        )
+        return ok
 
     def _rebuild_preserving_state(self) -> None:
         selected_tab = self.notebook.index(self.notebook.select()) if hasattr(self, "notebook") else 0
@@ -18622,12 +19318,35 @@ class PepHudManagerWindow:
     def open_data_folder(self) -> bool:
         try:
             self.data_dir.mkdir(parents=True, exist_ok=True)
+            if self._open_folder_fn is not None:
+                self._open_folder_fn(self.data_dir)
+                self._status_bar_var.set(self._t("settings.folder_opened"))
+                return True
             if hasattr(os, "startfile"):
                 os.startfile(str(self.data_dir))
+                self._status_bar_var.set(self._t("settings.folder_opened"))
                 return True
         except OSError as exc:
-            self._status_bar_var.set(str(exc))
+            self._status_bar_var.set(redact_log_text(str(exc)))
         return False
+
+    def open_backups_folder(self) -> Path:
+        """Open ``<data_dir>/backups/`` in Windows Explorer (creating it if needed)."""
+        backups_dir = self.data_dir / "backups"
+        backups_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            if self._open_folder_fn is not None:
+                self._open_folder_fn(backups_dir)
+            elif sys.platform == "win32" and hasattr(os, "startfile"):
+                os.startfile(str(backups_dir))
+            msg = self._t("backup.folder_opened")
+            self._data_backup_status_var.set(msg)
+            self._status_bar_var.set(msg)
+        except OSError as exc:
+            err = redact_log_text(str(exc))
+            self._data_backup_status_var.set(err)
+            self._status_bar_var.set(err)
+        return backups_dir
 
     def _apply_loaded_settings_to_ui(self, ov: OverlaySettings, st: OverlaySettings) -> None:
         """Synchronize all ManagerWindow settings variables and UI chrome after restore/reset."""
@@ -18869,7 +19588,7 @@ class PepHudManagerWindow:
             return None
         return self.reset_settings_to_defaults(preserve_tracking_uid=True)
 
-    def refresh_diagnostics(self) -> SettingsDiagnosticsSnapshot:
+    def refresh_diagnostics(self, *, announce: bool = False) -> SettingsDiagnosticsSnapshot:
         """Refresh the strictly read-only, zero-PII Diagnostics card inside Settings."""
         snap = collect_settings_diagnostics(
             data_dir=self.data_dir,
@@ -18898,6 +19617,10 @@ class PepHudManagerWindow:
             f"outbox={snap.pending_render_outbox_count} · uncertain={snap.pending_uncertain_count} · "
             f"oauth={'OK' if snap.oauth_client_configured else 'fallback-only'} · errors={snap.error_log_lines}"
         )
+        if announce:
+            msg = self._t("settings.refreshed_toast")
+            self._diagnostics_status_var.set(msg)
+            self._status_bar_var.set(msg)
         return snap
 
     def copy_diagnostics(self) -> str:
@@ -19228,6 +19951,7 @@ class PepHudManagerWindow:
         if days == 0:
             msg = self._t("cleanup.retention_disabled_summary")
             self._cleanup_status_var.set(msg)
+            self._status_bar_var.set(msg)
             return apply_retention_cleanup(self.data_dir, retention_days=0, confirmed=False)
         preview = self.refresh_cleanup_preview()
         ok = self._confirm_cleanup_action(
@@ -19276,14 +20000,18 @@ class PepHudManagerWindow:
         )
 
     @staticmethod
-    def _format_update_notes_preview(notes: str | None, *, fallback: str) -> str:
+    def _format_update_notes_preview(notes: str | None, *, fallback: str, max_lines: int = 4) -> str:
         raw = str(notes or "").replace("\r\n", "\n").strip()
         if not raw:
             return fallback
+        import re as _re
+
         lines: list[str] = []
         for line in raw.splitlines():
             clean = line.strip()
             if not clean:
+                continue
+            if clean in ("---", "***", "___") or clean.startswith("<!--"):
                 continue
             if clean.startswith("#"):
                 clean = clean.lstrip("#").strip()
@@ -19291,16 +20019,89 @@ class PepHudManagerWindow:
                     continue
             elif clean.startswith(("- ", "* ")):
                 clean = f"• {clean[2:].strip()}"
-            clean = clean.replace("**", "").replace("`", "")
+            clean = _re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", clean)
+            clean = _re.sub(r"<[^>]+>", "", clean)
+            clean = clean.replace("**", "").replace("`", "").strip()
+            if not clean:
+                continue
             lines.append(clean)
-            if len(lines) >= 6:
+            if len(lines) >= max(2, int(max_lines)):
                 break
         if not lines:
             return fallback
         preview = "\n".join(lines)
-        if len(preview) > 380:
-            preview = preview[:377].rstrip() + "…"
+        if len(preview) > 300:
+            preview = preview[:297].rstrip() + "…"
         return preview
+
+    @staticmethod
+    def _is_auto_update_popup_suppressed() -> bool:
+        """Suppress automatic startup popups in headless/CI test mode unless explicitly opened."""
+        raw = str(os.environ.get("PEP_HUD_TEST_MODE", "") or "").strip().lower()
+        return raw in ("1", "true", "yes", "on")
+
+    def _staged_update_version(self) -> str:
+        staged = getattr(self, "_staged_update", None)
+        if staged is not None and staged.version:
+            return str(staged.version).strip().lstrip("vV")
+        pending = getattr(self, "_pending_apply_payload", None)
+        if pending is not None and pending[0].latest_version:
+            return str(pending[0].latest_version).strip().lstrip("vV")
+        return ""
+
+    def _footer_update_version_label(self) -> str:
+        staged_ver = self._staged_update_version()
+        if self._has_ready_staged_update() and staged_ver:
+            return f"v{staged_ver}"
+        res = getattr(self, "_last_update_result", None)
+        if self._has_newer_version(res) and res is not None:
+            ver = str(res.latest_version or "").strip().lstrip("vV")
+            if ver:
+                return f"v{ver}"
+        return ""
+
+    def _footer_update_tooltip_text(self) -> str:
+        staged_ver = self._staged_update_version()
+        if self._has_ready_staged_update() and staged_ver:
+            return self._t("update_popup.footer_btn_tooltip_staged", latest=staged_ver)
+        res = getattr(self, "_last_update_result", None)
+        if self._has_newer_version(res) and res is not None:
+            ver = str(res.latest_version or "").strip().lstrip("vV")
+            if ver:
+                return self._t("update_popup.footer_btn_tooltip", latest=ver)
+        return self._t("settings.check_updates")
+
+    def on_footer_update_click(self) -> bool:
+        """Direct 1-click update from the footer [↓ vX.Y.Z ●] notification pill."""
+        res = getattr(self, "_last_update_result", None)
+        if not self._has_newer_version(res) and not self._has_ready_staged_update():
+            return False
+        self._close_update_available_dialog()
+        try:
+            self.notebook.select(self.tab_settings)
+        except Exception:
+            pass
+        self.select_settings_section("updates")
+        try:
+            self._refresh_settings_scrollregion(reset_top=True)
+        except Exception:
+            pass
+        if self._has_ready_staged_update() and res is not None:
+            self._prompt_install_staged_update(res)
+            return True
+        if self._update_in_progress:
+            return True
+        if self._can_apply_update(res):
+            started = self.apply_update_async()
+            if started:
+                return True
+            if res is not None:
+                self.open_update_available_dialog(res, show=True)
+            return False
+        if res is not None:
+            self.open_update_available_dialog(res, show=True)
+            return True
+        return False
 
     def _close_update_available_dialog(self) -> None:
         dlg = getattr(self, "_update_available_dialog", None)
@@ -19334,7 +20135,7 @@ class PepHudManagerWindow:
         *,
         show: bool = True,
     ):
-        """Show a cozy Dark/Light popup announcing a newer PEP HUD version."""
+        """Show a compact cozy Dark/Light notification popup announcing a newer PEP HUD version."""
         if self._closed or not self._has_newer_version(result):
             return None
         self._close_update_available_dialog()
@@ -19342,10 +20143,15 @@ class PepHudManagerWindow:
         p = self._palette
         clean_latest = str(result.latest_version or "").strip().lstrip("vV")
         clean_current = str(result.current_version or APP_VERSION).strip().lstrip("vV")
+        if clean_latest:
+            self._shown_update_popup_versions.add(clean_latest)
         notes_preview = self._format_update_notes_preview(
             result.release_notes,
             fallback=self._t("update_popup.notes_fallback"),
+            max_lines=4,
         )
+        size_bytes = int(result.asset.size or 0) if result.asset is not None else 0
+        size_badge_txt = self._format_transfer_mb(size_bytes) if size_bytes > 0 else ""
 
         dlg = tk.Toplevel(self.window)
         self._update_available_dialog = dlg
@@ -19375,31 +20181,37 @@ class PepHudManagerWindow:
             except Exception:
                 pass
             self.select_settings_section("updates")
+            try:
+                self._refresh_settings_scrollregion(reset_top=True)
+            except Exception:
+                pass
 
         def _update_now() -> None:
             if clean_latest:
                 self._dismissed_update_popup_versions.add(clean_latest)
+            self._last_update_result = result
             self._close_update_available_dialog()
             try:
                 self.notebook.select(self.tab_settings)
             except Exception:
                 pass
             self.select_settings_section("updates")
+            try:
+                self._refresh_settings_scrollregion(reset_top=True)
+            except Exception:
+                pass
             if self._can_apply_update(result):
                 self.apply_update_async()
             elif result.release_url:
-                try:
-                    webbrowser.open(result.release_url)
-                except Exception:
-                    pass
+                self.open_external_url(result.release_url)
 
         dlg.protocol("WM_DELETE_WINDOW", _dismiss_later)
 
         outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
-        outer.pack(fill="both", expand=True, padx=20, pady=18)
+        outer.pack(fill="both", expand=True, padx=16, pady=14)
 
         header = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
-        header.pack(fill="x", pady=(0, 12))
+        header.pack(fill="x", pady=(0, 10))
 
         logo_photo = None
         if self._branding_logo is not None and pil_available():
@@ -19407,14 +20219,14 @@ class PepHudManagerWindow:
                 from PIL import Image, ImageTk
 
                 with Image.open(self._branding_logo) as raw_img:
-                    im = raw_img.convert("RGBA").resize((42, 42), Image.Resampling.LANCZOS)
+                    im = raw_img.convert("RGBA").resize((36, 36), Image.Resampling.LANCZOS)
                     logo_photo = ImageTk.PhotoImage(im, master=dlg)
             except Exception:
                 logo_photo = None
         if logo_photo is not None:
             ico_lbl = tk.Label(header, image=logo_photo, bg=p.window_bg, bd=0, highlightthickness=0)
             ico_lbl._photo = logo_photo
-            ico_lbl.pack(side="left", padx=(0, 12), anchor="center")
+            ico_lbl.pack(side="left", padx=(0, 10), anchor="center")
 
         title_col = tk.Frame(header, bg=p.window_bg, bd=0, highlightthickness=0)
         title_col.pack(side="left", fill="x", expand=True)
@@ -19423,24 +20235,34 @@ class PepHudManagerWindow:
             text=self._t("update_popup.title", latest=clean_latest),
             bg=p.window_bg,
             fg=p.fg,
-            font=(p.font_family, 12, "bold"),
+            font=(p.font_family, 11, "bold"),
             anchor="w",
             justify="left",
         ).pack(anchor="w")
         badge_wrap = tk.Frame(title_col, bg=p.window_bg, bd=0, highlightthickness=0)
-        badge_wrap.pack(anchor="w", pady=(4, 0))
+        badge_wrap.pack(anchor="w", pady=(3, 0))
         tk.Label(
             badge_wrap,
             text=self._t("update_popup.subtitle", current=clean_current, latest=clean_latest),
             bg=p.badge_bg,
             fg=p.badge_fg,
             font=(p.font_family, 8, "bold"),
-            padx=9,
+            padx=8,
             pady=2,
         ).pack(side="left")
+        if size_badge_txt:
+            tk.Label(
+                badge_wrap,
+                text=size_badge_txt,
+                bg=p.card_alt,
+                fg=p.fg_secondary,
+                font=(p.font_family, 8),
+                padx=7,
+                pady=2,
+            ).pack(side="left", padx=(6, 0))
 
-        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=16, pady=12)
-        card.pack(fill="both", expand=True, pady=(0, 16))
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=14, pady=10)
+        card.pack(fill="both", expand=True, pady=(0, 8))
         tk.Label(
             card.body,
             text=self._t("update_popup.notes_label"),
@@ -19448,17 +20270,29 @@ class PepHudManagerWindow:
             fg=p.muted,
             font=(p.font_family, 8, "bold"),
             anchor="w",
-        ).pack(anchor="w", pady=(0, 6))
+        ).pack(anchor="w", pady=(0, 4))
         tk.Label(
             card.body,
             text=notes_preview,
             bg=p.card_bg,
             fg=p.fg_secondary,
             font=(p.font_family, 9),
-            wraplength=440,
+            wraplength=390,
             justify="left",
             anchor="w",
         ).pack(anchor="w", fill="x")
+
+        # Concise safety reassurance line
+        tk.Label(
+            outer,
+            text=self._t("update_popup.safety_note"),
+            bg=p.window_bg,
+            fg=p.status_green_fg,
+            font=(p.font_family, 8),
+            wraplength=410,
+            justify="left",
+            anchor="w",
+        ).pack(anchor="w", fill="x", pady=(0, 10))
 
         footer = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
         footer.pack(fill="x")
@@ -19470,9 +20304,10 @@ class PepHudManagerWindow:
             palette=p,
             variant="secondary",
             parent_bg=p.window_bg,
-            height=36,
-            min_width=94,
-            padx=14,
+            height=32,
+            min_width=84,
+            padx=12,
+            font_size=9,
         )
         later_btn.pack(side="left")
 
@@ -19483,9 +20318,10 @@ class PepHudManagerWindow:
             palette=p,
             variant="primary",
             parent_bg=p.window_bg,
-            height=36,
-            min_width=136,
-            padx=16,
+            height=32,
+            min_width=126,
+            padx=14,
+            font_size=9,
             bold=True,
         )
         update_now_btn.pack(side="right")
@@ -19497,11 +20333,12 @@ class PepHudManagerWindow:
             palette=p,
             variant="secondary",
             parent_bg=p.window_bg,
-            height=36,
-            min_width=112,
-            padx=14,
+            height=32,
+            min_width=96,
+            padx=11,
+            font_size=8,
         )
-        details_btn.pack(side="right", padx=(0, 8))
+        details_btn.pack(side="right", padx=(0, 6))
 
         dlg._btn_later = later_btn
         dlg._btn_view_details = details_btn
@@ -19512,10 +20349,10 @@ class PepHudManagerWindow:
         if show:
             self._present_modal_dialog(
                 dlg,
-                min_width=500,
-                min_height=290,
-                pad_w=12,
-                pad_h=10,
+                min_width=430,
+                min_height=230,
+                pad_w=10,
+                pad_h=8,
                 hide_minmax=True,
                 modal=False,
             )
@@ -19573,9 +20410,21 @@ class PepHudManagerWindow:
         fraction: float = 0.0,
         indeterminate: bool = False,
         meta_text: str = "",
+        stage_text: str | None = None,
+        pct_text: str | None = None,
     ) -> None:
         self._update_progress_visible = bool(visible)
         self._update_progress_meta_var.set(meta_text)
+        if stage_text is not None:
+            self._update_stage_var.set(stage_text)
+        elif not visible:
+            self._update_stage_var.set("")
+        if pct_text is not None:
+            self._update_pct_var.set(pct_text)
+        elif not visible:
+            self._update_pct_var.set("")
+        elif not indeterminate:
+            self._update_pct_var.set(f"{int(round(max(0.0, min(1.0, float(fraction))) * 100))}%")
         if hasattr(self, "_update_progress_bar"):
             try:
                 self._update_progress_bar.set_progress(fraction, indeterminate=indeterminate)
@@ -19587,6 +20436,7 @@ class PepHudManagerWindow:
         has_upd = self._has_newer_version(self._last_update_result)
         can_apply = self._can_apply_update(self._last_update_result)
         has_staged = self._has_ready_staged_update()
+        staged_ver = self._staged_update_version()
         latest_ver = (
             self._last_update_result.latest_version
             if (has_upd and self._last_update_result is not None)
@@ -19602,16 +20452,21 @@ class PepHudManagerWindow:
                 pass
         if hasattr(self, "apply_update_btn"):
             try:
-                self.apply_update_btn.configure(
-                    text=(
+                apply_txt = (
+                    self._t("settings.install_staged_ready_btn", latest=staged_ver)
+                    if (has_staged and staged_ver)
+                    else (
                         self._t("settings.install_restart_now")
                         if has_staged
                         else self._t("settings.apply_update")
-                    ),
-                    state="normal" if (can_apply and not busy) else "disabled",
-                    badge_dot=can_apply,
+                    )
                 )
-                if can_apply:
+                self.apply_update_btn.configure(
+                    text=apply_txt,
+                    state="normal" if ((can_apply or has_staged) and not busy) else "disabled",
+                    badge_dot=(can_apply or has_staged),
+                )
+                if can_apply or has_staged:
                     if not self.apply_update_btn.winfo_manager():
                         if hasattr(self, "check_updates_btn") and self.check_updates_btn.winfo_manager():
                             self.apply_update_btn.pack(side="left", padx=(0, 8), after=self.check_updates_btn)
@@ -19626,9 +20481,58 @@ class PepHudManagerWindow:
                 show_cancel = bool(busy and self._update_cancel_event is not None)
                 self.cancel_update_btn.configure(state="normal" if show_cancel else "disabled")
                 if show_cancel:
-                    self.cancel_update_btn.pack(side="left", padx=(0, 8))
+                    if not self.cancel_update_btn.winfo_manager():
+                        anchor_w = (
+                            self.apply_update_btn
+                            if (hasattr(self, "apply_update_btn") and self.apply_update_btn.winfo_manager())
+                            else getattr(self, "check_updates_btn", None)
+                        )
+                        if anchor_w is not None and anchor_w.winfo_manager():
+                            self.cancel_update_btn.pack(side="left", padx=(0, 8), after=anchor_w)
+                        else:
+                            self.cancel_update_btn.pack(side="left", padx=(0, 8))
                 else:
                     self.cancel_update_btn.pack_forget()
+            except Exception:
+                pass
+        if hasattr(self, "retry_update_btn"):
+            try:
+                show_retry = bool(self._update_error_visible and can_apply and not busy)
+                self.retry_update_btn.configure(state="normal" if show_retry else "disabled")
+                if show_retry:
+                    if not self.retry_update_btn.winfo_manager():
+                        anchor_w = (
+                            self.apply_update_btn
+                            if (hasattr(self, "apply_update_btn") and self.apply_update_btn.winfo_manager())
+                            else getattr(self, "check_updates_btn", None)
+                        )
+                        if anchor_w is not None and anchor_w.winfo_manager():
+                            self.retry_update_btn.pack(side="left", padx=(0, 8), after=anchor_w)
+                        else:
+                            self.retry_update_btn.pack(side="left", padx=(0, 8))
+                else:
+                    self.retry_update_btn.pack_forget()
+            except Exception:
+                pass
+        if hasattr(self, "footer_update_btn"):
+            try:
+                show_footer_btn = bool(has_upd or has_staged)
+                if show_footer_btn:
+                    ver_lbl = self._footer_update_version_label()
+                    self.footer_update_btn.configure(
+                        text=ver_lbl,
+                        state="normal",
+                        badge_dot=True,
+                    )
+                    if not self.footer_update_btn.winfo_manager():
+                        if hasattr(self, "footer_feedback_btn") and self.footer_feedback_btn.winfo_manager():
+                            self.footer_update_btn.pack(side="right", padx=(6, 0), after=self.footer_feedback_btn)
+                        elif hasattr(self, "_footer_watermark_lbl") and self._footer_watermark_lbl.winfo_manager():
+                            self.footer_update_btn.pack(side="right", padx=(6, 0), after=self._footer_watermark_lbl)
+                        else:
+                            self.footer_update_btn.pack(side="right", padx=(6, 0))
+                else:
+                    self.footer_update_btn.pack_forget()
             except Exception:
                 pass
         if hasattr(self, "_updates_hero_canvas"):
@@ -19656,8 +20560,12 @@ class PepHudManagerWindow:
         if self._update_in_progress:
             return
         self._update_in_progress = True
+        self._update_error_visible = False
+        self._update_last_error = ""
         if not silent_on_error:
-            self._update_status_var.set(self._t("settings.checking_updates"))
+            msg = self._t("settings.checking_updates")
+            self._update_status_var.set(msg)
+            self._status_bar_var.set(msg)
             self._set_update_buttons_state(busy=True)
 
         def _worker():
@@ -19688,24 +20596,34 @@ class PepHudManagerWindow:
         auto_apply_if_enabled: bool = False,
     ) -> None:
         self._update_in_progress = False
+        self._update_error_visible = False
+        self._update_last_error = ""
         self._last_update_result = result
         has_upd = self._has_newer_version(result)
         can_apply = self._can_apply_update(result)
         if result.status == "up_to_date":
             self._pending_update_popup_result = None
             if not silent_on_error:
-                self._update_status_var.set(self._t("settings.up_to_date", version=result.current_version))
+                msg = self._t("settings.up_to_date", version=result.current_version)
+                self._update_status_var.set(msg)
+                self._status_bar_var.set(msg)
         elif can_apply and result.asset is not None:
-            self._update_status_var.set(
-                self._t("settings.update_available", latest=result.latest_version, asset=result.asset.name)
-            )
+            msg = self._t("settings.update_available", latest=result.latest_version, asset=result.asset.name)
+            self._update_status_var.set(msg)
+            if not silent_on_error:
+                self._status_bar_var.set(msg)
         elif has_upd:
             clean_latest = str(result.latest_version or "").strip().lstrip("vV")
-            self._update_status_var.set(self._t("update_popup.title", latest=clean_latest))
+            msg = self._t("update_popup.title", latest=clean_latest)
+            self._update_status_var.set(msg)
+            if not silent_on_error:
+                self._status_bar_var.set(msg)
         else:
             self._pending_update_popup_result = None
             if not silent_on_error:
-                self._update_status_var.set(self._t("settings.update_error"))
+                msg = self._t("settings.update_error")
+                self._update_status_var.set(msg)
+                self._status_bar_var.set(msg)
         self._set_update_buttons_state(busy=False)
 
         will_auto_apply = bool(
@@ -19728,26 +20646,40 @@ class PepHudManagerWindow:
                         )
                     except Exception:
                         pass
-                if not will_auto_apply and ver_key not in self._dismissed_update_popup_versions:
+                if (
+                    not will_auto_apply
+                    and not self._is_auto_update_popup_suppressed()
+                    and ver_key not in self._dismissed_update_popup_versions
+                    and ver_key not in self._shown_update_popup_versions
+                ):
                     if self._is_manager_visible_for_popup():
                         self.open_update_available_dialog(result, show=True)
                     else:
                         self._pending_update_popup_result = result
         if will_auto_apply:
-            self.apply_update_async()
+            self.apply_update_async(silent_background=True)
 
     def _on_update_failed(self, error: str) -> None:
         self._update_in_progress = False
         self._update_cancel_event = None
+        safe_err = redact_log_text(str(error or "")).strip() or "unknown error"
+        self._update_error_visible = True
+        self._update_last_error = safe_err
         self._set_update_progress(visible=False)
-        self._update_status_var.set(self._t("settings.update_apply_error", error=error))
+        msg = self._t("settings.update_apply_error", error=safe_err)
+        self._update_status_var.set(msg)
+        self._status_bar_var.set(msg)
         self._set_update_buttons_state(busy=False)
 
     def _on_update_cancelled(self) -> None:
         self._update_in_progress = False
         self._update_cancel_event = None
+        self._update_error_visible = False
+        self._update_last_error = ""
         self._set_update_progress(visible=False)
-        self._update_status_var.set(self._t("settings.update_cancelled"))
+        msg = self._t("settings.update_cancelled")
+        self._update_status_var.set(msg)
+        self._status_bar_var.set(msg)
         self._set_update_buttons_state(busy=False)
 
     def cancel_update(self) -> bool:
@@ -19756,7 +20688,9 @@ class PepHudManagerWindow:
         if not self._update_in_progress or ev is None:
             return False
         ev.set()
-        self._update_status_var.set(self._t("settings.update_cancelled"))
+        msg = self._t("settings.update_cancelled")
+        self._update_status_var.set(msg)
+        self._status_bar_var.set(msg)
         self._sync_update_status_visibility()
         return True
 
@@ -19770,13 +20704,13 @@ class PepHudManagerWindow:
     ) -> None:
         if self._closed or not self._update_in_progress:
             return
-        self._update_status_var.set(self._t("settings.downloading_update", latest=latest))
+        stage_msg = self._t("settings.downloading_update", latest=latest)
+        self._update_status_var.set(stage_msg)
         speed_mb = speed_bps / (1024.0 * 1024.0)
         parts: list[str] = []
         if total > 0:
             frac = max(0.0, min(1.0, downloaded / total))
             pct = int(round(frac * 100))
-            parts.append(f"{pct}%")
             parts.append(f"{self._format_transfer_mb(downloaded)} / {self._format_transfer_mb(total)}")
             if speed_mb >= 0.05:
                 parts.append(f"{speed_mb:.1f} MB/s")
@@ -19784,39 +20718,91 @@ class PepHudManagerWindow:
             if eta_str:
                 parts.append(self._t("settings.update_eta_remaining", eta=eta_str))
             self._set_update_progress(
-                visible=True, fraction=frac, indeterminate=False, meta_text=" · ".join(parts),
+                visible=True,
+                fraction=frac,
+                indeterminate=False,
+                meta_text=" · ".join(parts),
+                stage_text=stage_msg,
+                pct_text=f"{pct}%",
             )
         else:
             parts.append(self._format_transfer_mb(downloaded))
             if speed_mb >= 0.05:
                 parts.append(f"{speed_mb:.1f} MB/s")
             self._set_update_progress(
-                visible=True, fraction=0.0, indeterminate=True, meta_text=" · ".join(parts),
+                visible=True,
+                fraction=0.0,
+                indeterminate=True,
+                meta_text=" · ".join(parts),
+                stage_text=stage_msg,
+                pct_text="…",
             )
 
     def _on_extract_progress_ui(self, latest: str, extracted: int, total: int) -> None:
         if self._closed or not self._update_in_progress:
             return
-        self._update_status_var.set(self._t("settings.extracting_update", latest=latest))
+        stage_msg = self._t("settings.extracting_update", latest=latest)
+        self._update_status_var.set(stage_msg)
         if total > 0:
             frac = max(0.0, min(1.0, extracted / total))
             pct = int(round(frac * 100))
-            meta = f"{pct}% · {extracted:,} / {total:,}"
-            self._set_update_progress(visible=True, fraction=frac, indeterminate=False, meta_text=meta)
+            meta = f"{extracted:,} / {total:,}"
+            self._set_update_progress(
+                visible=True,
+                fraction=frac,
+                indeterminate=False,
+                meta_text=meta,
+                stage_text=stage_msg,
+                pct_text=f"{pct}%",
+            )
         else:
-            self._set_update_progress(visible=True, fraction=0.0, indeterminate=True, meta_text="")
+            self._set_update_progress(
+                visible=True,
+                fraction=0.0,
+                indeterminate=True,
+                meta_text="",
+                stage_text=stage_msg,
+                pct_text="…",
+            )
 
     def _on_update_phase_ui(self, latest: str, phase: str) -> None:
         if self._closed or not self._update_in_progress:
             return
-        if phase == "verifying":
-            self._update_status_var.set(self._t("settings.verifying_update", latest=latest))
-            self._set_update_progress(visible=True, fraction=1.0, indeterminate=True, meta_text="SHA-256")
+        if phase == "downloading":
+            stage_msg = self._t("settings.downloading_update", latest=latest)
+            self._update_status_var.set(stage_msg)
+            self._set_update_progress(
+                visible=True,
+                fraction=0.0,
+                indeterminate=False,
+                meta_text="0.0 MB",
+                stage_text=stage_msg,
+                pct_text="0%",
+            )
+        elif phase == "verifying":
+            stage_msg = self._t("settings.verifying_update", latest=latest)
+            self._update_status_var.set(stage_msg)
+            self._set_update_progress(
+                visible=True,
+                fraction=1.0,
+                indeterminate=True,
+                meta_text="SHA-256",
+                stage_text=stage_msg,
+                pct_text="SHA-256",
+            )
         elif phase == "extracting":
-            self._update_status_var.set(self._t("settings.extracting_update", latest=latest))
-            self._set_update_progress(visible=True, fraction=0.0, indeterminate=False, meta_text="0%")
+            stage_msg = self._t("settings.extracting_update", latest=latest)
+            self._update_status_var.set(stage_msg)
+            self._set_update_progress(
+                visible=True,
+                fraction=0.0,
+                indeterminate=False,
+                meta_text="0%",
+                stage_text=stage_msg,
+                pct_text="0%",
+            )
 
-    def apply_update_async(self) -> bool:
+    def apply_update_async(self, *, silent_background: bool = False) -> bool:
         """Download, SHA-256 verify, and extract off the UI thread, then prompt user to install."""
         if self._update_in_progress:
             return False
@@ -19826,33 +20812,45 @@ class PepHudManagerWindow:
         assert result is not None and result.asset is not None
 
         if self._apply_update_fn is None and not getattr(sys, "frozen", False):
-            self._update_status_var.set(self._t("settings.update_readonly_error"))
+            msg = self._t("settings.update_readonly_error")
+            self._update_status_var.set(msg)
+            self._status_bar_var.set(msg)
             self._sync_update_status_visibility()
             return False
         if not is_directory_writable(self.app_root):
-            self._update_status_var.set(self._t("settings.update_readonly_error"))
+            msg = self._t("settings.update_readonly_error")
+            self._update_status_var.set(msg)
+            self._status_bar_var.set(msg)
             self._sync_update_status_visibility()
             return False
 
         # If this exact version is already staged & verified ("Later" clicked earlier),
         # open the confirmation prompt immediately without re-downloading.
-        latest_ver = str(result.latest_version or "")
+        latest_ver = str(result.latest_version or "").strip().lstrip("vV")
         if self._has_ready_staged_update():
-            staged_ver = (
-                self._staged_update.version
-                if self._staged_update is not None
-                else str(self._pending_apply_payload[0].latest_version or "")
-            )
+            staged_ver = self._staged_update_version()
             if staged_ver == latest_ver:
-                self._prompt_install_staged_update(result)
+                self._prompt_install_staged_update(result, silent_background=silent_background)
                 return True
             self._cleanup_staged_update()
+
+        self._update_silent_background = bool(silent_background)
 
         cancel_event = threading.Event()
         self._update_cancel_event = cancel_event
         self._update_in_progress = True
-        self._update_status_var.set(self._t("settings.downloading_update", latest=latest_ver))
-        self._set_update_progress(visible=True, fraction=0.0, indeterminate=False, meta_text="0%")
+        self._update_error_visible = False
+        self._update_last_error = ""
+        dl_msg = self._t("settings.downloading_update", latest=latest_ver)
+        self._update_status_var.set(dl_msg)
+        self._set_update_progress(
+            visible=True,
+            fraction=0.0,
+            indeterminate=False,
+            meta_text="0.0 MB",
+            stage_text=dl_msg,
+            pct_text="0%",
+        )
         self._set_update_buttons_state(busy=True)
 
         relaunch_exe = Path(sys.executable).resolve() if getattr(sys, "frozen", False) else None
@@ -19862,8 +20860,34 @@ class PepHudManagerWindow:
         app_root = self.app_root
         current_pid = os.getpid()
 
+        def _invoke_download_fn(res_obj, target_dir, on_dl_prog, on_ph, on_stage_prog):
+            kwargs: dict[str, Any] = {}
+            try:
+                sig = inspect.signature(download_fn)
+                params = sig.parameters
+                has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+                if has_var_kw or "progress_callback" in params:
+                    kwargs["progress_callback"] = on_dl_prog
+                if has_var_kw or "phase_callback" in params:
+                    kwargs["phase_callback"] = on_ph
+                if has_var_kw or "stage_progress_callback" in params:
+                    kwargs["stage_progress_callback"] = on_stage_prog
+                if has_var_kw or "cancel_event" in params:
+                    kwargs["cancel_event"] = cancel_event
+            except (TypeError, ValueError):
+                if download_fn is download_and_verify_update:
+                    kwargs = {
+                        "progress_callback": on_dl_prog,
+                        "phase_callback": on_ph,
+                        "stage_progress_callback": on_stage_prog,
+                        "cancel_event": cancel_event,
+                    }
+            return download_fn(res_obj, target_dir, **kwargs)
+
         def _worker() -> None:
             dl_dir = Path(tempfile.mkdtemp(prefix="pep-hud-dl-"))
+            keep_dl_dir = False
+            terminal_dispatched = False
             try:
                 def _on_dl_progress(dl_bytes: int, tot_bytes: int, spd: float, eta: float | None) -> None:
                     self._dispatch_to_ui(
@@ -19875,24 +20899,28 @@ class PepHudManagerWindow:
                 def _on_phase(ph: str) -> None:
                     self._dispatch_to_ui(lambda p=ph: self._on_update_phase_ui(latest_ver, p))
 
-                if download_fn is download_and_verify_update:
-                    zip_path = Path(download_fn(
-                        result,
-                        dl_dir,
-                        progress_callback=_on_dl_progress,
-                        phase_callback=_on_phase,
-                        cancel_event=cancel_event,
-                    ))
-                else:
-                    zip_path = Path(download_fn(result, dl_dir))
+                def _on_stage_progress(prog: UpdateProgress) -> None:
+                    if prog.stage == "verifying":
+                        _on_phase("verifying")
+                    elif prog.stage == "extracting":
+                        self._dispatch_to_ui(
+                            lambda dn=prog.downloaded_bytes, tt=prog.total_bytes: self._on_extract_progress_ui(
+                                latest_ver, dn, tt,
+                            )
+                        )
+
+                zip_path = Path(_invoke_download_fn(result, dl_dir, _on_dl_progress, _on_phase, _on_stage_progress))
                 if cancel_event.is_set():
                     raise UpdateCancelledError("update cancelled by user")
+                _on_phase("verifying")
                 expected_sha = sha256_file(zip_path)
                 if cancel_event.is_set():
                     raise UpdateCancelledError("update cancelled by user")
 
                 if custom_apply is not None:
                     # Custom apply hook injected (e.g. unit tests); stage payload and prompt UI.
+                    keep_dl_dir = True
+                    terminal_dispatched = True
                     self._dispatch_to_ui(
                         lambda zp=zip_path, dd=dl_dir, sha=expected_sha: self._on_update_ready_custom(
                             result, zp, dd, sha,
@@ -19915,10 +20943,10 @@ class PepHudManagerWindow:
                     relaunch_exe=relaunch_exe,
                     launch_helper=False,
                     progress_callback=_on_ext_progress,
+                    phase_callback=_on_phase,
                     cancel_event=cancel_event,
                     log_file=log_file,
                 )
-                shutil.rmtree(dl_dir, ignore_errors=True)
                 staged = StagedUpdate(
                     version=latest_ver,
                     asset_name=result.asset.name,
@@ -19930,13 +20958,20 @@ class PepHudManagerWindow:
                     relaunch_exe=relaunch_exe,
                     log_file=log_file,
                 )
+                terminal_dispatched = True
                 self._dispatch_to_ui(lambda st=staged: self._on_update_staged(result, st))
             except UpdateCancelledError:
-                shutil.rmtree(dl_dir, ignore_errors=True)
+                terminal_dispatched = True
                 self._dispatch_to_ui(self._on_update_cancelled)
             except Exception as exc:
-                shutil.rmtree(dl_dir, ignore_errors=True)
-                self._dispatch_to_ui(lambda err=str(exc): self._on_update_failed(err))
+                terminal_dispatched = True
+                err_msg = redact_log_text(str(exc)) or type(exc).__name__
+                self._dispatch_to_ui(lambda err=err_msg: self._on_update_failed(err))
+            finally:
+                if not keep_dl_dir:
+                    shutil.rmtree(dl_dir, ignore_errors=True)
+                if not terminal_dispatched:
+                    self._dispatch_to_ui(lambda: self._on_update_failed("unexpected updater worker exit"))
 
         threading.Thread(target=_worker, name="pep-hud-update-download", daemon=True).start()
         return True
@@ -19944,15 +20979,29 @@ class PepHudManagerWindow:
     def _on_update_staged(self, result: UpdateCheckResult, staged: StagedUpdate) -> None:
         self._update_in_progress = False
         self._update_cancel_event = None
+        self._update_error_visible = False
+        self._update_last_error = ""
         if self._closed:
             shutil.rmtree(staged.work_dir, ignore_errors=True)
             return
         self._cleanup_staged_update()
         self._staged_update = staged
-        self._set_update_progress(visible=True, fraction=1.0, indeterminate=False, meta_text="100%")
-        self._update_status_var.set(self._t("settings.update_ready_status", latest=staged.version))
+        ready_msg = self._t("settings.update_ready_status", latest=staged.version)
+        self._set_update_progress(
+            visible=True,
+            fraction=1.0,
+            indeterminate=False,
+            meta_text=self._t("settings.update_verified_badge"),
+            stage_text=ready_msg,
+            pct_text="100%",
+        )
+        self._update_status_var.set(ready_msg)
+        self._status_bar_var.set(ready_msg)
         self._set_update_buttons_state(busy=False)
-        self._prompt_install_staged_update(result)
+        self._prompt_install_staged_update(
+            result,
+            silent_background=bool(getattr(self, "_update_silent_background", False)),
+        )
 
     def _on_update_ready_custom(
         self,
@@ -19963,20 +21012,39 @@ class PepHudManagerWindow:
     ) -> None:
         self._update_in_progress = False
         self._update_cancel_event = None
+        self._update_error_visible = False
+        self._update_last_error = ""
         if self._closed:
             shutil.rmtree(download_dir, ignore_errors=True)
             return
         self._cleanup_staged_update()
         self._pending_apply_payload = (result, zip_path, download_dir, expected_sha)
-        self._set_update_progress(visible=True, fraction=1.0, indeterminate=False, meta_text="100%")
-        self._update_status_var.set(
-            self._t("settings.update_ready_status", latest=result.latest_version or "")
+        latest_clean = str(result.latest_version or "").strip().lstrip("vV")
+        ready_msg = self._t("settings.update_ready_status", latest=latest_clean)
+        self._set_update_progress(
+            visible=True,
+            fraction=1.0,
+            indeterminate=False,
+            meta_text=self._t("settings.update_verified_badge"),
+            stage_text=ready_msg,
+            pct_text="100%",
         )
+        self._update_status_var.set(ready_msg)
+        self._status_bar_var.set(ready_msg)
         self._set_update_buttons_state(busy=False)
-        self._prompt_install_staged_update(result)
+        self._prompt_install_staged_update(
+            result,
+            silent_background=bool(getattr(self, "_update_silent_background", False)),
+        )
 
-    def _prompt_install_staged_update(self, result: UpdateCheckResult) -> None:
+    def _prompt_install_staged_update(
+        self,
+        result: UpdateCheckResult,
+        *,
+        silent_background: bool = False,
+    ) -> None:
         """Ask the user to confirm installing the verified, staged update (never abrupt-exit)."""
+        self._update_silent_background = False
         if self._closed or not self._has_ready_staged_update():
             return
         if self._confirm_update_fn is not None:
@@ -19985,15 +21053,351 @@ class PepHudManagerWindow:
             else:
                 self.defer_staged_update()
             return
-        self._open_update_confirm_dialog(result)
+        if silent_background and not self._is_manager_visible_for_popup():
+            # Silent background download finished while minimized in tray during gameplay:
+            # NEVER interrupt gameplay — defer the Install Confirmation Popup until restore!
+            self._pending_install_confirm_result = result
+            return
+        self._pending_install_confirm_result = None
+        self._open_update_confirm_dialog(result, show=True)
 
-    def _open_update_confirm_dialog(self, result: UpdateCheckResult):
+    @staticmethod
+    def _clean_changelog_markdown(text: str) -> str:
+        """Strip raw Markdown formatting cleanly for native in-app Changelog display."""
+        import re as _re
+
+        s = str(text or "").strip()
+        s = _re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+        s = _re.sub(r"<[^>]+>", "", s)
+        s = s.replace("**", "").replace("__", "").replace("`", "")
+        return " ".join(s.split())
+
+    @classmethod
+    def parse_changelog_entries(cls, text: str) -> list[dict[str, Any]]:
+        """Parse Keep-a-Changelog Markdown into newest-first structured version entries."""
+        import re as _re
+
+        entries: list[dict[str, Any]] = []
+        cur_entry: dict[str, Any] | None = None
+        cur_section: tuple[str, list[str]] | None = None
+        ver_re = _re.compile(r"^##\s+\[?v?([0-9]+\.[0-9]+\.[0-9]+[^\]]*)\]?(?:\s*[-–—]\s*([0-9]{4}-[0-9]{2}-[0-9]{2}))?")
+        sec_re = _re.compile(r"^###\s+(.+?)\s*$")
+
+        for raw_line in str(text or "").replace("\r\n", "\n").splitlines():
+            line = raw_line.strip()
+            if not line or line in ("---", "***", "___"):
+                continue
+            vm = ver_re.match(line)
+            if vm:
+                cur_entry = {
+                    "version": vm.group(1).strip().lstrip("vV"),
+                    "date": (vm.group(2) or "").strip(),
+                    "sections": [],
+                }
+                entries.append(cur_entry)
+                cur_section = None
+                continue
+            if cur_entry is None:
+                continue
+            sm = sec_re.match(line)
+            if sm:
+                sec_name = cls._clean_changelog_markdown(sm.group(1))
+                cur_section = (sec_name, [])
+                cur_entry["sections"].append(cur_section)
+                continue
+            if line.startswith(("- ", "* ")):
+                bullet = cls._clean_changelog_markdown(line[2:])
+                if not bullet:
+                    continue
+                if cur_section is None:
+                    cur_section = ("Highlights", [])
+                    cur_entry["sections"].append(cur_section)
+                cur_section[1].append(bullet)
+        return entries
+
+    def _localize_changelog_section(self, raw_section: str) -> str:
+        low = str(raw_section or "").strip().casefold()
+        if "add" in low or "new" in low or "highlight" in low:
+            return self._t("changelog.sec_added")
+        if "change" in low or "improv" in low or "optim" in low:
+            return self._t("changelog.sec_changed")
+        if "fix" in low:
+            return self._t("changelog.sec_fixed")
+        if "secur" in low or "harden" in low:
+            return self._t("changelog.sec_security")
+        if "remov" in low:
+            return self._t("changelog.sec_removed")
+        return raw_section
+
+    def _find_changelog_path(self) -> Path | None:
+        candidates: list[Path] = [
+            self.app_root / "CHANGELOG.md",
+            Path(__file__).resolve().parent.parent / "CHANGELOG.md",
+        ]
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.insert(0, Path(meipass) / "CHANGELOG.md")
+        for cand in candidates:
+            try:
+                if cand.is_file():
+                    return cand
+            except OSError:
+                continue
+        return None
+
+    def _collect_changelog_entries(self) -> list[dict[str, Any]]:
+        entries: list[dict[str, Any]] = []
+        path = self._find_changelog_path()
+        if path is not None:
+            try:
+                entries = self.parse_changelog_entries(path.read_text(encoding="utf-8"))
+            except OSError:
+                entries = []
+        res = getattr(self, "_last_update_result", None)
+        if self._has_newer_version(res) and res is not None:
+            remote_ver = str(res.latest_version or "").strip().lstrip("vV")
+            if remote_ver and not any(e.get("version") == remote_ver for e in entries):
+                remote_notes = str(res.release_notes or "").strip()
+                parsed_remote = self.parse_changelog_entries(f"## [{remote_ver}]\n{remote_notes}") if remote_notes else []
+                if parsed_remote and parsed_remote[0]["sections"]:
+                    remote_entry = parsed_remote[0]
+                    if not remote_entry.get("date"):
+                        remote_entry["date"] = self._t("changelog.latest_badge")
+                else:
+                    bullets = [
+                        self._clean_changelog_markdown(ln.lstrip("-*#• "))
+                        for ln in remote_notes.splitlines()
+                        if ln.strip() and not ln.strip().startswith("---")
+                    ]
+                    bullets = [b for b in bullets if b] or [self._t("update_popup.notes_fallback")]
+                    remote_entry = {
+                        "version": remote_ver,
+                        "date": self._t("changelog.latest_badge"),
+                        "sections": [("Added", bullets)],
+                    }
+                remote_entry["is_remote_new"] = True
+                entries.insert(0, remote_entry)
+        if not entries:
+            entries = [{
+                "version": APP_VERSION,
+                "date": "",
+                "sections": [("Added", [self._t("changelog.empty_fallback")])],
+            }]
+        return entries
+
+    def _close_changelog_dialog(self) -> None:
+        dlg = getattr(self, "_changelog_dialog", None)
+        self._changelog_dialog = None
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    try:
+                        dlg.grab_release()
+                    except Exception:
+                        pass
+                    dlg.destroy()
+            except Exception:
+                pass
+
+    def open_changelog_dialog(self, *, show: bool = True):
+        """Open a HoYoPlay-style 2-column in-app Changelog modal (100% offline, Dark & Light)."""
+        if self._closed:
+            return None
+        self._close_changelog_dialog()
+        tk = self._tk
+        p = self._palette
+        entries = self._collect_changelog_entries()
+
+        dlg = tk.Toplevel(self.window)
+        self._changelog_dialog = dlg
+        dlg.withdraw()
+        dlg.title(self._t("changelog.title"))
+        dlg.configure(bg=p.window_bg)
+        dlg.resizable(False, False)
+        dlg.transient(self.window)
+        dlg.protocol("WM_DELETE_WINDOW", self._close_changelog_dialog)
+        try:
+            ico = self._branding_ico or resolve_branding_icon(self._asset_root)
+            if ico is not None and ico.is_file():
+                dlg.iconbitmap(default=str(ico))
+        except Exception:
+            pass
+
+        outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
+        outer.pack(fill="both", expand=True)
+
+        # 2-column split body: left version list (~148px) + right scrollable release notes
+        split = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        split.pack(fill="both", expand=True)
+
+        left_col = tk.Frame(split, bg=p.rail_bg, width=152, bd=0, highlightthickness=0)
+        left_col.pack(side="left", fill="y")
+        left_col.pack_propagate(False)
+
+        left_canvas = tk.Canvas(left_col, bg=p.rail_bg, bd=0, highlightthickness=0)
+        left_canvas.pack(side="left", fill="both", expand=True, padx=(10, 6), pady=12)
+        left_list = tk.Frame(left_canvas, bg=p.rail_bg, bd=0, highlightthickness=0)
+        left_win = left_canvas.create_window((0, 0), window=left_list, anchor="nw", width=134)
+        left_list.bind(
+            "<Configure>",
+            lambda _e: left_canvas.configure(scrollregion=left_canvas.bbox("all")),
+        )
+
+        tk.Frame(split, bg=p.divider, width=1, bd=0, highlightthickness=0).pack(side="left", fill="y")
+
+        right_col = tk.Frame(split, bg=p.window_bg, bd=0, highlightthickness=0)
+        right_col.pack(side="left", fill="both", expand=True, padx=(16, 14), pady=14)
+
+        date_row = tk.Frame(right_col, bg=p.window_bg, bd=0, highlightthickness=0)
+        date_row.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            date_row,
+            text=self._t("changelog.updated_at_label"),
+            bg=p.window_bg,
+            fg=p.muted,
+            font=(p.font_family, 9, "bold"),
+        ).pack(side="left")
+        date_val_lbl = tk.Label(
+            date_row,
+            text="",
+            bg=p.badge_bg,
+            fg=p.badge_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=8,
+            pady=2,
+        )
+        date_val_lbl.pack(side="left", padx=(8, 0))
+        close_btn = self._ui["CozyCapsuleButton"](
+            date_row,
+            text=self._t("report_issue.close"),
+            command=self._close_changelog_dialog,
+            palette=p,
+            variant="secondary",
+            parent_bg=p.window_bg,
+            height=26,
+            min_width=64,
+            padx=10,
+            font_size=8,
+        )
+        close_btn.pack(side="right")
+
+        tk.Label(
+            right_col,
+            text=self._t("changelog.content_label"),
+            bg=p.window_bg,
+            fg=p.fg,
+            font=(p.font_family, 10, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 6))
+
+        body_wrap = tk.Frame(right_col, bg=p.card_bg, bd=0, highlightthickness=1, highlightbackground=p.card_border)
+        body_wrap.pack(fill="both", expand=True)
+        body_text = tk.Text(
+            body_wrap,
+            height=15,
+            width=56,
+            wrap="word",
+            bd=0,
+            highlightthickness=0,
+            bg=p.card_bg,
+            fg=p.fg_secondary,
+            selectbackground=p.tree_sel_bg,
+            selectforeground=p.tree_sel_fg,
+            font=(p.font_family, 9),
+            padx=14,
+            pady=12,
+            spacing1=2,
+            spacing3=4,
+            cursor="arrow",
+            state="disabled",
+        )
+        self._create_auto_hide_scrollbar(body_wrap, target=body_text, slot_bg=p.card_bg)
+        body_text.pack(side="left", fill="both", expand=True)
+        body_text.tag_configure("sec_hdr", foreground=p.accent_gold if p.is_dark else p.badge_fg, font=(p.font_family, 9, "bold"), spacing1=8, spacing3=3)
+        body_text.tag_configure("bullet", foreground=p.fg_secondary, font=(p.font_family, 9), lmargin1=8, lmargin2=18, spacing3=5)
+
+        version_btns: dict[str, Any] = {}
+        selected_state: dict[str, str] = {"version": ""}
+
+        def _select_version(ver: str) -> None:
+            entry = next((e for e in entries if e["version"] == ver), entries[0])
+            selected_state["version"] = entry["version"]
+            for vkey, vbtn in version_btns.items():
+                is_sel = vkey == entry["version"]
+                try:
+                    vbtn.configure(
+                        variant="primary" if is_sel else "secondary",
+                        bold=is_sel,
+                    )
+                except Exception:
+                    pass
+            dtxt = str(entry.get("date") or "—")
+            date_val_lbl.configure(text=dtxt)
+            body_text.configure(state="normal")
+            body_text.delete("1.0", "end")
+            for idx_s, (sec_name, bullets) in enumerate(entry.get("sections") or ()):
+                loc_sec = self._localize_changelog_section(sec_name)
+                prefix = "" if idx_s == 0 else "\n"
+                body_text.insert("end", f"{prefix}{loc_sec}\n", "sec_hdr")
+                for item in bullets:
+                    body_text.insert("end", f"· {item}\n", "bullet")
+            body_text.yview_moveto(0.0)
+            body_text.configure(state="disabled")
+
+        for entry in entries:
+            ver = str(entry["version"])
+            lbl = f"v{ver}"
+            btn = self._ui["CozyCapsuleButton"](
+                left_list,
+                text=lbl,
+                command=lambda v=ver: _select_version(v),
+                palette=p,
+                variant="secondary",
+                parent_bg=p.rail_bg,
+                height=32,
+                min_width=126,
+                padx=12,
+                radius=10,
+                font_size=9,
+                badge_dot=bool(entry.get("is_remote_new", False)),
+            )
+            btn.pack(fill="x", pady=(0, 6))
+            version_btns[ver] = btn
+
+        _select_version(entries[0]["version"])
+
+        dlg._changelog_entries = entries
+        dlg._changelog_version_btns = version_btns
+        dlg._changelog_select_version = _select_version
+        dlg._changelog_selected_state = selected_state
+        dlg._changelog_body_text = body_text
+        dlg._changelog_date_lbl = date_val_lbl
+        dlg._btn_close = close_btn
+        dlg.bind("<Escape>", lambda _e: self._close_changelog_dialog())
+
+        if show:
+            self._present_modal_dialog(
+                dlg,
+                min_width=660,
+                min_height=450,
+                pad_w=0,
+                pad_h=0,
+                hide_minmax=True,
+                modal=False,
+            )
+        else:
+            dlg.update_idletasks()
+            _lift_all_rounded_cards(dlg, redraw_cards=True)
+        return dlg
+
+    def _open_update_confirm_dialog(self, result: UpdateCheckResult, *, show: bool = True):
         """Show a cozy Petit Planet confirmation dialog to Install & Restart Now or Later."""
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
+        self._close_changelog_dialog()
         tk = self._tk
         p = self._palette
-        latest = str(result.latest_version or "")
+        latest = str(result.latest_version or "").strip().lstrip("vV")
         asset_name = result.asset.name if result.asset is not None else ""
 
         dlg = tk.Toplevel(self.window)
@@ -20012,20 +21416,48 @@ class PepHudManagerWindow:
             pass
 
         outer = tk.Frame(dlg, bg=p.window_bg, bd=0, highlightthickness=0)
-        outer.pack(fill="both", expand=True, padx=20, pady=18)
+        outer.pack(fill="both", expand=True, padx=18, pady=16)
 
+        header = tk.Frame(outer, bg=p.window_bg, bd=0, highlightthickness=0)
+        header.pack(fill="x", pady=(0, 10))
+        logo_photo = None
+        if self._branding_logo is not None and pil_available():
+            try:
+                from PIL import Image, ImageTk
+
+                with Image.open(self._branding_logo) as raw_img:
+                    im = raw_img.convert("RGBA").resize((38, 38), Image.Resampling.LANCZOS)
+                    logo_photo = ImageTk.PhotoImage(im, master=dlg)
+            except Exception:
+                logo_photo = None
+        if logo_photo is not None:
+            ico_lbl = tk.Label(header, image=logo_photo, bg=p.window_bg, bd=0, highlightthickness=0)
+            ico_lbl._photo = logo_photo
+            ico_lbl.pack(side="left", padx=(0, 10), anchor="center")
+
+        title_col = tk.Frame(header, bg=p.window_bg, bd=0, highlightthickness=0)
+        title_col.pack(side="left", fill="x", expand=True)
         tk.Label(
-            outer,
+            title_col,
             text=self._t("settings.update_confirm_title", latest=latest),
             bg=p.window_bg,
             fg=p.fg,
-            font=(p.font_family, 12, "bold"),
+            font=(p.font_family, 11, "bold"),
             anchor="w",
             justify="left",
         ).pack(anchor="w")
+        tk.Label(
+            title_col,
+            text=self._t("settings.update_verified_badge"),
+            bg=p.status_green_bg,
+            fg=p.status_green_fg,
+            font=(p.font_family, 8, "bold"),
+            padx=8,
+            pady=2,
+        ).pack(anchor="w", pady=(3, 0))
 
-        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=16, pady=14)
-        card.pack(fill="x", pady=(12, 16))
+        card = self._ui["RoundedCard"](outer, palette=p, parent_bg=p.window_bg, padx=15, pady=12)
+        card.pack(fill="x", pady=(0, 14))
         tk.Label(
             card.body,
             text=self._t(
@@ -20037,7 +21469,7 @@ class PepHudManagerWindow:
             bg=p.card_bg,
             fg=p.fg_secondary,
             font=(p.font_family, 9),
-            wraplength=460,
+            wraplength=430,
             justify="left",
             anchor="w",
         ).pack(anchor="w")
@@ -20052,9 +21484,9 @@ class PepHudManagerWindow:
             palette=p,
             variant="secondary",
             parent_bg=p.window_bg,
-            height=36,
-            min_width=104,
-            padx=16,
+            height=34,
+            min_width=96,
+            padx=14,
         )
         later_btn.pack(side="left")
 
@@ -20065,28 +21497,37 @@ class PepHudManagerWindow:
             palette=p,
             variant="primary",
             parent_bg=p.window_bg,
-            height=36,
+            height=34,
             min_width=184,
-            padx=18,
+            padx=16,
+            bold=True,
         )
         install_btn.pack(side="right")
 
+        dlg._btn_later = later_btn
+        dlg._btn_install_now = install_btn
+        dlg._latest_version = latest
         dlg.bind("<Escape>", lambda _e: self.defer_staged_update())
-        self._present_modal_dialog(
-            dlg,
-            min_width=510,
-            min_height=250,
-            pad_w=12,
-            pad_h=8,
-            hide_minmax=True,
-            modal=True,
-        )
+        if show:
+            self._present_modal_dialog(
+                dlg,
+                min_width=470,
+                min_height=225,
+                pad_w=10,
+                pad_h=8,
+                hide_minmax=True,
+                modal=True,
+            )
+        else:
+            dlg.update_idletasks()
+            _lift_all_rounded_cards(dlg, redraw_cards=True)
         return dlg
 
     def defer_staged_update(self) -> None:
         """Close the install prompt while keeping the verified staged update ready for later."""
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
+        self._close_changelog_dialog()
         self._set_update_buttons_state(busy=False)
 
     def _handle_tk_exception(self, exc_type, exc_value, exc_tb) -> None:
@@ -20146,7 +21587,7 @@ class PepHudManagerWindow:
             except Exception:
                 pass
 
-    def refresh_error_log(self) -> str:
+    def refresh_error_log(self, *, announce: bool = False) -> str:
         """Reload and display redacted error/warning lines from Manager, Overlay, and Updater."""
         text, count = collect_error_log_entries(self.data_dir, max_lines=300)
         self._error_log_raw_text = text
@@ -20164,6 +21605,8 @@ class PepHudManagerWindow:
                 self._error_log_text.configure(state="disabled")
             except Exception:
                 pass
+        if announce:
+            self._status_bar_var.set(self._t("settings.refreshed_toast"))
         return text
 
     def copy_error_log(self) -> str:
@@ -20187,13 +21630,18 @@ class PepHudManagerWindow:
         """Open ``<data_dir>/logs/`` in Windows Explorer (creating it if needed)."""
         logs_dir = self.data_dir / "logs"
         logs_dir.mkdir(parents=True, exist_ok=True)
-        if self._open_folder_fn is not None:
-            self._open_folder_fn(logs_dir)
-        elif sys.platform == "win32":
-            try:
+        try:
+            if self._open_folder_fn is not None:
+                self._open_folder_fn(logs_dir)
+            elif sys.platform == "win32":
                 os.startfile(str(logs_dir))
-            except OSError:
-                pass
+            msg = self._t("settings.folder_opened")
+            self._error_log_status_var.set(msg)
+            self._status_bar_var.set(msg)
+        except OSError as exc:
+            err = redact_log_text(str(exc))
+            self._error_log_status_var.set(err)
+            self._status_bar_var.set(err)
         return logs_dir
 
     def clear_error_log_files(self) -> int:
@@ -20238,6 +21686,7 @@ class PepHudManagerWindow:
         """Stop children, flush logs/clean-exit sentinel, launch updater helper, and exit cleanly."""
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
+        self._close_changelog_dialog()
         if self._closed or not self._has_ready_staged_update():
             return False
         if not is_directory_writable(self.app_root):
@@ -20355,6 +21804,13 @@ class PepHudManagerWindow:
             return None
         game_open = bool(self._game_running_fn())
         self._overlay_start_without_game = not game_open
+        self._overlay_had_live_game = game_open
+        self._overlay_last_game_pid = (
+            find_running_game_pid()
+            if (game_open and self._game_running_fn is is_game_running)
+            else (-1 if game_open else None)
+        )
+        self._overlay_game_absent_since = None
         self._overlay_stop_requested = False
         self._overlay_crash_backoff_until = 0.0
         try:
@@ -20363,7 +21819,7 @@ class PepHudManagerWindow:
                 if pid is not None:
                     self._live_status_error = False
                     self._overlay_started_mono = time.monotonic()
-                    self._status_bar_var.set("")
+                    self._status_bar_var.set(self._t("controls.overlay_started_ok"))
                 self._refresh_status_indicators()
                 return pid
             if getattr(sys, "frozen", False):
@@ -20394,17 +21850,20 @@ class PepHudManagerWindow:
             self._overlay_started_mono = time.monotonic()
             self._overlay_job.assign(proc)
             self._live_status_error = False
-            self._status_bar_var.set("")
+            self._status_bar_var.set(self._t("controls.overlay_started_ok"))
             self._refresh_status_indicators()
             return int(proc.pid)
         except OSError as exc:
             self._live_status_error = True
-            self._status_bar_var.set(str(exc))
+            self._status_bar_var.set(redact_log_text(str(exc)))
             self._refresh_status_indicators()
             return None
 
     def stop_overlay(self) -> bool:
         self._overlay_start_without_game = False
+        self._overlay_had_live_game = False
+        self._overlay_last_game_pid = None
+        self._overlay_game_absent_since = None
         self._overlay_stop_requested = True
         stopped_game_pid: int | None = None
         if self._game_running_fn is is_game_running:
@@ -20429,6 +21888,66 @@ class PepHudManagerWindow:
         except Exception:
             pass
         return stopped
+
+    def _maybe_auto_stop_overlay_on_game_exit(self, *, now: float | None = None) -> bool:
+        """Auto-stop Overlay & save session cleanly after PetitPlanet.exe exits (with debounce).
+
+        Important guards:
+        - If the user manually started Overlay BEFORE launching PetitPlanet.exe
+          (``_overlay_had_live_game == False``), keep waiting cleanly without self-terminating.
+        - Once a live game was observed and then disappears for ``>= _auto_stop_debounce_seconds``,
+          finalize any open SQLite session, cleanly stop the Overlay subprocess (freeing OCR/PIL RAM),
+          flip the CTA button back to Start Overlay, and leave ``_manual_stopped_game_pid = None``
+          so the next game launch can auto-start cleanly when enabled.
+        """
+        overlay_active = bool(self._overlay_running_fn() or self._is_owned_overlay_alive())
+        if not overlay_active:
+            self._overlay_had_live_game = False
+            self._overlay_last_game_pid = None
+            self._overlay_game_absent_since = None
+            return False
+        game_open = bool(self._game_running_fn())
+        if game_open:
+            self._overlay_had_live_game = True
+            self._overlay_last_game_pid = (
+                find_running_game_pid()
+                if self._game_running_fn is is_game_running
+                else -1
+            )
+            self._overlay_game_absent_since = None
+            return False
+        if not self._overlay_had_live_game:
+            return False
+        ts = time.monotonic() if now is None else float(now)
+        if self._overlay_game_absent_since is None:
+            self._overlay_game_absent_since = ts
+            return False
+        if (ts - self._overlay_game_absent_since) < float(getattr(self, "_auto_stop_debounce_seconds", 2.0)):
+            return False
+
+        last_pid = self._overlay_last_game_pid
+        stopped_game_pid = int(last_pid) if (last_pid is not None and int(last_pid) > 0) else None
+        self._overlay_had_live_game = False
+        self._overlay_last_game_pid = None
+        self._overlay_game_absent_since = None
+        self._overlay_start_without_game = False
+        # Do NOT block future auto-start when user relaunches PetitPlanet.exe
+        self._manual_stopped_game_pid = None
+        self._terminate_owned_overlay(timeout=3.5)
+        if self.history_db_path.is_file():
+            try:
+                with OverlayHistory(self.history_db_path) as hist:
+                    if hasattr(hist, "finish_manual_stop_fallback"):
+                        hist.finish_manual_stop_fallback(active_pid=stopped_game_pid)
+            except (OSError, sqlite3.Error) as exc:
+                _LOG.debug("auto-stop finish_manual_stop_fallback skipped: %s", exc)
+        self._status_bar_var.set(self._t("controls.overlay_auto_stopped_game_exit"))
+        self._refresh_status_indicators()
+        try:
+            self.refresh_history()
+        except Exception:
+            pass
+        return True
 
     def _check_overlay_process_health(self) -> CrashReportRecord | None:
         """Detect unexpected Overlay subprocess exits (non-zero or flash-exit within 15s)."""
@@ -20843,6 +22362,7 @@ class PepHudManagerWindow:
             self._check_overlay_process_health()
             self._sync_external_settings_from_disk(apply_ui=True)
             self._refresh_status_indicators()
+            self._maybe_auto_stop_overlay_on_game_exit()
             self._maybe_auto_start_overlay_with_game()
             self._maybe_auto_refresh_history()
             self._maybe_auto_refresh_orders()
@@ -21152,22 +22672,44 @@ class PepHudManagerWindow:
             pass
         if not self._closed and getattr(self, "_pending_crash_record", None) is not None:
             self._schedule_pending_crash_prompt()
+        pending_inst = getattr(self, "_pending_install_confirm_result", None)
+        if not self._closed and pending_inst is not None and self._has_ready_staged_update():
+            def _show_deferred_install_confirm(r=pending_inst) -> None:
+                if self._closed or not self._has_ready_staged_update():
+                    self._pending_install_confirm_result = None
+                    return
+                if self._is_manager_visible_for_popup():
+                    self._pending_install_confirm_result = None
+                    self._open_update_confirm_dialog(r, show=True)
+
+            try:
+                self.window.after(200, _show_deferred_install_confirm)
+            except Exception:
+                pass
         pending_upd = getattr(self, "_pending_update_popup_result", None)
-        if not self._closed and self._has_newer_version(pending_upd):
+        if not self._closed and self._has_newer_version(pending_upd) and not self._is_auto_update_popup_suppressed():
             ver_key = str(pending_upd.latest_version or "").strip().lstrip("vV")
-            self._pending_update_popup_result = None
-            if ver_key and ver_key not in self._dismissed_update_popup_versions:
+            if (
+                ver_key
+                and ver_key not in self._dismissed_update_popup_versions
+                and ver_key not in self._shown_update_popup_versions
+            ):
+                def _show_deferred_update_popup(r=pending_upd, vk=ver_key) -> None:
+                    if self._closed or self._is_auto_update_popup_suppressed():
+                        return
+                    if vk in self._dismissed_update_popup_versions or vk in self._shown_update_popup_versions:
+                        self._pending_update_popup_result = None
+                        return
+                    if self._is_manager_visible_for_popup():
+                        self._pending_update_popup_result = None
+                        self.open_update_available_dialog(r, show=True)
+
                 try:
-                    self.window.after(
-                        180,
-                        lambda r=pending_upd: (
-                            not self._closed
-                            and self._is_manager_visible_for_popup()
-                            and self.open_update_available_dialog(r, show=True)
-                        ),
-                    )
+                    self.window.after(180, _show_deferred_update_popup)
                 except Exception:
                     pass
+            else:
+                self._pending_update_popup_result = None
 
     def handle_close_button(self) -> None:
         """Show the close choice once, then honor the remembered action."""
@@ -21229,10 +22771,12 @@ class PepHudManagerWindow:
             self._hotkey_manager = None
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
+        self._close_changelog_dialog()
         if cleanup_staged_update:
             self._cleanup_staged_update()
         self._close_donate_dialog()
         self._close_report_issue_dialog()
+        self._close_feedback_dialog()
         self._close_orders_form_dialog()
         self._hide_main_nav_tooltip()
         self._tray_popup.close()

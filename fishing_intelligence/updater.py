@@ -154,6 +154,17 @@ def enforce_no_downgrade(
 
 
 @dataclass(frozen=True, slots=True)
+class UpdateProgress:
+    """Structured live telemetry emitted during update download, SHA-256 verification, and staging."""
+
+    downloaded_bytes: int
+    total_bytes: int
+    speed_bps: float
+    eta_seconds: float | None
+    stage: str  # "downloading" | "verifying" | "extracting"
+
+
+@dataclass(frozen=True, slots=True)
 class StagedUpdate:
     """Metadata for a verified, extracted update ready to install on user confirmation."""
 
@@ -591,6 +602,7 @@ def download_and_verify_update(
     opener: Callable[[Request], Any] | None = None,
     progress_callback: Callable[[int, int, float, float | None], None] | None = None,
     phase_callback: Callable[[str], None] | None = None,
+    stage_progress_callback: Callable[[UpdateProgress], None] | None = None,
     cancel_event: Any | None = None,
     chunk_size: int = 65536,
     allow_downgrade: bool = False,
@@ -647,10 +659,10 @@ def download_and_verify_update(
 
     def _emit_progress(force: bool = False) -> None:
         nonlocal last_report_at, ema_speed, last_sample_at, last_sample_bytes
-        if progress_callback is None:
+        if progress_callback is None and stage_progress_callback is None:
             return
         now = time.monotonic()
-        if not force and (now - last_report_at) < 0.08:
+        if not force and (now - last_report_at) < 0.06:
             return
         dt_window = now - last_sample_at
         if dt_window >= 0.15:
@@ -669,7 +681,18 @@ def download_and_verify_update(
         elif total_bytes > 0 and downloaded >= total_bytes:
             eta_seconds = 0.0
         last_report_at = now
-        progress_callback(downloaded, total_bytes, speed_bps, eta_seconds)
+        if progress_callback is not None:
+            progress_callback(downloaded, total_bytes, speed_bps, eta_seconds)
+        if stage_progress_callback is not None:
+            stage_progress_callback(
+                UpdateProgress(
+                    downloaded_bytes=downloaded,
+                    total_bytes=total_bytes,
+                    speed_bps=speed_bps,
+                    eta_seconds=eta_seconds,
+                    stage="downloading",
+                )
+            )
 
     try:
         with cm as resp:
@@ -712,6 +735,16 @@ def download_and_verify_update(
         _check_cancelled(cancel_event)
         if phase_callback is not None:
             phase_callback("verifying")
+        if stage_progress_callback is not None:
+            stage_progress_callback(
+                UpdateProgress(
+                    downloaded_bytes=downloaded,
+                    total_bytes=total_bytes or downloaded,
+                    speed_bps=0.0,
+                    eta_seconds=0.0,
+                    stage="verifying",
+                )
+            )
         actual_sha = hasher.hexdigest().lower()
         if not hmac.compare_digest(actual_sha, expected_sha.strip().lower()):
             raise ChecksumMismatchError(f"SHA-256 verification failed for {result.asset.name}")
@@ -1321,6 +1354,8 @@ def stage_portable_update(
     relaunch_exe: Path | None = None,
     launch_helper: bool = False,
     progress_callback: Callable[[int, int], None] | None = None,
+    phase_callback: Callable[[str], None] | None = None,
+    stage_progress_callback: Callable[[UpdateProgress], None] | None = None,
     cancel_event: Any | None = None,
     log_file: Path | None = None,
     target_version: str | None = None,
@@ -1338,14 +1373,33 @@ def stage_portable_update(
             target_version,
             allow_downgrade=allow_downgrade,
         )
+    if phase_callback is not None:
+        phase_callback("verifying")
     if not verify_file_sha256(zip_path, expected_sha256):
         raise ChecksumMismatchError(f"SHA-256 mismatch for {zip_path}")
     work_dir = Path(tempfile.mkdtemp(prefix="pep-hud-update-"))
     try:
+        if phase_callback is not None:
+            phase_callback("extracting")
+
+        def _extract_progress(done: int, total_items: int) -> None:
+            if progress_callback is not None:
+                progress_callback(done, total_items)
+            if stage_progress_callback is not None:
+                stage_progress_callback(
+                    UpdateProgress(
+                        downloaded_bytes=done,
+                        total_bytes=total_items,
+                        speed_bps=0.0,
+                        eta_seconds=None,
+                        stage="extracting",
+                    )
+                )
+
         content_root = extract_zip_safely(
             zip_path,
             work_dir / "extracted",
-            progress_callback=progress_callback,
+            progress_callback=_extract_progress if (progress_callback is not None or stage_progress_callback is not None) else None,
             cancel_event=cancel_event,
         )
         # Auto-backup ./data/ (3-snapshot rotation) and preserve/migrate active language assets
@@ -1411,6 +1465,7 @@ __all__ = [
     "UntrustedDownloadUrlError",
     "UpdateCancelledError",
     "UpdateCheckResult",
+    "UpdateProgress",
     "UpdaterError",
     "apply_staged_update_files",
     "check_for_update",

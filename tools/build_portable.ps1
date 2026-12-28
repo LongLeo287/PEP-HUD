@@ -177,10 +177,11 @@ version = sys.argv[4]
     encoding='utf-8',
 )
 
-# 0. Embedded offline copy of lang-packs-manifest.json (exact sizes & SHA-256 of built lang packs)
+# 0. Embedded offline copy of lang-packs-manifest.json & CHANGELOG.md
 manifest_src = dist_dir / 'lang-packs-manifest.json'
 assert manifest_src.is_file(), f'missing generated manifest: {manifest_src}'
 shutil.copy2(manifest_src, stage / 'lang-packs-manifest.json')
+shutil.copy2(root / 'CHANGELOG.md', stage / 'CHANGELOG.md')
 
 # 1. Read-only bundled 15-language catalog
 cat_dst = stage / 'catalog_data'

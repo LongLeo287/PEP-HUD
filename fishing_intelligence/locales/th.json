@@ -615,7 +615,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "ตั้งเป็น UID ที่ติดตามปัจจุบัน",
+      "value": "ตั้งเป็น UID ติดตาม",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -660,6 +660,10 @@
     },
     "err_truncated_uid": {
       "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "ตั้งค่า UID {uid} เป็นโปรไฟล์ติดตามแล้ว",
       "origin": "app_ui"
     }
   },
@@ -956,7 +960,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Downloading and verifying v{latest}...",
+      "value": "กำลังดาวน์โหลดอัปเดต v{latest}...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -1008,11 +1012,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Automatically download & install updates",
+      "value": "อนุญาตให้อัปเดตเบื้องหลังแบบเงียบ",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Auto-updates safely while keeping your data.",
+      "value": "ดาวน์โหลดและตรวจ SHA-256 เงียบๆ ในพื้นหลัง แล้วแจ้งเตือนติดตั้งโดยไม่ขัดจังหวะการเล่น",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1124,11 +1128,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "กำลังตรวจสอบ SHA-256 ของ v{latest}...",
+      "value": "กำลังตรวจสอบ SHA-256...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "กำลังแตกไฟล์อัปเดต v{latest}...",
+      "value": "กำลังเตรียมแพ็กเกจอัปเดต...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1152,7 +1156,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "ดาวน์โหลด ตรวจสอบ SHA-256 และแตกไฟล์ PEP HUD v{latest} ({asset}) เรียบร้อยแล้ว\n\nจะติดตั้งอัปเดตลงในโฟลเดอร์:\n{app_root}\n\nข้อมูลทั้งหมดใน ./data/ (โปรไฟล์ ประวัติ การตั้งค่า) จะถูกเก็บรักษาไว้ 100% แอปจะปิดชั่วคราวและเปิดใหม่เป็นเวอร์ชันล่าสุดโดยอัตโนมัติ",
+      "value": "ดาวน์โหลดและตรวจสอบ SHA-256 เรียบร้อยแล้ว กด ติดตั้งและรีสตาร์ททันที เพื่อปิด PEP HUD ชั่วคราว (ข้อมูลใน data/ อยู่ครบ 100%) แล้วเปิดเวอร์ชันใหม่อัตโนมัติ",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1706,15 +1710,39 @@
     "tab_hotkeys": {
       "value": "ปุ่มลัด",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "ลองใหม่",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} พร้อมแล้ว — ติดตั้งทันที",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ ตรวจสอบ SHA-256 แล้ว",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "เปิดโฟลเดอร์ข้อมูลแล้ว",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "เปิดลิงก์ในเบราว์เซอร์แล้ว",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "รีเฟรชข้อมูลแล้ว",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "value": "PEP HUD · เชื่อมต่อแล้ว",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Waiting for game",
+      "value": "PEP HUD · รอเปิดเกม",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1738,7 +1766,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Connection Error",
+      "value": "PEP HUD · เชื่อมต่อผิดพลาด",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1754,7 +1782,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD · มีเวอร์ชันใหม่ v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1763,6 +1791,10 @@
     },
     "update_balloon_body": {
       "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · หยุดทำงาน",
       "origin": "app_ui"
     }
   },
@@ -1789,6 +1821,14 @@
     },
     "overlay_not_running": {
       "value": "โอเวอร์เลย์ไม่ได้ทำงานอยู่",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "เริ่มทำงาน Overlay แล้ว",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "หยุด Overlay อัตโนมัติและบันทึกเซสชันเรียบร้อยหลังปิดเกม",
       "origin": "app_ui"
     }
   },
@@ -2596,6 +2636,10 @@
     "chime_preview_btn": {
       "value": "ฟังตัวอย่าง",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "ทดลองเล่นเสียงแจ้งเตือนคำสั่งซื้อแล้ว ({volume}%)",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2610,11 +2654,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "New version v{latest} available",
+      "value": "มีเวอร์ชันใหม่ v{latest}",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Current: v{current}  →  Latest: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2635,6 +2679,18 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ เก็บข้อมูล (data/), ประวัติเซสชัน และคำสั่งซื้อเดิมไว้ 100%",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "มีอัปเดตใหม่ v{latest} — คลิกเพื่ออัปเดต",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "พร้อมติดตั้ง v{latest} — คลิกเพื่อติดตั้ง",
       "origin": "app_ui"
     }
   },
@@ -2892,6 +2948,10 @@
     "toast_rescan": {
       "value": "ส่งคำขอสแกน UID และภาษาเกมใหม่แล้ว",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "ล้างปุ่มลัดแล้ว",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2937,6 +2997,14 @@
     },
     "error": {
       "value": "ดำเนินการสำรองข้อมูลไม่สำเร็จ: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "เปิดโฟลเดอร์สำรองข้อมูล",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "เปิดโฟลเดอร์สำรองข้อมูลแล้ว",
       "origin": "app_ui"
     }
   },
@@ -2987,5 +3055,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Ctrl+Alt ชนกับปุ่ม AltGr บนแป้นพิมพ์สากล กรุณาใช้ Ctrl+Shift หรือ Alt+ปุ่มอื่นแทน",
-  "hotkeys.err_shift_symbol_conflict": "Shift กับเครื่องหมายวรรคตอนแตกต่างกันตามผังแป้นพิมพ์ กรุณาใช้ Ctrl หรือ Alt แทน"
+  "hotkeys.err_shift_symbol_conflict": "Shift กับเครื่องหมายวรรคตอนแตกต่างกันตามผังแป้นพิมพ์ กรุณาใช้ Ctrl หรือ Alt แทน",
+  "changelog": {
+    "title": {
+      "value": "บันทึกการอัปเดต",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "วันที่อัปเดต:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "รายละเอียดการอัปเดต:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "ล่าสุด",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "ยังไม่มีบันทึกการเปลี่ยนแปลงสำหรับเวอร์ชันนี้",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "ฟีเจอร์ใหม่",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "การปรับปรุง",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "การแก้ไขบั๊ก",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "ความปลอดภัยและเสถียรภาพ",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "นำออก",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "ข้อเสนอแนะ",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "ส่งข้อเสนอแนะสำหรับ PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "แบ่งปันไอเดียฟีเจอร์หรือการปรับปรุงหน้าตา — ส่งตรงไปยัง GitHub Issues",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "หัวข้อ",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "ฟีเจอร์ใหม่",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "ปรับปรุง UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "ประสิทธิภาพ",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "อื่นๆ",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "หัวข้อสั้นๆ",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "ตัวอย่าง: เพิ่มตัวกรองพื้นที่ในประวัติเซสชัน...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "รายละเอียด",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ ส่งเฉพาะเวอร์ชันแอป, OS, ภาษา UI และข้อเสนอแนะของคุณ (ไม่แนบ log หรือ UID)",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "ส่งข้อเสนอแนะ",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "เปิด GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "กรุณากรอกหัวข้อหรือรายละเอียดก่อนส่ง",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "กำลังส่งข้อเสนอแนะไปยัง GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "ขอบคุณ! ส่งข้อเสนอแนะเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "ส่งอัตโนมัติไม่สำเร็จ ({error}) คุณสามารถเปิด GitHub Issues ได้",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "เปิดหน้า GitHub Issues ในเบราว์เซอร์แล้ว",
+      "origin": "app_ui"
+    }
+  }
 }

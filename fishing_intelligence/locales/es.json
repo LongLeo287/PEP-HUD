@@ -615,7 +615,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "Usar como UID de seguimiento activo",
+      "value": "Fijar UID de seguimiento",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -660,6 +660,10 @@
     },
     "err_truncated_uid": {
       "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} fijado como perfil activo.",
       "origin": "app_ui"
     }
   },
@@ -956,7 +960,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Downloading and verifying v{latest}...",
+      "value": "Descargando actualización v{latest}...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -1008,11 +1012,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Automatically download & install updates",
+      "value": "Permitir actualizaciones silenciosas",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Auto-updates safely while keeping your data.",
+      "value": "Descarga y verifica SHA-256 en segundo plano y avisa para instalar sin interrumpir el juego.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1124,11 +1128,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "Verificando SHA-256 de v{latest}...",
+      "value": "Verificando SHA-256...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "Extrayendo actualización v{latest}...",
+      "value": "Preparando paquete de actualización...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1136,7 +1140,7 @@
       "origin": "app_ui"
     },
     "install_restart_now": {
-      "value": "Instalar y reiniciar",
+      "value": "Instalar y reiniciar ahora",
       "origin": "app_ui"
     },
     "update_later": {
@@ -1152,7 +1156,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "PEP HUD v{latest} ({asset}) se descargó, verificó con SHA-256 y extrajo correctamente.\n\nLa actualización se instalará en:\n{app_root}\n\nTu carpeta ./data/ (perfiles, historial, ajustes) se conservará al 100%. PEP HUD se cerrará brevemente y se volverá a abrir automáticamente.",
+      "value": "La actualización se descargó y verificó con SHA-256. Haz clic en Instalar y reiniciar ahora para cerrar brevemente PEP HUD (todos los archivos en data/ se conservan) y reiniciar automáticamente la nueva versión.",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1706,15 +1710,39 @@
     "tab_hotkeys": {
       "value": "Atajos",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Reintentar",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} lista — Instalar ahora",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 verificado",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Carpeta de datos abierta.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Enlace abierto en el navegador.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Datos actualizados.",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "value": "PEP HUD · Conectado",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Waiting for game",
+      "value": "PEP HUD · Esperando juego",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1738,7 +1766,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Connection Error",
+      "value": "PEP HUD · Error de conexión",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1754,7 +1782,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD · Nueva v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1763,6 +1791,10 @@
     },
     "update_balloon_body": {
       "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Detenido",
       "origin": "app_ui"
     }
   },
@@ -1789,6 +1821,14 @@
     },
     "overlay_not_running": {
       "value": "El overlay no está en ejecución.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay iniciado.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Overlay detenido automáticamente y sesión guardada al cerrar el juego.",
       "origin": "app_ui"
     }
   },
@@ -2596,6 +2636,10 @@
     "chime_preview_btn": {
       "value": "Probar",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Vista previa del sonido de pedido reproducida ({volume}%).",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2610,11 +2654,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "New version v{latest} available",
+      "value": "Nueva versión v{latest} disponible",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Current: v{current}  →  Latest: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2635,6 +2679,18 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Conserva el 100 % de tus datos (data/), historial de sesiones y pedidos.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Actualización disponible: v{latest} — Haz clic para actualizar",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Listo para instalar v{latest} — Haz clic para instalar",
       "origin": "app_ui"
     }
   },
@@ -2892,6 +2948,10 @@
     "toast_rescan": {
       "value": "Reescaneo de UID e idioma solicitado.",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Atajo de teclado borrado.",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2937,6 +2997,14 @@
     },
     "error": {
       "value": "Error en la copia de seguridad: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Abrir carpeta de copias",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Carpeta de copias abierta.",
       "origin": "app_ui"
     }
   },
@@ -2987,5 +3055,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Ctrl+Alt entra en conflicto con AltGr en teclados internacionales. Usa Ctrl+Mayús o Alt+tecla.",
-  "hotkeys.err_shift_symbol_conflict": "Mayús con símbolos cambia según la distribución del teclado. Usa Ctrl o Alt en su lugar."
+  "hotkeys.err_shift_symbol_conflict": "Mayús con símbolos cambia según la distribución del teclado. Usa Ctrl o Alt en su lugar.",
+  "changelog": {
+    "title": {
+      "value": "Historial de cambios",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Fecha de actualización:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Novedades:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Nueva",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "No hay notas de cambios para esta versión.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Nuevas funciones",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Mejoras",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Correcciones",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Seguridad y estabilidad",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Eliminado",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Sugerencias",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Enviar sugerencias para PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Comparte ideas de funciones o mejoras visuales — se envía directo a GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Tema",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Nueva función",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Mejora de interfaz",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Rendimiento",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Otro",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Título breve",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Ejemplo: Añadir filtro por zona en el historial...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detalles",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Solo envía versión de la app, sistema operativo, idioma y tu sugerencia (sin registros ni UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Enviar sugerencia",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Abrir GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Por favor escribe un título o descripción antes de enviar.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Enviando sugerencia a GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "¡Gracias! Tu sugerencia se envió correctamente.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "No se pudo enviar automáticamente ({error}). Puedes abrir GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Página de sugerencias de GitHub abierta en el navegador.",
+      "origin": "app_ui"
+    }
+  }
 }

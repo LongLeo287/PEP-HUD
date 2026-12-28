@@ -17,6 +17,7 @@ STAGE_DIR = Path(os.environ["PEP_HUD_STAGE_DIR"]).resolve()
 datas: list[tuple[str, str]] = [
     (str(STAGE_DIR / "edition.json"), "."),
     (str(STAGE_DIR / "lang-packs-manifest.json"), "."),
+    (str(STAGE_DIR / "CHANGELOG.md"), "."),
     (str(STAGE_DIR / "catalog_data"), "fishing_intelligence/catalog_data"),
     (str(STAGE_DIR / "locales"), "fishing_intelligence/locales"),
     (str(STAGE_DIR / "models" / "ocr"), "models/ocr"),

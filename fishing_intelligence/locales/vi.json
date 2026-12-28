@@ -566,7 +566,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "Chọn làm UID theo dõi hiện tại",
+      "value": "Đặt làm UID theo dõi",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -611,6 +611,10 @@
     },
     "err_truncated_uid": {
       "value": "Từ chối tạo hồ sơ mới: UID là tiền tố cắt cụt của UID đã xác nhận.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "Đã đặt UID {uid} làm tài khoản theo dõi.",
       "origin": "app_ui"
     }
   },
@@ -906,7 +910,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Đang tải và xác minh bản v{latest}...",
+      "value": "Đang tải bản cập nhật v{latest}...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -958,11 +962,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Tự động tải & cài đặt bản cập nhật",
+      "value": "Cho phép cập nhật im lặng",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Tự tải bản mới, luôn giữ nguyên dữ liệu.",
+      "value": "Tự tải & xác minh SHA-256 ở nền rồi thông báo cài đặt — không tự tắt app khi đang chơi.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1074,11 +1078,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "Đang kiểm tra SHA-256 cho v{latest}...",
+      "value": "Đang kiểm tra SHA-256...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "Đang giải nén bản cập nhật v{latest}...",
+      "value": "Đang giải nén bản cập nhật...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1086,7 +1090,7 @@
       "origin": "app_ui"
     },
     "install_restart_now": {
-      "value": "Cài đặt & Khởi động lại",
+      "value": "Cài đặt & Khởi động lại ngay",
       "origin": "app_ui"
     },
     "update_later": {
@@ -1102,7 +1106,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "Bản cập nhật PEP HUD v{latest} ({asset}) đã tải xuống, xác minh SHA-256 an toàn và giải nén hoàn tất.\n\nCập nhật sẽ áp dụng trực tiếp vào thư mục hiện tại:\n{app_root}\n\nToàn bộ dữ liệu trong ./data/ (hồ sơ, lịch sử, cài đặt) sẽ được giữ nguyên 100%. PEP HUD sẽ tạm đóng và tự động mở lại ở phiên bản mới.",
+      "value": "Bản cập nhật đã tải xong và xác minh SHA-256 an toàn. Nhấn Cài đặt & Khởi động lại ngay để tạm đóng PEP HUD (giữ nguyên toàn bộ dữ liệu data/) và tự khởi động lại bản mới.",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1656,15 +1660,39 @@
     "tab_hotkeys": {
       "value": "Phím tắt",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Thử lại",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "Bản v{latest} đã tải sẵn — Cài đặt ngay",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ Đã xác minh SHA-256",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Đã mở thư mục dữ liệu.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Đã mở liên kết trong trình duyệt.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Đã làm mới dữ liệu.",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Đã kết nối · Petit Planet",
+      "value": "PEP HUD · Đang kết nối",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Chờ game",
+      "value": "PEP HUD · Chờ game",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1688,7 +1716,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Lỗi kết nối",
+      "value": "PEP HUD · Lỗi kết nối",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1704,7 +1732,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — Có bản mới v{latest}",
+      "value": "PEP HUD · Có bản mới v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1713,6 +1741,10 @@
     },
     "update_balloon_body": {
       "value": "Bấm để mở Cài đặt → Cập nhật và tải bản mới ngay.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Đã dừng",
       "origin": "app_ui"
     }
   },
@@ -1739,6 +1771,14 @@
     },
     "overlay_not_running": {
       "value": "Overlay hiện không chạy.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Đã khởi động Overlay.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Đã tự động dừng Overlay và lưu phiên sau khi tắt game.",
       "origin": "app_ui"
     }
   },
@@ -2546,6 +2586,10 @@
     "chime_preview_btn": {
       "value": "Nghe thử",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Đã phát thử âm báo hoàn thành đơn ({volume}%).",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2560,11 +2604,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "Có phiên bản mới v{latest}",
+      "value": "Đã có phiên bản mới v{latest}",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Hiện tại: v{current}  →  Mới nhất: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2585,6 +2629,18 @@
     },
     "btn_later": {
       "value": "Để sau",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Giữ nguyên 100% dữ liệu (data/), lịch sử phiên và đơn hàng.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Có phiên bản mới v{latest} — Bấm để cập nhật",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Sẵn sàng cài đặt v{latest} — Bấm để cài",
       "origin": "app_ui"
     }
   },
@@ -2842,6 +2898,10 @@
     "toast_rescan": {
       "value": "Đã gửi yêu cầu quét lại UID & ngôn ngữ game.",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Đã bỏ gán phím tắt.",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2887,6 +2947,14 @@
     },
     "error": {
       "value": "Không thể xử lý sao lưu: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Mở thư mục sao lưu",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Đã mở thư mục sao lưu.",
       "origin": "app_ui"
     }
   },
@@ -2937,5 +3005,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Không dùng Ctrl+Alt (trùng phím AltGr trên bàn phím quốc tế). Hãy chọn Ctrl+Shift hoặc Alt+phím.",
-  "hotkeys.err_shift_symbol_conflict": "Không dùng Shift kèm ký tự dấu câu vì dễ lệch giữa các kiểu bàn phím. Hãy dùng Ctrl hoặc Alt."
+  "hotkeys.err_shift_symbol_conflict": "Không dùng Shift kèm ký tự dấu câu vì dễ lệch giữa các kiểu bàn phím. Hãy dùng Ctrl hoặc Alt.",
+  "changelog": {
+    "title": {
+      "value": "Nhật ký cập nhật",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Thời gian cập nhật:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Nội dung cập nhật:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Mới nhất",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Chưa có ghi chú thay đổi cho phiên bản này.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Tính năng mới",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Tối ưu & Cải tiến",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Sửa lỗi",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Bảo mật & Ổn định",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Đã gỡ bỏ",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Góp ý",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Góp ý cải thiện PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Chia sẻ ý tưởng tính năng hoặc cải thiện giao diện — gửi thẳng lên GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Chủ đề góp ý",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Tính năng mới",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Cải thiện giao diện",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Hiệu năng & Độ ổn định",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Khác",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Tiêu đề góp ý",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Ví dụ: Thêm bộ lọc theo khu vực câu cá...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Nội dung chi tiết",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Chỉ gửi phiên bản app, hệ điều hành, ngôn ngữ UI và nội dung góp ý (không đính kèm log hay UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Gửi góp ý",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Mở GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Vui lòng nhập tiêu đề hoặc nội dung góp ý trước khi gửi.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Đang gửi góp ý lên GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Cảm ơn bạn! Góp ý đã được gửi thành công.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Chưa gửi được tự động ({error}). Bạn có thể bấm Mở GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Đã mở trang tạo góp ý trên GitHub.",
+      "origin": "app_ui"
+    }
+  }
 }

@@ -185,23 +185,22 @@ def build_tray_tooltip(
     update_available: bool = False,
     latest_version: str | None = None,
 ) -> str:
-    """Return the localized tooltip/header text (clamped cleanly for Win32 ``szTip``)."""
+    """Return a concise localized System Tray tooltip (``PEP HUD · <status>``, clamped for ``szTip``)."""
     lang = normalize_language(locale)
     if update_available and latest_version:
         clean_latest = str(latest_version).strip().lstrip("vV")
         if clean_latest:
             return t("tray.tooltip_update_available", lang, latest=clean_latest)[:127]
     if status_error:
-        return t("tray.status_error", lang, version=version)[:127]
+        return t("tray.status_error", lang)[:127]
     if overlay_running is None:
         key = "tray.status_attached" if attached else "tray.status_waiting"
-        return t(key, lang, version=version)[:127]
-    _state, _dot, label_key = resolve_live_status(
-        game_running=bool(attached),
-        overlay_running=bool(overlay_running),
-        error=bool(status_error),
-    )
-    return f"PEP HUD v{version} · {t(label_key, lang)}"[:127]
+        return t(key, lang)[:127]
+    if attached and overlay_running:
+        return t("tray.status_attached", lang)[:127]
+    if attached and not overlay_running:
+        return t("tray.status_stopped", lang)[:127]
+    return t("tray.status_waiting", lang)[:127]
 
 
 def build_tray_menu_items(
@@ -417,27 +416,27 @@ class TrayFloatingMenu:
         return ImageTk.PhotoImage(final, master=self._top)
 
     def _measure_dimensions(self, items: tuple[TrayMenuItem, ...]) -> tuple[int, int]:
-        max_px = 180
-        height = 18
+        max_px = 172
+        height = 12
         try:
             import tkinter.font as tkfont
-            f_main = tkfont.Font(root=self._master, family=self._palette.font_family, size=10)
-            f_bold = tkfont.Font(root=self._master, family=self._palette.font_family, size=10, weight="bold")
+            f_main = tkfont.Font(root=self._master, family=self._palette.font_family, size=9)
+            f_bold = tkfont.Font(root=self._master, family=self._palette.font_family, size=9, weight="bold")
         except Exception:
             f_main = f_bold = None
         for item in items:
             if item.kind == "header":
-                height += 56
-                tw = f_bold.measure(item.label) if f_bold else len(item.label) * 9
-                max_px = max(max_px, tw + 56)
+                height += 42
+                tw = f_bold.measure(item.label) if f_bold else len(item.label) * 8
+                max_px = max(max_px, tw + 46)
             elif item.separator:
-                height += 11
+                height += 8
             else:
-                height += 36
-                tw = f_main.measure(item.label) if f_main else len(item.label) * 8
-                extra = 68 if item.badge in ("ON", "OFF") else (36 if item.badge else 16)
-                max_px = max(max_px, tw + 58 + extra)
-        width = max(276, min(380, int(max_px)))
+                height += 29
+                tw = f_main.measure(item.label) if f_main else len(item.label) * 7
+                extra = 48 if item.badge in ("ON", "OFF") else (24 if item.badge else 12)
+                max_px = max(max_px, tw + 44 + extra)
+        width = max(214, min(268, int(max_px)))
         return width, height
 
     def show(
@@ -534,20 +533,20 @@ class TrayFloatingMenu:
         else:
             canvas.create_rectangle(2, 2, w - 2, h - 2, fill=p.popup_bg, outline=p.popup_border, width=1.5)
 
-        y = 10
-        font_main = (p.font_family, 10)
-        font_bold = (p.font_family, 10, "bold")
+        y = 6
+        font_main = (p.font_family, 9)
+        font_bold = (p.font_family, 9, "bold")
         font_sub = (p.font_family, 8)
-        font_badge = (p.font_family, 8, "bold")
+        font_badge = (p.font_family, 7, "bold")
 
         for item in self._items:
             if item.kind == "header":
                 dot_col = item.status_dot or p.status_amber_dot
-                # Live dot with subtle outer halo
-                canvas.create_oval(16, y + 9, 30, y + 23, fill=p.card_alt, outline="")
-                canvas.create_oval(19, y + 12, 27, y + 20, fill=dot_col, outline="")
+                # Compact live status dot + header text
+                canvas.create_oval(13, y + 7, 25, y + 19, fill=p.card_alt, outline="")
+                canvas.create_oval(16, y + 10, 22, y + 16, fill=dot_col, outline="")
                 canvas.create_text(
-                    36, y + 16,
+                    30, y + 13,
                     text=item.label,
                     anchor="w",
                     fill=p.fg,
@@ -555,24 +554,24 @@ class TrayFloatingMenu:
                 )
                 if item.subtitle:
                     canvas.create_text(
-                        36, y + 36,
+                        30, y + 29,
                         text=item.subtitle,
                         anchor="w",
                         fill=p.muted,
                         font=font_sub,
                     )
-                y += 54
+                y += 42
             elif item.separator:
-                canvas.create_line(14, y + 5, w - 14, y + 5, fill=p.divider, width=1)
-                y += 11
+                canvas.create_line(12, y + 4, w - 12, y + 4, fill=p.divider, width=1)
+                y += 8
             else:
-                rx1, ry1, rx2, ry2 = 8, y + 2, w - 8, y + 34
+                rx1, ry1, rx2, ry2 = 6, y + 1, w - 6, y + 28
                 hovered = self._hovered_cmd == item.command_id
                 is_danger = item.kind == "danger"
                 if hovered:
                     fill_col = p.danger_bg if is_danger else p.popup_hover
                     # Rounded highlight pill on hover
-                    r = 8
+                    r = 7
                     canvas.create_oval(rx1, ry1, rx1 + 2 * r, ry1 + 2 * r, fill=fill_col, outline="")
                     canvas.create_oval(rx2 - 2 * r, ry1, rx2, ry1 + 2 * r, fill=fill_col, outline="")
                     canvas.create_oval(rx1, ry2 - 2 * r, rx1 + 2 * r, ry2, fill=fill_col, outline="")
@@ -583,9 +582,9 @@ class TrayFloatingMenu:
                 fg_col = p.danger_fg if is_danger else p.fg
                 icon_col = p.danger_fg if is_danger else (p.accent_gold if hovered else p.fg_secondary)
                 cy = (ry1 + ry2) / 2
-                _draw_tray_row_icon(canvas, item.icon, 26, cy, icon_col, accent=p.accent_gold)
+                _draw_tray_row_icon(canvas, item.icon, 21, cy, icon_col, accent=p.accent_gold)
                 canvas.create_text(
-                    44, cy,
+                    36, cy,
                     text=item.label,
                     anchor="w",
                     fill=fg_col,
@@ -599,23 +598,26 @@ class TrayFloatingMenu:
                         b_bg, b_fg, b_txt = p.pill_bg, p.muted, "OFF"
                         dot = None
                     else:
-                        b_bg, b_fg, b_txt = p.badge_bg, p.badge_fg, "●"
+                        b_bg, b_fg, b_txt = p.status_red_dot, "#FFFFFF", "●"
                         dot = None
-                    bx2 = rx2 - 8
-                    bx1 = bx2 - (54 if b_txt in ("ON", "OFF") else 24)
-                    by1, by2 = cy - 10, cy + 10
-                    br = 10
-                    canvas.create_oval(bx1, by1, bx1 + 2 * br, by2, fill=b_bg, outline="")
-                    canvas.create_oval(bx2 - 2 * br, by1, bx2, by2, fill=b_bg, outline="")
-                    canvas.create_rectangle(bx1 + br, by1, bx2 - br, by2, fill=b_bg, outline="")
-                    if dot is not None:
-                        canvas.create_oval(bx1 + 8, cy - 3.5, bx1 + 15, cy + 3.5, fill=dot, outline="")
-                        canvas.create_text(bx1 + 33, cy, text=b_txt, fill=b_fg, font=font_badge)
+                    bx2 = rx2 - 6
+                    if b_txt in ("ON", "OFF"):
+                        bx1 = bx2 - 38
+                        by1, by2 = cy - 9, cy + 9
+                        br = 9
+                        canvas.create_oval(bx1, by1, bx1 + 2 * br, by2, fill=b_bg, outline="")
+                        canvas.create_oval(bx2 - 2 * br, by1, bx2, by2, fill=b_bg, outline="")
+                        canvas.create_rectangle(bx1 + br, by1, bx2 - br, by2, fill=b_bg, outline="")
+                        if dot is not None:
+                            canvas.create_oval(bx1 + 6, cy - 3, bx1 + 12, cy + 3, fill=dot, outline="")
+                            canvas.create_text(bx1 + 24, cy, text=b_txt, fill=b_fg, font=font_badge)
+                        else:
+                            canvas.create_text((bx1 + bx2) / 2, cy, text=b_txt, fill=b_fg, font=font_badge)
                     else:
-                        canvas.create_text((bx1 + bx2) / 2, cy, text=b_txt, fill=b_fg, font=font_badge)
+                        canvas.create_oval(bx2 - 9, cy - 4.5, bx2, cy + 4.5, fill=b_bg, outline="")
 
                 self._row_rects.append((item.command_id, rx1, ry1, rx2, ry2, item))
-                y += 36
+                y += 29
 
     def _hit_test(self, x: float, y: float) -> int | None:
         for cmd, x1, y1, x2, y2, _item in self._row_rects:

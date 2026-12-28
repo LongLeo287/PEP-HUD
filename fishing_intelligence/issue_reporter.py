@@ -802,6 +802,109 @@ def fetch_and_solve_relay_pow(
     return {"token": token, "nonce": nonce}
 
 
+FEEDBACK_TYPES: tuple[str, ...] = (
+    "feature",
+    "ui_ux",
+    "performance",
+    "other",
+)
+
+
+def build_feedback_preview(
+    *,
+    feedback_type: str = "feature",
+    user_summary: str = "",
+    user_details: str = "",
+    data_dir: Path | None = None,
+    app_root: Path | None = None,
+    app_version: str = APP_VERSION,
+    ui_language: str = "vi",
+    extra_sensitive_terms: Sequence[str] = (),
+) -> DiagnosticPreview:
+    """Build a lightweight, strictly redacted Feedback / Suggestion payload (zero heavy logs)."""
+    norm_type = str(feedback_type or "feature").strip().lower()
+    if norm_type not in FEEDBACK_TYPES:
+        norm_type = "other"
+
+    sensitive = tuple(dict.fromkeys((*collect_sensitive_terms(data_dir), *extra_sensitive_terms)))
+    counts: dict[str, int] = {}
+
+    def _r(value: str) -> str:
+        text_out, delta = redact_issue_text(
+            redact_log_text(str(value or "")),
+            sensitive_terms=sensitive,
+            app_root=app_root,
+            data_dir=data_dir,
+        )
+        for k, v in delta.items():
+            counts[k] = counts.get(k, 0) + v
+        return text_out
+
+    clean_summary = _r(user_summary).strip() or "PEP HUD user feedback"
+    clean_details = _r(user_details).strip()
+    os_label = f"{platform.system()} {platform.release()} ({platform.machine() or 'x64'})".strip()
+    ver = str(app_version or APP_VERSION).strip() or APP_VERSION
+    lang = str(ui_language or "vi").strip() or "vi"
+    type_tag = {
+        "feature": "Feature Request",
+        "ui_ux": "UI/UX Improvement",
+        "performance": "Performance & Stability",
+        "other": "General Feedback",
+    }.get(norm_type, "Feedback")
+    title = f"[Feedback · {type_tag}] {clean_summary[:100]}"
+    body_lines = [
+        f"### {type_tag}",
+        clean_details or clean_summary,
+        "",
+        "### Environment",
+        f"- **App Version**: `v{ver}`",
+        f"- **OS**: `{os_label}`",
+        f"- **UI Language**: `{lang}`",
+        "",
+        "_Submitted via PEP HUD 1-Click Feedback (strictly redacted; no logs or personal data attached)._",
+    ]
+    body_md = "\n".join(body_lines)
+    diag_json = json.dumps(
+        {
+            "category": "feedback",
+            "feedback_type": norm_type,
+            "app_version": ver,
+            "os": os_label,
+            "ui_language": lang,
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+    content_hash = sha256(
+        json.dumps(
+            {"category": "feedback", "feedback_type": norm_type, "title": title, "body": body_md},
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()[:16]
+    return DiagnosticPreview(
+        category="feedback",
+        title=title,
+        labels=("enhancement", "feedback"),
+        body_markdown=body_md,
+        diagnostic_json=diag_json,
+        redacted_logs="",
+        content_hash=content_hash,
+        redaction_counts=counts,
+    )
+
+
+def build_feedback_fallback_url(preview: DiagnosticPreview) -> str:
+    """Build a pre-filled GitHub New Issue URL labeled ``enhancement`` for offline/fallback feedback."""
+    qs = urllib_parse.urlencode(
+        {
+            "labels": "enhancement",
+            "title": preview.title[:160],
+            "body": preview.body_markdown[:1800],
+        }
+    )
+    return f"{GITHUB_ISSUES_NEW_URL}?{qs}"
+
+
 def submit_issue_via_relay(
     preview: DiagnosticPreview,
     *,
@@ -842,7 +945,8 @@ def submit_issue_via_relay(
     safe_body, _ = redact_issue_text(
         preview.body_markdown, sensitive_terms=sensitive, app_root=app_root, data_dir=data_dir,
     )
-    norm_cat = normalize_issue_category(preview.category)
+    raw_cat = str(preview.category or "").strip().lower()
+    norm_cat = "feedback" if raw_cat == "feedback" else normalize_issue_category(preview.category)
     ver = str(app_version or APP_VERSION).strip() or APP_VERSION
     crash_flag = bool(is_crash or norm_cat == "crash")
 
@@ -1145,6 +1249,9 @@ __all__ = [
     "DEFAULT_GITHUB_OAUTH_CLIENT_ID",
     "DEFAULT_ISSUE_CATEGORY",
     "DEFAULT_ISSUE_RELAY_URL",
+    "FEEDBACK_TYPES",
+    "build_feedback_fallback_url",
+    "build_feedback_preview",
     "DeviceAuthChallenge",
     "DiagnosticPreview",
     "DpapiTokenStore",

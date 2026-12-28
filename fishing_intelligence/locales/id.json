@@ -616,7 +616,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "Atur sebagai UID pelacakan aktif",
+      "value": "Atur UID Pelacakan",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -661,6 +661,10 @@
     },
     "err_truncated_uid": {
       "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} diatur sebagai profil pelacakan aktif.",
       "origin": "app_ui"
     }
   },
@@ -957,7 +961,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Downloading and verifying v{latest}...",
+      "value": "Mengunduh pembaruan v{latest}...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -1009,11 +1013,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Automatically download & install updates",
+      "value": "Izinkan pembaruan senyap di latar belakang",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Auto-updates safely while keeping your data.",
+      "value": "Mengunduh & memverifikasi SHA-256 di latar belakang lalu memberi tahu untuk memasang tanpa mengganggu permainan.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1125,11 +1129,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "Memverifikasi SHA-256 untuk v{latest}...",
+      "value": "Memverifikasi SHA-256...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "Mengekstrak pembaruan v{latest}...",
+      "value": "Menyiapkan paket pembaruan...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1137,7 +1141,7 @@
       "origin": "app_ui"
     },
     "install_restart_now": {
-      "value": "Pasang & Mulai Ulang",
+      "value": "Pasang & Mulai Ulang Sekarang",
       "origin": "app_ui"
     },
     "update_later": {
@@ -1153,7 +1157,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "PEP HUD v{latest} ({asset}) telah diunduh, diverifikasi SHA-256, dan diekstrak dengan aman.\n\nPembaruan akan dipasang langsung ke:\n{app_root}\n\nFolder ./data/ Anda (profil, riwayat, pengaturan) tetap aman 100%. PEP HUD akan menutup sebentar lalu terbuka otomatis di versi baru.",
+      "value": "Pembaruan selesai diunduh dan diverifikasi SHA-256. Klik Pasang & Mulai Ulang Sekarang untuk menutup PEP HUD sejenak (seluruh folder data/ tetap aman) lalu membuka versi baru secara otomatis.",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1707,15 +1711,39 @@
     "tab_hotkeys": {
       "value": "Pintasan",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Coba lagi",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} Siap — Pasang Sekarang",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 Terverifikasi",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Folder data dibuka.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Tautan dibuka di browser.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Data diperbarui.",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "value": "PEP HUD · Terhubung",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Waiting for game",
+      "value": "PEP HUD · Menunggu game",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1739,7 +1767,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Connection Error",
+      "value": "PEP HUD · Kesalahan koneksi",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1755,7 +1783,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD · Pembaruan v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1764,6 +1792,10 @@
     },
     "update_balloon_body": {
       "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Dihentikan",
       "origin": "app_ui"
     }
   },
@@ -1790,6 +1822,14 @@
     },
     "overlay_not_running": {
       "value": "Overlay sedang tidak berjalan.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay dimulai.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Overlay berhenti otomatis dan sesi disimpan setelah game ditutup.",
       "origin": "app_ui"
     }
   },
@@ -2597,6 +2637,10 @@
     "chime_preview_btn": {
       "value": "Coba",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Pratinjau bunyi pesanan diputar ({volume}%).",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2611,11 +2655,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "New version v{latest} available",
+      "value": "Versi baru v{latest} tersedia",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Current: v{current}  →  Latest: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2636,6 +2680,18 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Menjaga 100% data (data/), riwayat sesi, dan pesanan tetap aman.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Pembaruan tersedia: v{latest} — Klik untuk perbarui",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Siap memasang v{latest} — Klik untuk pasang",
       "origin": "app_ui"
     }
   },
@@ -2893,6 +2949,10 @@
     "toast_rescan": {
       "value": "Pemindaian ulang UID & bahasa game diminta.",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Pintasan tombol dihapus.",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2938,6 +2998,14 @@
     },
     "error": {
       "value": "Operasi cadangan gagal: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Buka Folder Cadangan",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Folder cadangan dibuka.",
       "origin": "app_ui"
     }
   },
@@ -2988,5 +3056,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Ctrl+Alt bentrok dengan tombol AltGr pada papan ketik internasional. Gunakan Ctrl+Shift atau Alt+tombol.",
-  "hotkeys.err_shift_symbol_conflict": "Shift dengan simbol tanda baca berbeda di tiap tata letak papan ketik. Gunakan Ctrl atau Alt."
+  "hotkeys.err_shift_symbol_conflict": "Shift dengan simbol tanda baca berbeda di tiap tata letak papan ketik. Gunakan Ctrl atau Alt.",
+  "changelog": {
+    "title": {
+      "value": "Catatan Pembaruan",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Tanggal rilis:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Isi pembaruan:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Terbaru",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Belum ada catatan perubahan untuk versi ini.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Fitur Baru",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Peningkatan",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Perbaikan Bug",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Keamanan & Stabilitas",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Dihapus",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Masukan",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Kirim Masukan untuk PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Bagikan ide fitur atau perbaikan tampilan — dikirim langsung ke GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Topik masukan",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Fitur Baru",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Perbaikan UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Performa",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Lainnya",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Judul singkat",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Contoh: Tambahkan filter lokasi di Riwayat Sesi...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detail",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Hanya mengirim versi aplikasi, OS, bahasa UI, dan masukan Anda (tanpa log atau UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Kirim Masukan",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Buka GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Harap isi judul atau detail sebelum mengirim.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Mengirim masukan ke GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Terima kasih! Masukan Anda berhasil dikirim.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Gagal mengirim otomatis ({error}). Anda bisa membuka GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Halaman GitHub Issues dibuka di browser.",
+      "origin": "app_ui"
+    }
+  }
 }

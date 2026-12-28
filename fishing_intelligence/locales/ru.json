@@ -615,7 +615,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "Сделать активным UID отслеживания",
+      "value": "Выбрать UID для отслеживания",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -660,6 +660,10 @@
     },
     "err_truncated_uid": {
       "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} установлен активным профилем.",
       "origin": "app_ui"
     }
   },
@@ -956,7 +960,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Downloading and verifying v{latest}...",
+      "value": "Загрузка обновления v{latest}...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -1008,11 +1012,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Automatically download & install updates",
+      "value": "Разрешить тихую загрузку в фоне",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Auto-updates safely while keeping your data.",
+      "value": "Тихо загружает и проверяет SHA-256 в фоне, затем предлагает установку без прерывания игры.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1124,11 +1128,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "Проверка SHA-256 для v{latest}...",
+      "value": "Проверка SHA-256...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "Распаковка обновления v{latest}...",
+      "value": "Подготовка пакета обновления...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1152,7 +1156,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "PEP HUD v{latest} ({asset}) загружен, проверен по SHA-256 и распакован.\n\nОбновление будет установлено в:\n{app_root}\n\nПапка ./data/ (профили, история, настройки) полностью сохранится. Приложение ненадолго закроется и автоматически перезапустится в новой версии.",
+      "value": "Обновление загружено и проверено по SHA-256. Нажмите «Установить и перезапустить», чтобы ненадолго закрыть PEP HUD (все файлы в data/ сохранятся) и автоматически запустить новую версию.",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1706,15 +1710,39 @@
     "tab_hotkeys": {
       "value": "Горячие клавиши",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Повторить",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} готова — Установить",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 проверен",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Папка данных открыта.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Ссылка открыта в браузере.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Данные обновлены.",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "value": "PEP HUD · Подключено",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Waiting for game",
+      "value": "PEP HUD · Ожидание игры",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1738,7 +1766,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Connection Error",
+      "value": "PEP HUD · Ошибка подключения",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1754,7 +1782,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD · Новая v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1763,6 +1791,10 @@
     },
     "update_balloon_body": {
       "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Остановлено",
       "origin": "app_ui"
     }
   },
@@ -1789,6 +1821,14 @@
     },
     "overlay_not_running": {
       "value": "Оверлей сейчас не запущен.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Оверлей запущен.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Оверлей автоматически остановлен и сессия сохранена после выхода из игры.",
       "origin": "app_ui"
     }
   },
@@ -2596,6 +2636,10 @@
     "chime_preview_btn": {
       "value": "Прослушать",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Проигран тест звука завершения заказа ({volume}%).",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2610,11 +2654,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "New version v{latest} available",
+      "value": "Доступна новая версия v{latest}",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Current: v{current}  →  Latest: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2635,6 +2679,18 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Полностью сохраняет данные (data/), историю сессий и заказы.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Доступно обновление v{latest} — Нажмите для установки",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Версия v{latest} готова — Нажмите для установки",
       "origin": "app_ui"
     }
   },
@@ -2892,6 +2948,10 @@
     "toast_rescan": {
       "value": "Запрошено пересканирование UID и языка игры.",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Горячая клавиша очищена.",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2937,6 +2997,14 @@
     },
     "error": {
       "value": "Ошибка резервного копирования: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Открыть папку резервных копий",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Папка резервных копий открыта.",
       "origin": "app_ui"
     }
   },
@@ -2987,5 +3055,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Ctrl+Alt конфликтует с клавишей AltGr на международных раскладках. Используйте Ctrl+Shift или Alt+клавиша.",
-  "hotkeys.err_shift_symbol_conflict": "Shift с символами различается в разных раскладках клавиатуры. Используйте Ctrl или Alt."
+  "hotkeys.err_shift_symbol_conflict": "Shift с символами различается в разных раскладках клавиатуры. Используйте Ctrl или Alt.",
+  "changelog": {
+    "title": {
+      "value": "Журнал обновлений",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Дата обновления:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Список изменений:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Новое",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Нет описания изменений для этой версии.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Новые функции",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Улучшения",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Исправления",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Безопасность и стабильность",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Удалено",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Отзыв",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Отправить предложение для PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Поделитесь идеями функций или улучшений интерфейса — отправка прямо в GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Тема",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Новая функция",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Улучшение UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Производительность",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Другое",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Короткий заголовок",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Например: Добавить фильтр по локации в историю...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Подробности",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Отправляются только версия приложения, ОС, язык интерфейса и ваш текст (без логов и UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Отправить",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Открыть GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Введите заголовок или описание перед отправкой.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Отправка предложения в GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Спасибо! Ваше предложение успешно отправлено.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Не удалось отправить автоматически ({error}). Вы можете открыть GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Страница GitHub Issues открыта в браузере.",
+      "origin": "app_ui"
+    }
+  }
 }

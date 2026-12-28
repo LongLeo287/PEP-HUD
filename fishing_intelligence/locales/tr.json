@@ -615,7 +615,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "Aktif izleme UID’si yap",
+      "value": "Takip UID Ayarla",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -660,6 +660,10 @@
     },
     "err_truncated_uid": {
       "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} aktif takip profili olarak ayarlandı.",
       "origin": "app_ui"
     }
   },
@@ -956,7 +960,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Downloading and verifying v{latest}...",
+      "value": "v{latest} güncellemesi indiriliyor...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -1008,11 +1012,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Automatically download & install updates",
+      "value": "Arka planda sessiz indirmeye izin ver",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Auto-updates safely while keeping your data.",
+      "value": "Arka planda sessizce indirir, SHA-256 doğrular ve oyunu bölmeden kurulum bildirimi gösterir.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1124,11 +1128,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "v{latest} için SHA-256 doğrulanıyor...",
+      "value": "SHA-256 doğrulanıyor...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "v{latest} güncellemesi çıkarılıyor...",
+      "value": "Güncelleme paketi hazırlanıyor...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1136,7 +1140,7 @@
       "origin": "app_ui"
     },
     "install_restart_now": {
-      "value": "Kur ve Yeniden Başlat",
+      "value": "Şimdi Kur ve Yeniden Başlat",
       "origin": "app_ui"
     },
     "update_later": {
@@ -1152,7 +1156,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "PEP HUD v{latest} ({asset}) indirildi, SHA-256 ile doğrulandı ve ayıklandı.\n\nGüncelleme şu klasöre kurulacak:\n{app_root}\n\n./data/ klasörünüz (profiller, geçmiş, ayarlar) %100 korunur. PEP HUD kısa süreliğine kapanıp yeni sürümle otomatik yeniden açılacaktır.",
+      "value": "Güncelleme indirildi ve SHA-256 ile doğrulandı. PEP HUD'ı kısa süreliğine kapatıp (data/ verileriniz %100 korunur) yeni sürümü otomatik açmak için Şimdi Kur ve Yeniden Başlat'a tıklayın.",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1706,15 +1710,39 @@
     "tab_hotkeys": {
       "value": "Kısayollar",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Tekrar Dene",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} Hazır — Şimdi Kur",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 Doğrulandı",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Veri klasörü açıldı.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Bağlantı tarayıcıda açıldı.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Veriler yenilendi.",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "value": "PEP HUD · Bağlı",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Waiting for game",
+      "value": "PEP HUD · Oyun bekleniyor",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1738,7 +1766,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Connection Error",
+      "value": "PEP HUD · Bağlantı Hatası",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1754,7 +1782,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD · Güncelleme v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1763,6 +1791,10 @@
     },
     "update_balloon_body": {
       "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Durduruldu",
       "origin": "app_ui"
     }
   },
@@ -1789,6 +1821,14 @@
     },
     "overlay_not_running": {
       "value": "Katman şu anda çalışmıyor.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay başlatıldı.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Oyun kapatıldığı için Overlay otomatik durduruldu ve oturum kaydedildi.",
       "origin": "app_ui"
     }
   },
@@ -2596,6 +2636,10 @@
     "chime_preview_btn": {
       "value": "Dinle",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Sipariş bildirim sesi denendi ({volume}%).",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2610,11 +2654,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "New version v{latest} available",
+      "value": "Yeni sürüm v{latest} hazır",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Current: v{current}  →  Latest: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2635,6 +2679,18 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Verilerinizin (data/), oturum geçmişinizin ve siparişlerinizin %100'ü korunur.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Yeni sürüm: v{latest} — Güncellemek için tıklayın",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "v{latest} kuruluma hazır — Kurmak için tıklayın",
       "origin": "app_ui"
     }
   },
@@ -2892,6 +2948,10 @@
     "toast_rescan": {
       "value": "UID ve oyun dili taraması istendi.",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Kısayol temizlendi.",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2937,6 +2997,14 @@
     },
     "error": {
       "value": "Yedekleme işlemi başarısız: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Yedek Klasörünü Aç",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Yedek klasörü açıldı.",
       "origin": "app_ui"
     }
   },
@@ -2987,5 +3055,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Ctrl+Alt uluslararası klavyelerde AltGr tuşuyla çakışır. Bunun yerine Ctrl+Shift veya Alt+tuş kullanın.",
-  "hotkeys.err_shift_symbol_conflict": "Shift ile noktalama işaretleri klavye düzenine göre değişir. Bunun yerine Ctrl veya Alt kullanın."
+  "hotkeys.err_shift_symbol_conflict": "Shift ile noktalama işaretleri klavye düzenine göre değişir. Bunun yerine Ctrl veya Alt kullanın.",
+  "changelog": {
+    "title": {
+      "value": "Güncelleme Günlüğü",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Güncelleme tarihi:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Güncelleme içeriği:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Yeni",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Bu sürüm için değişiklik notu yok.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Yeni Özellikler",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "İyileştirmeler",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Hata Düzeltmeleri",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Güvenlik ve Kararlılık",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Kaldırılanlar",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Öneri",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD İçin Öneri Gönder",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Özellik fikirlerini veya arayüz önerilerini doğrudan GitHub Issues'a ilet.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Konu",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Yeni Özellik",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Arayüz / UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Performans",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Diğer",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Kısa başlık",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Örnek: Oturum geçmişine bölge filtresi ekle...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detaylar",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Yalnızca uygulama sürümü, işletim sistemi, dil ve öneriniz gönderilir (log veya UID eklenmez).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Gönder",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "GitHub Issues Aç",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Lütfen göndermeden önce bir başlık veya açıklama girin.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Öneri GitHub Issues'a gönderiliyor...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Teşekkürler! Öneriniz başarıyla gönderildi.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Otomatik gönderilemedi ({error}). GitHub Issues sayfasını açabilirsiniz.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "GitHub Issues sayfası tarayıcıda açıldı.",
+      "origin": "app_ui"
+    }
+  }
 }

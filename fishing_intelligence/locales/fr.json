@@ -615,7 +615,7 @@
       "origin": "app_ui"
     },
     "set_tracking_uid": {
-      "value": "Définir comme UID de suivi actif",
+      "value": "Définir UID suivi",
       "origin": "app_ui"
     },
     "err_invalid_uid": {
@@ -660,6 +660,10 @@
     },
     "err_truncated_uid": {
       "value": "Refused to create profile: UID is a truncated prefix of an existing confirmed UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} défini comme profil suivi.",
       "origin": "app_ui"
     }
   },
@@ -956,7 +960,7 @@
       "origin": "app_ui"
     },
     "downloading_update": {
-      "value": "Downloading and verifying v{latest}...",
+      "value": "Téléchargement de la mise à jour v{latest}...",
       "origin": "app_ui"
     },
     "applying_update": {
@@ -1008,11 +1012,11 @@
       "origin": "app_ui"
     },
     "auto_install_updates": {
-      "value": "Automatically download & install updates",
+      "value": "Autoriser les mises à jour silencieuses",
       "origin": "app_ui"
     },
     "auto_install_updates_hint": {
-      "value": "Auto-updates safely while keeping your data.",
+      "value": "Télécharge et vérifie SHA-256 en arrière-plan puis propose l'installation sans interrompre votre partie.",
       "origin": "app_ui"
     },
     "nav_about": {
@@ -1124,11 +1128,11 @@
       "origin": "app_ui"
     },
     "verifying_update": {
-      "value": "Vérification SHA-256 de v{latest}...",
+      "value": "Vérification SHA-256...",
       "origin": "app_ui"
     },
     "extracting_update": {
-      "value": "Extraction de la mise à jour v{latest}...",
+      "value": "Préparation du paquet...",
       "origin": "app_ui"
     },
     "update_ready_status": {
@@ -1152,7 +1156,7 @@
       "origin": "app_ui"
     },
     "update_confirm_body": {
-      "value": "PEP HUD v{latest} ({asset}) a été téléchargé, vérifié par SHA-256 et extrait.\n\nLa mise à jour sera installée dans :\n{app_root}\n\nVotre dossier ./data/ (profils, historique, paramètres) est préservé à 100 %. PEP HUD va se fermer brièvement puis redémarrer automatiquement.",
+      "value": "La mise à jour a été téléchargée et vérifiée par SHA-256. Cliquez sur Installer et redémarrer pour fermer brièvement PEP HUD (vos données data/ restent intactes) et relancer la nouvelle version.",
       "origin": "app_ui"
     },
     "nav_error_log": {
@@ -1706,15 +1710,39 @@
     "tab_hotkeys": {
       "value": "Raccourcis",
       "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Réessayer",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} prête — Installer maintenant",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 vérifié",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Dossier de données ouvert.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Lien ouvert dans le navigateur.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Données actualisées.",
+      "origin": "app_ui"
     }
   },
   "tray": {
     "status_attached": {
-      "value": "PEP HUD v{version} · Connected · Petit Planet",
+      "value": "PEP HUD · Connecté",
       "origin": "app_ui"
     },
     "status_waiting": {
-      "value": "PEP HUD v{version} · Waiting for game",
+      "value": "PEP HUD · En attente du jeu",
       "origin": "app_ui"
     },
     "open_manager": {
@@ -1738,7 +1766,7 @@
       "origin": "app_ui"
     },
     "status_error": {
-      "value": "PEP HUD v{version} · Connection Error",
+      "value": "PEP HUD · Erreur de connexion",
       "origin": "app_ui"
     },
     "toggle_overlay": {
@@ -1754,7 +1782,7 @@
       "origin": "app_ui"
     },
     "tooltip_update_available": {
-      "value": "PEP HUD — New version v{latest} available",
+      "value": "PEP HUD · Mise à jour v{latest}",
       "origin": "app_ui"
     },
     "update_balloon_title": {
@@ -1763,6 +1791,10 @@
     },
     "update_balloon_body": {
       "value": "Click to open Settings → Updates and install the new version.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Arrêté",
       "origin": "app_ui"
     }
   },
@@ -1789,6 +1821,14 @@
     },
     "overlay_not_running": {
       "value": "L'overlay n'est pas actif.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay démarré.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Overlay arrêté automatiquement et session enregistrée à la fermeture du jeu.",
       "origin": "app_ui"
     }
   },
@@ -2596,6 +2636,10 @@
     "chime_preview_btn": {
       "value": "Écouter",
       "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Aperçu du son de commande joué ({volume}%).",
+      "origin": "app_ui"
     }
   },
   "dialog": {
@@ -2610,11 +2654,11 @@
   },
   "update_popup": {
     "title": {
-      "value": "New version v{latest} available",
+      "value": "Nouvelle version v{latest} disponible",
       "origin": "app_ui"
     },
     "subtitle": {
-      "value": "Current: v{current}  →  Latest: v{latest}",
+      "value": "v{current}  →  v{latest}",
       "origin": "app_ui"
     },
     "notes_label": {
@@ -2635,6 +2679,18 @@
     },
     "btn_later": {
       "value": "Later",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Conserve 100 % de vos données (data/), historiques et commandes.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Mise à jour disponible : v{latest} — Cliquer pour mettre à jour",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Prêt à installer v{latest} — Cliquer pour installer",
       "origin": "app_ui"
     }
   },
@@ -2892,6 +2948,10 @@
     "toast_rescan": {
       "value": "Rescan UID et langue du jeu demandé.",
       "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Raccourci effacé.",
+      "origin": "app_ui"
     }
   },
   "backup": {
@@ -2937,6 +2997,14 @@
     },
     "error": {
       "value": "Échec de la sauvegarde : {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Ouvrir les sauvegardes",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Dossier de sauvegardes ouvert.",
       "origin": "app_ui"
     }
   },
@@ -2987,5 +3055,125 @@
     }
   },
   "hotkeys.err_altgr_conflict": "Ctrl+Alt entre en conflit avec AltGr sur les claviers internationaux. Utilisez Ctrl+Maj ou Alt+touche.",
-  "hotkeys.err_shift_symbol_conflict": "Maj avec un symbole varie selon la disposition du clavier. Utilisez plutôt Ctrl ou Alt."
+  "hotkeys.err_shift_symbol_conflict": "Maj avec un symbole varie selon la disposition du clavier. Utilisez plutôt Ctrl ou Alt.",
+  "changelog": {
+    "title": {
+      "value": "Journal des mises à jour",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Date de sortie :",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Contenu de la mise à jour :",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Nouveau",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Aucune note disponible pour cette version.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Nouveautés",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Améliorations",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Corrections",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Sécurité et stabilité",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Supprimé",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Avis",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Envoyer un avis sur PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Partagez vos idées ou améliorations d'interface — envoyé vers GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Sujet",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Nouvelle fonction",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Interface / UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Performance",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Autre",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Titre court",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Exemple : Ajouter un filtre par zone dans l'historique...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Détails",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Envoie uniquement la version, l'OS, la langue UI et votre message (aucun log ni UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Envoyer",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Ouvrir GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Veuillez saisir un titre ou un message avant d'envoyer.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Envoi de votre avis vers GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Merci ! Votre avis a bien été envoyé.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Échec de l'envoi automatique ({error}). Vous pouvez ouvrir GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Page GitHub Issues ouverte dans le navigateur.",
+      "origin": "app_ui"
+    }
+  }
 }

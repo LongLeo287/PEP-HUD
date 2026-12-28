@@ -10789,19 +10789,22 @@ class DesktopOverlay:
             focus_valid = self._capture_target_valid(expected_target)
             self._sample_focus_valid = focus_valid
             if observation.status == ObserverStatus.DEGRADED and observation.message:
-                now_warn = self._clock()
-                last_msg, last_at = getattr(self, "_last_capture_degraded_log", (None, -999.0))
-                if observation.message != last_msg or (now_warn - last_at) >= 15.0:
-                    self._last_capture_degraded_log = (observation.message, now_warn)
-                    cap_diag = getattr(getattr(self.observer, "_capture", None), "capture_diagnostics", {}) or {}
-                    _LOG.warning(
-                        "[CAPTURE_WGC_FAILED] capture degraded (os_build=%s backend=%s failures=%s): %s",
-                        cap_diag.get("os_build"),
-                        cap_diag.get("capture_tier") or "unknown",
-                        cap_diag.get("consecutive_failures", 0),
-                        observation.message,
-                    )
-            self._check_silent_health_faults(frame=None, target=expected_target)
+                if (not focus_valid) or self._is_benign_capture_degraded_message(observation.message):
+                    _LOG.debug("capture benign lifecycle state: %s", observation.message)
+                else:
+                    now_warn = self._clock()
+                    last_msg, last_at = getattr(self, "_last_capture_degraded_log", (None, -999.0))
+                    if observation.message != last_msg or (now_warn - last_at) >= 15.0:
+                        self._last_capture_degraded_log = (observation.message, now_warn)
+                        cap_diag = getattr(getattr(self.observer, "_capture", None), "capture_diagnostics", {}) or {}
+                        _LOG.warning(
+                            "[CAPTURE_WGC_FAILED] capture degraded (os_build=%s backend=%s failures=%s): %s",
+                            cap_diag.get("os_build"),
+                            cap_diag.get("capture_tier") or "unknown",
+                            cap_diag.get("consecutive_failures", 0),
+                            observation.message,
+                        )
+            self._check_silent_health_faults(frame=None, target=expected_target, focus_valid=focus_valid)
             self._reset_vision_evidence()
             self._gameplay_active = False
             self._last_gameplay_reason = "no captured frame"
@@ -11306,17 +11309,41 @@ class DesktopOverlay:
         _LOG.warning("[%s] %s", code, detail)
         return True
 
+    @staticmethod
+    def _is_benign_capture_degraded_message(message: object) -> bool:
+        """Return True for normal user lifecycle states (Alt-Tab, minimize, game closed)."""
+        low = str(message or "").strip().lower()
+        if not low:
+            return False
+        benign_tokens = (
+            "not foreground",
+            "minimized",
+            "no longer valid",
+            "window closed",
+            "window is closed",
+            "idle",
+            "unfocused",
+            "paused",
+        )
+        return any(tok in low for tok in benign_tokens)
+
     def _check_silent_health_faults(
         self,
         *,
         frame: CaptureFrame | None,
         target: WindowIdentity | None,
+        focus_valid: bool | None = None,
     ) -> None:
         """Detect silent capture/UID stalls and persist zero-PII runtime-health.json."""
         now_m = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
         attached = target is not None or getattr(self, "_validated_target", None) is not None
         if not attached:
             return
+        is_fg = (
+            bool(focus_valid)
+            if focus_valid is not None
+            else bool(getattr(self, "_sample_focus_valid", True))
+        )
         if getattr(self, "_health_attached_since", None) is None:
             self._health_attached_since = now_m
         capture = getattr(getattr(self, "observer", None), "_capture", None)
@@ -11333,7 +11360,10 @@ class DesktopOverlay:
                     self._health_first_frame_at = now_m
                 self._health_last_client_size = f"{int(frame.width)}x{int(frame.height)}"
         else:
-            if getattr(self, "_health_first_frame_at", None) is None and (now_m - self._health_attached_since) >= 10.0:
+            if not is_fg:
+                # Reset/pause the 10s no-frame timer whenever the game is unfocused/minimized/Alt-Tabbed.
+                self._health_attached_since = now_m
+            elif getattr(self, "_health_first_frame_at", None) is None and (now_m - self._health_attached_since) >= 10.0:
                 self._emit_silent_fault(
                     "CAPTURE_NO_FRAMES_10S",
                     (
