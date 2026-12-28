@@ -558,6 +558,9 @@ def clear_font_caches() -> None:
     """Clear PIL & private font lookup caches (used after on-demand language pack install/delete)."""
     _PIL_FONT_PATH_CACHE.clear()
     _PIL_FONT_CACHE.clear()
+    _PIL_FONT_FALLBACK_MAP.clear()
+    _PIL_FONT_NOTDEF_CACHE.clear()
+    _PIL_FONT_GLYPH_CACHE.clear()
 
 
 def register_private_font(
@@ -813,7 +816,7 @@ def _draw_tabular_text(
             if 0x0400 <= o <= 0x04FF:
                 ref_sample = "08Дg"
                 break
-        ref = draw.textbbox((0, 0), ref_sample, font=font, stroke_width=0)
+        ref = pil_textbbox(draw, ref_sample, font, stroke_width=0)
         y = round(cy - (ref[1] + ref[3]) / 2.0)
     except Exception:
         y = round(cy)
@@ -821,31 +824,25 @@ def _draw_tabular_text(
         cursor = float(x)
         parts = text.split(":")
         try:
-            colon_adv = float(draw.textlength(":", font=font))
+            colon_adv = pil_textlength(draw, ":", font)
         except Exception:
-            cb = draw.textbbox((0, 0), ":", font=font, stroke_width=0)
+            cb = pil_textbbox(draw, ":", font, stroke_width=0)
             colon_adv = max(0.0, float(cb[2] - cb[0]))
         for idx, group in enumerate(parts):
             if idx > 0:
-                draw.text((round(cursor), y), ":", font=font, fill=fill, stroke_width=0)
+                pil_draw_text(draw, (round(cursor), y), ":", font, fill=fill, stroke_width=0)
                 cursor += colon_adv
             box_w = len(group) * digit_cell_w
             try:
-                gw = float(draw.textlength(group, font=font))
+                gw = pil_textlength(draw, group, font)
                 dx = max(0.0, (box_w - gw) / 2.0)
             except Exception:
                 dx = 0.0
-            draw.text((round(cursor + dx), y), group, font=font, fill=fill, stroke_width=0)
+            pil_draw_text(draw, (round(cursor + dx), y), group, font, fill=fill, stroke_width=0)
             cursor += box_w
         return cursor
-    draw.text((round(x), y), text, font=font, fill=fill, stroke_width=0)
-    try:
-        if hasattr(draw, "textlength"):
-            return x + max(0.0, float(draw.textlength(text, font=font)))
-        bbox = draw.textbbox((0, 0), text, font=font, stroke_width=0)
-        return x + max(0.0, float(bbox[2] - bbox[0]))
-    except Exception:
-        return x
+    adv = pil_draw_text(draw, (round(x), y), text, font, fill=fill, stroke_width=0)
+    return x + max(0.0, adv)
 
 
 def render_status_bar_image(
@@ -1059,11 +1056,7 @@ def render_status_bar_image(
         "tier_gold": (255, 226, 122, 255) if is_dark else (158, 102, 8, 255),
     }
     digit_cell_w = (
-        max(
-            float(draw.textlength(d, font=pil_font)) if hasattr(draw, "textlength")
-            else float(draw.textbbox((0, 0), d, font=pil_font, stroke_width=0)[2])
-            for d in "0123456789"
-        )
+        max(pil_textlength(draw, d, pil_font) for d in "0123456789")
         if pil_font is not None
         else 0.0
     )
@@ -1144,11 +1137,7 @@ def render_status_bar_image(
             if cached_gf is None:
                 gf = _load_pil_font(round(gbar.label_px * s), asset_root=asset_root, bold=False, locale=locale)
                 gdw = (
-                    max(
-                        float(draw.textlength(d, font=gf)) if hasattr(draw, "textlength")
-                        else float(draw.textbbox((0, 0), d, font=gf, stroke_width=0)[2])
-                        for d in "0123456789"
-                    )
+                    max(pil_textlength(draw, d, gf) for d in "0123456789")
                     if gf is not None else 0.0
                 )
                 cached_gf = (gf, gdw)
@@ -2074,7 +2063,159 @@ def render_activity_card_image(
     return canvas.resize((width, height), Image.Resampling.LANCZOS)
 
 
-_PIL_FONT_PATH_CACHE: dict[tuple[str, str], tuple[str, int] | None] = {}
+_PIL_FONT_PATH_CACHE: dict[tuple[str, str, str], tuple[str, int] | None] = {}
+_PIL_FONT_FALLBACK_MAP: dict[int, Any] = {}
+_PIL_FONT_NOTDEF_CACHE: dict[int, tuple[tuple[int, int], bytes]] = {}
+_PIL_FONT_GLYPH_CACHE: dict[tuple[int, str], bool] = {}
+
+
+def pil_font_has_glyph(font: Any, ch: str) -> bool:
+    """Return True iff ``font`` contains a real (non-.notdef) glyph for ``ch``."""
+    if font is None or not ch or ch.isspace():
+        return True
+    fid = id(font)
+    key = (fid, ch)
+    cached = _PIL_FONT_GLYPH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        notdef = _PIL_FONT_NOTDEF_CACHE.get(fid)
+        if notdef is None:
+            nd_mask = font.getmask("\uffff")
+            notdef = (nd_mask.size, bytes(nd_mask))
+            if len(_PIL_FONT_NOTDEF_CACHE) >= 128:
+                _PIL_FONT_NOTDEF_CACHE.clear()
+            _PIL_FONT_NOTDEF_CACHE[fid] = notdef
+        mask = font.getmask(ch)
+        has = not (mask.size == notdef[0] and bytes(mask) == notdef[1])
+    except Exception:
+        has = True
+    if len(_PIL_FONT_GLYPH_CACHE) >= 4096:
+        _PIL_FONT_GLYPH_CACHE.clear()
+    _PIL_FONT_GLYPH_CACHE[key] = has
+    return has
+
+
+def _split_font_runs(text: str, font: Any) -> list[tuple[str, Any]]:
+    """Split ``text`` into contiguous runs using bundled Latin fallback for missing glyphs."""
+    if not text:
+        return []
+    fb = _PIL_FONT_FALLBACK_MAP.get(id(font))
+    if fb is None or fb is font:
+        return [(text, font)]
+    runs: list[tuple[str, Any]] = []
+    cur_buf: list[str] = []
+    cur_font: Any = None
+    for ch in text:
+        if ch.isspace():
+            chosen = cur_font if cur_font is not None else font
+        else:
+            chosen = font if pil_font_has_glyph(font, ch) else fb
+        if cur_font is None:
+            cur_font = chosen
+            cur_buf.append(ch)
+        elif chosen is cur_font:
+            cur_buf.append(ch)
+        else:
+            runs.append(("".join(cur_buf), cur_font))
+            cur_font = chosen
+            cur_buf = [ch]
+    if cur_buf and cur_font is not None:
+        runs.append(("".join(cur_buf), cur_font))
+    return runs
+
+
+def pil_textlength(draw: Any, text: str, font: Any) -> float:
+    """Measure exact advance width with automatic bundled Latin glyph fallback."""
+    if not text:
+        return 0.0
+    total = 0.0
+    for seg, fnt in _split_font_runs(text, font):
+        if hasattr(draw, "textlength"):
+            total += max(0.0, float(draw.textlength(seg, font=fnt)))
+        else:
+            bb = draw.textbbox((0, 0), seg, font=fnt, stroke_width=0)
+            total += max(0.0, float(bb[2] - bb[0]))
+    return total
+
+
+def pil_textbbox(draw: Any, text: str, font: Any, *, stroke_width: int = 0) -> tuple[int, int, int, int]:
+    """Compute composite bounding box across primary + fallback font runs."""
+    if not text:
+        return (0, 0, 0, 0)
+    runs = _split_font_runs(text, font)
+    if len(runs) == 1:
+        bb = draw.textbbox((0, 0), runs[0][0], font=runs[0][1], stroke_width=stroke_width)
+        return (int(bb[0]), int(bb[1]), int(bb[2]), int(bb[3]))
+    cursor = 0.0
+    min_x = 10**9
+    min_y = 10**9
+    max_x = -10**9
+    max_y = -10**9
+    for seg, fnt in runs:
+        bb = draw.textbbox((0, 0), seg, font=fnt, stroke_width=stroke_width)
+        min_x = min(min_x, round(cursor) + int(bb[0]))
+        min_y = min(min_y, int(bb[1]))
+        max_x = max(max_x, round(cursor) + int(bb[2]))
+        max_y = max(max_y, int(bb[3]))
+        if hasattr(draw, "textlength"):
+            cursor += max(0.0, float(draw.textlength(seg, font=fnt)))
+        else:
+            cursor += max(0.0, float(bb[2] - bb[0]))
+    if min_x > max_x:
+        return (0, 0, 0, 0)
+    return (int(min_x), int(min_y), int(max_x), int(max_y))
+
+
+def pil_draw_text(
+    draw: Any,
+    xy: tuple[float, float],
+    text: str,
+    font: Any,
+    *,
+    fill: Any,
+    anchor: str | None = None,
+    stroke_width: int = 0,
+) -> float:
+    """Draw ``text`` with automatic bundled Latin glyph fallback, returning advance width."""
+    if not text:
+        return 0.0
+    x0, y0 = float(xy[0]), float(xy[1])
+    runs = _split_font_runs(text, font)
+    if len(runs) == 1:
+        seg, fnt = runs[0]
+        kw: dict[str, Any] = {"font": fnt, "fill": fill, "stroke_width": stroke_width}
+        if anchor is not None:
+            kw["anchor"] = anchor
+        draw.text((round(x0), round(y0)), seg, **kw)
+        if hasattr(draw, "textlength"):
+            return max(0.0, float(draw.textlength(seg, font=fnt)))
+        bb = draw.textbbox((0, 0), seg, font=fnt, stroke_width=stroke_width)
+        return max(0.0, float(bb[2] - bb[0]))
+    cursor = x0
+    prim_asc = 0
+    try:
+        prim_asc = int(font.getmetrics()[0])
+    except Exception:
+        prim_asc = 0
+    for seg, fnt in runs:
+        seg_y = y0
+        if anchor is None and fnt is not font and prim_asc > 0:
+            try:
+                fnt_asc = int(fnt.getmetrics()[0])
+                seg_y = y0 + (prim_asc - fnt_asc)
+            except Exception:
+                seg_y = y0
+        kw = {"font": fnt, "fill": fill, "stroke_width": stroke_width}
+        if anchor is not None:
+            kw["anchor"] = anchor
+        draw.text((round(cursor), round(seg_y)), seg, **kw)
+        if hasattr(draw, "textlength"):
+            cursor += max(0.0, float(draw.textlength(seg, font=fnt)))
+        else:
+            bb = draw.textbbox((0, 0), seg, font=fnt, stroke_width=stroke_width)
+            cursor += max(0.0, float(bb[2] - bb[0]))
+    return max(0.0, cursor - x0)
 
 
 def _load_pil_font(
@@ -2083,26 +2224,32 @@ def _load_pil_font(
     asset_root: str | Path | None = None,
     bold: bool = False,
     locale: str | None = None,
+    data_dir: str | Path | None = None,
 ):
     """Load ONLY a verified bundled SIL OFL TrueType/OpenType font for PIL rendering.
 
     Never reads fonts from the user's game folder or ``C:\\Windows\\Fonts``.
-    Falls back safely to Pillow's built-in default font only if a bundled font
-    is missing or unreadable.
+    For script-subset fonts lacking ASCII digits/Latin (e.g. ``NotoSansThai-Regular.ttf``),
+    automatically attaches the always-bundled ``BeVietnamPro-Regular.ttf`` fallback so
+    clocks, counters, percentages, and Latin codes render with zero tofu boxes.
     """
     del bold  # All overlay typography uses crisp regular-weight bundled fonts.
     if not pil_available() or ImageFont is None:
         return None
     px = max(8, int(round(size_px)))
-    path_key = (str(asset_root) if asset_root is not None else "", str(locale or ""))
+    path_key = (
+        str(asset_root) if asset_root is not None else "",
+        str(locale or ""),
+        str(data_dir) if data_dir is not None else "",
+    )
     resolved_entry = _PIL_FONT_PATH_CACHE.get(path_key, False)
     if resolved_entry is False:
-        font_path = resolve_font_asset(asset_root, locale=locale)
+        font_path = resolve_font_asset(asset_root, locale=locale, data_dir=data_dir)
         if font_path is not None and font_path.is_file():
             resolved_entry = (str(font_path.resolve()), resolve_font_face_index(font_path, locale=locale))
         else:
             resolved_entry = None
-        if len(_PIL_FONT_PATH_CACHE) >= 32:
+        if len(_PIL_FONT_PATH_CACHE) >= 64:
             _PIL_FONT_PATH_CACHE.clear()
         _PIL_FONT_PATH_CACHE[path_key] = resolved_entry
     if resolved_entry is not None:
@@ -2113,9 +2260,19 @@ def _load_pil_font(
             return cached
         try:
             loaded = ImageFont.truetype(cand, px, index=face_index)
-            if len(_PIL_FONT_CACHE) >= 64:
+            if len(_PIL_FONT_CACHE) >= 96:
                 _PIL_FONT_CACHE.clear()
             _PIL_FONT_CACHE[key] = loaded
+            # Attach always-bundled Latin fallback if this font lacks ASCII digits/letters (e.g. Thai subset).
+            if (not pil_font_has_glyph(loaded, "0")) or (not pil_font_has_glyph(loaded, "A")):
+                fb_path = resolve_font_asset(asset_root, asset_key="font_be_vietnam_pro", data_dir=data_dir)
+                if fb_path is not None and fb_path.is_file() and str(fb_path.resolve()) != cand:
+                    fb_key = (str(fb_path.resolve()), 0, px)
+                    fb_font = _PIL_FONT_CACHE.get(fb_key)
+                    if fb_font is None:
+                        fb_font = ImageFont.truetype(str(fb_path.resolve()), px, index=0)
+                        _PIL_FONT_CACHE[fb_key] = fb_font
+                    _PIL_FONT_FALLBACK_MAP[id(loaded)] = fb_font
             return loaded
         except Exception:
             _LOG.debug("bundled font load failed for %s (index=%d)", cand, face_index, exc_info=True)
@@ -2149,23 +2306,12 @@ def measure_status_text_width(
     try:
         dummy = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
         if tabular and _CLOCK_TEXT_RE.match(text):
-            digit_cell_w = max(
-                float(dummy.textlength(d, font=font)) if hasattr(dummy, "textlength")
-                else float(dummy.textbbox((0, 0), d, font=font, stroke_width=0)[2])
-                for d in "0123456789"
-            )
+            digit_cell_w = max(pil_textlength(dummy, d, font) for d in "0123456789")
             parts = text.split(":")
-            colon_adv = (
-                float(dummy.textlength(":", font=font)) if hasattr(dummy, "textlength")
-                else max(0.0, float(dummy.textbbox((0, 0), ":", font=font, stroke_width=0)[2]))
-            )
+            colon_adv = pil_textlength(dummy, ":", font)
             cursor = sum(len(group) * digit_cell_w for group in parts) + colon_adv * max(0, len(parts) - 1)
             return max(0, math.ceil(cursor / s))
-        if hasattr(dummy, "textlength"):
-            adv = float(dummy.textlength(text, font=font))
-        else:
-            bb = dummy.textbbox((0, 0), text, font=font, stroke_width=0)
-            adv = max(0.0, float(bb[2] - min(0, bb[0])))
+        adv = pil_textlength(dummy, text, font)
         return max(0, math.ceil(adv / s))
     except Exception:
         return None
@@ -2195,7 +2341,7 @@ def measure_activity_text_width(
         return None
     try:
         dummy = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
-        bbox = dummy.textbbox((0, 0), text, font=font, stroke_width=0)
+        bbox = pil_textbbox(dummy, text, font, stroke_width=0)
         return max(0, math.ceil((bbox[2] - min(0, bbox[0])) / s))
     except Exception:
         return None
@@ -2686,13 +2832,13 @@ def render_activity_layered_image(
 
     measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     try:
-        t_bbox = measure_draw.textbbox((0, 0), title, font=pil_title_font, stroke_width=0)
+        t_bbox = pil_textbbox(measure_draw, title, pil_title_font, stroke_width=0)
     except Exception:
         t_bbox = (0, 0, round(len(title) * title_px * 0.55 * s), round(title_px * s))
     meta_bboxes: list[tuple[int, int, int, int]] = []
     for m_text in meta_lines:
         try:
-            meta_bboxes.append(measure_draw.textbbox((0, 0), m_text, font=pil_detail_font, stroke_width=0))
+            meta_bboxes.append(pil_textbbox(measure_draw, m_text, pil_detail_font, stroke_width=0))
         except Exception:
             meta_bboxes.append((0, 0, round(len(m_text) * detail_px * 0.52 * s), round(detail_px * s)))
 
@@ -2825,15 +2971,15 @@ def render_activity_layered_image(
     tx = OX + tx_rel
     if title:
         try:
-            draw.text((tx, title_bl), title, font=pil_title_font, fill=title_rgba, anchor="ls", stroke_width=0)
+            pil_draw_text(draw, (tx, title_bl), title, pil_title_font, fill=title_rgba, anchor="ls", stroke_width=0)
         except ValueError:
-            draw.text((tx, title_bl - t_asc), title, font=pil_title_font, fill=title_rgba, stroke_width=0)
+            pil_draw_text(draw, (tx, title_bl - t_asc), title, pil_title_font, fill=title_rgba, stroke_width=0)
 
     for m_text, meta_bl in zip(meta_lines, meta_bls):
         try:
-            draw.text((tx, meta_bl), m_text, font=pil_detail_font, fill=detail_rgba, anchor="ls", stroke_width=0)
+            pil_draw_text(draw, (tx, meta_bl), m_text, pil_detail_font, fill=detail_rgba, anchor="ls", stroke_width=0)
         except ValueError:
-            draw.text((tx, meta_bl - d_asc), m_text, font=pil_detail_font, fill=detail_rgba, stroke_width=0)
+            pil_draw_text(draw, (tx, meta_bl - d_asc), m_text, pil_detail_font, fill=detail_rgba, stroke_width=0)
 
     final_img = canvas.resize((total_w, total_h), Image.Resampling.LANCZOS)
     # Exact 2x2 box-filter alpha eliminates Lanczos-3 ringing lobes so pixels

@@ -21,6 +21,8 @@ from .hud_render import (
     is_purple_hex,
     parse_hex_color,
     pil_available,
+    pil_draw_text,
+    pil_textbbox,
     resolve_status_category_icon,
 )
 from .i18n import DEFAULT_LANGUAGE, normalize_language, t as i18n_t
@@ -876,7 +878,7 @@ def _draw_grip_dots(draw, x2: float, cy: float, scale_s: float, color: tuple[int
 def _measure_text(draw, text: str, font) -> tuple[int, int, int, int]:
     if not text:
         return (0, 0, 0, 0)
-    bbox = draw.textbbox((0, 0), text, font=font)
+    bbox = pil_textbbox(draw, text, font, stroke_width=0)
     return (int(bbox[0]), int(bbox[1]), int(bbox[2] - bbox[0]), int(bbox[3] - bbox[1]))
 
 
@@ -1263,10 +1265,11 @@ def render_orders_overlay_image(
             cur_x = bar_x2 + c_inner_gap * s
 
             px0, py0, ptw, pth = _measure_text(draw, ptxt, font_row)
-            draw.text(
+            pil_draw_text(
+                draw,
                 (round(cur_x) - px0, round(cy - pth / 2.0) - py0),
                 ptxt,
-                font=font_row,
+                font_row,
                 fill=green_rgba if done_flag else fg_rgba,
             )
             cur_x += tw_l * s
@@ -1476,11 +1479,11 @@ def render_orders_overlay_image(
     if is_idle:
         elided = _elide_pil_text(draw, header_title, font_hdr, max_hdr_text_w)
         bx0, by0, _bw, bh = _measure_text(draw, elided, font_hdr)
-        draw.text((tx - bx0, round(hdr_cy - bh / 2.0) - by0), elided, font=font_hdr, fill=fg_rgba)
+        pil_draw_text(draw, (tx - bx0, round(hdr_cy - bh / 2.0) - by0), elided, font_hdr, fill=fg_rgba)
     else:
         # Order code in warm honey-gold, followed by optional " · Customer"
         bx0, by0, code_w, code_h = _measure_text(draw, header_code, font_hdr)
-        draw.text((tx - bx0, round(hdr_cy - code_h / 2.0) - by0), header_code, font=font_hdr, fill=accent_rgba)
+        pil_draw_text(draw, (tx - bx0, round(hdr_cy - code_h / 2.0) - by0), header_code, font_hdr, fill=accent_rgba)
         tx += code_w
         rest = (f" · {header_title}" if header_title else "") + header_suffix
         if rest:
@@ -1488,7 +1491,7 @@ def render_orders_overlay_image(
             elided_rest = _elide_pil_text(draw, rest, font_hdr, rem_w)
             if elided_rest:
                 rx0, ry0, _rw, rh = _measure_text(draw, elided_rest, font_hdr)
-                draw.text((tx - rx0, round(hdr_cy - rh / 2.0) - ry0), elided_rest, font=font_hdr, fill=fg_rgba)
+                pil_draw_text(draw, (tx - rx0, round(hdr_cy - rh / 2.0) - ry0), elided_rest, font_hdr, fill=fg_rgba)
 
     if alt_hover:
         _draw_grip_dots(draw, W - pad_x * s, hdr_cy, sc * s, parse_hex_color(muted_hex, 165))
@@ -1571,10 +1574,11 @@ def render_orders_overlay_image(
             done_flag = bool(item.get("completed", False))
             px0, py0, ptw, pth = _measure_text(draw, ptxt, font_row)
             text_right = W - pad_x * s - check_slot_w
-            draw.text(
+            pil_draw_text(
+                draw,
                 (text_right - ptw - px0, round(rcy - pth / 2.0) - py0),
                 ptxt,
-                font=font_row,
+                font_row,
                 fill=green_rgba if done_flag else fg_rgba,
             )
             if done_flag:
@@ -1586,10 +1590,11 @@ def render_orders_overlay_image(
         hint_y = (y_cursor - sec_h) * s + (sec_h * s) / 2.0
         elided_hint = _elide_pil_text(draw, completed_hint_text, font_meta, W - pad_x * 2 * s)
         hx0, hy0, _hw, hh = _measure_text(draw, elided_hint, font_meta)
-        draw.text(
+        pil_draw_text(
+            draw,
             (pad_x * s - hx0, round(hint_y - hh / 2.0) - hy0),
             elided_hint,
-            font=font_meta,
+            font_meta,
             fill=accent_rgba,
         )
 
@@ -1605,10 +1610,11 @@ def render_orders_overlay_image(
         sec_cy = (sec_top + sec_h / 2.0) * s
         elided_sec = _elide_pil_text(draw, secondary_line, font_meta, W - pad_x * 2 * s)
         sx0, sy0, _sw, sh = _measure_text(draw, elided_sec, font_meta)
-        draw.text(
+        pil_draw_text(
+            draw,
             (pad_x * s - sx0, round(sec_cy - sh / 2.0) - sy0),
             elided_sec,
-            font=font_meta,
+            font_meta,
             fill=muted_rgba,
         )
 
@@ -1680,10 +1686,11 @@ def render_orders_overlay_image(
                 bcy = (y1 * s + y2 * s) / 2.0
                 _draw_btn_glyph(draw, aid, start_x + ic_s / 2.0, bcy, ic_s, bfg)
                 lx0, ly0, _, _ = _measure_text(draw, lbl, font_btn)
-                draw.text(
+                pil_draw_text(
+                    draw,
                     (round(start_x + ic_s + igap_s) - lx0, round(bcy - lth_s / 2.0) - ly0),
                     lbl,
-                    font=font_btn,
+                    font_btn,
                     fill=bfg,
                 )
 
@@ -1703,10 +1710,11 @@ def render_orders_overlay_image(
         elided_footer = _elide_pil_text(draw, footer_text, font_meta, max(20, W - pad_x * s - f_tx))
         fx0, fy0, _ftw, fth = _measure_text(draw, elided_footer, font_meta)
         f_text_col = accent_rgba if state.queued_count > 0 else muted_rgba
-        draw.text(
+        pil_draw_text(
+            draw,
             (f_tx - fx0, round(f_cy - fth / 2.0) - fy0),
             elided_footer,
-            font=font_meta,
+            font_meta,
             fill=f_text_col,
         )
 

@@ -116,6 +116,7 @@ jobs:
           #   - tools/test_updater_unified_fallback.py (Tk UI primitive helpers)
           #   - tools/test_v103_e2e_regression_gate.py (Full ManagerWindow E2E sweep)
           $headlessTests = @(
+            'tools/test_15_lang_exhaustive_e2e.py',
             'tools/test_all_15_locales_translation_completeness.py',
             'tools/test_banner_burst_and_pingpong.py',
             'tools/test_banner_icon_backup.py',
