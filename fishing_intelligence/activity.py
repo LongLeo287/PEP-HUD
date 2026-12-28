@@ -2110,10 +2110,17 @@ class BannerStackQueueTracker:
                     and 0.0 <= (float(now) - self._last_saturated_pulse_at) < coalesce_win
                 )
                 if not coalesced:
-                    # A synchronized shift or single-slot re-entry pulse emits
-                    # exactly +1 arrival (attributed to the newest pulsed slot),
-                    # never +2 when both Slot 1 and Slot 2 shift together.
-                    new_indices = (pulsed_slots[-1],)
+                    # A synchronized shift or single-slot re-entry pulse on a
+                    # same-item stack [A, A] emits +1 (attributed to the newest
+                    # pulsed slot). However, when BOTH slots independently
+                    # pulsed on a 2-distinct-item stack [A, B] -> [A, B] (A != B,
+                    # e.g. live 21:44:04 Hoa Muoi Gio Trang + Tim f=154->159),
+                    # a single-item FIFO shift cannot preserve (A, B), so both
+                    # pulsed slots are genuine arrivals (+2).
+                    if len(pulsed_slots) == 2 and len(curr) == 2 and curr[0] != curr[1]:
+                        new_indices = (pulsed_slots[0], pulsed_slots[1])
+                    else:
+                        new_indices = (pulsed_slots[-1],)
                     if now is not None:
                         self._last_saturated_pulse_at = float(now)
                         self._last_pulse_item = curr[pulsed_slots[-1]]

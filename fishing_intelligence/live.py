@@ -5804,6 +5804,7 @@ class LiveCatchPanelAdapter:
         self._prev_slot_icon_sigs.clear()
         self._slot_ocr_cache.clear()
         self._foreign_confirm_counts.clear()
+        self._slot_slide_defer_counts.clear()
         self._recent_excluded_plant_drops.clear()
         self._staged_deferred_crops.clear()
 
@@ -6412,6 +6413,38 @@ class LiveCatchPanelAdapter:
         state["last_seen_count"] = count
         state["last_seen_mono"] = monotonic
         return sticky_pulse, metrics
+
+    def _is_visual_shift_continuation(
+        self,
+        slot_name: str,
+        canonical: str | None,
+        live_icon_vec: object,
+    ) -> bool:
+        """Return True only for a genuine row_1 -> row_2 FIFO shift of an item.
+
+        Requires that row_2 did NOT already hold ``canonical`` (preventing
+        saturated monoculture ``[A, A] -> [A, A]`` flower harvests from wiping
+        ``row_2``'s ``pulse_armed`` flag) and that ``row_1`` on the PREVIOUS
+        frame matched both ``canonical`` and the live circular icon.
+        """
+        if (
+            slot_name != "activity_banner_row_2"
+            or not isinstance(canonical, str)
+            or not canonical
+            or self.icon_matcher is None
+            or live_icon_vec is None
+        ):
+            return False
+        prev_r2_cid = (self._slot_ink_telemetry.get("activity_banner_row_2") or {}).get("last_committed_cid")
+        if prev_r2_cid == canonical:
+            return False
+        prev_s1 = self._prev_slot_icon_sigs.get("activity_banner_row_1")
+        return bool(
+            prev_s1 is not None
+            and prev_s1[0] == canonical
+            and prev_s1[1] is not None
+            and self.icon_matcher.visual_same_icon(prev_s1[1], live_icon_vec)
+        )
 
     def _commit_slot_epoch(
         self,
@@ -7259,16 +7292,9 @@ class LiveCatchPanelAdapter:
             local = ownership == PanelOwnership.LOCAL_PLAYER
             visual_shift_continuation = False
             if (local and ribbon and has_text_evidence and isinstance(canonical, str) and canonical
-                    and roi.name == "activity_banner_row_2"
-                    and self.icon_matcher is not None and live_icon_vec is not None):
-                prev_s1 = (
-                    self._prev_slot_icon_sigs.get("activity_banner_row_1")
-                    or self._slot_icon_sigs.get("activity_banner_row_1")
-                )
-                if (prev_s1 is not None and prev_s1[0] == canonical and prev_s1[1] is not None
-                        and self.icon_matcher.visual_same_icon(prev_s1[1], live_icon_vec)):
-                    visual_shift_continuation = True
-                    self._diag_visual_slot_shifts += 1
+                    and self._is_visual_shift_continuation(roi.name, canonical, live_icon_vec)):
+                visual_shift_continuation = True
+                self._diag_visual_slot_shifts += 1
             min_commit_conf = 0.72 if (not vowel_repaired or icon_verified) else 0.85
             if local and ribbon and has_text_evidence and not action_text and (ocr_confidence or 0) >= min_commit_conf:
                 saturated_stack = bool(

@@ -523,6 +523,114 @@ class FlowerMiscountFixTests(unittest.TestCase):
         self.assertEqual(tracker.observe(STATUS_DOCK_ABOVE_CHAT, timestamp=2.4), STATUS_DOCK_ABOVE_CHAT)
         self.assertIn(STATUS_DOCK_ABOVE_SHARE, (STATUS_DOCK_DEFAULT, STATUS_DOCK_ABOVE_SHARE, STATUS_DOCK_ABOVE_CHAT, STATUS_DOCK_ABOVE_FARM))
 
+    def test_rc5_monoculture_flower_harvest_not_swallowed_by_visual_shift_continuation(self) -> None:
+        """Reproduce live 21:52:21-29 Adonis Bang Trang f=986..1010 monoculture drop.
+
+        On a saturated monoculture stack [A, A] -> [A, A], row_2 ALREADY holds A
+        and receives genuine harvest pulses; visual_shift_continuation MUST NOT
+        fire or wipe row_2 pulse_armed. On a genuine [A, B] -> [C, A] FIFO shift
+        (prev_r2_cid != A), visual_shift_continuation MUST still suppress row_2.
+        """
+        adonis = "flowers:adonis-bang-trang"
+        other = "flowers:adonis-bang-o"
+        fake_vec = np.ones((16,), dtype=np.float32)
+
+        class _SameIconMatcher:
+            def visual_same_icon(self, v1, v2) -> bool:
+                return v1 is not None and v2 is not None
+
+        adapter = LiveCatchPanelAdapter.__new__(LiveCatchPanelAdapter)
+        adapter.icon_matcher = _SameIconMatcher()
+        adapter._slot_epochs = {"activity_banner_row_1": 1, "activity_banner_row_2": 1}
+        adapter._slot_shifted_from_saturated = {}
+        adapter._diag_visual_slot_shifts = 0
+        adapter._prev_slot_icon_sigs = {"activity_banner_row_1": (adonis, fake_vec, 100.0)}
+        adapter._slot_icon_sigs = {"activity_banner_row_1": (adonis, fake_vec, 101.2)}
+        adapter._slot_ink_telemetry = {
+            "activity_banner_row_2": {
+                "present": True,
+                "pulse_armed": True,
+                "pulse_saturated": True,
+                "pulse_reasons": {"scroll"},
+                "resting_x_max": 300,
+                "resting_y": 50.0,
+                "resting_ink": 200,
+                "resting_mask": None,
+                "last_epoch_at": 100.0,
+                "last_committed_cid": adonis,
+            }
+        }
+
+        # Case 1: Saturated monoculture [A, A] -> [A, A] (prev_r2_cid == adonis).
+        vsc_mono = adapter._is_visual_shift_continuation("activity_banner_row_2", adonis, fake_vec)
+        self.assertFalse(vsc_mono, "Monoculture [A, A] -> [A, A] must NOT trigger visual_shift_continuation")
+        adapter._commit_slot_epoch(
+            "activity_banner_row_2",
+            {"x_max": 300, "y_center": 50.0, "count": 200, "mask": None},
+            sliding_edge=False,
+            monotonic=101.3,
+            visual_shift_continuation=vsc_mono,
+            canonical_id=adonis,
+            saturated_stack=True,
+        )
+        self.assertEqual(
+            adapter._slot_epochs["activity_banner_row_2"], 2,
+            "Monoculture row_2 harvest pulse must advance slot epoch from 1 -> 2",
+        )
+
+        # Case 2: Genuine FIFO shift [A, B] -> [C, A] (prev_r2_cid == other != adonis).
+        adapter._slot_ink_telemetry["activity_banner_row_2"]["last_committed_cid"] = other
+        adapter._slot_ink_telemetry["activity_banner_row_2"]["pulse_armed"] = True
+        adapter._slot_ink_telemetry["activity_banner_row_2"]["pulse_reasons"] = {"scroll"}
+        vsc_shift = adapter._is_visual_shift_continuation("activity_banner_row_2", adonis, fake_vec)
+        self.assertTrue(vsc_shift, "Genuine [A, B] -> [C, A] FIFO shift MUST trigger visual_shift_continuation")
+        adapter._commit_slot_epoch(
+            "activity_banner_row_2",
+            {"x_max": 300, "y_center": 50.0, "count": 200, "mask": None},
+            sliding_edge=False,
+            monotonic=103.0,
+            visual_shift_continuation=vsc_shift,
+            canonical_id=adonis,
+            saturated_stack=True,
+        )
+        self.assertEqual(
+            adapter._slot_epochs["activity_banner_row_2"], 2,
+            "Genuine FIFO shift-continuation must NOT advance row_2 epoch",
+        )
+
+        # Case 3: Simultaneous empty -> [A, A] on same frame (prev_s1 is None, only same-frame _slot_icon_sigs set).
+        adapter._prev_slot_icon_sigs.clear()
+        adapter._slot_ink_telemetry["activity_banner_row_2"]["last_committed_cid"] = None
+        vsc_same_frame = adapter._is_visual_shift_continuation("activity_banner_row_2", adonis, fake_vec)
+        self.assertFalse(vsc_same_frame, "Same-frame row_1 sig alone must never trigger visual_shift_continuation")
+
+    def test_rc6_dual_distinct_item_inplace_refresh_counts_both_flowers(self) -> None:
+        """Reproduce live 21:44:02-04 Hoa Muoi Gio Trang + Tim (f=154 -> f=159).
+
+        When [A, B] (A != B) refreshes in-place with BOTH slots pulsing, both A
+        and B must count (+2), whereas [A, A] -> [A, A] still counts +1 so
+        single-item wood/stone/shell shifts never double-count.
+        """
+        slots = ("activity_banner_row_1", "activity_banner_row_2")
+        white = "gameta::petit-planet:vi:flowers:moss-rose"
+        purple = "flowers:hoa-muoi-gio-tim"
+
+        tracker = BannerStackQueueTracker()
+        first = tracker.observe_stack((white, purple), slot_epochs=(1, 1), slot_names=slots, now=10.0)
+        self.assertEqual(len(first), 2)
+        second = tracker.observe_stack((white, purple), slot_epochs=(2, 2), slot_names=slots, now=11.2)
+        self.assertEqual(
+            len(second), 2,
+            "[A, B] -> [A, B] (A != B) with both slots pulsing must emit +2",
+        )
+
+        # Single-item wood/flower [A, A] -> [A, A] with both slots pulsing still emits +1
+        tracker_same = BannerStackQueueTracker()
+        s1 = tracker_same.observe_stack((white, white), slot_epochs=(1, 1), slot_names=slots, now=20.0)
+        self.assertEqual(len(s1), 2)
+        s2 = tracker_same.observe_stack((white, white), slot_epochs=(2, 2), slot_names=slots, now=21.2)
+        self.assertEqual(len(s2), 1, "[A, A] -> [A, A] synchronized shift must remain +1")
+
 
 if __name__ == "__main__":
     unittest.main()
