@@ -362,11 +362,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from .crash_guard import (
         is_interactive_desktop,
+        mark_clean_exit,
         record_exception_crash,
         show_standalone_crash_dialog,
     )
     from .error_log import disable_crash_faulthandler, enable_crash_faulthandler, prune_old_logs
     from .ocr import configure_opencv_cpu_only
+    from .updater import cleanup_stale_update_artifacts
 
     started_mono = time.monotonic()
     crash_data_dir = (
@@ -375,6 +377,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         else resolve_data_dir(create=True)
     )
     configure_opencv_cpu_only()
+    try:
+        cleanup_stale_update_artifacts(resolve_app_root())
+    except Exception:
+        pass
     try:
         record_last_paths_in_registry(crash_data_dir, resolve_app_root())
     except Exception:
@@ -444,6 +450,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 pass
         return 1
     finally:
+        if clean_exit:
+            try:
+                mark_clean_exit(crash_data_dir, component="manager")
+            except OSError:
+                pass
         disable_crash_faulthandler(clean_exit=clean_exit)
 
 

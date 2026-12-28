@@ -816,6 +816,76 @@ def apply_staged_update_files(staging_root: Path, app_root: Path) -> list[str]:
     return updated
 
 
+def _is_reparse_or_symlink(path: Path) -> bool:
+    """Return True if ``path`` is a symlink or Windows NTFS junction/reparse point."""
+    try:
+        if path.is_symlink() or os.path.islink(path):
+            return True
+    except OSError:
+        return True
+    is_junc = getattr(os.path, "isjunction", None)
+    if callable(is_junc):
+        try:
+            if is_junc(path):
+                return True
+        except OSError:
+            return True
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            attrs = int(ctypes.windll.kernel32.GetFileAttributesW(str(path)))
+            if attrs != -1 and (attrs & 0x0400):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+_STALE_UPDATE_ARTIFACT_PATTERNS: tuple[str, ...] = (
+    "_internal.bak*",
+    "_internal.new*",
+    "_internal.pep-hud-old*",
+    "_internal.pep-hud-new*",
+    "*.pep-hud-old*",
+    "*.pep-hud-new*",
+    "*.old.*",
+)
+
+
+def cleanup_stale_update_artifacts(app_root: Path) -> list[str]:
+    """Best-effort sweep of stale ``_internal.bak*`` / ``*.old*`` updater remnants inside ``app_root``.
+
+    Strictly preserves ``./data/``, ``pep-hud-bootstrap.json``, active ``_internal``,
+    and never follows or removes symlinks/junctions. Non-fatal if a remnant is still
+    locked by antivirus scanning.
+    """
+    root = Path(app_root).resolve()
+    if not root.is_dir() or _is_reparse_or_symlink(root):
+        return []
+    removed: list[str] = []
+    seen: set[str] = set()
+    for pattern in _STALE_UPDATE_ARTIFACT_PATTERNS:
+        for candidate in sorted(root.glob(pattern), key=lambda p: p.name.casefold()):
+            key = candidate.name.casefold()
+            if key in seen or key in PRESERVED_ROOT_ENTRIES or key == "_internal":
+                continue
+            seen.add(key)
+            if _is_reparse_or_symlink(candidate):
+                continue
+            try:
+                if candidate.is_dir():
+                    shutil.rmtree(candidate)
+                elif candidate.is_file():
+                    candidate.unlink()
+                else:
+                    continue
+                removed.append(candidate.name)
+            except OSError:
+                pass
+    return removed
+
+
 def write_update_helper_script(
     staging_root: Path,
     app_root: Path,
@@ -826,10 +896,22 @@ def write_update_helper_script(
     cleanup_dir: Path | None = None,
     log_file: Path | None = None,
     wait_timeout_seconds: float = 15.0,
+    retry_attempts: int = 40,
+    retry_base_delay_ms: int = 250,
+    retry_max_delay_ms: int = 500,
 ) -> Path:
     """Write a detached PowerShell helper script that logs, waits, updates binaries, and relaunches.
 
-    Strictly preserves ``./data/`` and ``pep-hud-bootstrap.json`` untouched.
+    Hardened against Windows file locks and backup collisions:
+    - Waits cleanly for ``current_pid`` and all processes whose executable lives inside
+      ``app_root`` (via ``Get-Process`` + ``Win32_Process`` fallback), then force-stops
+      ONLY processes strictly inside ``app_root`` after grace timeout.
+    - Uses guaranteed-unique timestamp+PID staging/backup folder names
+      (``_internal.new.<ts>-<pid>`` / ``_internal.bak.<ts>-<pid>``) so backup renames
+      never collide with ``Cannot create a file when that file already exists``.
+    - Uses generous stepped retry backoff (default 40 attempts, 250ms-500ms) to survive
+      transient Windows Defender/AV scanning locks on ``_internal``.
+    - Strictly preserves ``./data/`` and ``pep-hud-bootstrap.json`` untouched.
     """
     out_dir = Path(script_dir) if script_dir is not None else Path(staging_root).parent
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -841,6 +923,9 @@ def write_update_helper_script(
         else (resolved_dst / PORTABLE_DATA_DIR_NAME / "logs" / "updater.log")
     )
     wait_iters = max(2, int(round(max(0.5, float(wait_timeout_seconds)) / 0.25)))
+    attempts = max(4, int(retry_attempts))
+    base_delay = max(25, int(retry_base_delay_ms))
+    max_delay = max(base_delay, int(retry_max_delay_ms))
     src = str(Path(staging_root).resolve()).replace("'", "''")
     dst = str(resolved_dst).replace("'", "''")
     exe = str(Path(relaunch_exe).resolve()).replace("'", "''") if relaunch_exe is not None else ""
@@ -855,6 +940,9 @@ $dstRoot = '{dst}'
 $relaunchExe = '{exe}'
 $cleanupDir = '{cleanup}'
 $logFile = '{log_path_ps}'
+$retryAttempts = {attempts}
+$retryBaseDelayMs = {base_delay}
+$retryMaxDelayMs = {max_delay}
 $preserved = @('{PORTABLE_DATA_DIR_NAME.lower()}', '{BOOTSTRAP_CONFIG_NAME.lower()}')
 $dstPrefix = ([System.IO.Path]::GetFullPath($dstRoot)).TrimEnd('\\') + '\\'
 
@@ -877,12 +965,113 @@ function Write-UpdaterLog {{
     }}
 }}
 
+function Get-TargetDirProcessIds {{
+    $found = New-Object System.Collections.Generic.HashSet[int]
+    try {{
+        foreach ($proc in @(Get-Process -ErrorAction SilentlyContinue)) {{
+            try {{
+                if ($proc.Id -eq $PID) {{ continue }}
+                $p = $proc.Path
+                if ($p -and $p.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {{
+                    [void]$found.Add([int]$proc.Id)
+                }}
+            }} catch {{
+            }}
+        }}
+    }} catch {{
+    }}
+    try {{
+        $wmiProcs = $null
+        if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {{
+            $wmiProcs = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue)
+        }} elseif (Get-Command Get-WmiObject -ErrorAction SilentlyContinue) {{
+            $wmiProcs = @(Get-WmiObject -Class Win32_Process -ErrorAction SilentlyContinue)
+        }}
+        foreach ($wp in @($wmiProcs)) {{
+            try {{
+                $wpid = [int]$wp.ProcessId
+                if ($wpid -le 0 -or $wpid -eq $PID) {{ continue }}
+                $ep = [string]$wp.ExecutablePath
+                if ($ep -and $ep.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {{
+                    [void]$found.Add($wpid)
+                }}
+            }} catch {{
+            }}
+        }}
+    }} catch {{
+    }}
+    @($found | Sort-Object)
+}}
+
+function Stop-TargetDirProcesses {{
+    param([int]$IncludePid = 0)
+    $stuck = New-Object System.Collections.Generic.List[int]
+    if ($IncludePid -gt 0 -and $IncludePid -ne $PID) {{
+        $tp = Get-Process -Id $IncludePid -ErrorAction SilentlyContinue
+        if ($tp) {{
+            try {{
+                $tpPath = $tp.Path
+                if (-not $tpPath -or $tpPath.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {{
+                    [void]$stuck.Add([int]$tp.Id)
+                }}
+            }} catch {{
+                [void]$stuck.Add([int]$tp.Id)
+            }}
+        }}
+    }}
+    foreach ($dpid in @(Get-TargetDirProcessIds)) {{
+        if (-not $stuck.Contains([int]$dpid)) {{ [void]$stuck.Add([int]$dpid) }}
+    }}
+    if ($stuck.Count -eq 0) {{ return }}
+    foreach ($sid in $stuck) {{
+        Write-UpdaterLog "FORCE-STOP stuck process pid=$sid strictly inside $dstRoot"
+        Stop-Process -Id $sid -Force -ErrorAction SilentlyContinue
+    }}
+    for ($j = 0; $j -lt 20; $j++) {{
+        $rem = @(Get-TargetDirProcessIds)
+        $tpStill = ($IncludePid -gt 0 -and $IncludePid -ne $PID -and [bool](Get-Process -Id $IncludePid -ErrorAction SilentlyContinue))
+        if ($rem.Count -eq 0 -and -not $tpStill) {{
+            Write-UpdaterLog "Confirmed 0 remaining processes in $dstRoot after force-stop"
+            break
+        }}
+        Start-Sleep -Milliseconds 250
+    }}
+}}
+
+function Remove-StaleUpdateArtifacts {{
+    param([string]$RootDir)
+    $patterns = @(
+        '_internal.bak*',
+        '_internal.new*',
+        '_internal.pep-hud-old*',
+        '_internal.pep-hud-new*',
+        '*.pep-hud-old*',
+        '*.pep-hud-new*',
+        '*.old.*'
+    )
+    foreach ($pat in $patterns) {{
+        foreach ($stale in @(Get-ChildItem -LiteralPath $RootDir -Filter $pat -Force -ErrorAction SilentlyContinue)) {{
+            $low = $stale.Name.ToLowerInvariant()
+            if ($preserved -contains $low -or $low -eq '_internal') {{ continue }}
+            if (($stale.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {{ continue }}
+            try {{
+                Remove-Item -LiteralPath $stale.FullName -Recurse -Force -ErrorAction Stop
+                Write-UpdaterLog "Removed stale updater artifact: $($stale.Name)"
+            }} catch {{
+                Write-UpdaterLog "Deferred stale updater artifact cleanup ($($stale.Name)): $($_.Exception.Message)"
+            }}
+        }}
+    }}
+}}
+
 function Invoke-WithRetry {{
     param(
         [Parameter(Mandatory = $true)][scriptblock]$Action,
-        [int]$Attempts = 24,
-        [int]$DelayMs = 250,
-        [string]$Label = 'operation'
+        [int]$Attempts = $retryAttempts,
+        [int]$BaseDelayMs = $retryBaseDelayMs,
+        [int]$MaxDelayMs = $retryMaxDelayMs,
+        [string]$Label = 'operation',
+        [scriptblock]$OnRetry = $null
     )
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {{
         try {{
@@ -896,7 +1085,12 @@ function Invoke-WithRetry {{
             if ($attempt -eq 1 -or ($attempt % 6 -eq 0)) {{
                 Write-UpdaterLog "RETRY $Label attempt $attempt/$Attempts`: $($_.Exception.Message)"
             }}
-            Start-Sleep -Milliseconds $DelayMs
+            if ($OnRetry -ne $null -and ($attempt -eq 2 -or $attempt -eq 8 -or $attempt -eq 16)) {{
+                try {{ & $OnRetry }} catch {{}}
+            }}
+            $step = [int][Math]::Floor(($attempt - 1) / 8)
+            $sleepMs = [Math]::Min($MaxDelayMs, $BaseDelayMs + ($step * 100))
+            Start-Sleep -Milliseconds $sleepMs
         }}
     }}
 }}
@@ -907,18 +1101,6 @@ try {{
     Write-UpdaterLog "dstRoot=$dstRoot"
     Write-UpdaterLog "relaunchExe=$relaunchExe"
 
-    function Get-TargetDirProcesses {{
-        @(Get-Process -ErrorAction SilentlyContinue | Where-Object {{
-            try {{
-                if ($_.Id -eq $PID) {{ return $false }}
-                $p = $_.Path
-                $p -and $p.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)
-            }} catch {{
-                $false
-            }}
-        }})
-    }}
-
     # Wait up to wait_timeout_seconds for the exiting manager PID and any remaining processes running from $dstRoot
     $stillRunning = $false
     for ($i = 0; $i -lt {wait_iters}; $i++) {{
@@ -926,51 +1108,32 @@ try {{
         if ($targetPid -gt 0 -and $targetPid -ne $PID) {{
             $pidAlive = [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
         }}
-        $dirProcs = @(Get-TargetDirProcesses)
-        if (-not $pidAlive -and $dirProcs.Count -eq 0) {{
+        $dirPids = @(Get-TargetDirProcessIds)
+        if (-not $pidAlive -and $dirPids.Count -eq 0) {{
             $stillRunning = $false
             Write-UpdaterLog "Target processes exited cleanly after $($i * 250)ms"
             break
         }}
         $stillRunning = $true
         if ($i -eq 0 -or ($i % 8 -eq 0)) {{
-            $pids = @($dirProcs | ForEach-Object {{ $_.Id }}) -join ','
+            $pids = $dirPids -join ','
             Write-UpdaterLog "Waiting for exit: pidAlive=$pidAlive dirPids=[$pids] (iter=$i)"
         }}
         Start-Sleep -Milliseconds 250
     }}
 
-    # Force-stop any hung/orphaned processes still locking files inside $dstRoot
+    # Force-stop any hung/orphaned processes strictly inside $dstRoot
     if ($stillRunning) {{
-        $stuck = New-Object System.Collections.Generic.List[int]
-        if ($targetPid -gt 0 -and $targetPid -ne $PID) {{
-            $tp = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
-            if ($tp) {{
-                [void]$stuck.Add($tp.Id)
-            }}
-        }}
-        foreach ($dp in @(Get-TargetDirProcesses)) {{
-            if (-not $stuck.Contains($dp.Id)) {{ [void]$stuck.Add($dp.Id) }}
-        }}
-        foreach ($sid in $stuck) {{
-            Write-UpdaterLog "FORCE-STOP stuck process pid=$sid in $dstRoot"
-            Stop-Process -Id $sid -Force -ErrorAction SilentlyContinue
-        }}
-        for ($j = 0; $j -lt 20; $j++) {{
-            $rem = @(Get-TargetDirProcesses)
-            $tpStill = ($targetPid -gt 0 -and $targetPid -ne $PID -and [bool](Get-Process -Id $targetPid -ErrorAction SilentlyContinue))
-            if ($rem.Count -eq 0 -and -not $tpStill) {{
-                Write-UpdaterLog "Confirmed 0 remaining processes in $dstRoot after force-stop"
-                break
-            }}
-            Start-Sleep -Milliseconds 250
-        }}
-        $leftover = @(Get-TargetDirProcesses)
+        Stop-TargetDirProcesses -IncludePid $targetPid
+        $leftover = @(Get-TargetDirProcessIds)
         if ($leftover.Count -gt 0) {{
-            $leftIds = @($leftover | ForEach-Object {{ $_.Id }}) -join ','
+            $leftIds = $leftover -join ','
             Write-UpdaterLog "WARNING: Processes still active after force-stop: [$leftIds]"
         }}
     }}
+
+    # Brief OS file-handle release grace window after target exit
+    Start-Sleep -Milliseconds 350
 
     if (-not (Test-Path -LiteralPath $srcRoot)) {{
         throw "Staging source directory missing: $srcRoot"
@@ -979,9 +1142,15 @@ try {{
         New-Item -ItemType Directory -Path $dstRoot -Force | Out-Null
     }}
 
+    # Best-effort sweep of stale _internal.bak* / *.old* remnants before swap (non-fatal)
+    Remove-StaleUpdateArtifacts -RootDir $dstRoot
+
+    $stopStragglers = {{ Stop-TargetDirProcesses -IncludePid $targetPid }}
+
     # Replace application files cleanly while strictly preserving data/ and pep-hud-bootstrap.json.
-    # For PyInstaller's _internal directory, stage-and-swap prevents stale .pyd/.dll/.pyc leftovers
-    # and keeps the old _internal intact if copying fails mid-way.
+    # For PyInstaller's _internal directory, unique timestamp+PID staging & backup directories
+    # eliminate backup name collisions ("Cannot create a file when that file already exists")
+    # and keep the old _internal intact for rollback if copying/swapping fails mid-way.
     $updatedCount = 0
     Get-ChildItem -LiteralPath $srcRoot -Force | ForEach-Object {{
         $itemPath = $_.FullName
@@ -994,42 +1163,60 @@ try {{
         }}
         $destPath = Join-Path $dstRoot $itemName
         if ($isDir -and $nameLower -eq '_internal') {{
-            $stagedInternal = Join-Path $dstRoot '_internal.pep-hud-new'
-            $backupInternal = Join-Path $dstRoot '_internal.pep-hud-old'
-            if (Test-Path -LiteralPath $stagedInternal) {{
-                Invoke-WithRetry -Label 'remove stale _internal.pep-hud-new' -Action {{ Remove-Item -LiteralPath $stagedInternal -Recurse -Force }}
-            }}
-            if (Test-Path -LiteralPath $backupInternal) {{
-                Invoke-WithRetry -Label 'remove stale _internal.pep-hud-old' -Action {{ Remove-Item -LiteralPath $backupInternal -Recurse -Force }}
-            }}
+            $stamp = "$(Get-Date -Format 'yyyyMMddHHmmss')-$PID"
+            $suffixIdx = 0
+            do {{
+                $uniq = if ($suffixIdx -eq 0) {{ $stamp }} else {{ "$stamp-$suffixIdx" }}
+                $stagedInternal = Join-Path $dstRoot "_internal.new.$uniq"
+                $backupInternal = Join-Path $dstRoot "_internal.bak.$uniq"
+                $suffixIdx++
+            }} while ((Test-Path -LiteralPath $stagedInternal) -or (Test-Path -LiteralPath $backupInternal))
+
             Write-UpdaterLog "Copying staged _internal -> $stagedInternal"
-            Invoke-WithRetry -Label 'copy staged _internal' -Action {{ Copy-Item -LiteralPath $itemPath -Destination $stagedInternal -Recurse -Force }}
+            Invoke-WithRetry -Label 'copy staged _internal' -OnRetry $stopStragglers -Action {{
+                if (Test-Path -LiteralPath $stagedInternal) {{
+                    Remove-Item -LiteralPath $stagedInternal -Recurse -Force -ErrorAction SilentlyContinue
+                }}
+                Copy-Item -LiteralPath $itemPath -Destination $stagedInternal -Recurse -Force
+            }}
             $hadOld = Test-Path -LiteralPath $destPath
             if ($hadOld) {{
                 Write-UpdaterLog "Backing up old _internal -> $backupInternal"
-                Invoke-WithRetry -Label 'backup old _internal' -Action {{ Move-Item -LiteralPath $destPath -Destination $backupInternal -Force }}
+                Invoke-WithRetry -Label 'backup old _internal' -OnRetry $stopStragglers -Action {{
+                    if (Test-Path -LiteralPath $backupInternal) {{
+                        $altSuffix = "$(Get-Date -Format 'yyyyMMddHHmmssfff')-$PID-$(Get-Random -Minimum 100 -Maximum 999)"
+                        $script:backupInternal = Join-Path $dstRoot "_internal.bak.$altSuffix"
+                    }}
+                    Move-Item -LiteralPath $destPath -Destination $backupInternal -Force
+                }}
             }}
             try {{
                 Write-UpdaterLog "Swapping staged _internal -> $destPath"
-                Invoke-WithRetry -Label 'swap new _internal' -Action {{ Move-Item -LiteralPath $stagedInternal -Destination $destPath -Force }}
+                Invoke-WithRetry -Label 'swap new _internal' -OnRetry $stopStragglers -Action {{
+                    Move-Item -LiteralPath $stagedInternal -Destination $destPath -Force
+                }}
             }} catch {{
-                Write-UpdaterLog "Swap failed; rolling back _internal"
+                Write-UpdaterLog "Swap failed; rolling back _internal from $backupInternal"
                 if ($hadOld -and (Test-Path -LiteralPath $backupInternal) -and -not (Test-Path -LiteralPath $destPath)) {{
                     Move-Item -LiteralPath $backupInternal -Destination $destPath -Force -ErrorAction SilentlyContinue
+                }}
+                if (Test-Path -LiteralPath $stagedInternal) {{
+                    Remove-Item -LiteralPath $stagedInternal -Recurse -Force -ErrorAction SilentlyContinue
                 }}
                 throw
             }}
             if (Test-Path -LiteralPath $backupInternal) {{
                 Remove-Item -LiteralPath $backupInternal -Recurse -Force -ErrorAction SilentlyContinue
             }}
+            Remove-StaleUpdateArtifacts -RootDir $dstRoot
             $updatedCount++
             Write-UpdaterLog "Updated directory: _internal"
         }} elseif ($isDir) {{
-            Invoke-WithRetry -Label "copy dir $itemName" -Action {{ Copy-Item -LiteralPath $itemPath -Destination $dstRoot -Recurse -Force }}
+            Invoke-WithRetry -Label "copy dir $itemName" -OnRetry $stopStragglers -Action {{ Copy-Item -LiteralPath $itemPath -Destination $dstRoot -Recurse -Force }}
             $updatedCount++
             Write-UpdaterLog "Updated directory: $itemName"
         }} else {{
-            Invoke-WithRetry -Label "copy file $itemName" -Action {{ Copy-Item -LiteralPath $itemPath -Destination $destPath -Force }}
+            Invoke-WithRetry -Label "copy file $itemName" -OnRetry $stopStragglers -Action {{ Copy-Item -LiteralPath $itemPath -Destination $destPath -Force }}
             $updatedCount++
             Write-UpdaterLog "Updated file: $itemName"
         }}
@@ -1038,9 +1225,9 @@ try {{
     Write-UpdaterLog "File replacement complete (entries updated: $updatedCount)"
 
     if ($relaunchExe -ne '' -and (Test-Path -LiteralPath $relaunchExe)) {{
-        $existingAfter = @(Get-TargetDirProcesses)
+        $existingAfter = @(Get-TargetDirProcessIds)
         if ($existingAfter.Count -gt 0) {{
-            $exIds = @($existingAfter | ForEach-Object {{ $_.Id }}) -join ','
+            $exIds = $existingAfter -join ','
             Write-UpdaterLog "Relaunch skipped: existing process(es) already running in $dstRoot (pids=[$exIds])"
         }} else {{
             $launched = Start-Process -FilePath $relaunchExe -WorkingDirectory $dstRoot -PassThru
@@ -1227,6 +1414,7 @@ __all__ = [
     "UpdaterError",
     "apply_staged_update_files",
     "check_for_update",
+    "cleanup_stale_update_artifacts",
     "compare_semver",
     "download_and_verify_update",
     "enforce_no_downgrade",

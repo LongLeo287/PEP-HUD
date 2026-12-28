@@ -750,7 +750,7 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
         from fishing_intelligence.orders_overlay_render import OrdersOverlayController
 
         # --- POLISH 1A: 1-shot narrow [E] Backpack ROI first, fallback ONLY if empty/unmatched ---
-        bgra = bytes(2560 * 1600 * 4)
+        bgra = b"\x20\x30\x40\xff" * (2560 * 1600)
         frame = CaptureFrame(
             frame_id="polish1-hud-1",
             captured_at=datetime(2026, 12, 27, 8, 45, tzinfo=timezone.utc),
@@ -1126,7 +1126,7 @@ class V103UnifiedE2ERegressionGateTests(unittest.TestCase):
             captured_at=datetime.now(timezone.utc),
             width=1024,
             height=768,
-            payload=bytes(1024 * 768 * 4),
+            payload=b"\x20\x30\x40\xff" * (1024 * 768),
             pixel_format="BGRA32",
             stride=1024 * 4,
             captured_monotonic=1.0,

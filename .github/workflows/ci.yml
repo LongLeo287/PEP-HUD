@@ -134,7 +134,8 @@ jobs:
             'tools/test_v104_wave5_quickwin.py',
             'tools/test_v104_wave6_assets.py',
             'tools/test_v104_wave7_installer.py',
-            'tools/test_v104_wave8_hardening.py'
+            'tools/test_v104_wave8_hardening.py',
+            'tools/test_v104_wave9_issue_fixes.py'
           )
           foreach ($testFile in $headlessTests) {
             Write-Output "=== Running $testFile ==="

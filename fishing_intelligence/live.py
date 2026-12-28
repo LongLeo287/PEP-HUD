@@ -27,7 +27,7 @@ from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Condition, Event, Lock
+from threading import Condition, Event, Lock, Thread
 from typing import Callable, Iterable, Mapping, MutableMapping, Protocol, Sequence
 
 from .observer import (
@@ -55,6 +55,32 @@ from .ocr import (
 )
 
 _LOG = logging.getLogger(__name__)
+_CAPTURE_WARN_LOCK = Lock()
+_CAPTURE_WARN_STATE: dict[str, tuple[str, float]] = {}
+
+
+def _log_capture_warning_rate_limited(
+    code: str,
+    message: str,
+    *,
+    cooldown_s: float = 30.0,
+    now: float | None = None,
+) -> bool:
+    """Emit a capture WARNING immediately on state change, or rate-limited for duplicates."""
+    cur = time.monotonic() if now is None else float(now)
+    with _CAPTURE_WARN_LOCK:
+        prev = _CAPTURE_WARN_STATE.get(code)
+        if prev is not None and prev[0] == message and (cur - prev[1]) < float(cooldown_s):
+            return False
+        _CAPTURE_WARN_STATE[code] = (message, cur)
+    _LOG.warning("[%s] %s", code, message)
+    return True
+
+
+def _reset_capture_warning_rate_limits() -> None:
+    """Clear rate-limit cache (for isolated tests)."""
+    with _CAPTURE_WARN_LOCK:
+        _CAPTURE_WARN_STATE.clear()
 
 # Catalog resolvers return a unique ID. Older boolean callbacks can only
 # distinguish OCR variants by their normalized text.
@@ -1187,6 +1213,8 @@ class _GraphicsWindowCaptureBackend:
             raise WindowCaptureError(f"window handle {window_handle} is no longer valid")
         if self.user32.IsIconic(hwnd):
             raise WindowCaptureError("selected window is minimized")
+        if self.is_window_hung(hwnd):
+            raise WindowCaptureError("selected window is hung (IsHungAppWindow)")
         client = wintypes.RECT()
         if not self.user32.GetClientRect(hwnd, ctypes.byref(client)):
             raise WindowCaptureError("could not query the selected window's client area")
@@ -1204,11 +1232,49 @@ class _GraphicsWindowCaptureBackend:
             if print_window is not None:
                 print_window.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
                 print_window.restype = wintypes.BOOL
+            get_dc = getattr(self.user32, "GetDC", None)
+            release_dc = getattr(self.user32, "ReleaseDC", None)
+            if get_dc is not None and release_dc is not None:
+                get_dc.argtypes = (wintypes.HWND,)
+                get_dc.restype = wintypes.HDC
+                release_dc.argtypes = (wintypes.HWND, wintypes.HDC)
+                release_dc.restype = ctypes.c_int
+
+            def _try_bitblt() -> tuple[bytes, str] | None:
+                if get_dc is None or release_dc is None:
+                    return None
+                src_dc = get_dc(hwnd)
+                if not src_dc:
+                    return None
+                try:
+                    if gdi32.BitBlt(mem_dc, 0, 0, width, height, src_dc, 0, 0, _SRCCOPY):
+                        if self._is_iconic(hwnd):
+                            raise WindowCaptureError("selected window was minimized during GDI capture (ABA guard)")
+                        raw_bb = ctypes.string_at(bits_ptr.value, expected_bytes)
+                        return raw_bb, "gdi_bitblt"
+                finally:
+                    release_dc(hwnd, src_dc)
+                return None
+
+            # Fast-path: when a persistent GDI stream cache already confirmed BitBlt
+            # succeeds (e.g. Win11 26300 D3D11 swapchain where PrintWindow returns black),
+            # try BitBlt first to avoid redundant 16MB full-window PrintWindow churn (~8x faster).
+            if not owned_cache and surf_cache.get("preferred_gdi_tier") == "gdi_bitblt":
+                bb_fast = _try_bitblt()
+                if bb_fast is not None and not _pixels_all_black(bb_fast[0], width, height):
+                    return width, height, bb_fast[0], bb_fast[1]
+                surf_cache.pop("preferred_gdi_tier", None)
+                if bb_fast is not None:
+                    black_fallback = bb_fast
+
+            if print_window is not None:
                 if print_window(hwnd, mem_dc, _PW_CLIENTONLY | _PW_RENDERFULLCONTENT):
                     if self._is_iconic(hwnd):
                         raise WindowCaptureError("selected window was minimized during GDI capture (ABA guard)")
                     raw = ctypes.string_at(bits_ptr.value, expected_bytes)
                     if not _pixels_all_black(raw, width, height):
+                        if not owned_cache:
+                            surf_cache["preferred_gdi_tier"] = "gdi_printwindow"
                         return width, height, raw, "gdi_printwindow"
                     black_fallback = (raw, "gdi_printwindow")
 
@@ -1233,6 +1299,8 @@ class _GraphicsWindowCaptureBackend:
                                     for row in range(oy, oy + height)
                                 )
                                 if not _pixels_all_black(cropped, width, height):
+                                    if not owned_cache:
+                                        surf_cache["preferred_gdi_tier"] = "gdi_printwindow"
                                     return width, height, cropped, "gdi_printwindow"
                                 if black_fallback is None:
                                     black_fallback = (cropped, "gdi_printwindow")
@@ -1240,24 +1308,14 @@ class _GraphicsWindowCaptureBackend:
                             self.release_gdi_cache(full_cache)
 
             # Fallback 3: Read-only BitBlt from window client DC.
-            get_dc = getattr(self.user32, "GetDC", None)
-            release_dc = getattr(self.user32, "ReleaseDC", None)
-            if get_dc is not None and release_dc is not None:
-                get_dc.argtypes = (wintypes.HWND,)
-                get_dc.restype = wintypes.HDC
-                release_dc.argtypes = (wintypes.HWND, wintypes.HDC)
-                release_dc.restype = ctypes.c_int
-                src_dc = get_dc(hwnd)
-                if src_dc:
-                    try:
-                        if gdi32.BitBlt(mem_dc, 0, 0, width, height, src_dc, 0, 0, _SRCCOPY):
-                            raw = ctypes.string_at(bits_ptr.value, expected_bytes)
-                            if not _pixels_all_black(raw, width, height):
-                                return width, height, raw, "gdi_bitblt"
-                            if black_fallback is None:
-                                black_fallback = (raw, "gdi_bitblt")
-                    finally:
-                        release_dc(hwnd, src_dc)
+            bb_res = _try_bitblt()
+            if bb_res is not None:
+                if not _pixels_all_black(bb_res[0], width, height):
+                    if not owned_cache:
+                        surf_cache["preferred_gdi_tier"] = "gdi_bitblt"
+                    return width, height, bb_res[0], bb_res[1]
+                if black_fallback is None:
+                    black_fallback = bb_res
 
             if black_fallback is not None:
                 return width, height, black_fallback[0], black_fallback[1]
@@ -1274,6 +1332,8 @@ class _GraphicsWindowCaptureBackend:
             raise WindowCaptureError(f"window handle {window_handle} is no longer valid")
         if self.user32.IsIconic(hwnd):
             raise WindowCaptureError("selected window is minimized")
+        if self.is_window_hung(hwnd):
+            raise WindowCaptureError("selected window is hung (IsHungAppWindow)")
         win_build = _windows_build_number()
         wgc_cls = None
         wgc_error: Exception | None = None
@@ -1349,10 +1409,13 @@ class _GraphicsWindowCaptureBackend:
 
     def start_fallback_stream(self, window_handle: int, *, reason: str = ""):
         """Open a read-only PrintWindow/BitBlt fallback stream compatible with WGC consumers."""
-        _LOG.warning(
-            "[CAPTURE_FALLBACK_GDI] Using read-only PrintWindow/BitBlt fallback capture stream (os_build=%s backend=gdi_printwindow reason=%s)",
-            _windows_build_number(),
-            reason or "wgc_unavailable",
+        _log_capture_warning_rate_limited(
+            "CAPTURE_FALLBACK_GDI",
+            (
+                f"Using read-only PrintWindow/BitBlt fallback capture stream "
+                f"(os_build={_windows_build_number()} backend=gdi_printwindow reason={reason or 'wgc_unavailable'})"
+            ),
+            cooldown_s=30.0,
         )
         return _GdiFallbackCaptureStream(self, window_handle)
 
@@ -1656,7 +1719,9 @@ def detect_game_language_from_hud_frame(
         or frame is None
         or frame.payload is None
         or frame.pixel_format != "BGRA32"
-        or min(frame.width, frame.height) < 360
+        or frame.width < 640
+        or frame.height < 480
+        or WindowsWindowCaptureProvider._is_all_black_frame(frame.width, frame.height, frame.payload)
     ):
         return None, ()
     from .i18n import detect_hud_game_language
@@ -1880,6 +1945,8 @@ class _GraphicsCaptureStream:
     # WGC to 500ms OS pacing. Brief menus/dialogs/bag glances skip BGRA copies
     # at 0.50s in the callback with zero 600-1350ms WGC teardown blackout.
     MENU_IDLE_RECONFIGURE_PROBES = 10
+    MAX_QUIET_STATIC_REUSES = 4
+    MAX_WGC_SELF_HEAL_RECREATES = 1
 
     def __init__(
         self,
@@ -1944,6 +2011,10 @@ class _GraphicsCaptureStream:
         self._supports_interval_reconfigure = False
         self._wgc_valid_frames = 0
         self._wgc_black_streak = 0
+        self._last_delivered_item: tuple | None = None
+        self._consecutive_quiet_reuses: int = 0
+        self._wgc_recreate_attempts: int = 0
+        self._prefer_no_interval_tier: bool = False
         self.hdr_status = detect_windows_hdr_display(self.window_handle)
         self._hdr_warned = False
         self.hdr_tonemapped_frames = 0
@@ -2138,6 +2209,10 @@ class _GraphicsCaptureStream:
             return
         item = (width, height, payload, stamp, now, *ranking, scene_rect, gate_evidence)
         with self._condition:
+            self._consecutive_quiet_reuses = 0
+            self._wgc_recreate_attempts = 0
+            if payload is not None:
+                self._last_delivered_item = item
             if self._menu_idle:
                 # Never queue dozens of menu frames while idle.
                 self._frames.clear()
@@ -2151,11 +2226,63 @@ class _GraphicsCaptureStream:
             self._ready.set()
             self._condition.notify_all()
 
+    def _target_window_inactive_reason(self) -> str | None:
+        """Return a non-failure reason when WGC silence is expected (minimized/unfocused/paused/closed)."""
+        if self._closed_by_user:
+            return "Windows Graphics Capture stream closed"
+        if self._paused:
+            return "Windows Graphics Capture stream is paused"
+        backend = self._backend
+        user32 = getattr(backend, "user32", None)
+        hwnd = self.window_handle
+        if user32 is not None:
+            is_win = getattr(user32, "IsWindow", None)
+            if callable(is_win):
+                try:
+                    if not is_win(wintypes.HWND(hwnd)):
+                        return "selected window is no longer valid"
+                except Exception:
+                    pass
+            is_vis = getattr(user32, "IsWindowVisible", None)
+            if callable(is_vis):
+                try:
+                    if not is_vis(wintypes.HWND(hwnd)):
+                        return "selected window is not visible"
+                except Exception:
+                    pass
+        is_iconic = getattr(backend, "_is_iconic", None) or getattr(backend, "_is_window_iconic", None)
+        if callable(is_iconic):
+            try:
+                if is_iconic(hwnd):
+                    return "target window is minimized (IsIconic)"
+            except Exception:
+                pass
+        if getattr(backend, "foreground_only", False):
+            is_fg_fn = getattr(backend, "is_foreground_or_owned", None)
+            try:
+                if callable(is_fg_fn):
+                    is_fg = bool(is_fg_fn(hwnd))
+                elif user32 is not None and callable(getattr(user32, "GetForegroundWindow", None)):
+                    is_fg = int(user32.GetForegroundWindow()) == int(hwnd)
+                else:
+                    is_fg = True
+                if not is_fg:
+                    return "selected window is not foreground"
+            except Exception:
+                pass
+        return None
+
     def _on_closed(self) -> None:
         with self._condition:
             if not self._closed_by_user and not self._reconfiguring and not self._paused:
                 self.gameplay_blocked_at = time.monotonic()
-                self._error = WindowCaptureError("Windows Graphics Capture stream closed")
+                inactive_reason = self._target_window_inactive_reason()
+                if inactive_reason is not None:
+                    self._error = WindowCaptureError(inactive_reason)
+                else:
+                    self._error = WgcFallbackRequired(
+                        f"{self.capture_tier} stream closed unexpectedly (os_build={self._win_build})"
+                    )
             if not self._reconfiguring and not self._paused:
                 self._closed.set()
             self._ready.set()
@@ -2163,8 +2290,9 @@ class _GraphicsCaptureStream:
 
     def _start_capture_locked(self, interval_ms: int | None) -> None:
         errors: list[str] = []
+        effective_interval = None if self._prefer_no_interval_tier else interval_ms
         tiers = _build_wgc_tier_candidates(
-            self.window_handle, interval_ms, windows_build=self._win_build,
+            self.window_handle, effective_interval, windows_build=self._win_build,
         )
         if not tiers:
             _LOG.warning(
@@ -2234,35 +2362,93 @@ class _GraphicsCaptureStream:
 
     def _stop_capture_locked(self) -> None:
         control, self._control = self._control, None
-        self._capture = None
+        capture, self._capture = self._capture, None
         if control is not None:
-            try:
-                control.stop()
-                control.wait()
-            except (RuntimeError, OSError):
-                pass
+            stop_fn = getattr(control, "stop", None)
+            if callable(stop_fn):
+                try:
+                    stop_fn()
+                except Exception:
+                    pass
+            wait_fn = getattr(control, "wait", None)
+            if callable(wait_fn):
+                def _wait_bg() -> None:
+                    try:
+                        wait_fn()
+                    except Exception:
+                        pass
 
-    def _reconfigure_interval(self, interval_ms: int) -> None:
+                waiter = Thread(target=_wait_bg, name="pep-hud-wgc-dispose", daemon=True)
+                waiter.start()
+                waiter.join(timeout=1.5)
+            close_ctrl = getattr(control, "close", None)
+            if callable(close_ctrl):
+                try:
+                    close_ctrl()
+                except Exception:
+                    pass
+        if capture is not None:
+            close_cap = getattr(capture, "close", None)
+            if callable(close_cap):
+                try:
+                    close_cap()
+                except Exception:
+                    pass
+        del control
+        del capture
+
+    def _recreate_wgc_session(self, *, reason: str, drop_min_interval: bool = True) -> bool:
+        """Dispose wedged/closed WGC session completely and recreate a clean native WGC stream.
+
+        Keeps WGC as Primary #1 on Windows 11 Build 26100+ (24H2/25H2/26300) when
+        a ContentSize/DWM glitch or ``minimum_update_interval`` frame-pool wedge occurs,
+        only escalating to PrintWindow/BitBlt fallback if clean WGC recreation also fails.
+        """
         with self._lifecycle_lock:
-            if (
-                self._closed_by_user
-                or self._paused
-                or not self._supports_interval_reconfigure
-                or self._current_interval_ms == interval_ms
-            ):
-                return
+            if self._closed_by_user or self._paused:
+                return False
+            if self._wgc_recreate_attempts >= self.MAX_WGC_SELF_HEAL_RECREATES:
+                return False
+            self._wgc_recreate_attempts += 1
+            if drop_min_interval:
+                self._prefer_no_interval_tier = True
             self._reconfiguring = True
             try:
+                _LOG.info(
+                    "Recreating WGC capture session cleanly (os_build=%s attempt=%d/%d drop_min_interval=%s reason=%s)",
+                    self._win_build,
+                    self._wgc_recreate_attempts,
+                    self.MAX_WGC_SELF_HEAL_RECREATES,
+                    drop_min_interval,
+                    reason,
+                )
                 self._stop_capture_locked()
-                if not self._closed_by_user and not self._paused:
-                    self._start_capture_locked(interval_ms)
-                    self.reconfigure_count += 1
+                with self._condition:
+                    self._error = None
+                    self._closed.clear()
+                    self._frames.clear()
+                    self._has_pending_reward = False
+                    self._consecutive_quiet_reuses = 0
+                if self._closed_by_user or self._paused:
+                    return False
+                next_interval = None if self._prefer_no_interval_tier else self._current_interval_ms
+                self._start_capture_locked(next_interval)
+                self.reconfigure_count += 1
+                return True
             except WindowCaptureError as exc:
                 with self._condition:
-                    self._error = exc
+                    self._error = WgcFallbackRequired(str(exc))
                     self._condition.notify_all()
+                return False
             finally:
                 self._reconfiguring = False
+
+    def _reconfigure_interval(self, interval_ms: int) -> None:
+        # Avoid tearing down & recreating Win11 24H2/25H2 GraphicsCaptureSession on
+        # menu open/close: _on_frame_arrived already paces copies to <=2 Hz on menu-idle
+        # without incurring 600-1350ms WGC teardown blackouts or Build 26300 wedges.
+        self._current_interval_ms = interval_ms
+        return
 
     @property
     def paused(self) -> bool:
@@ -2292,6 +2478,8 @@ class _GraphicsCaptureStream:
             self._reset_fast_stamina_locked()
             with self._condition:
                 self._frames.clear()
+                self._last_delivered_item = None
+                self._consecutive_quiet_reuses = 0
                 self._has_pending_reward = False
 
     def resume(self) -> None:
@@ -2397,68 +2585,148 @@ class _GraphicsCaptureStream:
             return items
 
     def drain_frames(self, timeout: float = 2.5) -> tuple[tuple[int, int, bytes | None], ...]:
-        """Drain in order, yielding to the UI at the first new foreground row."""
+        """Drain in order, yielding to the UI at the first new foreground row.
 
-        deadline = time.monotonic() + timeout
-        with self._condition:
-            if isinstance(self._error, WgcFallbackRequired):
-                raise self._error
-            while not self._frames:
-                if self._error is not None:
-                    raise self._error
-                control = self._control
-                is_fin = getattr(control, "is_finished", None) if control is not None else None
-                if callable(is_fin) and is_fin() and self._wgc_valid_frames == 0 and self.frames_copied == 0:
-                    _LOG.warning(
-                        "[CAPTURE_WGC_FAILED] WGC capture thread terminated before delivering any frame (os_build=%s backend=%s); falling back to PrintWindow/BitBlt",
-                        self._win_build, self.capture_tier,
-                    )
-                    raise WgcFallbackRequired(
-                        f"{self.capture_tier} exited before delivering a frame (os_build={self._win_build})"
-                    )
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    if self._wgc_valid_frames == 0 and self.frames_copied == 0:
-                        _LOG.warning(
-                            "[CAPTURE_WGC_FAILED] WGC timed out with 0 frames (os_build=%s backend=%s timeout=%.1fs); falling back to PrintWindow/BitBlt",
-                            self._win_build, self.capture_tier, timeout,
+        WGC is event-driven (``FrameArrived`` fires only when pixels repaint):
+        - If the window is minimized, unfocused, hidden, paused, or closed: raise a
+          clean non-failure ``WindowCaptureError`` (0 WGC strikes, 0 warning spam).
+        - If WGC already delivered valid frames and the capture thread is still alive
+          with a static/unchanged scene for 2.5s: reuse the last valid frame cleanly
+          (up to ``MAX_QUIET_STATIC_REUSES``) without tearing down WGC or warning.
+        - If WGC unexpectedly closes or stays silent past the static threshold on an
+          active foreground window: first attempt 1 clean full-disposal WGC session
+          recreation (keeping WGC Primary #1), and ONLY raise ``WgcFallbackRequired``
+          if genuine WGC recreation also fails.
+        """
+        for _cycle in range(2):
+            deadline = time.monotonic() + timeout
+            needs_recreate_reason: str | None = None
+            with self._condition:
+                if isinstance(self._error, WgcFallbackRequired):
+                    inactive = self._target_window_inactive_reason()
+                    if inactive is not None:
+                        raise WindowCaptureError(inactive)
+                    if (
+                        self._wgc_recreate_attempts < self.MAX_WGC_SELF_HEAL_RECREATES
+                        and self._wgc_valid_frames > 0
+                        and "all-black" not in str(self._error).casefold()
+                    ):
+                        needs_recreate_reason = str(self._error)
+                    else:
+                        raise self._error
+                while needs_recreate_reason is None and not self._frames:
+                    if self._error is not None:
+                        if (
+                            isinstance(self._error, WgcFallbackRequired)
+                            and self._wgc_recreate_attempts < self.MAX_WGC_SELF_HEAL_RECREATES
+                            and self._wgc_valid_frames > 0
+                            and "all-black" not in str(self._error).casefold()
+                        ):
+                            needs_recreate_reason = str(self._error)
+                            break
+                        raise self._error
+                    inactive_now = self._target_window_inactive_reason()
+                    if inactive_now is not None:
+                        raise WindowCaptureError(inactive_now)
+                    control = self._control
+                    is_fin = getattr(control, "is_finished", None) if control is not None else None
+                    if callable(is_fin) and is_fin():
+                        if (
+                            self._wgc_recreate_attempts < self.MAX_WGC_SELF_HEAL_RECREATES
+                            and self._wgc_valid_frames > 0
+                        ):
+                            needs_recreate_reason = "capture_thread_exited"
+                            break
+                        _log_capture_warning_rate_limited(
+                            "CAPTURE_WGC_FAILED",
+                            (
+                                f"WGC capture thread terminated unexpectedly "
+                                f"(os_build={self._win_build} backend={self.capture_tier} valid_frames={self._wgc_valid_frames}); "
+                                "falling back to PrintWindow/BitBlt"
+                            ),
+                            cooldown_s=30.0,
+                        )
+                        raise WgcFallbackRequired(
+                            f"{self.capture_tier} capture thread exited (os_build={self._win_build})"
+                        )
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        inactive_at_timeout = self._target_window_inactive_reason()
+                        if inactive_at_timeout is not None:
+                            raise WindowCaptureError(inactive_at_timeout)
+                        # Case A (Static scene / no repaint): WGC is healthy and alive,
+                        # and we already have a valid delivered frame -> reuse it cleanly
+                        # without tearing down WGC or logging a false failure!
+                        if (
+                            self._wgc_valid_frames > 0
+                            and self._last_delivered_item is not None
+                            and self._consecutive_quiet_reuses < self.MAX_QUIET_STATIC_REUSES
+                        ):
+                            self._consecutive_quiet_reuses += 1
+                            prev_item = self._last_delivered_item
+                            now_reuse = time.monotonic()
+                            stamp_reuse = datetime.now(timezone.utc)
+                            self.arrivals = (stamp_reuse,)
+                            self.arrival_monotonic = (now_reuse,)
+                            self.scene_rects = (prev_item[7],)
+                            self.gate_evidences = (prev_item[8],)
+                            return ((prev_item[0], prev_item[1], prev_item[2]),)
+                        # Case C: Sustained silence past static window -> attempt 1 clean WGC recreation
+                        if (
+                            self._wgc_recreate_attempts < self.MAX_WGC_SELF_HEAL_RECREATES
+                            and self._wgc_valid_frames > 0
+                            and self._control is not None
+                        ):
+                            needs_recreate_reason = f"sustained_quiet_timeout_{timeout:.1f}s"
+                            break
+                        _log_capture_warning_rate_limited(
+                            "CAPTURE_WGC_FAILED",
+                            (
+                                f"WGC returned no frame within {timeout:.1f}s "
+                                f"(os_build={self._win_build} backend={self.capture_tier} valid_frames={self._wgc_valid_frames}); "
+                                "falling back to PrintWindow/BitBlt"
+                            ),
+                            cooldown_s=30.0,
                         )
                         raise WgcFallbackRequired(
                             f"{self.capture_tier} returned no frames within {timeout:.1f} seconds (os_build={self._win_build})"
                         )
-                    raise WindowCaptureError(
-                        f"Windows Graphics Capture returned no frame within {timeout:.1f} seconds (os_build={self._win_build})"
-                    )
-                self._condition.wait(min(remaining, 0.25))
-            batch = []
-            rewards = 0
-            while self._frames:
-                item = self._frames.popleft()
-                batch.append(item)
-                new_rows = item[5] & ~self._last_rows
-                self._last_rows = item[5]
-                # A long run of toasts used to hold the UI for up to eight
-                # sequential OCR passes. Leave unprocessed captures queued
-                # with their timestamps and let settlement run between pairs.
-                rewards += bool(item[5])
-                if self._backend.foreground_only and (new_rows or rewards >= 2):
-                    break
-            self._has_pending_reward = any(bool(old[5]) for old in self._frames)
-            self.arrivals = tuple(item[3] for item in batch)
-            self.arrival_monotonic = tuple(item[4] for item in batch)
-            self.scene_rects = tuple(item[7] for item in batch)
-            self.gate_evidences = tuple(item[8] for item in batch)
-            result = tuple(item[:3] for item in batch)
-        target_interval = self._desired_interval_ms
-        if (
-            target_interval is not None
-            and target_interval != self._current_interval_ms
-            and not self._closed_by_user
-            and not self._paused
-            and self._control is not None
-        ):
-            self._reconfigure_interval(target_interval)
-        return result
+                    self._condition.wait(min(remaining, 0.25))
+
+                if needs_recreate_reason is None:
+                    batch = []
+                    rewards = 0
+                    while self._frames:
+                        item = self._frames.popleft()
+                        batch.append(item)
+                        new_rows = item[5] & ~self._last_rows
+                        self._last_rows = item[5]
+                        # A long run of toasts used to hold the UI for up to eight
+                        # sequential OCR passes. Leave unprocessed captures queued
+                        # with their timestamps and let settlement run between pairs.
+                        rewards += bool(item[5])
+                        if self._backend.foreground_only and (new_rows or rewards >= 2):
+                            break
+                    self._has_pending_reward = any(bool(old[5]) for old in self._frames)
+                    self.arrivals = tuple(item[3] for item in batch)
+                    self.arrival_monotonic = tuple(item[4] for item in batch)
+                    self.scene_rects = tuple(item[7] for item in batch)
+                    self.gate_evidences = tuple(item[8] for item in batch)
+                    return tuple(item[:3] for item in batch)
+
+            # Perform clean full-disposal WGC self-heal outside self._condition lock
+            if not self._recreate_wgc_session(reason=needs_recreate_reason, drop_min_interval=True):
+                with self._condition:
+                    err = self._error
+                if isinstance(err, WgcFallbackRequired):
+                    raise err
+                raise WgcFallbackRequired(
+                    f"{self.capture_tier} recreation failed ({needs_recreate_reason}; os_build={self._win_build})"
+                )
+
+        raise WgcFallbackRequired(
+            f"{self.capture_tier} returned no frames after recreation (os_build={self._win_build})"
+        )
 
     @property
     def has_pending_reward(self) -> bool:
@@ -2487,6 +2755,8 @@ class _GraphicsCaptureStream:
             self._closed.set()
             with self._condition:
                 self._frames.clear()
+                self._last_delivered_item = None
+                self._consecutive_quiet_reuses = 0
                 self._has_pending_reward = False
                 self._condition.notify_all()
 
@@ -2729,6 +2999,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         diagnostic_ring_size: int | None = None,
         frame_namespace: str = "",
         foreground_only: bool = False,
+        windows_build: int | None = None,
     ) -> None:
         if window_handle is None and not title_contains.strip():
             raise ValueError("title_contains or window_handle is required")
@@ -2757,23 +3028,71 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._closed_frames_copied = 0
         self._last_gate_evidences: dict[str, GameplaySurfaceEvidence] = {}
         self._monotonic = time.monotonic
+        self._win_build: int | None = _windows_build_number() if windows_build is None else int(windows_build)
         self._gdi_fallback_until: float = 0.0
         self._gdi_fallback_started_at: float = 0.0
         self._wgc_fallback_strikes: int = 0
+        self._wgc_healthy_since: float | None = None
         self._gdi_black_frame_streak: int = 0
+        self._gdi_healthy_frames: int = 0
         self._using_gdi_fallback: bool = False
+        self._gdi_sticky_fallback: bool = False
         self._last_fallback_handle: int | None = None
+        self._last_fallback_pid: int | None = None
         self._idle_since: float | None = None
         self._idle_released: bool = False
         self._idle_release_count: int = 0
+        self._warn_last_logged: dict[str, tuple[str, float]] = {}
 
-    _WGC_FALLBACK_BACKOFF_SECONDS: tuple[float, ...] = (5.0, 15.0, 30.0, 60.0)
+    # Safety-net fallback policy (WGC ALWAYS remains Primary #1 on all builds,
+    # including Windows 11 Build 26100/26300!). Only genuine WGC creation/recreation
+    # failures on active foreground frames escalate: 5s -> 30s -> 120s -> sticky GDI
+    # after >= 3 genuine WGC failure cycles in a row while GDI returns healthy non-black frames.
+    _WGC_FALLBACK_BACKOFF_SECONDS: tuple[float, ...] = (5.0, 30.0, 120.0)
+    _WGC_STICKY_STRIKE_THRESHOLD: int = 4
+    _WGC_STABILITY_RESET_SECONDS: float = 30.0
+    _GDI_BLACK_RETRY_BACKOFF_SECONDS: tuple[float, ...] = (5.0, 15.0, 30.0, 60.0)
     _GDI_BLACK_FRAME_RESET_STREAK: int = 3
     IDLE_RELEASE_SECONDS: float = 2.0
 
+    def _warn_once_per_window(self, key: str, code: str, message: str, *, cooldown_s: float = 30.0) -> bool:
+        now = self._monotonic()
+        prev = self._warn_last_logged.get(key)
+        if prev is not None and prev[0] == message and (now - prev[1]) < float(cooldown_s):
+            return False
+        self._warn_last_logged[key] = (message, now)
+        _LOG.warning("[%s] %s", code, message)
+        return True
+
+    def _resolve_handle_pid(self, handle: int) -> int | None:
+        user32 = getattr(self._backend, "user32", None)
+        get_tid = getattr(user32, "GetWindowThreadProcessId", None) if user32 is not None else None
+        if not callable(get_tid):
+            return None
+        try:
+            pid = wintypes.DWORD(0)
+            get_tid(wintypes.HWND(int(handle)), ctypes.byref(pid))
+            return int(pid.value) if int(pid.value) > 0 else None
+        except Exception:
+            return None
+
+    def _reset_fallback_state_for_new_target(self, handle: int, *, reason: str) -> None:
+        self._using_gdi_fallback = False
+        self._gdi_sticky_fallback = False
+        self._gdi_fallback_until = 0.0
+        self._gdi_fallback_started_at = 0.0
+        self._wgc_fallback_strikes = 0
+        self._wgc_healthy_since = None
+        self._gdi_black_frame_streak = 0
+        self._gdi_healthy_frames = 0
+        self._last_fallback_handle = None
+        self._last_fallback_pid = None
+        self._close_stream()
+        _LOG.info("WGC fallback state reset (%s; new_hwnd=%s); retrying WGC", reason, handle)
+
     @property
     def _force_gdi_fallback(self) -> bool:
-        return self._using_gdi_fallback or (self._monotonic() < self._gdi_fallback_until)
+        return self._gdi_sticky_fallback or self._using_gdi_fallback or (self._monotonic() < self._gdi_fallback_until)
 
     @_force_gdi_fallback.setter
     def _force_gdi_fallback(self, value: bool) -> None:
@@ -2784,6 +3103,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             self._gdi_fallback_until = max(self._gdi_fallback_until, now + self._WGC_FALLBACK_BACKOFF_SECONDS[0])
         else:
             self._using_gdi_fallback = False
+            self._gdi_sticky_fallback = False
             self._gdi_fallback_until = 0.0
             self._gdi_black_frame_streak = 0
 
@@ -2809,7 +3129,14 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             return False
 
     def notify_target_refocus(self, *, reason: str = "refocus") -> bool:
-        """Clear any active WGC->GDI fallback cooldown on foreground recovery or handle change."""
+        """Clear non-sticky WGC->GDI fallback cooldown on foreground recovery.
+
+        Never clears sticky GDI PrintWindow once promoted for the current game
+        HWND/PID (while GDI is returning healthy non-black frames), and never
+        resets ``_wgc_fallback_strikes`` so repeated WGC stalls still escalate.
+        """
+        if self._gdi_sticky_fallback:
+            return False
         had_fallback = self._using_gdi_fallback or (self._monotonic() < self._gdi_fallback_until)
         self._gdi_fallback_until = 0.0
         self._gdi_black_frame_streak = 0
@@ -2817,10 +3144,10 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         if self._using_gdi_fallback:
             self._using_gdi_fallback = False
             self._close_stream()
-            _LOG.info("WGC fallback cleared (%s); retrying WGC on next capture", reason)
+            _LOG.info("WGC fallback cleared (%s; strikes=%d); retrying WGC on next capture", reason, self._wgc_fallback_strikes)
             return True
         if had_fallback:
-            _LOG.info("WGC fallback cooldown cleared (%s); retrying WGC on next capture", reason)
+            _LOG.info("WGC fallback cooldown cleared (%s; strikes=%d); retrying WGC on next capture", reason, self._wgc_fallback_strikes)
             return True
         return False
 
@@ -2872,7 +3199,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             "frames_copied": self._closed_frames_copied + getattr(self._stream, "frames_copied", 0),
             "capture_interval_ms": getattr(self._stream, "current_interval_ms", None),
             "capture_tier": getattr(self._stream, "capture_tier", None),
-            "os_build": _windows_build_number(),
+            "os_build": self._win_build,
             "menu_idle": bool(getattr(self._stream, "menu_idle", False)),
             "stream_paused": bool(getattr(self._stream, "paused", False)),
             "reconfigure_count": getattr(self._stream, "reconfigure_count", 0),
@@ -2881,6 +3208,7 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             "frames_replayed": self._replayed,
             "wgc_fallback_strikes": self._wgc_fallback_strikes,
             "gdi_fallback_active": self._using_gdi_fallback,
+            "gdi_sticky_fallback": self._gdi_sticky_fallback,
             "gdi_black_frame_streak": self._gdi_black_frame_streak,
             "idle_released": self._idle_released,
             "idle_release_count": self._idle_release_count,
@@ -2998,15 +3326,19 @@ class WindowsWindowCaptureProvider(CaptureProvider):
 
     def _ensure_stream(self, handle: int):
         now = self._monotonic()
-        if self._using_gdi_fallback or now < self._gdi_fallback_until:
-            if self._last_fallback_handle is not None and handle != self._last_fallback_handle:
-                _LOG.info("WGC fallback cleared (handle_changed %s -> %s); retrying WGC", self._last_fallback_handle, handle)
-                self._using_gdi_fallback = False
-                self._gdi_fallback_until = 0.0
-                self._gdi_black_frame_streak = 0
-                self._last_fallback_handle = None
-                self._close_stream()
-            elif now >= self._gdi_fallback_until:
+        cur_pid = self._resolve_handle_pid(handle)
+        target_changed = (
+            (self._last_fallback_handle is not None and handle != self._last_fallback_handle)
+            or (
+                self._last_fallback_pid is not None
+                and cur_pid is not None
+                and cur_pid != self._last_fallback_pid
+            )
+        )
+        if target_changed:
+            self._reset_fallback_state_for_new_target(handle, reason="handle_or_pid_changed")
+        elif (self._using_gdi_fallback or now < self._gdi_fallback_until) and not self._gdi_sticky_fallback:
+            if now >= self._gdi_fallback_until:
                 _LOG.info("WGC fallback cooldown expired (strikes=%d); retrying WGC", self._wgc_fallback_strikes)
                 self._using_gdi_fallback = False
                 self._gdi_fallback_until = 0.0
@@ -3015,9 +3347,10 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         if self._stream is not None and self._stream_handle == handle:
             return self._stream
         self._close_stream()
-        if now < self._gdi_fallback_until and hasattr(self._backend, "start_fallback_stream"):
+        if (self._gdi_sticky_fallback or now < self._gdi_fallback_until) and hasattr(self._backend, "start_fallback_stream"):
             try:
-                self._stream = self._backend.start_fallback_stream(handle, reason="wgc_cooldown")
+                reason = "wgc_sticky_gdi" if self._gdi_sticky_fallback else "wgc_cooldown"
+                self._stream = self._backend.start_fallback_stream(handle, reason=reason)
             except Exception:
                 self._stream = None
                 self._stream_handle = None
@@ -3025,6 +3358,8 @@ class WindowsWindowCaptureProvider(CaptureProvider):
             self._stream_handle = handle
             self._using_gdi_fallback = True
             self._last_fallback_handle = handle
+            if cur_pid is not None:
+                self._last_fallback_pid = cur_pid
             self._starts += 1
             return self._stream
         self._using_gdi_fallback = False
@@ -3044,6 +3379,10 @@ class WindowsWindowCaptureProvider(CaptureProvider):
         self._using_gdi_fallback = isinstance(self._stream, _GdiFallbackCaptureStream)
         if self._using_gdi_fallback:
             self._last_fallback_handle = handle
+            if cur_pid is not None:
+                self._last_fallback_pid = cur_pid
+            if self._wgc_fallback_strikes == 0:
+                self._wgc_fallback_strikes = 1
         self._starts += 1
         return self._stream
 
@@ -3122,17 +3461,43 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                     if not self._using_gdi_fallback and hasattr(self._backend, "start_fallback_stream"):
                         now_fb = self._monotonic()
                         self._wgc_fallback_strikes += 1
-                        backoff_idx = min(self._wgc_fallback_strikes - 1, len(self._WGC_FALLBACK_BACKOFF_SECONDS) - 1)
-                        cooldown = self._WGC_FALLBACK_BACKOFF_SECONDS[backoff_idx]
+                        self._wgc_healthy_since = None
                         self._gdi_fallback_started_at = now_fb
-                        self._gdi_fallback_until = now_fb + cooldown
                         self._using_gdi_fallback = True
                         self._last_fallback_handle = handle
+                        cur_pid = self._resolve_handle_pid(handle)
+                        if cur_pid is not None:
+                            self._last_fallback_pid = cur_pid
                         self._gdi_black_frame_streak = 0
-                        _LOG.warning(
-                            "[CAPTURE_FALLBACK_GDI] WGC fallback active for %.1fs (os_build=%s strike=%d reason=%s)",
-                            cooldown, _windows_build_number(), self._wgc_fallback_strikes, fallback_exc,
-                        )
+                        if self._wgc_fallback_strikes >= self._WGC_STICKY_STRIKE_THRESHOLD:
+                            self._gdi_sticky_fallback = True
+                            self._gdi_fallback_until = float("inf")
+                            self._warn_once_per_window(
+                                "wgc_fallback_transition",
+                                "CAPTURE_FALLBACK_GDI",
+                                (
+                                    f"WGC promoted to sticky PrintWindow/BitBlt for current game process "
+                                    f"(os_build={self._win_build} strike={self._wgc_fallback_strikes} reason={fallback_exc})"
+                                ),
+                                cooldown_s=60.0,
+                            )
+                        else:
+                            backoff_idx = min(
+                                self._wgc_fallback_strikes - 1,
+                                len(self._WGC_FALLBACK_BACKOFF_SECONDS) - 1,
+                            )
+                            cooldown = self._WGC_FALLBACK_BACKOFF_SECONDS[backoff_idx]
+                            self._gdi_fallback_until = now_fb + cooldown
+                            self._warn_once_per_window(
+                                "wgc_fallback_transition",
+                                "CAPTURE_FALLBACK_GDI",
+                                (
+                                    f"WGC fallback active for {cooldown:.1f}s "
+                                    f"(os_build={self._win_build} strike={self._wgc_fallback_strikes} reason={fallback_exc})"
+                                ),
+                                cooldown_s=30.0,
+                            )
+                        # Always dispose WGC session, frame pool, and COM references completely before fallback
                         self._close_stream()
                         stream = self._backend.start_fallback_stream(handle, reason=str(fallback_exc))
                         self._stream = stream
@@ -3210,30 +3575,45 @@ class WindowsWindowCaptureProvider(CaptureProvider):
                         self._gdi_black_frame_streak += 1
                         if self._gdi_black_frame_streak >= self._GDI_BLACK_FRAME_RESET_STREAK:
                             now_blk = self._monotonic()
-                            _LOG.warning(
-                                "[CAPTURE_BLACK_FRAMES] PrintWindow/BitBlt fallback returned %d consecutive all-black frames (os_build=%s backend=%s); clearing fallback to retry WGC (strikes=%d)",
-                                self._gdi_black_frame_streak,
-                                _windows_build_number(),
-                                getattr(self._stream, "capture_tier", "gdi"),
-                                self._wgc_fallback_strikes,
+                            self._warn_once_per_window(
+                                "gdi_black_reset",
+                                "CAPTURE_BLACK_FRAMES",
+                                (
+                                    f"PrintWindow/BitBlt fallback returned {self._gdi_black_frame_streak} consecutive all-black frames "
+                                    f"(os_build={_windows_build_number()} backend={getattr(self._stream, 'capture_tier', 'gdi')}); "
+                                    f"clearing fallback to retry WGC (strikes={self._wgc_fallback_strikes})"
+                                ),
+                                cooldown_s=30.0,
                             )
                             self._gdi_black_frame_streak = 0
+                            self._gdi_healthy_frames = 0
                             self._using_gdi_fallback = False
+                            self._gdi_sticky_fallback = False
                             self._gdi_fallback_until = 0.0
                             self._close_stream()
                             if self._wgc_fallback_strikes >= 2:
                                 backoff_idx = min(
                                     self._wgc_fallback_strikes - 1,
-                                    len(self._WGC_FALLBACK_BACKOFF_SECONDS) - 1,
+                                    len(self._GDI_BLACK_RETRY_BACKOFF_SECONDS) - 1,
                                 )
-                                self._retry_at = now_blk + self._WGC_FALLBACK_BACKOFF_SECONDS[backoff_idx]
+                                self._retry_at = now_blk + self._GDI_BLACK_RETRY_BACKOFF_SECONDS[backoff_idx]
                     else:
                         self._gdi_black_frame_streak = 0
+                        self._gdi_healthy_frames += 1
                 elif self._wgc_fallback_strikes > 0:
-                    _LOG.info("WGC stream recovered cleanly after %d fallback strike(s)", self._wgc_fallback_strikes)
-                    self._wgc_fallback_strikes = 0
-                    self._gdi_fallback_until = 0.0
-                    self._gdi_black_frame_streak = 0
+                    now_ok = self._monotonic()
+                    if self._wgc_healthy_since is None:
+                        self._wgc_healthy_since = now_ok
+                    elif (now_ok - self._wgc_healthy_since) >= self._WGC_STABILITY_RESET_SECONDS:
+                        _LOG.info(
+                            "WGC stream sustained healthy for %.1fs; clearing %d prior fallback strike(s)",
+                            now_ok - self._wgc_healthy_since,
+                            self._wgc_fallback_strikes,
+                        )
+                        self._wgc_fallback_strikes = 0
+                        self._wgc_healthy_since = None
+                        self._gdi_fallback_until = 0.0
+                        self._gdi_black_frame_streak = 0
                 return newest
         except Exception as exc:
             # A closed/recreated HWND invalidates the stream; reconnect once on

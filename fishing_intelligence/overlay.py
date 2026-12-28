@@ -101,6 +101,7 @@ from .live import (
     STATUS_DOCK_DEFAULT,
     STATUS_DOCK_TIERS,
     StatusDockTierTracker,
+    WindowsWindowCaptureProvider,
     _uid_watermark_present,
     detect_game_language_from_hud_frame,
     detect_status_dock_tier,
@@ -4774,6 +4775,7 @@ class DesktopOverlay:
         self._chime_played_order_ids: set[str] = set()
         self._hud_lang_last_probe_mono: float = -999.0
         self._hud_lang_reprobe_needed: bool = True
+        self._hud_lang_probe_attempts: int = 0
         self._sampled_hud_lang: tuple[str, tuple[str, ...]] | None = None
         self._sync_recognizer_game_language()
         self._session_id: int | None = None
@@ -7954,6 +7956,7 @@ class DesktopOverlay:
             self.trigger_uid_rescan(clear_lock=True)
             self._hud_lang_reprobe_needed = True
             self._hud_lang_last_probe_mono = -999.0
+            self._hud_lang_probe_attempts = 0
         self._status_session_id = status_id
         self._status_session_uid = (
             self._history.status_session_uid(status_id) if (status_id and self._history is not None) else None
@@ -10721,7 +10724,7 @@ class DesktopOverlay:
                 if (
                     focus_valid
                     and uid_adapter_idle is not None
-                    and frame.payload is not None
+                    and self._is_valid_inworld_probe_frame(frame)
                     and (
                         getattr(uid_adapter_idle, "locked_uid", None) is None
                         or getattr(uid_adapter_idle, "_rescan_armed", False)
@@ -10759,6 +10762,7 @@ class DesktopOverlay:
             if getattr(self, "_menu_closed_pending_grace", False):
                 self._menu_closed_pending_grace = False
                 self._hud_lang_reprobe_needed = True
+                self._hud_lang_probe_attempts = 0
                 grace_s = float(getattr(self, "_POST_MENU_BANNER_GRACE_SECONDS", 3.0))
                 if grace_s > 0.0:
                     self._post_menu_banner_grace_until = float(self._clock()) + grace_s
@@ -10947,8 +10951,11 @@ class DesktopOverlay:
             _LOG.debug("banner_fast_path frame=%s panels=%d", frame.frame_id, len(panels))
             return observation, panels, None
         # Single-shot HUD language detection (mirrors LiveUidAdapter lifecycle):
-        # - Runs ONCE on game attach / initial entry until initial language locks
-        #   (4s short retry ONLY while still unlocked).
+        # - Never burns an attempt on black/loading/login/menu frames or before
+        #   valid client bounds (>= 640x480) and a real in-world frame exist.
+        # - Uses a small bounded retry budget (max 5 in-world attempts spaced by
+        #   4s ONLY while still unlocked) so title/fade-in frames never trigger
+        #   a false LANG_DETECT_FAILED warning.
         # - Once locked, COMPLETELY STOPS during normal gameplay (0 periodic OCR
         #   timers, 0ms CPU overhead while playing!).
         # - Re-runs ONCE (reprobe=True) ONLY on new game attach, re-login, or
@@ -10963,14 +10970,23 @@ class DesktopOverlay:
             now_lang = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
             reprobe = bool(getattr(self, "_hud_lang_reprobe_needed", False))
             last_probe = float(getattr(self, "_hud_lang_last_probe_mono", -999.0))
+            attempts = int(getattr(self, "_hud_lang_probe_attempts", 0))
+            max_attempts = int(getattr(self, "_HUD_LANG_PROBE_MAX_ATTEMPTS", 5))
+            retry_interval = float(getattr(self, "_HUD_LANG_PROBE_RETRY_SECONDS", 4.0))
             has_reward_pending = bool(getattr(capture, "has_pending_reward", False))
             already_locked = bool(getattr(self, "_detected_game_language", None))
-            should_probe = reprobe or (not already_locked and (now_lang - last_probe) >= 4.0)
-            if not has_reward_pending and should_probe:
+            should_probe = reprobe or (
+                not already_locked
+                and attempts < max_attempts
+                and (now_lang - last_probe) >= retry_interval
+            )
+            if not has_reward_pending and should_probe and self._is_valid_inworld_probe_frame(frame):
                 ocr_for_lang = getattr(getattr(self, "catch_panel_adapter", None), "ocr", None)
                 if ocr_for_lang is not None and frame is not None:
                     self._hud_lang_last_probe_mono = now_lang
                     self._hud_lang_reprobe_needed = False
+                    next_attempts = attempts + 1
+                    self._hud_lang_probe_attempts = next_attempts
                     allowed_hud_langs = allowed_game_languages(
                         GAME_LANGUAGE_AUTO,
                         edition=getattr(settings_for_lang, "edition", None),
@@ -10980,14 +10996,27 @@ class DesktopOverlay:
                     )
                     if det_lang:
                         self._sampled_hud_lang = (det_lang, det_hits)
-                    else:
+                        self._hud_lang_probe_attempts = 0
+                    elif next_attempts >= max_attempts or already_locked:
                         self._emit_silent_fault(
                             "LANG_DETECT_FAILED",
-                            f"1-shot Backpack HUD language probe returned no match (client={frame.width}x{frame.height})",
+                            (
+                                f"1-shot Backpack HUD language probe returned no match after "
+                                f"{next_attempts}/{max_attempts} in-world attempt(s) "
+                                f"(client={frame.width}x{frame.height})"
+                            ),
                             cooldown_s=60.0,
                         )
+                    else:
+                        _LOG.debug(
+                            "1-shot Backpack HUD language probe attempt %d/%d returned no match (client=%dx%d); deferring retry",
+                            next_attempts,
+                            max_attempts,
+                            frame.width,
+                            frame.height,
+                        )
         uid_adapter = getattr(self, "uid_adapter", None)
-        if uid_adapter is not None:
+        if uid_adapter is not None and self._is_valid_inworld_probe_frame(frame):
             try:
                 # Single-shot UID OCR: locks once on game entry / PID attach (or
                 # after sustained login/title absence or manual trigger_uid_rescan);
@@ -11017,6 +11046,26 @@ class DesktopOverlay:
             hud = self.current_fish_adapter.observe(frame)
         self._check_silent_health_faults(frame=frame, target=expected_target)
         return observation, panels, hud
+
+    _HUD_LANG_PROBE_MAX_ATTEMPTS: int = 5
+    _HUD_LANG_PROBE_RETRY_SECONDS: float = 4.0
+    _MIN_VALID_PROBE_CLIENT_WIDTH: int = 640
+    _MIN_VALID_PROBE_CLIENT_HEIGHT: int = 480
+
+    @classmethod
+    def _is_valid_inworld_probe_frame(cls, frame: CaptureFrame | None) -> bool:
+        """Return True iff ``frame`` is a valid non-black client frame (>= 640x480) ready for 1-shot probing."""
+        if (
+            frame is None
+            or frame.payload is None
+            or frame.pixel_format != "BGRA32"
+            or int(frame.width) < cls._MIN_VALID_PROBE_CLIENT_WIDTH
+            or int(frame.height) < cls._MIN_VALID_PROBE_CLIENT_HEIGHT
+        ):
+            return False
+        if WindowsWindowCaptureProvider._is_all_black_frame(frame.width, frame.height, frame.payload):
+            return False
+        return True
 
     def _emit_silent_fault(self, code: str, detail: str, *, cooldown_s: float = 30.0) -> bool:
         """Emit one rate-limited structured silent-fault WARNING into fishing-overlay.log."""
@@ -11052,10 +11101,13 @@ class DesktopOverlay:
         total_frames = int(cap_diag.get("frames_copied") or cap_diag.get("capture_count") or 0)
         black_frames = int(cap_diag.get("gdi_black_frame_streak") or 0)
 
-        if frame is not None and frame.payload is not None and frame.width > 0 and frame.height > 0:
-            if getattr(self, "_health_first_frame_at", None) is None:
-                self._health_first_frame_at = now_m
+        if frame is not None and int(frame.width) >= self._MIN_VALID_PROBE_CLIENT_WIDTH and int(frame.height) >= self._MIN_VALID_PROBE_CLIENT_HEIGHT:
             self._health_last_client_size = f"{int(frame.width)}x{int(frame.height)}"
+        if frame is not None and frame.payload is not None and frame.width > 0 and frame.height > 0:
+            if not WindowsWindowCaptureProvider._is_all_black_frame(frame.width, frame.height, frame.payload):
+                if getattr(self, "_health_first_frame_at", None) is None:
+                    self._health_first_frame_at = now_m
+                self._health_last_client_size = f"{int(frame.width)}x{int(frame.height)}"
         else:
             if getattr(self, "_health_first_frame_at", None) is None and (now_m - self._health_attached_since) >= 10.0:
                 self._emit_silent_fault(
@@ -11236,7 +11288,7 @@ class DesktopOverlay:
             kept = [kept[0], *kept[-(lim - 1):]]
         return kept, max(0, n - len(kept))
 
-    def _reset_capture(self):
+    def _reset_capture(self, *, refocus: bool = True):
         # A foreground transition invalidates capture caches, not accepted events.
         self._hud_metrics = None
         self._sample_stamp = None
@@ -11259,13 +11311,14 @@ class DesktopOverlay:
             self._fauna_queue.reset()
         if hasattr(self, "_last_slot_commit"):
             self._last_slot_commit.clear()
-        capture_provider = getattr(self.observer, "capture", None)
-        notify_refocus = getattr(capture_provider, "notify_target_refocus", None)
-        if callable(notify_refocus):
-            try:
-                notify_refocus(reason="foreground_reset")
-            except Exception:
-                pass
+        if refocus:
+            capture_provider = getattr(self.observer, "capture", None) or getattr(self.observer, "_capture", None)
+            notify_refocus = getattr(capture_provider, "notify_target_refocus", None)
+            if callable(notify_refocus):
+                try:
+                    notify_refocus(reason="foreground_reset")
+                except Exception:
+                    pass
         self._farm_toolbar_visible = False
         self._status_dock_tier = STATUS_DOCK_DEFAULT
         self._last_fast_dock_monotonic = None
@@ -11300,12 +11353,13 @@ class DesktopOverlay:
         # Always re-arm 1-shot game-language detection on explicit UID/language rescan
         self._hud_lang_reprobe_needed = True
         self._hud_lang_last_probe_mono = -999.0
+        self._hud_lang_probe_attempts = 0
         self._background_uid_rescan_pending = True
         self._last_background_uid_probe_mono = -999.0
         # Streamer-safe UID rescan: keep the opaque UID cover solidly visible
         # (zero shield flicker on OBS/stream!) and capture PetitPlanet's own
         # client surface via IsHungAppWindow + PrintWindow underneath the mask.
-        streamer_mask_active = bool(getattr(self, "_uid_mask_visible", False))
+        streamer_mask_active = bool(getattr(self, "_uid_mask_visible", False) or self._streamer_mode_active())
         if (
             not getattr(self, "_stopped", False)
             and (getattr(self, "_validated_target", None) is None or streamer_mask_active)
@@ -11330,7 +11384,7 @@ class DesktopOverlay:
         max_reads = max(1, int(getattr(uid_adapter, "confirm_frames", 3))) if explicit_rescan else 1
         last_obs = None
         last_at = None
-        streamer_safe = bool(getattr(self, "_uid_mask_visible", False))
+        streamer_safe = bool(getattr(self, "_uid_mask_visible", False) or self._streamer_mode_active())
         for idx in range(max_reads):
             if getattr(self, "_stopped", False):
                 break
@@ -11355,6 +11409,12 @@ class DesktopOverlay:
                 break
             if bg_frame is None:
                 break
+            if not self._is_valid_inworld_probe_frame(bg_frame):
+                # Wait for a valid non-black client frame (>= 640x480) before burning UID reads
+                break
+            self._health_last_client_size = f"{int(bg_frame.width)}x{int(bg_frame.height)}"
+            if getattr(self, "_health_first_frame_at", None) is None:
+                self._health_first_frame_at = float(self._clock()) if callable(getattr(self, "_clock", None)) else time.monotonic()
             last_at = bg_frame.captured_at
             try:
                 obs = uid_adapter.observe(bg_frame, force=True)
@@ -13800,7 +13860,7 @@ class DesktopOverlay:
                 except Exception:
                     _LOG.exception("sample rejected")
                     self._hide()
-                    self._reset_capture()
+                    self._reset_capture(refocus=False)
             self._schedule_refresh()
             return
         try:

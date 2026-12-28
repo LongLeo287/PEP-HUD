@@ -22,6 +22,7 @@ Electron, 0% GPU bloat):
 from __future__ import annotations
 
 import argparse
+import atexit
 from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
@@ -200,6 +201,7 @@ from .error_log import (
     close_manager_error_logging,
     collect_error_log_entries,
     configure_manager_error_logging,
+    disable_crash_faulthandler,
     install_global_exception_hooks,
     log_unhandled_exception,
 )
@@ -341,6 +343,7 @@ from .updater import (
     UpdateCancelledError,
     UpdateCheckResult,
     check_for_update,
+    cleanup_stale_update_artifacts,
     download_and_verify_update,
     launch_update_helper,
     sha256_file,
@@ -357,7 +360,9 @@ _SYNCHRONIZE = 0x00100000
 _GWL_STYLE = -16
 _GWLP_WNDPROC = -4
 _WM_SETREDRAW = 0x000B
+_WM_QUERYENDSESSION = 0x0011
 _WM_ERASEBKGND = 0x0014
+_WM_ENDSESSION = 0x0016
 _WM_NCDESTROY = 0x0082
 _WM_NCCALCSIZE = 0x0083
 _WS_CAPTION = 0x00C00000
@@ -1657,6 +1662,7 @@ else:
     _WNDPROC_TYPE = None
 
 _FRAMELESS_WNDPROC_HOOKS: dict[int, tuple[Any, int]] = {}
+_FRAMELESS_SESSION_END_CALLBACKS: dict[int, Callable[[], None]] = {}
 
 
 def _uninstall_win32_frameless_chrome(window) -> None:
@@ -1666,6 +1672,7 @@ def _uninstall_win32_frameless_chrome(window) -> None:
     try:
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         hwnd = _resolve_win32_frame_hwnd(window, user32)
+        _FRAMELESS_SESSION_END_CALLBACKS.pop(hwnd, None)
         entry = _FRAMELESS_WNDPROC_HOOKS.pop(hwnd, None)
         if hwnd > 0 and entry is not None:
             _cb, prev_proc = entry
@@ -1677,7 +1684,11 @@ def _uninstall_win32_frameless_chrome(window) -> None:
         pass
 
 
-def _apply_win32_frameless_chrome(window) -> bool:
+def _apply_win32_frameless_chrome(
+    window,
+    *,
+    on_session_end: Callable[[], None] | None = None,
+) -> bool:
     """Remove native OS caption height while keeping Win11 DWM chrome, resize, Taskbar & rounded corners.
 
     Keeping ``WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME`` and
@@ -1715,6 +1726,8 @@ def _apply_win32_frameless_chrome(window) -> bool:
         if style_changed:
             set_ptr(wintypes.HWND(hwnd), _GWL_STYLE, nxt)
 
+        if on_session_end is not None:
+            _FRAMELESS_SESSION_END_CALLBACKS[hwnd] = on_session_end
         hook_installed = hwnd in _FRAMELESS_WNDPROC_HOOKS
         newly_installed = False
         if not hook_installed and _WNDPROC_TYPE is not None and _NCCALCSIZE_PARAMS is not None:
@@ -1789,9 +1802,27 @@ def _apply_win32_frameless_chrome(window) -> bool:
                         if on_bottom:
                             return _HTBOTTOM
                     return call_prev(prev, h, msg, wp, lp)
+                if msg == _WM_QUERYENDSESSION:
+                    cb_end = _FRAMELESS_SESSION_END_CALLBACKS.get(int(h))
+                    if callable(cb_end):
+                        try:
+                            cb_end()
+                        except Exception:
+                            pass
+                    return 1
+                if msg == _WM_ENDSESSION:
+                    if wp:
+                        cb_end = _FRAMELESS_SESSION_END_CALLBACKS.get(int(h))
+                        if callable(cb_end):
+                            try:
+                                cb_end()
+                            except Exception:
+                                pass
+                    return 0
                 if msg == _WM_ERASEBKGND:
                     return 1
                 if msg == _WM_NCDESTROY:
+                    _FRAMELESS_SESSION_END_CALLBACKS.pop(int(h), None)
                     _FRAMELESS_WNDPROC_HOOKS.pop(int(h), None)
                     try:
                         set_ptr(h, _GWLP_WNDPROC, prev)
@@ -5642,9 +5673,26 @@ class PepHudManagerWindow:
         except Exception:
             self._pending_crash_record = None
         try:
+            cleanup_stale_update_artifacts(self.app_root)
+        except Exception:
+            pass
+        try:
             mark_process_started(self.data_dir, component="manager")
         except OSError:
             pass
+        self._clean_exit_recorded: bool = False
+        self._unhandled_crash_recorded: bool = False
+
+        def _atexit_mark_clean() -> None:
+            if not getattr(self, "_clean_exit_recorded", False) and not getattr(self, "_unhandled_crash_recorded", False):
+                try:
+                    mark_clean_exit(self.data_dir, component="manager")
+                    self._clean_exit_recorded = True
+                except OSError:
+                    pass
+
+        self._atexit_clean_exit_cb = _atexit_mark_clean
+        atexit.register(_atexit_mark_clean)
         self.overlay_settings = self._overlay_store.load()
         self.status_settings = self._status_store.load()
         stored_language = normalize_language(self.overlay_settings.language, default=DEFAULT_LANGUAGE)
@@ -6029,7 +6077,7 @@ class PepHudManagerWindow:
         self.refresh_profiles()
         self.refresh_history()
         self.refresh_orders()
-        _apply_win32_frameless_chrome(self.window)
+        _apply_win32_frameless_chrome(self.window, on_session_end=self.handle_windows_session_end)
         self._fit_initial_window_geometry()
         _apply_win32_dark_titlebar(
             self.window,
@@ -19773,7 +19821,7 @@ class PepHudManagerWindow:
         return stopped
 
     def confirm_install_staged_update(self) -> bool:
-        """Launch the detached PowerShell helper for the verified staged update and exit cleanly."""
+        """Stop children, flush logs/clean-exit sentinel, launch updater helper, and exit cleanly."""
         self._close_update_confirm_dialog()
         self._close_update_available_dialog()
         if self._closed or not self._has_ready_staged_update():
@@ -19791,10 +19839,39 @@ class PepHudManagerWindow:
             self._update_status_var.set(self._t("settings.applying_update"))
             self._sync_update_status_visibility()
             if was_overlay_running:
-                self._terminate_owned_overlay(timeout=2.5)
+                self._terminate_owned_overlay(timeout=3.0)
             self._overlay_job.close()
+            if self._hotkey_manager is not None:
+                try:
+                    self._hotkey_manager.stop()
+                except Exception:
+                    pass
+                self._hotkey_manager = None
+            if self.tray is not None:
+                try:
+                    self.tray.stop()
+                except Exception:
+                    pass
+                self.tray = None
+            if hasattr(self, "order_manager") and not was_overlay_running:
+                try:
+                    self._sync_orders_from_disk_if_changed()
+                    self.order_manager.suspend_for_shutdown()
+                except Exception:
+                    pass
             if self._guard is not None:
                 self._guard.release()
+            # Persist clean-exit sentinel and release log handles BEFORE launching the
+            # detached updater so a failed/interrupted swap NEVER triggers a false
+            # `unclean_prior_exit` crash dialog on next launch and ZERO log/DB handles
+            # remain open during `_internal` swap.
+            try:
+                mark_clean_exit(self.data_dir, component="manager")
+                self._clean_exit_recorded = True
+            except OSError:
+                pass
+            close_manager_error_logging(self.data_dir)
+            disable_crash_faulthandler(clean_exit=True)
             if pending is not None and self._apply_update_fn is not None:
                 _res, zip_path, download_dir, expected_sha = pending
                 relaunch_exe = Path(sys.executable).resolve() if getattr(sys, "frozen", False) else None
@@ -19817,6 +19894,16 @@ class PepHudManagerWindow:
             else:
                 return False
         except Exception as exc:
+            # Update handoff failed before exit: restore active sentinel & logging.
+            self._clean_exit_recorded = False
+            try:
+                configure_manager_error_logging(self.data_dir)
+            except OSError:
+                pass
+            try:
+                mark_process_started(self.data_dir, component="manager")
+            except OSError:
+                pass
             self._on_update_failed(str(exc))
             return False
 
@@ -20166,7 +20253,7 @@ class PepHudManagerWindow:
         except Exception:
             pass
         try:
-            _apply_win32_frameless_chrome(self.window)
+            _apply_win32_frameless_chrome(self.window, on_session_end=self.handle_windows_session_end)
             dwm_sig = (self._palette.is_dark, self._palette.window_border, self._palette.header_bg)
             if dwm_sig != getattr(self, "_last_dwm_palette_sig", None):
                 _apply_win32_dark_titlebar(
@@ -20632,7 +20719,7 @@ class PepHudManagerWindow:
             self._suppress_map_until = time.monotonic() + 0.35
             self.window.deiconify()
             self.window.state("normal")
-            _apply_win32_frameless_chrome(self.window)
+            _apply_win32_frameless_chrome(self.window, on_session_end=self.handle_windows_session_end)
             dwm_sig = (self._palette.is_dark, self._palette.window_border, self._palette.header_bg)
             if dwm_sig != getattr(self, "_last_dwm_palette_sig", None):
                 _apply_win32_dark_titlebar(
@@ -20675,6 +20762,22 @@ class PepHudManagerWindow:
                 self.exit_application()
             return
         self._open_close_confirm_dialog()
+
+    def handle_windows_session_end(self) -> None:
+        """Persist clean-exit sentinel synchronously on OS shutdown/logoff/restart (WM_QUERYENDSESSION/WM_ENDSESSION)."""
+        try:
+            mark_clean_exit(self.data_dir, component="manager")
+            self._clean_exit_recorded = True
+        except OSError:
+            pass
+        try:
+            disable_crash_faulthandler(clean_exit=True)
+        except Exception:
+            pass
+        try:
+            close_manager_error_logging(self.data_dir)
+        except Exception:
+            pass
 
     def exit_application(
         self,
@@ -20762,11 +20865,20 @@ class PepHudManagerWindow:
         _destroy_win32_hicons(getattr(self, "_win32_hicons", ()))
         self._win32_hicons = []
         _uninstall_win32_frameless_chrome(self.window)
+        atexit_cb = getattr(self, "_atexit_clean_exit_cb", None)
+        if callable(atexit_cb):
+            try:
+                atexit.unregister(atexit_cb)
+            except Exception:
+                pass
+            self._atexit_clean_exit_cb = None
         try:
             mark_clean_exit(self.data_dir, component="manager")
+            self._clean_exit_recorded = True
         except OSError:
             pass
         close_manager_error_logging(self.data_dir)
+        disable_crash_faulthandler(clean_exit=True)
         try:
             if self._owns_root:
                 self.root.destroy()

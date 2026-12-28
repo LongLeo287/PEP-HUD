@@ -140,33 +140,38 @@ class TestP0WgcStickyFallbackRecovery(unittest.TestCase):
         self.assertEqual(backend.wgc_starts, 1)
 
         # 3) Cooldown expires (5s on strike 1) -> retries WGC and recovers!
+        # A single brief WGC frame does NOT immediately clear strike history (prevents Win11 thrash);
+        # sustained healthy WGC delivery (>= 30s) resets wgc_fallback_strikes cleanly to 0.
         backend.wgc_fail = False
         now_box[0] = 106.0
         provider.capture()
         self.assertEqual(backend.wgc_starts, 2)
         self.assertFalse(provider.capture_diagnostics["gdi_fallback_active"])
+        self.assertEqual(provider.capture_diagnostics["wgc_fallback_strikes"], 1)
+        now_box[0] = 136.5
+        provider.capture()
         self.assertEqual(provider.capture_diagnostics["wgc_fallback_strikes"], 0)
 
         # 4) Another transient timeout -> notify_target_refocus immediately retries WGC!
         backend.wgc_fail = True
-        now_box[0] = 120.0
+        now_box[0] = 150.0
         provider.capture()
         self.assertTrue(provider.capture_diagnostics["gdi_fallback_active"])
         backend.wgc_fail = False
         self.assertTrue(provider.notify_target_refocus(reason="alt_tab_return"))
-        now_box[0] = 120.2
+        now_box[0] = 150.2
         provider.capture()
         self.assertEqual(backend.wgc_starts, 3)
         self.assertFalse(provider.capture_diagnostics["gdi_fallback_active"])
 
         # 5) Target HWND change clears fallback immediately too
         backend.wgc_fail = True
-        now_box[0] = 130.0
+        now_box[0] = 160.0
         provider.capture()
         self.assertTrue(provider.capture_diagnostics["gdi_fallback_active"])
         backend.wgc_fail = False
         provider.window_handle = 222
-        now_box[0] = 130.5
+        now_box[0] = 160.5
         provider.capture()
         self.assertEqual(backend.wgc_starts, 4)
         self.assertFalse(provider.capture_diagnostics["gdi_fallback_active"])
@@ -188,11 +193,14 @@ class TestP0WgcStickyFallbackRecovery(unittest.TestCase):
         provider.capture()  # black #3 -> clears fallback immediately on strike 1!
         self.assertFalse(provider.capture_diagnostics["gdi_fallback_active"])
 
-        # Next capture immediately retries WGC; if WGC recovers, strikes reset to 0!
+        # Next capture immediately retries WGC; sustained healthy WGC resets strikes to 0!
         backend.wgc_fail = False
         now_box[0] = 200.6
         provider.capture()
         self.assertEqual(backend.wgc_starts, 2)
+        self.assertEqual(provider.capture_diagnostics["wgc_fallback_strikes"], 1)
+        now_box[0] = 231.0
+        provider.capture()
         self.assertEqual(provider.capture_diagnostics["wgc_fallback_strikes"], 0)
 
         # Repeated genuine WGC failures + black GDI frames apply bounded backoff (15s -> 30s -> 60s max)
