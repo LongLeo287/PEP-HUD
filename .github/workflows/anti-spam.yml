@@ -1,0 +1,225 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Watermark: PEP-WM-v1:TG9uZ0xlbzI4NyB8IFBFUC1IVUQgfCBBR1BMLTMuMA==
+name: Anti-Spam Malware Moderation
+
+on:
+  issue_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+jobs:
+  moderate-malware-spam:
+    name: Moderate ClickFix / Dropper Malware Spam
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Scan and moderate malicious dropper comments or issues
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const ALLOWED_ASSOCIATIONS = new Set([
+              'OWNER',
+              'MEMBER',
+              'COLLABORATOR',
+            ]);
+
+            const ALLOWED_LOGINS = new Set([
+              'longleo287',
+              'orca-bots',
+              'orca-bots[bot]',
+              'dependabot[bot]',
+              'github-actions[bot]',
+            ]);
+
+            function normalizeText(input) {
+              return String(input || '')
+                .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, '')
+                .replace(/\r\n?/g, '\n')
+                .replace(/[ \t\f\v\u00a0]+/g, ' ');
+            }
+
+            function detectMalwareDropper(rawText) {
+              const text = normalizeText(rawText);
+              const matchedRules = [];
+
+              // 1. ps_iex_irm: Invoke-Expression paired with web fetch/download primitive
+              const hasIex = /\b(?:iex|invoke-expression)\b/i.test(text);
+              const hasWebFetch = /\b(?:irm|invoke-restmethod|iwr|invoke-webrequest|downloadstring|downloadfile|net\.webclient)\b/i.test(text);
+              if (hasIex && hasWebFetch) {
+                matchedRules.push('ps_iex_irm');
+              }
+
+              // 2. ps_obfuscated_irm: PowerShell web fetch paired with format/char obfuscation
+              const hasIrmOrIwr = /\b(?:irm|invoke-restmethod|iwr|invoke-webrequest)\b/i.test(text);
+              const hasPsObfuscation = /(?:-f\s*['"]|\{0\}|char\])/i.test(text);
+              if (hasIrmOrIwr && hasPsObfuscation) {
+                matchedRules.push('ps_obfuscated_irm');
+              }
+
+              // 3. ps_encoded_cmd: PowerShell invoked with Base64 EncodedCommand payload
+              const hasPsBinary = /\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(text);
+              const hasEncodedFlag = /(?:^|[\s"'`(&;])-(?:e|ec|en|enc|enco|encod|encode|encoded|encodedcommand)\s+['"]?[A-Za-z0-9+/=]{24,}['"]?/i.test(text);
+              if (hasPsBinary && hasEncodedFlag) {
+                matchedRules.push('ps_encoded_cmd');
+              }
+
+              // 4. lolbin_dropper: Windows LOLBins downloading/executing remote payloads
+              const hasLolbin = /\b(?:mshta(?:\.exe)?\s+['"]?https?:\/\/|certutil(?:\.exe)?\s+[^\n]{0,200}[-/]urlcache\b|bitsadmin(?:\.exe)?\s+[^\n]{0,200}\/transfer\b)/i.test(text);
+              if (hasLolbin) {
+                matchedRules.push('lolbin_dropper');
+              }
+
+              // 5. pipe_to_shell: curl/wget piped directly into a shell or iex
+              const hasPipeToShell = /\b(?:curl|wget)(?:\.exe)?\b[^\n]{0,200}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|pwsh|powershell|iex)(?:\.exe)?\b/i.test(text);
+              if (hasPipeToShell) {
+                matchedRules.push('pipe_to_shell');
+              }
+
+              // 6. hidden_ps_url: PowerShell with stealth/bypass flags and an HTTP(S) URL
+              const hasHiddenPsUrl = /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,180}(?:-w(?:indowstyle)?\s+(?:h(?:idden)?|1)\b|-nop(?:rofile)?\b|-(?:ep|executionpolicy)\s+bypass\b)[^\n]{0,200}https?:\/\//i.test(text);
+              if (hasHiddenPsUrl) {
+                matchedRules.push('hidden_ps_url');
+              }
+
+              return matchedRules;
+            }
+
+            const eventName = context.eventName;
+            const { owner, repo } = context.repo;
+
+            const isCommentEvent = eventName === 'issue_comment';
+            const isIssueEvent = eventName === 'issues';
+            if (!isCommentEvent && !isIssueEvent) {
+              core.info(`Unsupported event "${eventName}"; skipping.`);
+              return;
+            }
+
+            const target = isCommentEvent
+              ? context.payload.comment
+              : context.payload.issue;
+
+            if (!target) {
+              core.info('Event payload missing target object; skipping.');
+              return;
+            }
+
+            const authorAssociation = String(target.author_association || '').toUpperCase();
+            const authorLogin = String(target.user && target.user.login ? target.user.login : '');
+            const authorLoginLower = authorLogin.toLowerCase();
+
+            if (ALLOWED_ASSOCIATIONS.has(authorAssociation) || ALLOWED_LOGINS.has(authorLoginLower)) {
+              core.info(`Skipping trusted author (${authorLogin || 'unknown'}, association=${authorAssociation || 'NONE'}).`);
+              return;
+            }
+
+            const contentToScan = isCommentEvent
+              ? String(target.body || '')
+              : `${String(target.title || '')}\n${String(target.body || '')}`;
+
+            const matchedRules = detectMalwareDropper(contentToScan);
+            if (matchedRules.length === 0) {
+              core.info('No malware/ClickFix dropper patterns matched.');
+              return;
+            }
+
+            const issueNumber = context.payload.issue && context.payload.issue.number;
+            const rulesText = matchedRules.join(', ');
+
+            if (isCommentEvent) {
+              const commentId = target.id;
+              let actionResult = 'Deleted malicious comment';
+
+              try {
+                await github.rest.issues.deleteComment({
+                  owner,
+                  repo,
+                  comment_id: commentId,
+                });
+                core.warning(`Deleted spam comment ${commentId} on #${issueNumber} by ${authorLogin} (rules: ${rulesText}).`);
+              } catch (err) {
+                if (err && err.status === 404) {
+                  actionResult = 'Comment already deleted (HTTP 404)';
+                  core.info(`Comment ${commentId} on #${issueNumber} was already deleted (404).`);
+                } else {
+                  throw err;
+                }
+              }
+
+              await core.summary
+                .addHeading('Anti-Spam Moderation Action (Redacted)', 2)
+                .addTable([
+                  [
+                    { data: 'Field', header: true },
+                    { data: 'Value', header: true },
+                  ],
+                  ['Event', 'issue_comment'],
+                  ['Issue / PR', `#${issueNumber}`],
+                  ['Comment ID', String(commentId)],
+                  ['Author', authorLogin || 'unknown'],
+                  ['Matched Rules', rulesText],
+                  ['Action', actionResult],
+                ])
+                .addRaw('\n_Malicious payload content is intentionally omitted from logs and summaries._\n')
+                .write();
+              return;
+            }
+
+            // issues event: close as not_planned and lock as spam
+            const actionsTaken = [];
+
+            try {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                state: 'closed',
+                state_reason: 'not_planned',
+              });
+              actionsTaken.push('closed (not_planned)');
+            } catch (err) {
+              if (err && err.status === 404) {
+                actionsTaken.push('issue not found (404)');
+              } else {
+                throw err;
+              }
+            }
+
+            try {
+              await github.rest.issues.lock({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                lock_reason: 'spam',
+              });
+              actionsTaken.push('locked (spam)');
+            } catch (err) {
+              if (err && (err.status === 404 || err.status === 422)) {
+                actionsTaken.push(`lock skipped (HTTP ${err.status})`);
+              } else {
+                throw err;
+              }
+            }
+
+            core.warning(`Moderated spam issue #${issueNumber} by ${authorLogin} (rules: ${rulesText}; actions: ${actionsTaken.join(', ')}).`);
+
+            await core.summary
+              .addHeading('Anti-Spam Moderation Action (Redacted)', 2)
+              .addTable([
+                [
+                  { data: 'Field', header: true },
+                  { data: 'Value', header: true },
+                ],
+                ['Event', 'issues'],
+                ['Issue', `#${issueNumber}`],
+                ['Author', authorLogin || 'unknown'],
+                ['Matched Rules', rulesText],
+                ['Actions', actionsTaken.join(', ')],
+              ])
+              .addRaw('\n_Malicious payload content is intentionally omitted from logs and summaries._\n')
+              .write();

@@ -1,0 +1,3908 @@
+{
+  "_meta": {
+    "locale": "id",
+    "native_name": "Bahasa Indonesia",
+    "edition": "latin",
+    "status": "community_pending",
+    "ocr_model": "latin_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/id/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/id/messages.json",
+    "gameta_i18n_sha256": "d06944779e3e28680188ab6d9fc00519e5de741e5b0544a303a0edd327b1a010",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/id/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending",
+    "upstream_note": "Gameta id currently returns English-identical names for 589/597 HUD entities (UI labels, habitats, seasons, and descriptions are localized)."
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "Standar",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "Edisi Lanjutan",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "Hanya Baca · Aman",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Portabel Terpadu",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD sudah berjalan — jendela yang ada ditampilkan ke depan.",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Terhubung ke Petit Planet",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "Menunggu game dibuka",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "Overlay berjalan",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "Overlay berhenti",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "UID terkunci: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "Menunggu deteksi UID otomatis",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "Terhubung · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "Overlay belum dijalankan",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "Menghubungkan",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "Game tidak ditemukan",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "Kesalahan koneksi",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Game belum dibuka (buka Petit Planet)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "Jam",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "Main",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "Stamina",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "Stamina Terpakai",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "Sistem",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "tidak tersedia",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "Dough",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Jaringan",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Laju",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "Aktivitas",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "Pemain tidak dikenal",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "Tangkapan pemain lain",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "Sinyal terputus · Menyambung ulang",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "Bukti pengenalan belum cukup",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "Sepanjang tahun",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "Sepanjang Hari",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "Cuaca Apa Saja",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Baru diambil",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "Ikan",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "Makhluk pantai",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "Serangga",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "Pantai",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "Kayu",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "Tree Sap",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "Menambang",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "Buah-Buahan",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "Bunga",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "Seashell",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "Coral Branch",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "Jamur",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "Wildgrass",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "Hasil Panen",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "Langka",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "Emas",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "Biasa",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "Abu-Abu",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "Sepanjang tahun",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "Musim Semi",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "Musim Panas",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "Musim Gugur",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "Musim Dingin",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "Smi",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "Pns",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "Ggr",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "Dgn",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "Sepanjang Hari",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "Siang Hari",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "Larut Malam",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "Cuaca Apa Saja",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "Hujan",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "Bersalju",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "Lautan",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "Sungai",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "Danau Gunung",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "Danau Dataran Rendah",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "Area Pesisir",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "Udara",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "Pohon",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "Tanah",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "Batu",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "Semak Bunga",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "Semak",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "Tebing",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "Hasil Panen",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "Musim bersalju",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "Semua area",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Khas Pulau",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Khas Pulau Hexia (H83)",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Khas Pulau Taffeh (T31)",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Khas Pulau (Musim bersalju)",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "Amerika (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Eropa (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "Reset harian pukul {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} lokal",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "Reset harian pukul {local_hhmm} lokal ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "Profil",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "Riwayat",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "Pengaturan",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Pesanan",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "Harian",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "Status Game & UID",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "Profil UID Terdeteksi",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "Edit Profil Terpilih",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Pindai Ulang UID",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "Sinyal pindai ulang UID dikirim ke overlay.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "Overlay belum berjalan — jalankan overlay untuk memindai UID.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "Nama Tampilan",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "Server",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "Nama Tampilan",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "Server",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "Salin",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "Kode disalin ke papan klip.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "Profil ini belum memiliki kode.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "Simpan Profil",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "Profil untuk UID {uid} disimpan.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "Belum ada profil UID — buka Petit Planet untuk deteksi otomatis.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "Pilih profil UID dari daftar untuk mengedit.",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "Star Code",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "Star Code",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "Hapus profil",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "Hapus profil",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "Hapus profil untuk UID {uid}? Riwayat aktivitas tetap tersimpan aman.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "Profil UID {uid} telah dihapus.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "Tidak dapat menghapus UID {uid} saat terkunci di dalam game.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "Akun saat ini",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID belum terdeteksi",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Timpa UID pelacakan aktif",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Atur UID Pelacakan",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID harus 1 sampai 32 digit ASCII bukan nol.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "Star Code harus berupa teks.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "Star Code maksimal 64 karakter tanpa karakter kontrol.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Versi skema basis data profil tidak didukung.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "Penyimpanan profil dibuka dalam mode baca-saja.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "Nama profil harus 1–60 karakter tanpa karakter kontrol.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Profil untuk UID ini tidak ditemukan.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "Profil dengan UID ini sudah ada.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "Profil sumber untuk ubah UID tidak ditemukan.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "UID baru sudah ada di daftar profil.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Ditolak: UID adalah awalan terpotong dari UID yang sudah dikonfirmasi.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} diatur sebagai profil pelacakan aktif.",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "Profil UID",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "Tanggal Server",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "Semua UID",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "Semua Tanggal",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "Rentang Waktu",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "Durasi",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "Stamina",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "Fauna",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "Kumpul",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "Detail Sesi Terpilih",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "Fauna",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "Rincian Kumpul (10 Kategori)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "Item Tercatat",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "Nama Item",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "Kategori",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "Tingkat",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "Jml",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "Belum ada sesi tercatat.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "Belum ada item pada sesi ini.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "Aktif",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "Dough",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "Cari item...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "Grup",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "Tingkat",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Semua",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "Pantai",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "Belum ada aktivitas tercatat di sesi ini.",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Laju",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Tersimpan",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "Pengaturan",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Sesuaikan tampilan dan HUD.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Cari pengaturan...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "Bahasa & Tampilan",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "Baris 3 — Kategori Kumpul",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "Folder Data",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "Perilaku Aplikasi",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "Pembaruan",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "Bahasa",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "Menunggu Komunitas",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "Sebagian istilah game masih menunggu verifikasi resmi; tampilan cadangan tetap aman.",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "Tema",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "Gelap",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "Terang",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "Sistem",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "Opasitas",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "Sembunyikan HUD dari tangkapan layar & OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Menjaga HUD tersembunyi di tangkapan layar dan OBS.",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "Mode Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Sembunyikan PEP HUD dari OBS/rekaman dan samarkan UID.",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "Tampilkan Baris 3 (Kumpul)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "Folder Aktif",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "Pilih Folder...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "Buka Folder",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "Folder data dipindahkan ke: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "Gagal memindahkan folder data: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "Aksi Tombol Tutup (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "Sembunyikan ke System Tray",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "Keluar sepenuhnya dari PEP HUD",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "Konfirmasi tutup",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "Apa yang harus dilakukan PEP HUD saat jendela ini ditutup?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Ingat pilihan saya",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Batal",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Jalankan bersama Windows",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Pengaturan mulai bersama Windows disimpan.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "Versi Saat Ini",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Periksa Pembaruan",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "Memeriksa rilis terbaru...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "Anda memakai versi terbaru (v{version}).",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "Pembaruan v{latest} tersedia ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "Gagal memeriksa pembaruan (offline atau kesalahan jaringan).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "Perbarui Sekarang",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "Mengunduh pembaruan v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "Menerapkan pembaruan dan memulai ulang PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "Pembaruan gagal: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "Tidak dapat menerapkan pembaruan di sini (folder baca-saja atau berjalan dari kode sumber).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "Pengaturan diterapkan langsung.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "Umum & tema",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "Baris 3 (10 grup)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "Data & sistem",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "Pembaruan",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "Disarankan",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "Pilih kategori pengumpulan yang tampil di baris 3.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "Pembaruan tersedia",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "Periksa pembaruan otomatis saat mulai",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "Izinkan pembaruan senyap di latar belakang",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "Mengunduh & memverifikasi SHA-256 di latar belakang lalu memberi tahu untuk memasang tanpa mengganggu permainan.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "Tentang",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "Tentang & legal",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · Gratis & sumber terbuka",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "Tautan resmi",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "Laporkan masalah",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "Dukung (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "Gratis · Privasi · Keamanan & DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% gratis & sumber terbuka (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "Sepenuhnya gratis: tanpa biaya, tanpa iklan, tanpa fitur berbayar.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "Baca-saja aman (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "Tidak pernah membaca/menulis memori game, menyuntikkan DLL, mengubah file game, atau mengirim input buatan.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "Privasi & data lokal",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "Riwayat, UID, dan Star Code tersimpan 100% lokal di ./data/ pada PC Anda; nol telemetri dan nol unggahan data pribadi.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "Hak cipta & DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Proyek penggemar independen non-komersial untuk Petit Planet, tidak berafiliasi dengan HoYoverse / Cognosphere; aset asli milik pemegang hak masing-masing, dengan penanganan hak cipta / DMCA transparan melalui GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "Dukung PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD 100% gratis dan sumber terbuka (AGPL-3.0). Dukungan bersifat sukarela — terima kasih telah menjadi bagian dari komunitas!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "Buka GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "Tutup",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Batal",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Pembaruan dibatalkan.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Memverifikasi SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Menyiapkan paket pembaruan...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} terverifikasi SHA-256 dan siap dipasang.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Pasang & Mulai Ulang Sekarang",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Nanti",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "sisa ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Siap Memasang PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "Pembaruan selesai diunduh dan diverifikasi SHA-256. Klik Pasang & Mulai Ulang Sekarang untuk menutup PEP HUD sejenak (seluruh folder data/ tetap aman) lalu membuka versi baru secara otomatis.",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Log Kesalahan",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Log Kesalahan",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Kesalahan terbaru (UID dan nama pengguna disensor otomatis).",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Belum ada kesalahan yang tercatat.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Salin Log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Log tersamarkan telah disalin ke papan klip.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Buka Folder Log",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Hapus Log Lama",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Log kesalahan lama telah dihapus.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Menampilkan {count} baris kesalahan/peringatan terbaru (disamarkan).",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Bahasa Aplikasi",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Bahasa Game",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Deteksi Otomatis (Disarankan)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Menyesuaikan bahasa teks dalam game untuk pelacakan.",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Laju Farm & Target Sesi",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "Tombol stopwatch kecepatan di HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Menampilkan stopwatch untuk mengukur kecepatan tangkap.",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Target Sesi",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Atur target terpisah untuk setiap kategori fauna.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Jenis target",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Target",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Terapkan",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Total makhluk",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Ikan",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Dough",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Stamina terpakai",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Sisi dock kecepatan & target",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Kiri",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Kanan",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Timer & Target",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Sembunyikan Baris 3 saat diam",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Menyembunyikan baris 3 saat diam; hitungan tetap berjalan.",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Selalu tampil)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Mulai Overlay otomatis bersama game",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Otomatis memulai overlay saat game dibuka.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Tombol target di HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Beralih cepat ke bilah target sesi.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Ciutkan bilah status saat diam",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Mempertahankan baris 1 saat diam; melebar saat aktif.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Nonaktif (selalu tampil)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 detik",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 menit",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 menit",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 menit",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 menit",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "Overlay & HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "Sistem & data",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Diagnostik & dukungan",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Bahasa dan tema terang/gelap.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "Kategori pengumpulan di baris 3.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Dock kecepatan dan target sesi.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Folder data, mulai otomatis, dan cadangan.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Periksa dan kelola pembaruan aplikasi.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Status aplikasi, log tersensor, dan laporan masalah.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Tautan resmi, lisensi, dan dukungan.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "Tidak ada pengaturan yang cocok dengan pencarian.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "{count} bagian cocok",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "NYALA",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "MATI",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Bahasa tampilan antarmuka aplikasi.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Pilih Gelap, Terang, atau ikuti Windows.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Opasitas HUD dalam game (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "Menyimpan profil, riwayat, dan pengaturan.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Mulai diminimalkan ke tray saat masuk Windows.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Cadangan, pulihkan & reset",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "Tanpa UID. Reset tetap menyimpan riwayat.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Ekspor cadangan",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Pulihkan",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Reset default",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Cadangan pengaturan berhasil diekspor.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Pengaturan dipulihkan dari cadangan (file lama disimpan sebagai .bak).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Gagal mencadangkan/memulihkan pengaturan: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Reset pengaturan ke default?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "Pengaturan overlay dan bilah status akan kembali ke default. Profil, UID, dan riwayat sesi Anda TIDAK akan dihapus.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Pengaturan direset ke default (file lama disimpan sebagai .bak).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Diagnostik runtime (baca-saja)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Pemeriksaan baca-saja tanpa data pribadi.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Salin diagnostik",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Diagnostik tersensor disalin ke papan klip.",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "Ekspor ZIP diagnostik",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Ekspor paket diagnostik lokal",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Simpan ZIP diagnostik lokal tersensor (menghapus UID, nama pemain, jalur lokal, token, tanpa tangkapan layar atau basis data)? Tidak ada yang dikirim ke internet.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Paket diagnostik lokal diekspor: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "Aplikasi & edisi",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "Bahasa",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Basis data",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Runtime & pelapor",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "Pembersihan lokal",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "Hapus file sementara dan kelola masa simpan.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "Reset panduan awal",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "Reset panduan awal",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "Hapus tanda pengaturan awal untuk folder data portabel ini? Layar sambutan akan muncul lagi saat PEP HUD dibuka berikutnya.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "Panduan awal direset. Akan tampil saat peluncuran berikutnya.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD & overlay",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Tampilan & privasi",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Opasitas, privasi, dan baris 3.",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Tampilan & HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Bahasa, tema, sembunyi otomatis, bilah status, notifikasi & pesanan",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "Umum",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Bilah status",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Notifikasi & pesanan",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Tampilan & privasi",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Sembunyikan seluruh HUD otomatis saat diam",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "Menyembunyikan Baris 2–3, notifikasi, dan pesanan bersamaan saat diam.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Dikontrol oleh Sembunyikan HUD Utama",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Kecepatan animasi tampil/sembunyi",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Mati (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Cepat (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Halus (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Lambat (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "mnt",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Gaya tampilan",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Penuh (dengan ikon)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Ringkas (tanpa ikon)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Penuh",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Ringkas",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "Baris 1 — Statistik sesi",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Selalu tampil",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "Baris 2 — Makhluk tertangkap",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "Baris 3 — Item terkumpul",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Sembunyikan otomatis saat diam",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Notifikasi aktivitas",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Menampilkan kartu tangkapan/kumpulan terbaru dan sembunyi otomatis saat diam.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Overlay Pesanan",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "Gambar QR tidak tersedia.\nSilakan buka GitHub #support di bawah.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Folder tidak dapat ditulis: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Efek animasi",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Aktifkan transisi HUD halus (250ms); matikan untuk tampil/sembunyi instan.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Asisten ringan untuk Petit Planet · Sumber Terbuka",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · Edisi {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Beranda Proyek",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Catatan Rilis",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Oleh LongLeo · Asisten ringan, gratis & sumber terbuka untuk Petit Planet",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Paket Bahasa",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Unduh atau hapus paket bahasa, font, dan OCR sesuai kebutuhan",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Pintasan",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Coba lagi",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} Siap — Pasang Sekarang",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 Terverifikasi",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Folder data dibuka.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Tautan dibuka di browser.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Data diperbarui.",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "Perbarui v{version}",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "Pasang v{version}",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "Pasang & Mulai Ulang",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "Pasang PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "Mulai ulang otomatis setelah pemasangan dan semua datamu tetap aman.",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · Terhubung",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · Menunggu game",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "Buka PEP HUD",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "Ubah Gelap / Terang",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Pindai Ulang UID",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "Buka Folder Data",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "Keluar PEP HUD",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · Kesalahan koneksi",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "Beralih overlay",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Periksa pembaruan",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD telah diperkecil ke baki sistem",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · Pembaruan v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — Versi baru v{latest} tersedia",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Klik untuk membuka Pengaturan → Pembaruan dan pasang versi baru.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Dihentikan",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "Jalankan Overlay",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "Hentikan Overlay",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "Overlay hanya-baca dijalankan (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "Overlay sudah berjalan.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "Sinyal berhenti dikirim ke overlay.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "Overlay sedang tidak berjalan.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay dimulai.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Overlay berhenti otomatis dan sesi disimpan setelah game ditutup.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}d/ekor",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}m {sec}d/ekor",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Tahan Alt + klik ikon untuk buka",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Laporkan Bug",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Laporkan Masalah & Masukan",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Kirim langsung ke pengembang · UID dan info pribadi disembunyikan otomatis.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Jenis masalah",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Bug / Crash",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / Deteksi banner",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Antarmuka overlay / Jendela",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Pembaruan otomatis",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Lainnya / Pertanyaan",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Judul singkat",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Contoh: Overlay bergeser saat masuk mode menyiram...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detail tambahan (opsional)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Pratinjau tersensor (isi persis — tanpa UID, nama, jalur lokal, atau tangkapan layar)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Segarkan pratinjau",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "Saya telah memeriksa pratinjau tersensor di atas dan setuju mengirim laporan ini",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Juga simpan paket ZIP diagnostik tersensor secara lokal",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Kirim Laporan",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Simpan file diagnostik (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "Masuk dengan GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Keluar",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub terotorisasi (khusus buat Issue)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "Belum masuk GitHub — Kirim membuka login browser atau gunakan ekspor ZIP",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "Masukkan kode {code} di browser ({url}) untuk mengizinkan PEP HUD, menunggu...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Periksa pratinjau tersensor dan centang kotak persetujuan terlebih dahulu.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Mengirim laporan...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Laporan #{number} berhasil dikirim! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "Laporan yang sama sudah dikirim ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "File diagnostik tersimpan ({filename}). Kamu dapat membagikannya ke pengembang.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub tidak tersedia ({error}). Gunakan Ekspor ZIP & Buka GitHub.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Tutup",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Tidak yakin / Masalah umum",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Tidak terdeteksi / Hitungan salah",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Tampilan / Posisi overlay",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Pesanan",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Crash / Keluar mendadak",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Masukan / Permintaan fitur",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD tertutup tiba-tiba",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "Aplikasi tertutup tiba-tiba sebelumnya — klik Kirim Laporan di bawah agar kami bisa segera memeriksa.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "Aplikasi tertutup tiba-tiba pada sesi sebelumnya",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "Aplikasi crash saat memulai",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "Overlay keluar mendadak saat berjalan",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "Aplikasi mengalami kesalahan tak terduga",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "Laporan ini sedang dikirim.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "Laporan yang sama baru saja dikirim beberapa saat lalu.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Terlalu banyak atau duplikat laporan baru-baru ini. Coba lagi beberapa menit lagi atau ekspor paket (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "Server laporan sedang tidak tersedia sementara. Ekspor paket diagnostik (.zip) saja.",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Tidak dapat menghubungi server laporan (gangguan jaringan atau waktu habis). Ekspor paket diagnostik (.zip) saja.",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Gagal mengirim laporan: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "Kirim Laporan",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "Balasan",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "Lihat balasan anonim dari pengembang untuk laporan yang sudah kamu kirim.",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "Cek Balasan",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "Memeriksa balasan...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "Belum ada balasan baru.",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "Ditemukan {count} pembaruan baru!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "Kamu belum pernah mengirim laporan dari PC ini.",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "Terbuka",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "Menunggu balasan — PEP HUD akan memberi tahu otomatis saat ada balasan baru.",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "Lihat detail ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "Apa yang sedang kamu lakukan saat ini terjadi?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ Lihat detail teknis yang dikirim (UID & info PC disembunyikan)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ Sembunyikan detail teknis",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "Harap isi judul singkat sebelum mengirim.",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "Selamat datang di PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Selamat datang di PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Pengaturan cepat satu kali untuk folder data portabel ini. Tidak perlu hak administrator.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "Bahasa aplikasi",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "Pilih bahasa tampilan untuk jendela pengelola, bilah status, dan riwayat.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "Buat pintasan Desktop",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "Pintasan opsional untuk membuka PEP HUD. Jika gagal, aplikasi tetap berjalan aman.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "Gagal membuat pintasan",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "Gagal membuat pintasan Desktop ({error}). PEP HUD tetap berjalan tanpa pintasan.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "Hanya disimpan di folder data portabel ini.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "Mulai",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Mulai otomatis saat game dibuka",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Otomatis memulai overlay begitu Petit Planet dibuka.",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "Cache & file sementara",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "Hanya menghapus cache dan file sementara; data Anda tetap aman.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "File cache",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "File sementara",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "Hapus cache",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "Hapus file sementara",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} file · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "Masa simpan log & riwayat",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "Pilih jangka waktu, lalu klik Terapkan secara manual.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "Masa simpan",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "Jangan hapus",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 hari",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 hari",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 hari",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "Preferensi masa simpan disimpan: {choice}. Belum ada yang dihapus.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "Pembersihan retensi otomatis & manual nonaktif (Jangan hapus).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "Lebih dari {days} hari: {logs} file log, {sessions} sesi selesai.",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "Terapkan retensi",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "Hapus file cache",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "Hapus {count} file cache aman ({size}) di folder data portabel aktif? Hanya ringkasan diagnostik tersensor yang disimpan secara lokal.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "Hapus file sementara",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "Hapus {count} file sementara aman ({size}) di folder data portabel aktif? Hanya ringkasan diagnostik tersensor yang disimpan secara lokal.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "Terapkan retensi log & riwayat",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "Hapus {logs} file log dan {sessions} sesi selesai yang lebih lama dari {days} hari di folder data portabel? Sesi aktif, profil, dan pengaturan tetap aman.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "Menghapus {count} file ({size}).",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "Menghapus {logs} log dan {sessions} sesi selesai.",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "Pembersihan dibatalkan. Tidak ada yang dihapus.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Pesanan",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Overlay Pesanan",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Reset posisi",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Posisi overlay Pesanan dikembalikan ke default.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Tambah pesanan",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Mulai",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Jeda",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Lanjutkan",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Atur ulang",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "Batal",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Yakin?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Yakin?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Berikutnya",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Mulai berikutnya",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Selesaikan lebih awal",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Ubah",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Hapus",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "Semua 3",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "Masukkan antrean",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Tambah & mulai",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Simpan perubahan",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Tutup",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Siaga",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "Antrean",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "Berlangsung",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Dijeda",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "Dibatalkan",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "Tidak ada pesanan aktif",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Klik \"+ Tambah pesanan\" untuk membuat pesanan baru atau mulai dari antrean.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "{count} pesanan di antrean — klik untuk memulai.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Antrean pesanan",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "Antrean pesanan sedang kosong.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "Riwayat pesanan",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Hari ini ({date}) · {completed} selesai",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "Antrean",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "Dibatalkan",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Semua",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Cari kode, pelanggan, UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Kode",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Selesai pada",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Pelanggan",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Rincian target",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Aktual/Target",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Durasi",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Status",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "Aksi",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Pesanan · Siaga",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Pesanan · {count} antre",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Tahan Alt untuk menggeser atau membuka pengelola",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Antrean: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Selesai · Tahan Alt untuk Berikutnya / Selesai",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Tambah pesanan baru",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "Ubah pesanan {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "Jumlah tangkapan yang ada untuk kategori yang dipertahankan tetap disimpan.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Pilih kategori fauna & target",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Preset:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Jumlah pesanan",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Membuat beberapa pesanan terpisah berurutan di antrean",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Nama pelanggan",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "UID pelanggan",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Disimpan lokal saja · Disembunyikan otomatis di Mode Streamer",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Catatan",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "Opsional",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Pilih minimal satu kategori fauna.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "Target harus bilangan bulat positif.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "Jumlah pesanan harus bilangan bulat antara 1 dan 100.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Reset progres pesanan",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "Reset progres pesanan {code} kembali ke 0? Bilah status dan riwayat sesi tidak terpengaruh.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Batalkan pesanan",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Batalkan pesanan aktif {code}? Bilah status dan riwayat sesi tidak terpengaruh.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Buat pesanan cepat",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Antrean ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "Riwayat ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "{count} antre",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "Antrean kosong",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Pelanggan (opsional)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (opsional)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Jml",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Buat & mulai",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Antrean",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Hari ini: {completed} selesai",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "Berlangsung ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "Belum ada pesanan yang berlangsung.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "{count} pesanan dijeda di Berlangsung — klik untuk melanjutkan.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "{count} pesanan antre",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "{count} pesanan antre",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "Tidak ada antrean",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "Belum ada pesanan",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Penerima",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Penerima: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Selesai",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "Selesaikan pesanan {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "Tandai pesanan {code} selesai dan pindahkan ke Riwayat?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Buat pesanan",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Bunyi Selesai Pesanan",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Memutar nada lembut satu kali saat pesanan aktif mencapai 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Nada",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Lonceng Lembut",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Harmoni Hangat",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Ketukan Halus",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Volume",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Coba",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Pratinjau bunyi pesanan diputar ({volume}%).",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Konfirmasi",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Batal",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "Versi baru v{latest} tersedia",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "Yang baru",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "Rilis baru telah siap dengan peningkatan dan perbaikan bug.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Perbarui sekarang",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "Lihat detail",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Nanti",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Menjaga 100% data (data/), riwayat sesi, dan pesanan tetap aman.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Pembaruan tersedia: v{latest} — Klik untuk perbarui",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Siap memasang v{latest} — Klik untuk pasang",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "Pembaruan baru siap. Perbarui dengan cepat dan semua datamu tetap aman.",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Pengelola Paket Bahasa",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Bahasa Vietnam dan Inggris sudah terpasang. 13 bahasa resmi lainnya diunduh sesuai kebutuhan ke folder data portabel dan tetap tersimpan saat pembaruan.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Muat Ulang",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Memperbarui daftar paket bahasa...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Daftar paket bahasa diperbarui.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Tidak dapat menghubungi server — menggunakan daftar luring.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Penyimpanan terpakai: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Bawaan",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Terpasang",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Tersedia untuk Diunduh",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Bawaan",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Aktif",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Belum ada paket bahasa tambahan yang terpasang.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Semua paket bahasa resmi sudah terpasang.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Berbagi paket font & OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Ukuran unduhan: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Unduh",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Hapus",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Batal",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Coba Lagi",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Mengunduh {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Memverifikasi SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Memasang {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} terpasang",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Verifikasi SHA-256 gagal. Paket yang diunduh dibuang demi keamanan.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Unduhan paket bahasa dibatalkan.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Gagal mengunduh paket bahasa: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Bahasa Sedang Digunakan",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} sedang aktif untuk antarmuka atau OCR game. Beralih ke Bahasa Inggris dulu lalu hapus paket ini?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Ganti & Hapus",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Paket bahasa {language} terpasang.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Paket bahasa {language} dihapus.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Mencoba lagi {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Mengekstrak {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Coba lagi {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Game terdeteksi berbahasa {language} (paket belum terpasang, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Unduh ~{size} sekarang",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Nanti",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Bahasa Game Terdeteksi",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Game berjalan dalam {language} (paket ~{size} belum terpasang). Buka PEP HUD untuk mengunduh.",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "Perbarui paket bahasa & data game otomatis di latar belakang",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "Memperbarui paket bahasa terpasang dan katalog game secara senyap tanpa instal ulang.",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "Cek Pembaruan Data",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "Memeriksa pembaruan bahasa & data...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "Sudah menggunakan data terbaru",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "{count} paket bahasa diperbarui di latar belakang",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "Database katalog game diperbarui di latar belakang",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "{count} paket bahasa & data game diperbarui",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "Luring — mempertahankan data lokal saat ini",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "Pembaruan otomatis latar belakang nonaktif",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Pintasan Global",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Menggunakan pintasan standar Windows tanpa mengganggu kontrol game.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Aktifkan pintasan global",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Sembunyikan/Tampilkan Semua Overlay",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Mengalihkan Bilah Status, Aktivitas, dan Pesanan tanpa menghentikan sesi.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Alihkan Mode Streamer Cepat",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Mengaktifkan/menonaktifkan proteksi tangkapan layar dan penyamaran UID secara langsung.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Pindai Ulang UID & Bahasa Game",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Menjalankan satu kali pemindaian ulang UID dan bahasa game.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Tekan kombinasi tombol... (Esc batal)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Belum diatur",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Atur Ulang Default",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Pintasan global dikembalikan ke default.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Pintasan global aktif.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Pintasan global nonaktif.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Memerlukan Ctrl, Alt, atau Shift (atau F1–F12) agar tombol game tetap aman.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Tombol ini tidak didukung sebagai pintasan global.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Pintasan bentrok dengan \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} sudah digunakan oleh aplikasi lain di Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Tampilan Overlay dialihkan.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Mode Streamer diaktifkan lewat pintasan.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Mode Streamer dinonaktifkan lewat pintasan.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Pemindaian ulang UID & bahasa game diminta.",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Pintasan tombol dihapus.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Cadangan & Pemulihan Data (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Mengemas basis data SQLite, profil, pesanan, dan pengaturan secara aman ke arsip .zip lokal (tanpa log/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Cadangan otomatis: {count} tersimpan (maks. 3) · Terbaru: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Cadangan otomatis: Belum ada (dibuat otomatis sebelum pembaruan atau migrasi data).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Cadangkan Sekarang",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Pulihkan Cadangan",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Cadangan data lengkap diekspor: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Data dipulihkan dari {filename} (cadangan pengaman telah dibuat sebelumnya).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Pulihkan Cadangan Data?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD akan memeriksa integritas {filename}, membuat cadangan pengaman data saat ini, lalu memulihkan sesi, profil, pesanan, dan pengaturan.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Operasi cadangan gagal: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Buka Folder Cadangan",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Folder cadangan dibuka.",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Preset HUD 1-Klik",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Kustom",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Lengkap",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Bilah Status 3 baris, Aktivitas 4 dtk, dan Overlay Pesanan lengkap.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Bilah Status ringkas 2 baris, Baris 3 & Pesanan disembunyikan.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Fokus Pesanan",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Overlay Pesanan lengkap + lonceng selesai dan HUD ringkas.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Mode Streamer aktif (proteksi OBS + samarkan UID) dan HUD ringkas.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Preset HUD diterapkan: {preset}.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt bentrok dengan tombol AltGr pada papan ketik internasional. Gunakan Ctrl+Shift atau Alt+tombol.",
+  "hotkeys.err_shift_symbol_conflict": "Shift dengan simbol tanda baca berbeda di tiap tata letak papan ketik. Gunakan Ctrl atau Alt.",
+  "changelog": {
+    "title": {
+      "value": "Catatan Pembaruan",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Tanggal rilis:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Isi pembaruan:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Terbaru",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Belum ada catatan perubahan untuk versi ini.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Fitur Baru",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Peningkatan",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Perbaikan Bug",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Keamanan & Stabilitas",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Dihapus",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Masukan",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Kirim Masukan untuk PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Bagikan ide fitur atau perbaikan tampilan — dikirim langsung ke GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Topik masukan",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Fitur Baru",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Perbaikan UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Performa",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Lainnya",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Judul singkat",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Contoh: Tambahkan filter lokasi di Riwayat Sesi...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detail",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Hanya mengirim versi aplikasi, OS, bahasa UI, dan masukan Anda (tanpa log atau UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Kirim Masukan",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Buka GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Harap isi judul atau detail sebelum mengirim.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Mengirim masukan ke GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Terima kasih! Masukan Anda berhasil dikirim.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Gagal mengirim otomatis ({error}). Anda bisa membuka GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Halaman GitHub Issues dibuka di browser.",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "Daftar Harian",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "Tugas Harian",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "Reset {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "Pasar {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "Mingguan {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "Overlay Harian",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "Reset Posisi",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ Tambah Tugas",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "Sesuaikan",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "Reset Hari Ini",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "Reset semua centang hari ini untuk akun aktif?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "Semua",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "Ponsel",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "Planetmu",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "Tetangga",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "Ekstra & Mingguan",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "Sematkan",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "Tampilkan",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "Sembunyikan",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Hapus",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "Pilih Tetangga",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "Keakraban Lv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "Ulang tahun hari ini",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "Segera ulang tahun",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "Tugas Pribadi",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "Mingguan",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "Tambah Tugas Pribadi",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "Nama Tugas",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "Cth: Siram bunga teman",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "Jenis",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "Centang (1x)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "Penghitung (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "Jumlah target",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "Siklus Reset",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "Harian ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "Mingguan (Sen {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "Tampilkan di Overlay Harian",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "Simpan Tugas",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "Reset server dalam {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "Lihat",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+Klik centang · Alt+Seret pindah",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "+{count} lainnya",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "Overlay Daftar Harian",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "Tampilkan Overlay Daftar Harian di game",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "Mode ringkas",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "Posisi bawaan",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "Kiri Atas-Tengah",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "Kanan (di bawah Pesanan)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "Pengingat hitung mundur 5 mnt",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "Sembunyikan selesai setelah",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} dtk",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "Reset Posisi Daftar Harian",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "Pengaturan Overlay Harian",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "Tidak ada item aktif di kategori ini.",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "Sudah Chat",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "Hadiah terkirim",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "Akses Cepat",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "Di Planet",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "Tetangga",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "Aktivitas Tambahan",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "Pecahkan batu",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "Kotak Topi",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "Tukar Plushie",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "Ekspedisi",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "Latihan Tanding Wing Chun",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "Kuis Lalu Lintas Starsea",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "Pertarungan Kumbang",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "Beli 3 Star Anchor",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "Footprint Harian",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "Pesanan StarDash",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "Hadiah Event",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "Periksa Kotak Surat",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "Check-in HoYoLAB",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "Klaim Kartu Bulanan",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Klaim Hadiah Ensiklopedia",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "Cek harga & jual di Pasar Hijau",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "Kunjungi Toko Glenn",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "Siram hasil panen dan bunga",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "Rawat Pohon Luca",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "Kayu, batu, gundukan tanah",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "Shooting Star dan Drifting Star",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "Sekop salju",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "Periksa Komposter",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "Starsea Voyage",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "Bazaar Jelly",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "Masak untuk Keahlian",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "Kuis Omni-Gallery",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "Kotak Ide Hexia",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "Kotak Ide Taffeh",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "Beli di planet lain",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "Hat-Trick Magic Wheel",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "Beri 3 Starlight",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "Tulis 3 Star Note",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Penukaran Spellbubble",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "Gelar 2 jamuan",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "Sumbangkan makhluk baru ke Omni-Galeri",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "Pantau progres harian sesuai jam reset server.",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "Hari baru dalam {hours} jam {mins} mnt",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "Hari baru dalam {mins} mnt",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "Edit Daftar",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "Sesuaikan Daftar",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "Tugas",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "Tetangga",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ Tambah tugas sendiri",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "Buka",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "Gim harian",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "Ketuk Tetangga yang belum kamu temui",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "Gim harian: matikan yang belum terbuka",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "Di Belanja Loomix",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "Putaran awal memberi hadiah terbanyak",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "Klaim hadiah event yang berlangsung",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "Jumlah pesanan harian terbatas",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "Reset pukul {time}",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "Ambil hadiah dan pesan baru",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "Klaim bonus kartu bulanan",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Klaim hadiah pencapaian koleksi",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "Tidak perlu saat hujan atau salju",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "Muncul kembali setiap hari",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "Lihat ke langit dan ke pantai",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "Hanya di hari bersalju",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "Harga berubah pukul {t1} & {t2}",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "Cek stok harian yang berganti",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "Rawat dan panen setiap hari",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "Ambil dan campur pupuk baru",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "Minggu ini. Reset hari Senin",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "Setiap pulau butuh 1 Jangkar Bintang",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "Dari interaksi harian di Bazar",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "Setiap masakan punya batas harian",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "Satu pertanyaan makhluk per hari",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Resep furnitur Hexia",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Resep furnitur Taffeh",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "Belanja di planet teman",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "Tiket ditukar dengan Jeli Bazar",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "3 kiriman gratis/hari untuk teman",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "Level lebih tinggi bisa tulis lebih banyak",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Bulanan · Nimue · 10 bunga Emas = 1",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "Sumbangkan spesies baru",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "Reset {time} · Sisa {hours}j {mins}m",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "Reset {time} · Sisa {mins}m",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "Selesai",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ Tambah Tugas Baru",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "Tambah",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "Buka ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "Penduduk Planet",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

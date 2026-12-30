@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "ru",
+    "native_name": "Русский",
+    "edition": "cjk",
+    "status": "community_pending",
+    "ocr_model": "cyrillic_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/ru/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/ru/messages.json",
+    "gameta_i18n_sha256": "5893c3ece4579099f4f1b8c3a61a8f426814a002cd9684f49501aaa73c9e5c07",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/ru/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "Стандартная",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "Расширенная",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "Только чтение · Безопасно",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Единая портативная версия",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD уже запущен — существующее окно выведено на передний план.",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Подключено к Petit Planet",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "Ожидание игры",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "Оверлей запущен",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "Оверлей остановлен",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "Закреплённый UID: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "Ожидание автоопределения UID",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "Подключено · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "Оверлей не запущен",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "Подключение",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "Игра не найдена",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "Ошибка подключения",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Игра не открыта (запустите Petit Planet)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "Время",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "Игра",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "Энергия",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "Потрачено энергии",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "Система",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "недоступно",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "Монетки",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Сеть",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Темп",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "Активность",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "Неизвестный игрок",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "Улов другого игрока",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "Сигнал потерян · Переподключение",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "Недостаточно данных для распознавания",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "Круглый год",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "Круглосуточно",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "Любая погода",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Собрано",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "Рыбы",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "Прибрежные существа",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "Насекомые",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "Берег",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "Древесина",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "Смола",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "Добыча руды",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "Фрукты",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "Цветы",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "Ракушка",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "Коралловая веточка",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "Гриб",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "Дикая трава",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "Культурное растение",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "Редкий",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "Золотой",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "Обычный",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "Серый",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "Круглый год",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "Весна",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "Лето",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "Осень",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "Зима",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "Вес.",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "Лет.",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "Ос.",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "Зим.",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "Круглосуточно",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "День",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "Ночь",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "Любая погода",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "Дождь",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "Снег",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "Океан",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "Реки",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "Горное озеро",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "Равнинные озера",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "Прибрежная зона",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "В воздухе",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "Деревья",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "Земля",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "Камень",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "Цветочный куст",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "Кусты",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "Скалы",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "Культурное растение",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "Снежный сезон",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "Все регионы",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Особенность островков",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Особый улов: островки Хэся (H83)",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Особый улов: островки Тафис (T31)",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Особый улов: островки, Снежный сезон",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "Ежедневный сброс в {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · Сброс {local_hhmm} местн.",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "Ежедневный сброс в {local_hhmm} местн. ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "Профили",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "История",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "Настройки",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Заказы",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "Ежедневные",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "Статус игры и UID",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "Найденные профили UID",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "Редактировать профиль",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Пересканировать UID",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "Сигнал пересканирования UID отправлен в оверлей.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "Оверлей не запущен — запустите оверлей для сканирования UID.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "Имя",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "Сервер",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "Имя",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "Сервер",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "Копировать",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "Код скопирован в буфер обмена.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "У этого профиля пока нет кода.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "Сохранить",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "Профиль UID {uid} сохранён.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "Профилей UID пока нет — откройте Petit Planet.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "Выберите профиль UID для редактирования.",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "Звёздный код",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "Звёздный код",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "Удалить профиль",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "Удаление профиля",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "Удалить профиль для UID {uid}? Записанные события останутся в безопасности.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "Профиль UID {uid} удалён.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "Нельзя удалить UID {uid}, пока он закреплён в игре.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "Текущий аккаунт",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID не обнаружен",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Переопределить активный UID",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Выбрать UID для отслеживания",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID должен состоять из 1–32 ненулевых ASCII-цифр.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "Звёздный код должен быть строкой.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "Звёздный код: до 64 символов без управляющих знаков.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Неподдерживаемая версия схемы БД профилей.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "Хранилище профилей открыто только для чтения.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "Имя профиля: от 1 до 60 символов без управляющих знаков.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Профиль для этого UID не найден.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "Профиль с этим UID уже существует.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "Исходный профиль для смены UID не найден.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "Новый UID уже существует в списке профилей.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Отказ: UID является усечённым префиксом подтверждённого UID.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} установлен активным профилем.",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "Профиль UID",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "Дата сервера",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "Все UID",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "Все даты",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "Время",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "Длительность",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "Энергия",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "Фауна",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "Сбор",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "Детали сессии",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "Фауна",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "Сбор (10 категорий)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "Записанные предметы",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "Предмет",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "Категория",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "Качество",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "Кол-во",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "Сессий пока нет.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "В этой сессии нет предметов.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "Активна",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "Монетки",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "Поиск предметов...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "Группа",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "Редкость",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Все",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "Берег",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "В этой сессии пока нет записей.",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Темп",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Сохранено",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "Настройки",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Настройте внешний вид и HUD.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Поиск настроек...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "Язык и внешний вид",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "Строка 3 — Категории сбора",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "Папка данных",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "Поведение приложения",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "Обновления",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "Язык",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "Ожидает проверки",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "Часть игровых терминов ещё проверяется; действует безопасный откат.",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "Тема",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "Тёмная",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "Светлая",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "Системная",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "Прозрачность",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "Скрывать HUD от скриншотов и OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Скрывает HUD на снимках экрана и в OBS.",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "Режим стримера",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Скрывает PEP HUD от OBS/захвата экрана и маскирует UID.",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "Показывать строку 3 (Сбор)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "Активная папка",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "Выбрать папку...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "Открыть папку",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "Папка данных перенесена в: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "Не удалось сменить папку данных: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "Кнопка закрытия (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "Свернуть в системный трей",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "Полностью выйти из PEP HUD",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "Подтверждение закрытия",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "Что делать при закрытии этого окна?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Запомнить выбор",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Запускать с Windows",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Автозапуск Windows обновлён.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "Текущая версия",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Проверить обновления",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "Проверка последнего релиза...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "Установлена последняя версия (v{version}).",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "Доступно обновление v{latest} ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "Не удалось проверить обновления (офлайн или ошибка сети).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "Обновить сейчас",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "Загрузка обновления v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "Установка обновления и перезапуск PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "Ошибка обновления: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "Нельзя применить обновление здесь (папка только для чтения или запуск из исходников).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "Настройки применены.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "Общие и тема",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "Строка 3 (10 групп)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "Данные и система",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "Обновления",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "Рекомендуется",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "Выберите категории сбора для строки 3.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "Есть обновление",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "Автоматически проверять обновления при запуске",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "Разрешить тихую загрузку в фоне",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "Тихо загружает и проверяет SHA-256 в фоне, затем предлагает установку без прерывания игры.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "О программе",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "О программе и право",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · Бесплатно и открытый код",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "Официальные ссылки",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "Сообщить об ошибке",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "Поддержать (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "Бесплатно · Приватность · Безопасность и DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% бесплатно и открытый код (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "Полностью бесплатно: без оплаты, рекламы и платных функций.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "Безопасный режим чтения (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "Не читает и не изменяет память игры, не внедряет DLL, не меняет файлы игры и не имитирует ввод.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "Приватность и локальные данные",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "История, UID и Звёздные коды хранятся на 100% локально в ./data/ на вашем ПК; без телеметрии и отправки личных данных.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "Авторские права и DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Независимый некоммерческий фан-проект для Petit Planet, не связанный с HoYoverse / Cognosphere; исходные материалы принадлежат их правообладателям, запросы по авторским правам / DMCA обрабатываются через GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "Поддержать PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD на 100% бесплатен и открыт (AGPL-3.0). Любая поддержка добровольна — спасибо, что вы с нами!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "Открыть GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "Закрыть",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Обновление отменено.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Проверка SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Подготовка пакета обновления...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "Версия v{latest} проверена по SHA-256 и готова к установке.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Установить и перезапустить",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Позже",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "осталось ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Готово к установке PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "Обновление загружено и проверено по SHA-256. Нажмите «Установить и перезапустить», чтобы ненадолго закрыть PEP HUD (все файлы в data/ сохранятся) и автоматически запустить новую версию.",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Журнал ошибок",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Журнал ошибок",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Последние ошибки (UID и имена пользователей скрываются автоматически).",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Ошибок не зафиксировано.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Копировать лог",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Обезличенный журнал ошибок скопирован в буфер обмена.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Открыть папку логов",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Очистить логи",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Старые журналы ошибок очищены.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Показано {count} недавних строк предупреждений/ошибок (обезличено).",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Язык приложения",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Язык игры",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Автоопределение (Рекомендуется)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Соответствует языку текста в игре для распознавания.",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Темп фарма и Цель сессии",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "Кнопка таймера темпа на HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Показывает секундомер для замера темпа ловли.",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Цель сессии",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Задайте отдельные цели для каждой категории существ.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Показатель",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Цель",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Применить",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Все существа",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Рыбы",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Монетки",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Расход энергии",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Сторона панели скорости и целей",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Слева",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Справа",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Таймеры и Цель",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Автоскрытие строки 3 при простое",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Скрывает строку 3 при простое, сохраняя подсчёт.",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0с (Всегда показывать)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Автозапуск оверлея с игрой",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Запускает оверлей автоматически при старте игры.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Кнопка целей на HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Быстрый показ полос целей сессии.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Сворачивать панель статуса при простое",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Оставляет строку 1 при простое и раскрывает при активности.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Выкл. (всегда показывать)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 секунд",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 минута",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 минуты",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 минут",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 минут",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "Оверлей и HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "Система и данные",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Диагностика и поддержка",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Язык и светлая/тёмная тема.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "Категории сбора в строке 3.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Панель темпа и цели сессии.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Папка данных, автозапуск и копии.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Проверка и установка обновлений.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Состояние, обезличенные логи и отчёты об ошибках.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Официальные ссылки, лицензия и поддержка.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "Подходящих настроек не найдено.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "Найдено разделов: {count}",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "ВКЛ",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "ВЫКЛ",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Язык интерфейса приложения.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Выберите тёмную, светлую или тему Windows.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Непрозрачность HUD в игре (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "Хранит профили, историю и настройки.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Запускается свёрнутым в трей при входе в Windows.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Резервная копия и сброс",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "Без UID. Сброс сохраняет историю.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Экспорт копии",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Восстановить",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Сбросить",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Резервная копия настроек успешно экспортирована.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Настройки восстановлены из копии (старые файлы сохранены как .bak).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Ошибка резервного копирования/восстановления: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Сбросить настройки по умолчанию?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "Настройки оверлея и панели статуса будут сброшены. Ваши профили, UID и история сессий НЕ удалятся.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Настройки сброшены по умолчанию (прежние файлы сохранены как .bak).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Диагностика среды (только чтение)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Проверка состояния без персональных данных.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Копировать диагностику",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Обезличенная диагностика скопирована в буфер обмена.",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "Экспорт ZIP диагностики",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Экспорт локальной диагностики",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Сохранить обезличенный локальный ZIP диагностики (без UID, имён, путей, токенов, кадров и БД)? В сеть ничего не отправляется.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Экспортирован локальный пакет диагностики: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "Приложение и версия",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "Язык",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Базы данных",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Среда и отчёты",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "Локальная очистка",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "Очистка временных файлов и срок хранения.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "Сбросить мастер запуска",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "Сбросить мастер запуска",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "Сбросить отметку первичной настройки для этой папки данных? Мастер появится снова при следующем запуске PEP HUD.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "Отметка первичной настройки сброшена. Мастер появится при следующем запуске.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD и оверлей",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Отображение и приватность",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Прозрачность, приватность и строка 3.",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Внешний вид и HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Языки, тема, автоскрытие, панель статуса, уведомления и заказы",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "Общие",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Панель статуса",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Уведомления и заказы",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Отображение и приватность",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Общее автоскрытие HUD при простое",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "Скрывает строки 2–3, уведомления и заказы вместе при простое.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Управляется общим автоскрытием HUD",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Скорость анимации скрытия/показа",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Выкл. (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Быстро (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Плавно (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Медленно (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "м",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Стиль отображения",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Полный (с иконками)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Компактный (без иконок)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Полный",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Компактный",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "Строка 1 — Статистика сессии",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Всегда видно",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "Строка 2 — Пойманные существа",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "Строка 3 — Собранные предметы",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Автоскрытие при простое",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Уведомления активности",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Показывает карточку последнего улова/сбора и скрывает её при простое.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Оверлей заказов",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "QR-код недоступен.\nОткройте GitHub #support ниже.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Папка недоступна для записи: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Эффекты анимации",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Включает плавное появление/скрытие HUD (250 мс); выкл. — мгновенно.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Лёгкий помощник для Petit Planet · Открытый код",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · Редакция {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Страница проекта",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Журнал изменений",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Автор: LongLeo · Лёгкий бесплатный помощник с открытым кодом для Petit Planet",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Языковые пакеты",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Загрузка и удаление пакетов языков, шрифтов и OCR по требованию",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Горячие клавиши",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Повторить",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} готова — Установить",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 проверен",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Папка данных открыта.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Ссылка открыта в браузере.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Данные обновлены.",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "Обновить до v{version}",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "Установить v{version}",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "Установить и перезапустить",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "Установка PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "Приложение перезапустится автоматически, все ваши данные сохранятся.",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · Подключено",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · Ожидание игры",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "Открыть PEP HUD",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "Переключить тему",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Пересканировать UID",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "Открыть папку данных",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "Выход из PEP HUD",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · Ошибка подключения",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "Вкл/Выкл оверлей",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Проверить обновления",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD свёрнут в системный трей",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · Новая v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — Доступна новая версия v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Нажмите, чтобы открыть Настройки → Обновления и установить новую версию.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Остановлено",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "Запустить оверлей",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "Остановить оверлей",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "Оверлей только для чтения запущен (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "Оверлей уже запущен.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "Сигнал остановки отправлен в оверлей.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "Оверлей сейчас не запущен.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Оверлей запущен.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Оверлей автоматически остановлен и сессия сохранена после выхода из игры.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}с/шт",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}м {sec}с/шт",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Удерживайте Alt + клик по значку",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Сообщить об ошибке",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Сообщить об ошибке и отзыв",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Прямая отправка разработчику · UID и личные данные скрываются автоматически.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Тип проблемы",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Ошибка / Сбой",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / Распознавание баннера",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Интерфейс оверлея / Окна",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Автообновление",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Другое / Вопрос",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Краткий заголовок",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Например: Оверлей смещается в режиме полива...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Подробности (необязательно)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Обезличенный предпросмотр (отправляемый текст — без UID, имён, путей и скриншотов)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Обновить предпросмотр",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "Я проверил(а) обезличенный предпросмотр выше и согласен(на) отправить отчёт",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Также сохранить обезличенный диагностический ZIP локально",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Отправить отчёт",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Сохранить диагностику (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "Войти через GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Выйти",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub авторизован (только создание Issue)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "Вы не вошли в GitHub — «Отправить» откроет вход в браузере, либо используйте ZIP",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "Введите код {code} в браузере ({url}) для авторизации PEP HUD, ожидание...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Проверьте обезличенный предпросмотр и отметьте согласие перед отправкой.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Отправка отчёта...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Отчёт #{number} успешно отправлен! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "Идентичный отчёт уже отправлен ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "Файл диагностики сохранён ({filename}). Вы можете отправить его разработчику.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub недоступен ({error}). Используйте экспорт ZIP и открытие GitHub.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Закрыть",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Не уверен / Общий вопрос",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Не распознано / Ошибка счёта",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Отображение / Позиция оверлея",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Заказы",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Вылет / Аварийное закрытие",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Отзыв / Идея функции",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD неожиданно закрылся",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "В прошлый раз приложение неожиданно закрылось — нажмите «Отправить отчёт» ниже, чтобы мы сразу проверили причину.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "Приложение неожиданно закрылось при прошлом запуске",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "Сбой приложения при запуске",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "Оверлей неожиданно завершился во время работы",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "В приложении произошла непредвиденная ошибка",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "Этот отчёт уже отправляется.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "Идентичный отчёт только что был отправлен.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Слишком много или дублирующиеся отчёты. Повторите через пару минут или экспортируйте диагностику (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "Сервер отчётов временно недоступен. Можно экспортировать диагностику (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Нет связи с сервером отчётов (ошибка сети или таймаут). Можно экспортировать диагностику (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Не удалось отправить отчёт: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "Отправить",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "Ответы",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "Просматривайте анонимные ответы разработчика на отправленные отчёты.",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "Проверить ответы",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "Проверка ответов...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "Новых ответов пока нет.",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "Найдено обновлений: {count}!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "Вы ещё не отправляли отчёты с этого ПК.",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "Открыт",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "Решено",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "Ожидание ответа — PEP HUD автоматически уведомит вас о новом ответе.",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "Подробнее ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "Что вы делали, когда это произошло?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ Показать отправляемые технические данные (UID и данные ПК скрыты)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ Скрыть технические данные",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "Введите краткий заголовок перед отправкой.",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "Добро пожаловать в PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Добро пожаловать в PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Быстрая разовая настройка портативной папки данных. Права администратора не требуются.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "Язык приложения",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "Выберите язык интерфейса окна управления, панели и истории.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "Создать ярлык на рабочем столе",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "Необязательный ярлык пользователя для запуска PEP HUD. При ошибке приложение продолжит работу.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "Ошибка создания ярлыка",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "Не удалось создать ярлык на рабочем столе ({error}). PEP HUD продолжит работу без него.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "Сохраняется только в этой портативной папке данных.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "Начать",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Автозапуск при старте игры",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Автоматически запускать оверлей при открытии Petit Planet.",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "Кэш и временные файлы",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "Очищает только кэш и временные файлы; ваши данные сохраняются.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "Файлы кэша",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "Временные файлы",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "Очистить кэш",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "Удалить временные",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} файл(ов) · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "Хранение логов и истории",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "Выберите срок и нажмите «Применить очистку» вручную.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "Срок хранения",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "Не удалять",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 дней",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 дней",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 дней",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "Срок хранения сохранён: {choice}. Ничего не удалено.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "Очистка по сроку хранения отключена (Не удалять).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "Старше {days} дн.: логов — {logs}, завершённых сессий — {sessions}.",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "Применить очистку",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "Очистка файлов кэша",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "Удалить {count} безопасных файлов кэша ({size}) из активной портативной папки данных? Локально сохранится только обезличенная сводка.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "Удаление временных файлов",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "Удалить {count} безопасных временных файлов ({size}) из активной портативной папки данных? Локально сохранится только обезличенная сводка.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "Очистка логов и истории по сроку",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "Удалить {logs} файлов логов и {sessions} завершённых сессий старше {days} дн. в активной папке данных? Текущая сессия, профили и настройки сохранятся.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "Удалено файлов: {count} ({size}).",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "Удалено логов: {logs}, завершённых сессий: {sessions}.",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "Очистка отменена. Ничего не удалено.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Заказы",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Оверлей заказов",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Сбросить позицию",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Позиция оверлея заказов сброшена по умолчанию.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Новый заказ",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Начать",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Пауза",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Продолжить",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Сброс",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Точно?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Точно?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Далее",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Следующий заказ",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Готово",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Завершить досрочно",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Изменить",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Удалить",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "Все 3 вида",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "В очередь",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Добавить и начать",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Сохранить",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Закрыть",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Ожидание",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "В очереди",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "В работе",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Пауза",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Выполнен",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "Отменён",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "Нет активного заказа",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Нажмите «+ Новый заказ», чтобы создать заказ или начать из очереди.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "В очереди ожидает заказов: {count} — нажмите для запуска.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Очередь заказов",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "Очередь заказов сейчас пуста.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "История заказов",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Сегодня ({date}) · Выполнено: {completed}",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "В очереди",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Выполненные",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "Отменённые",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Все",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Поиск кода, клиента, UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Код",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Завершён",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Клиент",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Состав заказа",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Факт/Цель",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Время",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Статус",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "Действия",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Заказы · Ожидание",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Заказы · В очереди: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Зажмите Alt для перемещения или открытия окна",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Очередь: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Выполнено · Зажмите Alt для Далее / Готово",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Новый заказ",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "Редактировать заказ {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "Текущий прогресс для оставленных категорий будет сохранён.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Выберите категории и цели",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Быстро:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Кол-во заказов",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Создаёт несколько независимых заказов подряд в очереди",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Имя клиента",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "UID клиента",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Хранится локально · скрывается в режиме стримера",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Заметка",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "Необязательно",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Выберите хотя бы одну категорию существ.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "Цель должна быть положительным целым числом.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "Количество заказов должно быть целым числом от 1 до 100.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Сброс прогресса заказа",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "Сбросить счётчик заказа {code} на 0? Панель статуса и история сессий не пострадают.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Отмена заказа",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Отменить активный заказ {code}? Панель статуса и история сессий не пострадают.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Быстрый заказ",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Очередь ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "История ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "В очереди: {count}",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "Очередь пуста",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Клиент (необяз.)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (необяз.)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Шт.",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Создать и начать",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Очередь",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Сегодня: {completed} гот.",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "В работе ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "Сейчас нет заказов в работе.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Завершить",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "На паузе во вкладке «В работе»: {count} — нажмите для продолжения.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "В очереди: {count}",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "В очереди: {count}",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "Очередь пуста",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "Заказов пока нет",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Исполнитель",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Исполнитель: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Готово",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "Завершить заказ {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "Отметить заказ {code} как выполненный и перенести в историю?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Создать заказ",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Звук завершения заказа",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Мягко проигрывает сигнал один раз при достижении 100% активного заказа.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Сигнал",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Мягкий колокольчик",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Тёплый аккорд",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Лёгкий щелчок",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Громкость",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Прослушать",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Проигран тест звука завершения заказа ({volume}%).",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Подтвердить",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "Доступна новая версия v{latest}",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "Что нового",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "Готова новая версия с улучшениями и исправлениями ошибок.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Обновить сейчас",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "Подробнее",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Позже",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Полностью сохраняет данные (data/), историю сессий и заказы.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Доступно обновление v{latest} — Нажмите для установки",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Версия v{latest} готова — Нажмите для установки",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "Доступно новое обновление. Быстрая установка с полным сохранением данных.",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Менеджер языковых пакетов",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Вьетнамский и английский уже встроены. Остальные 13 официальных языков загружаются по требованию в портативную папку данных и сохраняются при обновлениях.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Обновить",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Обновление списка языковых пакетов...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Список языковых пакетов обновлён.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Нет связи с сервером — используется автономный список.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Занято места: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Встроенные",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Установленные",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Доступные для загрузки",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Встроен",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Активен",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Дополнительные языковые пакеты ещё не установлены.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Установлены все официальные языковые пакеты.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Общий шрифт и модель OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Размер загрузки: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Скачать",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Удалить",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Отмена",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Повторить",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Загрузка {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Проверка SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Установка {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "Установлено: {language}",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Ошибка проверки SHA-256. Загруженный пакет удалён для безопасности.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Загрузка языкового пакета отменена.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Не удалось загрузить языковой пакет: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Язык сейчас используется",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "Язык {language} сейчас используется в интерфейсе или OCR игры. Переключиться на английский и удалить пакет?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Переключить и удалить",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Языковой пакет {language} установлен.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Языковой пакет {language} удалён.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Повторная попытка {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Распаковка {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Повтор {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Обнаружен язык игры: {language} (пакет не установлен, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Скачать ~{size}",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Позже",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Обнаружен язык игры",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Игра запущена на {language} (пакет ~{size} не установлен). Откройте PEP HUD для загрузки.",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "Фоновое автообновление языковых пакетов и базы игры",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "Тихо обновляет установленные пакеты и каталог игры в фоне без переустановки приложения.",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "Проверить данные",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "Проверка обновлений языков и базы...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "Данные актуальны",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "В фоне обновлено пакетов: {count}",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "База каталога игры обновлена в фоне",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "Обновлено пакетов: {count} и база игры",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "Нет сети — используются локальные данные",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "Фоновое автообновление отключено",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Глобальные горячие клавиши",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Использует стандартные сочетания Windows без перехвата и вмешательства в игру.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Включить глобальные горячие клавиши",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Скрыть/Показать все оверлеи",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Переключает строку состояния, активность и заказы без остановки сессии.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Переключить режим стримера",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Мгновенно включает/выключает скрытие от захвата и маскировку UID.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Пересканировать UID и язык игры",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Запускает однократное повторное определение UID и языка игры.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Нажмите сочетание... (Esc — отмена)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Не назначено",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Сбросить по умолчанию",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Горячие клавиши сброшены к значениям по умолчанию.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Глобальные горячие клавиши активны.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Глобальные горячие клавиши отключены.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Требуется Ctrl, Alt или Shift (или F1–F12), чтобы не мешать управлению в игре.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Эта клавиша не поддерживается для глобального сочетания.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Сочетание совпадает с «{other}».",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} уже занято другим приложением в Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Видимость оверлеев переключена.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Режим стримера включён горячей клавишей.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Режим стримера выключен горячей клавишей.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Запрошено пересканирование UID и языка игры.",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Горячая клавиша очищена.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Резервное копирование и восстановление (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Безопасно сохраняет базы SQLite, профили, заказы и настройки в локальный .zip (без логов и кэша).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Автокопии: {count} (хранятся 3 последних) · Последняя: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Автокопии: пока нет (создаются автоматически перед обновлением или миграцией БД).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Создать копию",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Восстановить",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Резервная копия сохранена: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Данные восстановлены из {filename} (предварительно создана страховочная копия).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Восстановить резервную копию?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD проверит целостность {filename}, создаст страховочную копию текущих данных и восстановит сессии, профили, заказы и настройки.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Ошибка резервного копирования: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Открыть папку резервных копий",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Папка резервных копий открыта.",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Быстрые пресеты HUD",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Свой",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Полный",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3 строки статуса, активность (4 с) и полный оверлей заказов.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Минимальный",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Компактные 2 строки статуса, без 3-й строки и заказов.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Фарм заказов",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Полный оверлей заказов со звуком завершения и компактный HUD.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Стрим",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Режим стримера ВКЛ (защита OBS + маска UID) и компактный HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Применён пресет HUD: {preset}.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt конфликтует с клавишей AltGr на международных раскладках. Используйте Ctrl+Shift или Alt+клавиша.",
+  "hotkeys.err_shift_symbol_conflict": "Shift с символами различается в разных раскладках клавиатуры. Используйте Ctrl или Alt.",
+  "changelog": {
+    "title": {
+      "value": "Журнал обновлений",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Дата обновления:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Список изменений:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Новое",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Нет описания изменений для этой версии.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Новые функции",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Улучшения",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Исправления",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Безопасность и стабильность",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Удалено",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Отзыв",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Отправить предложение для PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Поделитесь идеями функций или улучшений интерфейса — отправка прямо в GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Тема",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Новая функция",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Улучшение UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Производительность",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Другое",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Короткий заголовок",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Например: Добавить фильтр по локации в историю...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Подробности",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Отправляются только версия приложения, ОС, язык интерфейса и ваш текст (без логов и UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Отправить",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Открыть GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Введите заголовок или описание перед отправкой.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Отправка предложения в GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Спасибо! Ваше предложение успешно отправлено.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Не удалось отправить автоматически ({error}). Вы можете открыть GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Страница GitHub Issues открыта в браузере.",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "Ежедневный чек-лист",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "Ежедневные дела",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "Сброс {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "Рынок {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "Неделя {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "Оверлей списка",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "Сброс позиции",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ Добавить",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "Настроить",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "Готово",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "Сбросить день",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "Сбросить все сегодняшние отметки для текущего аккаунта?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "Все",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "Телефон",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "Планета",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "Соседи",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "Доп. и неделя",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "В оверлей",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "Показать",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "Скрыть",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Удалить",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "Выбрать соседей",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "Дружба ур.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "День рождения сегодня",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "Скоро день рождения",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "Личные задачи",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "Еженедельные",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "Новая личная задача",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "Название задачи",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "Напр.: Полить цветы друга",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "Тип",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "Флажок (1 раз)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "Счётчик (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "Цель",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "Цикл сброса",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "Ежедневно ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "Еженедельно (Пн {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "Показывать в оверлее",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "Сохранить",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "Сброс сервера через {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "Показать",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+Клик — отметить · Alt+Перетаскивание",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "Ещё +{count}",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "Оверлей ежедневных дел",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "Показывать оверлей списка в игре",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "Компактный вид списка",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "Позиция по умолчанию",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "Слева сверху-посередине",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "Справа (под заказами)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "Таймер за 5 мин до сброса",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "Скрывать выполненное через",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} с",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "Сбросить позицию списка",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "Настройки оверлея списка",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "В этом разделе нет включённых задач.",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "Уже общались",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "Подарено",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "Быстрые дела",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "На планете",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "Соседи",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "Доп. занятия",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "Расколоть камни",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "Набор со шляпой",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "Обмен игрушек",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "Экспедиция",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "Спарринг по Вин-Чун",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "Викторина о ПДД",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "Жучиная битва",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "Купить 3 звёздных якоря",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "Ежедневные вехи",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "Заказы Звездоката",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "Награды события",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "Проверить почтовый ящик",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "Отметка на HoYoLAB",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "Забрать награду месячного пропуска",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Забрать награды справочника",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "Проверить цены и продать на рынке",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "Заглянуть в лавку Гленна",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "Полить посевы и цветы",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "Уход за Древом Луки",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "Брёвна, камни и холмы",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "Падающие и дрейфующие звёзды",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "Убрать снег",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "Проверить компостер",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "Астровояж",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "Желе по-базарному",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "Готовка ради мастерства",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "Викторина Биосферикума",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "Шкатулка идей Хексии",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "Шкатулка идей Таффе",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "Покупки на других планетах",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "Колесо фокусов",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "Подарить 3 звёздных света",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "Написать 3 звёздные весточки",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Обмен волшебных пузырьков",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "Устроить 2 совместных ужина",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "Передать новых существ в Омни-галерею",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "Ежедневный прогресс по времени сброса сервера.",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "Новый день через {hours} ч {mins} мин",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "Новый день через {mins} мин",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "Изменить список",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "Настройка списка",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "Задачи",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "Соседи",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ Добавить свою задачу",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "Открыть",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "Ежедневная игра",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "Нажмите на соседей, которых ещё не встретили",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "Ежедневные игры: отключите ещё не открытые",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "В магазине Loomix",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "Первые этапы дают больше всего наград",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "Заберите награды текущих событий",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "Дневной лимит заказов ограничен",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "Сброс в {time}",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "Заберите подарки и письма",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "Ежедневный бонус месячной карты",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Заберите награды за новые записи",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "Не нужно в дождь или снег",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "Обновляются каждый день",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "Смотрите на небо и на пляже",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "Только в снежные дни",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "Цены меняются в {t1} и {t2}",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "Проверьте ежедневный ассортимент",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "Уход и сбор каждый день",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "Заберите и поставьте новую партию",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "На этой неделе. Сброс в понедельник",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "На каждый остров нужен 1 Звёздный якорь",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "За ежедневное общение на Базаре",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "У каждого блюда есть дневной лимит",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "Один вопрос о существах в день",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Чертежи мебели Hexia",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Чертежи мебели Taffeh",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "Покупки на планетах друзей",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "Билеты за желейки Базара",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "3 бесплатных подарка в день друзьям",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "Чем выше уровень, тем больше записок",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Ежемесячно · Нимуэ · 10 зол. цв. = 1",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "Пожертвуйте новые виды существ",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "Сброс {time} · Осталось {hours}ч {mins}м",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "Сброс {time} · Осталось {mins}м",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "Готово",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ Новая задача",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "Добавить",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "Открыть ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "Жители планеты",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

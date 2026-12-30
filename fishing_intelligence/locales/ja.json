@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "ja",
+    "native_name": "日本語",
+    "edition": "cjk",
+    "status": "community_pending",
+    "ocr_model": "japan_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/ja/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/ja/messages.json",
+    "gameta_i18n_sha256": "aa63768817ac40d78e51620f24eec097a493daeaaeaf1d693006cef8e8c63e86",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/ja/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "標準版",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "拡張版",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "読み取り専用 · 安全",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "統合ポータブル版",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD は既に起動中です — 既存のウィンドウを前面に表示しました。",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Petit Planet に接続中",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "ゲーム起動待ち",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "オーバーレイ稼働中",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "オーバーレイ停止中",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "ロック中のUID: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "ゲーム起動時のUID自動検出を待機中",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "接続済み · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "オーバーレイ未起動",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "接続中",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "ゲーム未検出",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "接続エラー",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "ゲーム未起動（Petit Planet を起動してください）",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "時刻",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "プレイ",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "スタミナ",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "消費スタミナ",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "システム",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "取得不可",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "コイン",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "通信",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "効率",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "アクティビティ",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "取得者不明",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "他プレイヤーの取得",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "信号喪失 · 再接続中",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "認識根拠が不足しています",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "一年中",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "終日",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "任意の天気",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "採取済み",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "魚",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "海辺の生き物",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "虫",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "海辺",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "木材",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "樹脂",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "採掘",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "果実類",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "花",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "貝殻",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "サンゴ",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "キノコ",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "雑草",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "作物",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "レア",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "ゴールド",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "普通",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "グレー",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "一年中",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "はる",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "なつ",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "あき",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "ふゆ",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "春",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "夏",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "秋",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "冬",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "終日",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "昼",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "夜",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "任意の天気",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "雨天",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "雪",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "海洋",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "川",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "山の湖",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "平原の湖",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "海岸地帯",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "空中",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "木",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "地面",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "石",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "花の低木",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "低木",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "崖",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "作物",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "雪の季節",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "全エリア",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "スターランド特産",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "H83 ヘシャ スターランド特産",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "T31 タファ スターランド特産",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "雪の季節 スターランド特産",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "毎日 {hour:02d}:00 にリセット ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · 現地 {local_hhmm} リセット",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "毎日 現地 {local_hhmm} にリセット ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "プロフィール",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "履歴",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "設定",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "オーダー",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "デイリー",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "ゲーム & UID 状態",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "検出済み UID プロフィール",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "選択中のプロフィールを編集",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID を再スキャン",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "オーバーレイへ UID 再スキャン要求を送信しました。",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "オーバーレイが停止中です — 起動してから再スキャンしてください。",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "表示名",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "サーバー",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "表示名",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "サーバー",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "コピー",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "コードをクリップボードにコピーしました。",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "このプロフィールにはコードが未設定です。",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "保存",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "UID {uid} のプロフィールを保存しました。",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "UID プロフィールがありません — ゲームを開くと自動検出されます。",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "編集する UID プロフィールを選択してください。",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "星空コード",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "星空コード",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "プロフィール削除",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "プロフィール削除",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "UID {uid} のプロフィールを削除しますか？記録済みイベントは安全に保持されます。",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "UID {uid} のプロフィールを削除しました。",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "ゲーム内でロック中の UID {uid} は削除できません。",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "現在のアカウント",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID 未検出",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "追跡中のUIDを手動指定",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "追跡UIDに設定",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID は 0 のみでない 1〜32 桁の半角数字で入力してください。",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "星空コードは文字列で指定してください。",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "星空コードは制御文字を除く 64 文字以内で入力してください。",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "未対応のプロフィールデータベーススキーマバージョンです。",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "プロフィールストアは読み取り専用モードで開かれています。",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "プロフィール名は制御文字を除く 1〜60 文字で入力してください。",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "この UID に一致するプロフィールが見つかりません。",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "この UID のプロフィールはすでに存在します。",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "UID 変更元のプロフィールが見つかりません。",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "新しい UID はすでにプロフィールに存在します。",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "プロフィール作成を拒否しました: 既存の確認済み UID の先頭部分と一致しています。",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} を追跡プロファイルに設定しました。",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "UID プロフィール",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "サーバー日付",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "すべての UID",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "すべての日付",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "時間帯",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "時間",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "スタミナ",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "生物",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "採集",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "選択セッションの詳細",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "生物",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "採集内訳 (10カテゴリ)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "記録アイテム一覧",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "アイテム名",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "カテゴリ",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "品質",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "数量",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "記録されたセッションはまだありません。",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "このセッションに記録されたアイテムはありません。",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "実行中",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "コイン",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "アイテムを検索...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "グループ",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "レア度",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "すべて",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "海辺",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "このセッションの活動記録はまだありません。",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "効率",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "保持済み",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "設定",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "外観と HUD をカスタマイズします。",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "設定を検索...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "言語と外観",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "3行目 — 採集カテゴリ",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "データフォルダ",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "アプリ動作",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "アップデート",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "言語",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "コミュニティ検証待ち",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "一部のゲーム用語は検証待ちのため、不足項目は安全にフォールバックします。",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "テーマ",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "ダーク",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "ライト",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "システム",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "不透明度",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "スクショ・OBS から HUD を隠す",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "スクリーンショットや OBS 録画に HUD を映しません。",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "ストリーマーモード",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "OBS・画面録画からPEP HUDを隠しUIDをマスクします。",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "3行目を表示 (採集)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "現在のフォルダ",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "フォルダを選択...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "フォルダを開く",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "データフォルダを変更しました: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "データフォルダを変更できませんでした: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "閉じるボタン (X) の動作",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "タスクトレイに最小化",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "PEP HUD を完全に終了",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "終了の確認",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "このウィンドウを閉じる際の動作を選択してください。",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "選択を記憶する",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Windows 起動時に自動起動",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Windows 自動起動設定を更新しました。",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "現在のバージョン",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "アップデートを確認",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "最新リリースを確認中...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "最新バージョン (v{version}) を使用中です。",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "新しいバージョン v{latest} があります ({asset})。",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "アップデートを確認できませんでした (オフラインまたは通信エラー)。",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "今すぐ更新",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "アップデート v{latest} をダウンロード中...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "アップデートを適用して PEP HUD を再起動しています...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "アップデートに失敗しました: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "ここでは更新を適用できません（読み取り専用フォルダまたはソース実行中）。",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "設定を即時反映しました。",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "一般とテーマ",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "3行目（10カテゴリー）",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "データとシステム",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "アップデート",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "推奨",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "3行目に表示する採集カテゴリーを選択します。",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "更新あり",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "起動時に自動でアップデートを確認する",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "バックグラウンドでのサイレント更新を許可",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "バックグラウンドで静かにダウンロード・SHA-256検証を行い、プレイを妨げずインストール通知します。",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "このアプリについて",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "アプリ情報と法的表記",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · 無料・オープンソース",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "公式リンク",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "問題を報告",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "支援する (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "無料 · プライバシー · セキュリティと DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% 無料・オープンソース (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "完全無料で料金・広告・有料ロック機能は一切ありません。",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "安全な読み取り専用 (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "ゲームメモリの読み書き、DLL インジェクション、ゲームファイル改変、疑似入力は一切行いません。",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "プライバシーとローカルデータ",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "履歴・UID・星空コードはお使いの PC の ./data/ に 100% ローカル保存され、テレメトリや個人データの送信は一切行いません。",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "著作権と DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Petit Planet 向けの非営利ファンメイドプロジェクトであり、HoYoverse / Cognosphere とは無関係です。原作の権利は各権利者に帰属し、著作権・DMCA の削除依頼は GitHub Issues で透明に対応します (LICENSE & THIRD_PARTY_NOTICES.md)。",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "PEP HUD を支援",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD は 100% 無料のオープンソース (AGPL-3.0) です。ご支援は完全に任意です — コミュニティのご参加に感謝します！",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "GitHub #support を開く",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "閉じる",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "アップデートをキャンセルしました。",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "SHA-256 を検証中...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "アップデートを展開中...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} の SHA-256 検証が完了し、インストール可能です。",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "今すぐインストール＆再起動",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "後で",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "残り約 {eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "PEP HUD v{latest} をインストールする準備ができました",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "アップデートのダウンロードとSHA-256検証が完了しました。「今すぐインストール＆再起動」を押すとPEP HUDを一時終了し（data/は100%保持）、新バージョンを自動で起動します。",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "エラーログ",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "エラーログ",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "最近のエラー（UID とユーザー名は自動で伏せ字化）。",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "エラーは記録されていません。",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "ログをコピー",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "マスク済みエラーログをクリップボードにコピーしました。",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "ログフォルダを開く",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "古いログを削除",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "古いエラーログを削除しました。",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "最近の警告/エラー {count} 行を表示中（マスク済み）。",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "アプリ言語",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "ゲーム内言語",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "自動検出（推奨）",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "認識のためゲーム内の表示言語に合わせます。",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "効率とセッション目標",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "HUD に速度計測ボタンを表示",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "捕獲ペース計測用のストップウォッチを表示します。",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "セッション目標",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "生き物カテゴリーごとに個別の目標を設定できます。",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "目標項目",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "目標数",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "適用",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "全生き物",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "魚",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "コイン",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "消費スタミナ",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "速度＆目標ドックの配置",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "左側",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "右側",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "タイマーと目標",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "未取得時に3行目を自動非表示",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "アイドル時に3行目を隠します（カウント継続）。",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0秒（常に表示）",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "ゲーム起動時にオーバーレイを自動開始",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "ゲーム起動時にオーバーレイを自動開始します。",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "HUD に目標ボタンを表示",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "セッション目標バーを素早く切り替えます。",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "アイドル時にステータスバーを自動折りたたみ",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "アイドル時は1行目のみ表示し、活動時に展開します。",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "オフ（常時表示）",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30秒",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1分",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3分",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5分",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10分",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "オーバーレイと HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "システムとデータ",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "診断とサポート",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "言語とライト/ダークテーマ。",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "3行目に表示する採集カテゴリー。",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "速度ドックとセッション目標。",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "データフォルダ、自動起動、バックアップ。",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "アプリ更新の確認と管理。",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "稼働状態、伏せ字ログ、不具合報告。",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "公式リンク、ライセンス、支援情報。",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "一致する設定が見つかりません。",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "{count} 件のセクションが一致",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "オン",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "オフ",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "アプリ UI の表示言語。",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "ダーク、ライト、または Windows に合わせる。",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "ゲーム内 HUD の不透明度 (20%–100%)。",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "プロフィール・履歴・設定の保存先。",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "サインイン時にトレイへ最小化して起動します。",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "バックアップ・復元・リセット",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "UID は含まれません。リセットしても履歴は保持されます。",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "バックアップ出力",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "バックアップ復元",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "初期値に戻す",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "設定バックアップを正常に書き出しました。",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "バックアップから設定を復元しました（旧ファイルは .bak として保存）。",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "設定のバックアップ/復元に失敗しました: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "設定を初期値に戻しますか？",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "オーバーレイとステータスバーの設定を初期値に戻します。プロフィール・UID・セッション履歴は削除されません。",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "設定を初期値にリセットしました（旧ファイルは .bak に保存）。",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "ランタイム診断（読み取り専用）",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "個人情報を含まない読み取り専用の稼働チェック。",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "診断情報をコピー",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "伏せ字済みの診断情報をクリップボードにコピーしました。",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "診断 ZIP を出力",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "ローカル診断バンドルを出力",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "UID・プレイヤー名・ローカルパス・トークンを除外し、画像や DB を含まない診断 ZIP をローカルに保存しますか？ネットワーク送信は行いません。",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "伏せ字済み診断バンドルを出力しました: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "アプリとエディション",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "言語",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "データベース",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "ランタイムと報告機能",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "ローカル整理",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "一時ファイルの削除と保持期間の管理。",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "初回セットアップをリセット",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "初回セットアップをリセット",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "このポータブルデータフォルダの初回設定完了マークを消去しますか？次回起動時にセットアップ画面が再表示されます。",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "初回設定マークをリセットしました。次回起動時に表示されます。",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD とオーバーレイ",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "表示とプライバシー",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "不透明度、プライバシー、3行目設定。",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "外観と HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "言語、テーマ、自動非表示、ステータスバー、通知、オーダー表示",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "一般",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "ステータスバー",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "通知とオーダー",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "表示とプライバシー",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "アイドル時に HUD を一括自動非表示",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "アイドル時に2〜3行目・通知・オーダーをまとめて隠します。",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "一括自動非表示で制御中",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "表示/非表示アニメ速度",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "オフ (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "高速 (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "なめらか (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "低速 (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "分",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "表示スタイル",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "フル（アイコンあり）",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "コンパクト（アイコンなし）",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "フル",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "コンパクト",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "1行目 — セッション統計",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "常時表示",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "2行目 — 捕獲した生き物",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "3行目 — 採集アイテム",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "アイドル時に自動非表示",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "アクティビティ通知",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "最新の捕獲/採集通知カードを表示し、アイドル後に自動で隠します。",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "オーダーオーバーレイ",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "QR 画像がありません。\n下の GitHub #support を開いてください。",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "フォルダに書き込み権限がありません: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "アニメーション効果",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "オンでHUDを滑らかに表示/非表示（250ms）、オフで即座に切り替えます。",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet 向け軽量アシスタント · オープンソース",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition}版",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "プロジェクトページ",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "更新履歴",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "制作: LongLeo · Petit Planet 向けの軽量無料オープンソース補助ツール",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "言語パック",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "言語・フォント・OCR パックのダウンロードと管理",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "ショートカット",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "再試行",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} 準備完了 — 今すぐインストール",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 検証済み",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "データフォルダを開きました。",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "ブラウザでリンクを開きました。",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "データを更新しました。",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "v{version} に更新",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "v{version} をインストール",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "インストールして再起動",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "PEP HUD v{latest} をインストール",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "インストール後に自動で再起動し、すべてのデータを安全に保持します。",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · 接続中",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · ゲーム待機中",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "PEP HUD を開く",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "ダーク / ライト切替",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID を再スキャン",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "データフォルダを開く",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "PEP HUD を終了",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · 接続エラー",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "オーバーレイ切替",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "アップデートを確認",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUDはシステムトレイに最小化されました",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · 新版 v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — 新バージョン v{latest} が利用可能",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "クリックして「設定 → アップデート」から最新版をインストールします。",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · 停止中",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "オーバーレイ起動",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "オーバーレイ停止",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "読み取り専用オーバーレイを起動しました (PID {pid})。",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "オーバーレイはすでに起動しています。",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "オーバーレイへ停止要求を送信しました。",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "オーバーレイは現在起動していません。",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "オーバーレイを起動しました。",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "ゲーム終了を検知し、オーバーレイを自動停止してセッションを保存しました。",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}秒/匹",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}分{sec}秒/匹",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}匹",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Alt を押しながらアイコンをクリック",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "不具合を報告",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "不具合報告・ご意見",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "開発者へ直接送信 · UID や個人情報は自動で非表示になります。",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "問題の種類",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "不具合 / クラッシュ",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / バナー認識",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "オーバーレイ / ウィンドウ UI",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "自動アップデーター",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "その他 / 質問",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "短いタイトル",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "例：水やりモードに入るとオーバーレイがずれる...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "補足説明（任意）",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "伏せ字済みプレビュー（送信される実内容 — UID・名前・パス・画像は含みません）",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "プレビュー更新",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "上記の伏せ字済みプレビューを確認し、送信に同意します",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "伏せ字済みの診断 ZIP もローカルに保存する",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "報告を送信",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "診断ファイルを保存 (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "GitHub でサインイン",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "サインアウト",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub 認証済み（Issue 作成権限のみ）",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "GitHub 未サインイン — 送信でブラウザログインを開くか ZIP を書き出せます",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "ブラウザ ({url}) でコード {code} を入力して PEP HUD を認証してください。待機中...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "伏せ字済みプレビューを確認し、同意チェックを入れてから送信してください。",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "報告を送信しています...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "報告 #{number} を送信しました！（{url}）",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "同一内容の報告がすでに送信済みです ({url})。",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "診断ファイル（{filename}）を保存しました。開発者へ共有できます。",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub に接続できません ({error})。ZIP 書き出し＆GitHub を開くを使用してください。",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "閉じる",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "不明 / 一般的な問題",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "未認識 / カウント誤差",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "オーバーレイ表示 / 位置",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "オーダー",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "強制終了 / 異常終了",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "要望 / 機能リクエスト",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD が予期せず終了しました",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "前回アプリが予期せず終了しました — 下の「報告を送信」を押すとすぐ確認できます。",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "前回の起動時にアプリが予期せず終了しました",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "起動時にアプリがクラッシュしました",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "実行中にオーバーレイが予期せず終了しました",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "アプリで予期せぬエラーが発生しました",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "この報告は現在送信中です。",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "同一内容の報告が直前に送信されています。",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "短時間に送信が集中したか重複しています。数分後に再試行するか診断バンドル (.zip) を書き出してください。",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "報告サーバーが一時的に利用できません。診断バンドル (.zip) を書き出してご利用ください。",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "報告サーバーへ接続できませんでした（通信エラーまたはタイムアウト）。診断バンドル (.zip) を書き出してご利用ください。",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "報告を送信できませんでした: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "報告を送る",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "返信",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "送信した報告に対する開発者からの匿名返信を確認できます。",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "返信を確認",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "返信を確認中...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "新しい返信はありません。",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "{count} 件の新しい更新があります！",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "このPCからはまだ報告を送信していません。",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "対応中",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "解決済み",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "返信待ち — 新しい返信が届くと PEP HUD が自動で通知します。",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "詳細を見る ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "問題が起きたとき何をしていましたか？",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ 送信する技術情報を表示（UID・PC情報は非表示）",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ 技術情報を隠す",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "送信する前に短いタイトルを入力してください。",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "PEP HUD へようこそ",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD へようこそ",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "このポータブルデータフォルダの初回設定です。管理者権限は不要です。",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "アプリ言語",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "管理ウィンドウ、ステータスバー、履歴の表示言語を選択します。",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "デスクトップにショートカットを作成",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "PEP HUD を起動するユーザー用ショートカットを作成します（任意）。失敗しても安全に続行します。",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "ショートカット作成失敗",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "デスクトップショートカットを作成できませんでした ({error})。このまま PEP HUD を続行できます。",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "このポータブルデータフォルダ内のみに保存されます。",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "はじめる",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "ゲーム起動時に自動開始",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Petit Planet の起動時にオーバーレイを自動で開始します。",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "キャッシュと一時ファイル",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "キャッシュと一時ファイルのみ削除し、データは保持します。",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "キャッシュファイル",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "一時ファイル",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "キャッシュ削除",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "一時ファイル削除",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} 件 · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "ログと履歴の保持期間",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "期間を選択し、手動で適用をクリックしてください。",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "保持期間",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "削除しない",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7日間",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15日間",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30日間",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "保持設定を保存しました: {choice}。まだ何も削除されていません。",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "保持期間による削除はオフです（削除しない）。",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "{days} 日より古い項目: ログ {logs} 件、終了済みセッション {sessions} 件。",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "保持期間を適用",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "キャッシュファイルの削除",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "現在のポータブルデータフォルダ内の安全なキャッシュファイル {count} 件 ({size}) を削除しますか？個人情報を伏せた診断サマリーのみローカルに記録されます。",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "一時ファイルの削除",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "現在のポータブルデータフォルダ内の安全な一時ファイル {count} 件 ({size}) を削除しますか？個人情報を伏せた診断サマリーのみローカルに記録されます。",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "ログと履歴の保持期間を適用",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "現在のポータブルデータフォルダ内の {days} 日より古いログ {logs} 件と終了済みセッション {sessions} 件を削除しますか？進行中のセッション・プロフィール・設定は保持されます。",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "{count} 件のファイルを削除しました ({size})。",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "ログ {logs} 件と終了済みセッション {sessions} 件を削除しました。",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "クリーンアップをキャンセルしました。削除されたファイルはありません。",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "オーダー",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "オーダー表示",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "位置をリセット",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "オーダーオーバーレイの位置を初期位置にリセットしました。",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ オーダー追加",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "開始",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "一時停止",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "再開",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "リセット",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "確定?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "確定?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "次へ",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "次のオーダーを開始",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "完了",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "早期完了",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "編集",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "削除",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "3種すべて",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "キューに追加",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "追加してすぐ開始",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "変更を保存",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "閉じる",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "待機",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "待機中",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "周回中",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "一時停止",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "完了",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "キャンセル済",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "進行中のオーダーはありません",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "「+ オーダー追加」で新規作成するか、キューから開始してください。",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "キューに {count} 件待機中 — クリックして開始。",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "オーダーキュー",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "オーダーキューは現在空です。",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "オーダー履歴",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "本日 ({date}) · 完了 {completed} 件",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "待機中",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "完了",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "キャンセル済",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "すべて",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "コード・依頼主・UIDを検索...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "コード",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "完了日時",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "依頼主",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "項目詳細",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "実績/目標",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "経過時間",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "状態",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "操作",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "オーダー · 待機中",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "オーダー · 待機 {count} 件",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Alt長押しで移動または管理画面を開く",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "待機: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "完了 · Alt長押しで次へ / 完了",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "新規オーダー追加",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "オーダー {code} を編集",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "残すカテゴリーの既存カウントはそのまま保持されます。",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "生き物カテゴリーと目標を選択",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "プリセット:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "オーダー件数",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "キューに独立した連続オーダーを作成します",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "依頼主名",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "依頼主 UID",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "ローカルのみに保存 · 配信モード時は自動で隠します",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "メモ",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "任意",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "生き物カテゴリーを1つ以上選択してください。",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "目標数は正の整数で入力してください。",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "オーダー数は 1〜100 の整数で入力してください。",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "オーダー進捗のリセット",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "オーダー {code} の進捗カウントを 0 にリセットしますか？ステータスバーやセッション履歴には影響しません。",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "オーダーのキャンセル",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "進行中のオーダー {code} をキャンセルしますか？ステータスバーやセッション履歴には影響しません。",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "クイックオーダー作成",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "待機 ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "履歴 ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "待機 {count} 件",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "待機中なし",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "依頼主（任意）",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID（任意）",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "件数",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ 作成＆開始",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ キュー",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "本日: {completed} 件完了",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "進行中 ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "現在進行中のオーダーはありません。",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "完了",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "一時停止中のオーダーが {count} 件あります — クリックして再開。",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "待機中 {count} 件",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "待機中 {count} 件",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "待機中のオーダーなし",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "オーダーなし",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "担当者",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "担当: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ 完了",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "オーダー {code} を完了しますか？",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "オーダー {code} を完了にして履歴へ移動しますか？",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "オーダー作成",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "注文完了チャイム",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "進行中の注文が 100% に達したとき、やさしい音を 1 回鳴らします。",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "音色",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "ソフトベル",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "コージーチャイム",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "ジェントルポップ",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "音量",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "試聴",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "注文完了チャイムをテスト再生しました ({volume}%)。",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "確認",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "新しいバージョン v{latest} が利用可能です",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "新機能・変更点",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "改善と不具合修正を含む新しいリリースが利用可能です。",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "今すぐ更新",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "詳細を見る",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "あとで",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ データ (data/)、セッション履歴、注文は100%保持されます。",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "新バージョン v{latest} が利用可能 — クリックして更新",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "v{latest} のインストール準備完了 — クリックして適用",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "新しいアップデートが利用可能です。データを保持したまま素早く更新できます。",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "言語パック管理",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "ベトナム語と英語は標準搭載されています。残りの13言語は必要に応じてポータブルデータフォルダへダウンロードでき、更新後も保持されます。",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "言語パック一覧を更新中...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "言語パック一覧を更新しました。",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "サーバーに接続できません。オフライン一覧を表示します。",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "使用容量: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "標準搭載",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "インストール済み",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "ダウンロード可能",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "標準搭載",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "使用中",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "追加の言語パックはインストールされていません。",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "すべての公式言語パックがインストール済みです。",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "フォントとOCRモデルを共有",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "ダウンロードサイズ: 約 {size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "ダウンロード",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "削除",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "キャンセル",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "再試行",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "{language} をダウンロード中...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "SHA-256 を検証中 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "{language} をインストール中...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} をインストールしました",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 検証に失敗しました。安全のためダウンロードを破棄しました。",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "言語パックのダウンロードをキャンセルしました。",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "言語パックのダウンロードに失敗しました: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "使用中の言語です",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} は現在UIまたはゲームOCRで使用中です。英語に切り替えてから削除しますか？",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "切り替えて削除",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "{language} 言語パックをインストールしました。",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "{language} 言語パックを削除しました。",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "{language} を再試行中 ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "{language} を展開中...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "再試行 {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "ゲーム言語「{language}」を検出しました（パック未導入・約 {size}）",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "今すぐ約 {size} を入手",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "あとで",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — ゲーム言語を検出",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "ゲームが {language} で動作中です（約 {size} のパック未導入）。PEP HUD を開いてダウンロードできます。",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "言語パックとゲームデータをバックグラウンド自動更新",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "インストール済みの言語パックとゲーム図鑑データを再インストールなしで静かに更新します。",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "データ更新を確認",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "言語パックとデータの更新を確認中...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "最新データに同期済み",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "言語パックを {count} 件バックグラウンド更新しました",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "ゲーム図鑑データベースを更新しました",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "言語パック {count} 件とゲームデータを更新しました",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "オフライン — 現在のローカルデータを保持",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "バックグラウンド自動更新はオフです",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "グローバルショートカット",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "標準の Windows ショートカットのみを使用し、ゲーム入力には干渉しません。",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "グローバルショートカットを有効化",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "すべてのオーバーレイを表示/非表示",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "記録を止めずにステータスバー・通知・注文オーバーレイを切り替えます。",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "配信者モードを素早く切替",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "キャプチャ除外と UID マスクを即座に切り替えます。",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "UID・ゲーム言語を再スキャン",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "UID とゲーム言語を 1 回だけ再検出します。",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "キーを押してください... (Esc で中止)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "未割り当て",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "初期設定に戻す",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "ショートカットを初期設定に戻しました。",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "グローバルショートカットは有効です。",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "グローバルショートカットは無効です。",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "ゲーム操作保護のため Ctrl / Alt / Shift（または F1–F12）が必要です。",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "このキーはショートカットに割り当てできません。",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "「{other}」と同じキーが設定されています。",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} は Windows の別アプリで使用中です。",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "オーバーレイの表示を切り替えました。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "ショートカットで配信者モードをオンにしました。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "ショートカットで配信者モードをオフにしました。",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "UID とゲーム言語の再スキャンを要求しました。",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "ショートカットを解除しました。",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "データバックアップと復元 (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "SQLite 履歴・プロフィール・注文・設定を安全にローカル .zip へ保存します（ログ・キャッシュ除外）。",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "自動バックアップ: {count} 件保存（最新 3 件保持）・最新: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "自動バックアップ: まだありません（更新やDB移行前に自動作成されます）。",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "今すぐバックアップ",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "バックアップを復元",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "バックアップを保存しました: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "{filename} からデータを復元しました（事前に安全バックアップを作成済み）。",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "データバックアップを復元しますか？",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "{filename} の整合性を確認し、現在のデータを自動バックアップしてから履歴・プロフィール・注文・設定を復元します。",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "バックアップ処理に失敗しました: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "バックアップフォルダを開く",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "バックアップフォルダを開きました。",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "ワンクリック HUD プリセット",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "カスタム",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "フル",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3行ステータスバー・4秒通知・フル注文オーバーレイを表示します。",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "ミニマル",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "コンパクト2行ステータスバー、3行目と注文表示をオフにします。",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "注文集中",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "フル注文オーバーレイ＋完了チャイムとコンパクトHUD。",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "配信モード",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "配信者モードON（OBS除外＋UIDマスク）とコンパクトHUD。",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD プリセットを適用しました: {preset}",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt は国際キーボードの AltGr と競合します。Ctrl+Shift または Alt+キーを使用してください。",
+  "hotkeys.err_shift_symbol_conflict": "Shift+記号はキーボード配列によって異なります。Ctrl または Alt を使用してください。",
+  "changelog": {
+    "title": {
+      "value": "更新履歴",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "更新日:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "更新内容:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "最新",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "このバージョンの更新情報はありません。",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "新機能",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "改善・最適化",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "不具合修正",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "セキュリティと安定性",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "削除",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "フィードバック",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD フィードバック送信",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "機能要望やUI改善のアイデアを GitHub Issues へ直接送信できます。",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "カテゴリ",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "新機能要望",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "UI/UX改善",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "パフォーマンス",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "その他",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "タイトル",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "例: セッション履歴にエリアフィルターを追加してほしい...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "詳細内容",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ アプリ版数・OS・表示言語・ご意見のみ送信します（ログやUIDは含みません）。",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "送信する",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "GitHub Issues を開く",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "タイトルまたは内容を入力してください。",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "GitHub Issues へ送信中...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "ありがとうございます！フィードバックを送信しました。",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "自動送信できませんでした ({error})。GitHub Issues から投稿できます。",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "ブラウザで GitHub Issues を開きました。",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "デイリーチェックリスト",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "デイリー項目",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "日替 {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "相場 {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "週替 {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "デイリー表示",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "位置をリセット",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ 項目を追加",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "編集",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "完了",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "今日をリセット",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "現在のアカウントの本日のチェックをリセットしますか？",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "すべて",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "スマホ",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "星・お店",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "隣人",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "追加・週間",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "HUDに固定",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "表示",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "非表示",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "削除",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "隣人を選択",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "絆 Lv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "今日が誕生日",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "もうすぐ誕生日",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "カスタム項目",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "ウィークリー",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "カスタム項目を追加",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "項目名",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "例：フレンドの花に水やり",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "タイプ",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "チェック (1回)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "カウンター (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "目標回数",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "リセット周期",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "毎日 ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "毎週 (月曜 {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "オーバーレイに表示",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "保存",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "サーバー更新まで {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "今すぐ表示",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+クリックで完了 · Alt+ドラッグで移動",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "他 +{count} 件",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "デイリーオーバーレイ",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "ゲーム内にデイリーオーバーレイを表示",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "コンパクト表示",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "標準配置位置",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "左端・中上部",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "右端（注文の下）",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "更新5分前カウントダウン通知",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "完了項目の自動非表示時間",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec}秒",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "デイリー位置をリセット",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "デイリーオーバーレイ設定",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "このカテゴリに有効な項目はありません。",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "会話済",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "贈呈済み",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "クイック機能",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "マイプラネット",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "ご近所さん",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "追加アクティビティ",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "岩割り",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "帽子ギフトボックス",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "ぬいぐるみ交換",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "探検",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "詠春拳の手合わせ",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "楽しい交通クイズ",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "虫相撲対決",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "スターアンカーを3個買う",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "デイリートレイル",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "スターオーダー",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "キャンペーン報酬",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "メールボックスを確認",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "HoYoLABのログインボーナス",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "月間パスを受け取る",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "図鑑報酬を受け取る",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "グリーンマーケット相場確認・売却",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "グレンの雑貨店を見る",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "作物と花に水やり",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "ルカの樹のお世話",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "原木・砕石・盛り上がった土",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "飛流星と漂流星",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "雪かき",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "コンポスターを確認",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "星の海の旅",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "マーケットゼリー",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "料理で上達度を上げる",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "万象館のクイズ",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "ヘクシア発想ギフト箱",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "タフェ発想ギフト箱",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "他の星で買い物",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "マジカルハット・ルーレット",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "星の光を3つ贈る",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "スターレターを3通書く",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "スペルバブル交換",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "食事会を2回開く",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "万象館に新しい生き物を寄贈",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "サーバーリセットに合わせた日課の進捗管理。",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "更新まであと {hours}時間{mins}分",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "更新まであと {mins}分",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "リストを編集",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "チェックリスト設定",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "タスク",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "ご近所さん",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ 自分のタスクを追加",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "開く",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "デイリーミニゲーム",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "まだ出会っていないご近所さんをタップ",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "デイリーミニゲーム：未解放のものをオフ",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "Loomixショップで購入",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "序盤の報酬がいちばん豪華",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "開催中のイベント報酬を受け取る",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "1日の受注数に上限あり",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "{time} にリセット",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "ギフトやお知らせを確認",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "月パス特典を受け取る",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "新しい図鑑達成報酬を受け取る",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "雨や雪の日は不要",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "毎日リポップします",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "空を見上げて浜辺もチェック",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "雪の日限定",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "{t1}と{t2}に相場更新",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "日替わり商品をチェック",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "毎日のお手入れと収穫",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "回収して次の肥料を仕込む",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "今週分。月曜日にリセット",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "島ごとに星錨を1つ使用",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "バザーのデイリー交流から獲得",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "料理ごとに1日の上限あり",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "毎日1問の生き物クイズ",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Hexia家具レシピ",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Taffeh家具レシピ",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "フレンドの星でお買い物",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "バザーゼリーでチケット交換",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "フレンドへ毎日3回無料ギフト",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "レベルが上がると回数増加",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "毎月 · ニミュエ · 金の花10個＝1個",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "新種の生き物を寄贈",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "{time}リセット · 残り{hours}時間{mins}分",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "{time}リセット · 残り{mins}分",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "完了",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ タスクを追加",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "追加",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "開く ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "星の住民",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

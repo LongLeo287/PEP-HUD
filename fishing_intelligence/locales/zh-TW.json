@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "zh-TW",
+    "native_name": "繁體中文",
+    "edition": "cjk",
+    "status": "community_pending",
+    "ocr_model": "chinese_cht_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/zh-hant/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/zh-hant/messages.json",
+    "gameta_i18n_sha256": "4e9dc8ea4c11ec7bfdc406692f4ad803a3c25a5945917ee8da02d45d664a06e7",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/zh-hant/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "標準版",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "擴充版",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "唯讀 · 安全",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "統一可攜版",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD 已在執行 — 已將現有視窗帶到最前。",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "已連線至 Petit Planet",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "等待遊戲啟動",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "懸浮層執行中",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "懸浮層已停止",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "已鎖定 UID: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "等待進入遊戲後自動偵測 UID",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "已連線 · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "尚未啟動懸浮窗",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "連線中",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "未偵測到遊戲",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "連線錯誤",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "未偵測到遊戲（請開啟 Petit Planet）",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "時間",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "遊玩",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "體力",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "已消耗體力",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "系統",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "尚無資料",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "碎錢",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "網路",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "效率",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "動態",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "未知歸屬",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "其他玩家的收穫",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "訊號中斷 · 重新連線中",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "辨識依據不足",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "全年",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "全天",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "任意天氣",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "剛剛拾取",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "魚類",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "海濱生物",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "蟲類",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "海濱",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "木材",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "樹膠",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "敲礦",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "水果類",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "鮮花",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "貝殼",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "珊瑚枝",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "菇類",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "雜草",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "作物",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "稀有",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "金色",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "普通",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "灰色",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "全年",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "春天",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "夏天",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "秋天",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "冬天",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "春",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "夏",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "秋",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "冬",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "全天",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "白天",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "夜晚",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "任意天氣",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "雨天",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "下雪",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "海洋",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "河流",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "山地湖泊",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "平原湖泊",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "海岸帶",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "空中",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "樹木",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "地面",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "石頭",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "花叢",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "灌木",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "山崖",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "作物",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "落雪季",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "全區域",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "星嶼特產",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "H83 禾夏 星嶼特產",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "T31 塔法 星嶼特產",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "落雪季星嶼特產",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "每日 {hour:02d}:00 重置 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · 本機 {local_hhmm} 重置",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "每日於本機 {local_hhmm} 重置 ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "檔案",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "歷史紀錄",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "設定",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "訂單",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "每日清單",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "遊戲與 UID 狀態",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "已偵測的 UID 檔案",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "編輯選取的檔案",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "重新掃描 UID",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "已向懸浮層送出重新掃描 UID 訊號。",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "懸浮層未執行 — 請先啟動懸浮層再掃描 UID。",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "重新整理",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "顯示名稱",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "伺服器",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "顯示名稱",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "伺服器",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "複製",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "已複製到剪貼簿。",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "此檔案尚未設定星空碼。",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "儲存檔案",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "已儲存 UID {uid} 檔案。",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "尚無 UID 檔案 — 開啟遊戲後將自動偵測。",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "請從清單中選取一個 UID 檔案進行編輯。",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "星空碼",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "星空碼",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "刪除檔案",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "刪除檔案",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "刪除 UID {uid} 的檔案？已記錄的事件將安全保留。",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "已刪除 UID {uid} 的檔案。",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "UID {uid} 正在遊戲中鎖定，無法刪除。",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "目前帳號",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "未偵測到 UID",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "手動覆蓋目前追蹤 UID",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "設為追蹤 UID",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID 必須為 1 至 32 位非零 ASCII 數字。",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "星空碼必須為文字字串。",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "星空碼最長 64 個字元且不可包含控制字元。",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "不支援的檔案資料庫架構版本。",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "檔案庫目前以唯讀模式開啟。",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "檔案名稱須為 1–60 個字元且不含控制字元。",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "找不到符合此 UID 的檔案。",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "此 UID 的檔案已存在。",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "找不到用於重新命名 UID 的來源檔案。",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "新的 UID 已存在於檔案清單中。",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "拒絕建立檔案：此 UID 為已確認 UID 的截斷前綴。",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "已將 UID {uid} 設為目前追蹤帳號。",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "UID 檔案",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "伺服器日期",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "全部 UID",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "全部日期",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "重新整理",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "時段",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "時長",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "體力",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "生物",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "採集",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "選取工作階段詳情",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "生物",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "採集分類 (10 項)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "已記錄物品",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "物品名稱",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "分類",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "品質",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "數量",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "尚無工作階段紀錄。",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "本次工作階段尚無物品紀錄。",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "進行中",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "碎錢",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "搜尋物品...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "分類",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "品質",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "全部",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "海濱",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "本次工作階段尚無活動紀錄。",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "效率",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "已保留",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "設定",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "自訂外觀與 HUD。",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "搜尋設定...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "語言與外觀",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "第 3 列 — 採集分類",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "資料資料夾",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "應用程式行為",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "語言",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "等待社群核驗",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "部分遊戲詞彙尚待核驗，缺漏項目將安全回退顯示。",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "主題",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "深色",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "淺色",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "跟隨系統",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "不透明度",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "在截圖與 OBS 中隱藏 HUD",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "讓 HUD 不出現在截圖與 OBS 錄影中。",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "實況主模式",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "在 OBS/錄影中隱藏 PEP HUD 並遮蔽 UID。",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "顯示第 3 列 (採集)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "目前資料夾",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "選擇資料夾...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "開啟資料夾",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "資料資料夾已切換至: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "無法切換資料資料夾: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "按下關閉按鈕 (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "隱藏至系統匣",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "完全結束 PEP HUD",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "確認關閉",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "關閉視窗時希望 PEP HUD 如何處理？",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "記住我的選擇",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "取消",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "隨 Windows 啟動",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "已更新 Windows 開機啟動設定。",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "目前版本",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "檢查更新",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "正在檢查最新版本...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "目前已是最新版本 (v{version})。",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "有新版本 v{latest} 可用 ({asset})。",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "無法檢查更新 (離線或網路錯誤)。",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "立即更新",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "正在下載更新 v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "正在套用更新並重新啟動 PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "更新失敗：{error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "無法在此處套用更新（資料夾唯讀或正從原始碼執行）。",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "設定已即時套用。",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "一般與主題",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "第 3 列（10 類）",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "資料與系統",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "更新",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "推薦",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "選擇第 3 列顯示的採集類別。",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "有新版本",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "啟動時自動檢查更新",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "允許背景靜默下載更新",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "在背景靜默下載並驗證 SHA-256，完成後通知安裝，絕不在遊戲中強制關閉。",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "關於",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "關於與聲明",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · 免費開源",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "官方連結",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "回報問題",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "贊助支持 (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "免費 · 隱私 · 安全與 DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% 免費開源 (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "完全免費，無費用、無廣告、無付費鎖定功能。",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "安全唯讀 (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "絕不讀寫遊戲記憶體、不注入 DLL、不修改遊戲檔案、不送出模擬輸入。",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "隱私與本機資料",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "歷史紀錄、UID 與星空碼 100% 僅存於本機 ./data/ 資料夾，零遙測且絕不上傳個人資料。",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "版權與 DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "獨立非商業 Petit Planet 粉絲專案，與 HoYoverse / Cognosphere 無關；原始素材版權歸各自權利人所有，並透過 GitHub Issues 透明處理版權 / DMCA 下架請求 (LICENSE & THIRD_PARTY_NOTICES.md)。",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "支持 PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD 100% 免費開源 (AGPL-3.0)。所有贊助完全自願 — 感謝支持！",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "開啟 GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "關閉",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "取消",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "已取消更新。",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "正在驗證 SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "正在解壓縮更新套件...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} 已下載並通過 SHA-256 驗證，準備安裝。",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "立即安裝並重新啟動",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "稍後",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "剩餘約 {eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "準備安裝 PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "更新套件已下載並通過 SHA-256 安全驗證。點擊「立即安裝並重新啟動」將短暫關閉 PEP HUD（完整保留 data/ 內所有資料）並自動啟動新版本。",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "錯誤日誌",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "錯誤日誌",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "近期錯誤（已自動遮蔽 UID 與使用者名稱）。",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "尚未記錄任何錯誤。",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "重新整理",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "複製日誌",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "已複製遮蔽後的錯誤日誌至剪貼簿。",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "開啟日誌資料夾",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "清除舊日誌",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "已清除舊錯誤日誌。",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "正在顯示最近 {count} 行警告/錯誤日誌（已遮蔽）。",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "應用程式語言",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "遊戲內語言",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "自動偵測（推薦）",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "符合遊戲內文字語言以供辨識。",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "採集效率與本局目標",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "HUD 測速計時按鈕",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "顯示用於量測捕獲效率的碼錶按鈕。",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "本局目標",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "為每種生物獨立設定工作階段目標。",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "目標類型",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "目標值",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "套用",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "全部生物",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "魚類",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "碎錢",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "消耗體力",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "速度與目標停靠側",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "左側",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "右側",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "計時與目標",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "無拾取時自動隱藏第3行",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "閒置時隱藏第 3 列，仍持續計數。",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0秒（始終顯示）",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "隨遊戲自動啟動懸浮窗",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "開啟遊戲時自動啟動浮窗。",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "HUD 目標按鈕",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "快速切換工作階段目標進度條。",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "閒置時自動收合狀態列",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "閒置時僅保留第 1 列，有活動時自動展開。",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "關閉（始終顯示）",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 秒",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 分鐘",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 分鐘",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 分鐘",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 分鐘",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "浮窗與 HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "系統與資料",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "診斷與支援",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "語言與淺色/深色主題。",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "第 3 列採集類別。",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "測速按鈕與工作階段生物目標。",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "資料夾、開機啟動與備份。",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "檢查並管理應用程式更新。",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "應用狀態、去識別化日誌與問題回報。",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "官方連結、授權與支援。",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "找不到符合的設定項目。",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "符合 {count} 個設定項目",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "開",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "關",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "應用程式介面的顯示語言。",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "選擇深色、淺色或跟隨 Windows。",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "遊戲內 HUD 不透明度 (20%–100%)。",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "儲存檔案、歷史紀錄與設定。",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "登入 Windows 時最小化至系統匣啟動。",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "備份、還原與重設",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "不含 UID；重設會保留歷史紀錄。",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "匯出備份",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "還原備份",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "恢復預設",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "已安全匯出設定備份。",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "已從備份還原設定（舊檔案已備份為 .bak）。",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "設定備份/還原失敗：{error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "恢復預設設定？",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "浮窗與狀態列設定將恢復為預設值，不會刪除您的檔案、UID 與工作階段歷史。",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "已恢復預設設定（舊檔案已儲存為 .bak）。",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "執行環境診斷（唯讀）",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "唯讀健康檢查，不含任何個人資料。",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "重新整理",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "複製診斷",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "已複製去識別化診斷資訊至剪貼簿。",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "匯出診斷 ZIP",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "匯出本機診斷套件",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "在本機儲存去識別化診斷 ZIP（移除 UID、玩家名、本機路徑與權杖，不含截圖或資料庫）？不會傳送至網路。",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "已匯出去識別化本機診斷套件：{name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "應用程式與版本",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "語言",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "資料庫",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "執行環境與回報器",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "本機清理",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "清除暫存檔與管理保留期限。",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "重設首次引導",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "重設首次引導",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "清除此可攜資料夾的首次設定標記？下次啟動 PEP HUD 時將再次顯示引導畫面。",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "已重設首次引導，下次啟動時將再次顯示。",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD 與浮窗",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "顯示與隱私",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "透明度、隱私與第 3 列設定。",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "外觀與 HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "語言、主題、自動隱藏、狀態列、活動通知與訂單浮窗",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "一般",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "狀態列",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "通知與訂單",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "顯示與隱私",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "閒置時一鍵自動隱藏 HUD",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "閒置時同步隱藏第 2–3 列、活動通知與訂單浮窗。",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "由 HUD 主自動隱藏統一控制",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "隱藏/顯示動畫速度",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "關閉 (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "快速 (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "平滑 (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "緩慢 (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "分",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "顯示樣式",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "完整（含圖示）",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "精簡（無圖示）",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "完整",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "精簡",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "第 1 列 — 工作階段統計",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "始終顯示",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "第 2 列 — 已捕獲生物",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "第 3 列 — 採集物品",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "閒置時自動隱藏",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "活動通知",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "顯示最新捕獲/採集通知卡，並於閒置後自動隱藏。",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "訂單浮窗",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "無法載入 QR 圖片。\n請點擊下方開啟 GitHub #support。",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "資料夾無法寫入：{path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "動效過渡",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "開啟後 HUD 平滑淡入淡出（250ms）；關閉後立即顯示/隱藏。",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet 輕量助手 · 開源免費",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition}版",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "專案首頁",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "更新日誌",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "作者：LongLeo · 輕量級免費開源 Petit Planet 助手",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "語言套件",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "按需下載或移除語言、字型與文字辨識套件",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "快捷鍵",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "重試",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} 已就緒 — 立即安裝",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 驗證通過",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "已開啟資料資料夾。",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "已在瀏覽器中開啟連結。",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "已重新整理資料。",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "更新 v{version}",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "安裝 v{version}",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "安裝並重啟",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "安裝 PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "安裝後將自動重啟，並完整保留你的所有資料。",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · 已連線",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · 等待遊戲",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "開啟 PEP HUD",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "切換深色 / 淺色",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "重新掃描 UID",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "開啟資料資料夾",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "結束 PEP HUD",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · 連線錯誤",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "切換浮窗",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "檢查更新",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD 已最小化至系統匣",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · 發現新版 v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — 發現新版本 v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "點擊開啟「設定 → 更新」以安裝新版本。",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · 已停止",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "啟動懸浮層",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "停止懸浮層",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "已啟動唯讀懸浮層 (PID {pid})。",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "懸浮層已在執行中。",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "已送出停止懸浮層要求。",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "懸浮層目前未執行。",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "已啟動覆蓋層。",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "偵測到遊戲關閉，已自動停止覆蓋層並儲存本次紀錄。",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}秒/隻",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}分{sec}秒/隻",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}隻",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "按住 Alt + 點擊圖示開啟",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "回報問題",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "問題回報與建議",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "直接傳送給開發者 · 自動隱藏 UID 與個人隱私資訊。",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "問題類型",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "錯誤 / 當機",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / 橫幅辨識",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "浮窗 / 視窗介面",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "自動更新",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "其他 / 問題",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "簡短標題",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "例如：進入澆水模式時浮窗位置偏移...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "補充說明（選填）",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "去識別化預覽（實際傳送內容 — 不含 UID、玩家名、路徑或截圖）",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "重新整理預覽",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "我已檢視上方去識別化預覽並同意提交此報告",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "同時在本機儲存去識別化診斷 ZIP 檔",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "傳送回報",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "儲存錯誤檔 (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "登入 GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "登出",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "已授權 GitHub（僅限建立 Issue）",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "尚未登入 GitHub — 點擊提交將開啟瀏覽器登入，或改用 ZIP 匯出",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "請在瀏覽器 ({url}) 輸入驗證碼 {code} 以授權 PEP HUD，等待中...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "請先檢視去識別化預覽並勾選同意核取方塊。",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "正在傳送回報...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "回報 #{number} 已成功送出！（{url}）",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "相同報告已提交 ({url})。",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "已儲存診斷檔案（{filename}），可提供給開發者協助排查。",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "無法連線至 GitHub ({error})，請改用匯出 ZIP 並開啟 GitHub。",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "關閉",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "不確定 / 一般問題",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "未偵測 / 計數誤差",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "浮窗顯示 / 位置",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "訂單",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "當機 / 異常關閉",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "建議 / 功能需求",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD 剛才意外關閉",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "上次執行期間應用程式意外關閉 — 點擊下方傳送回報，我們會立即排查。",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "應用程式於上次執行時意外關閉",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "應用程式啟動時發生當機",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "浮窗執行期間意外結束",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "應用程式發生預期外錯誤",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "此報告正在提交中。",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "稍早已提交過相同報告。",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "近期提交過多或重複報告，請稍後再試或匯出診斷套件 (.zip)。",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "報告中繼伺服器暫時無法使用，請改用匯出診斷套件 (.zip)。",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "無法連線至報告中繼伺服器（網路錯誤或逾時），請改用匯出診斷套件 (.zip)。",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "提交報告失敗：{error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "傳送回報",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "開發者回覆",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "查看開發者對你已提交回報的匿名回覆。",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "檢查回覆",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "正在檢查回覆...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "目前沒有新回覆。",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "發現 {count} 則新動態！",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "你尚未在這台電腦上送出任何回報。",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "處理中",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "已解決",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "等待回覆中 — 有新回覆時 PEP HUD 會自動通知你。",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "查看詳情 ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "遇到問題時你正在進行什麼操作？",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ 檢視即將傳送的技術內容（已隱藏 UID 與本機資訊）",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ 隱藏技術內容",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "傳送前請先輸入簡短標題。",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "歡迎使用 PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "歡迎使用 PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "此可攜資料夾的首次快速設定，無需系統管理員權限。",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "應用程式語言",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "選擇管理視窗、狀態列與歷史紀錄的顯示語言。",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "建立桌面捷徑",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "可選為目前使用者建立啟動捷徑；失敗時仍可安全繼續。",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "建立捷徑失敗",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "無法建立桌面捷徑 ({error})，PEP HUD 將繼續正常運作。",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "僅儲存於此可攜資料夾中。",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "開始使用",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "遊戲啟動時自動開啟",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "偵測到 Petit Planet 啟動時自動開啟浮窗。",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "快取與暫存檔案",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "僅清除快取與暫存檔，完整保留您的資料。",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "快取檔案",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "暫存檔案",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "清除快取",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "清除暫存檔",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} 個檔案 · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "日誌與歷史保留期限",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "選擇保留期限後手動點擊清理。",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "保留期限",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "不刪除",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 天",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 天",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 天",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "已儲存保留期限：{choice}。尚未刪除任何內容。",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "自動與手動期限清理皆已關閉（不刪除）。",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "超過 {days} 天：{logs} 個日誌檔、{sessions} 筆已結束工作階段。",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "依期限清理",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "清除快取檔案",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "刪除目前可攜資料夾中 {count} 個安全快取檔案 ({size})？僅於本機記錄去識別化診斷摘要。",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "清除暫存檔案",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "刪除目前可攜資料夾中 {count} 個安全暫存檔案 ({size})？僅於本機記錄去識別化診斷摘要。",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "套用日誌與歷史保留期限",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "刪除目前可攜資料夾中超過 {days} 天的 {logs} 個日誌檔與 {sessions} 筆已結束工作階段？目前工作階段、檔案與設定將完整保留。",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "已刪除 {count} 個檔案 ({size})。",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "已刪除 {logs} 個日誌檔與 {sessions} 筆已結束工作階段。",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "已取消清理，未刪除任何檔案。",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "訂單",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "訂單浮窗",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "重設位置",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "訂單浮窗位置已重設為預設值。",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ 新增訂單",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "開始",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "暫停",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "繼續",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "重設",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "取消",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "確認重設?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "確認取消?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "下一筆",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "開始下一筆訂單",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "完成",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "提前完成",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "編輯",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "刪除",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "全選 3 類",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "加入佇列",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "新增並立即開始",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "儲存變更",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "關閉",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "閒置",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "排隊中",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "進行中",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "已暫停",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "已完成",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "已取消",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "目前沒有進行中的訂單",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "點擊「+ 新增訂單」建立新訂單，或從佇列中開始。",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "佇列中有 {count} 筆待辦訂單 — 點擊開始。",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "訂單佇列",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "目前訂單佇列為空。",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "訂單歷史",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "今日 ({date}) · 已完成 {completed} 筆",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "排隊中",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "已完成",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "已取消",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "全部",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "搜尋單號、客戶、UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "單號",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "完成時間",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "客戶",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "目標明細",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "實際/目標",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "耗時",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "狀態",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "操作",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "訂單 · 閒置",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "訂單 · 待辦 {count} 筆",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "按住 Alt 拖曳或開啟管理視窗",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "排隊：{count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "已完成 · 按住 Alt 選擇下一筆 / 完成",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "新增訂單",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "編輯訂單 {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "保留類別的已捕獲數量將完整保存。",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "選擇生物類別與目標",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "快速預設：",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "訂單數量",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "在佇列中連續建立多筆獨立訂單",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "客戶名稱",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "客戶 UID",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "僅存本機 · 開啟實況模式後自動遮蔽",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "備註",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "選填",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "請至少選擇 1 個生物類別。",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "目標數量必須為正整數。",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "訂單數量必須為 1 到 100 之間的整數。",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "重設訂單進度",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "將訂單 {code} 的計數進度重設為 0？不會影響狀態列與工作階段歷史。",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "取消訂單",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "取消進行中的訂單 {code}？不會影響狀態列與工作階段歷史。",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "快速建立訂單",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "佇列 ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "歷史 ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "排隊 {count} 筆",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "無排隊訂單",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "客戶（選填）",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID（選填）",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "數量",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ 建立並開始",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ 佇列",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "今日：完成 {completed}",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "進行中 ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "目前沒有進行中的訂單。",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "完成",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "進行中有 {count} 筆已暫停訂單 — 點擊繼續。",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "待辦 {count} 筆",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "待辦 {count} 筆",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "無排隊訂單",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "尚無訂單",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "接單人",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "接單人：{assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ 完成",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "完成訂單 {code}？",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "將訂單 {code} 標記為已完成並移至歷史？",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "建立訂單",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "訂單完成提示音",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "目前訂單達到 100% 時輕柔播放一次提示音。",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "鈴聲",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "輕柔風鈴",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "溫暖和弦",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "輕快木音",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "音量",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "試聽",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "已試聽訂單完成提示音 ({volume}%)。",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "確認",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "取消",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "發現新版本 v{latest}",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "更新內容",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "新版本已就緒，包含體驗最佳化與錯誤修正。",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "立即更新",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "檢視詳情",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "稍後",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ 完整保留 100% 資料 (data/)、工作階段歷史與訂單紀錄。",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "有新版本 v{latest} — 點擊立即更新",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "v{latest} 已就緒 — 點擊立即安裝",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "新版本已就緒，快速更新並完整保留你的所有資料。",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "語言套件管理",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "內建越南語與英語。其餘 13 種官方語言可按需下載至可攜資料夾，更新時自動保留。",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "重新整理",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "正在更新語言套件清單...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "已更新語言套件清單。",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "無法連線至伺服器，已改用離線清單。",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "已用空間：{size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "內建語言",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "已安裝",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "可下載",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "內建",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "使用中",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "尚未安裝其他語言套件。",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "已安裝所有官方語言套件。",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "共用字型與辨識模型",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "下載大小：約 {size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "下載",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "刪除",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "取消",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "重試",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "正在下載 {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "正在驗證 SHA-256（{language}）...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "正在安裝 {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "已安裝 {language}",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 驗證失敗，已安全捨棄下載檔案。",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "已取消下載語言套件。",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "無法下載語言套件：{error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "語言正在使用中",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} 目前正用於介面或遊戲辨識。要先切換為英語再刪除嗎？",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "切換並刪除",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "已安裝 {language} 語言套件。",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "已刪除 {language} 語言套件。",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "正在重試下載 {language}（第 {attempt}/{max_attempts} 次）...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "正在解壓 {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "重試 {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "偵測到遊戲正使用 {language}（尚未安裝語言包，約 {size}）",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "立即下載約 {size}",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "稍後",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — 偵測到遊戲語言",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "偵測到遊戲正使用 {language}（語言包約 {size} 尚未安裝）。開啟 PEP HUD 即可下載。",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "背景靜默更新語言包與遊戲資料",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "在背景自動更新已安裝的語言包與遊戲圖鑑資料庫，無須重新安裝應用程式。",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "檢查資料更新",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "正在檢查語言包與資料更新...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "已是最新資料",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "已在背景更新 {count} 個語言包",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "已在背景更新遊戲圖鑑資料庫",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "已在背景更新 {count} 個語言包與遊戲資料",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "目前離線 — 保留本機資料",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "背景自動更新已關閉",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "全域快捷鍵",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "僅使用標準 Windows 快捷鍵，不攔截鍵盤也不注入遊戲操作。",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "啟用全域快捷鍵",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "快速隱藏/顯示全部懸浮窗",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "切換狀態列、活動通知與訂單懸浮窗顯示，不中斷紀錄。",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "快速切換實況主模式",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "即時切換擷取保護與 UID 遮蔽。",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "重新掃描 UID 與遊戲語言",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "觸發單次 UID 與遊戲語言偵測。",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "請按下組合鍵...（按 Esc 取消）",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "未指派",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "恢復預設",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "已恢復全部預設全域快捷鍵。",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "全域快捷鍵已啟用。",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "全域快捷鍵已停用。",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "需搭配 Ctrl、Alt 或 Shift（F1–F12 可單獨使用），避免影響遊戲操作。",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "不支援將此按鍵設為全域快捷鍵。",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "此快捷鍵與「{other}」重複。",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} 已被 Windows 上其他應用程式佔用。",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "已切換懸浮窗顯示狀態。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "已透過快捷鍵開啟實況主模式。",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "已透過快捷鍵關閉實況主模式。",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "已觸發 UID 與遊戲語言重新掃描。",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "已清除快捷鍵。",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "資料備份與還原 (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "安全封裝 SQLite 紀錄、檔案、訂單與設定為本機 .zip 檔（不含日誌與快取）。",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "自動備份：已保存 {count} 份（最多保留 3 份）· 最新：{latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "自動備份：尚無紀錄（更新或遷移資料庫前會自動建立）。",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "立即備份",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "還原備份",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "已匯出完整資料備份：{filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "已從 {filename} 還原資料（還原前已自動建立安全備份）。",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "確認還原資料備份？",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD 將先驗證 {filename} 完整性並自動備份目前資料，再還原紀錄、檔案、訂單與設定。",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "備份作業失敗：{error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "開啟備份資料夾",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "已開啟備份資料夾。",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "一鍵 HUD 預設",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "自訂",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "完整",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "三列狀態列、4 秒活動卡片與完整訂單懸浮窗。",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "極簡",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "精簡兩列狀態列，隱藏第三列與訂單懸浮窗。",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "刷單模式",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "完整訂單懸浮窗 + 訂單完成提示音與精簡狀態列。",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "實況模式",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "開啟實況主模式（擷取保護 + UID 遮蔽）並採用精簡 HUD。",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "已套用 HUD 預設：{preset}。",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt 會與國際鍵盤的 AltGr 鍵衝突，請改用 Ctrl+Shift 或 Alt+按鍵。",
+  "hotkeys.err_shift_symbol_conflict": "Shift 加標點符號在不同鍵盤配置下不一致，請改用 Ctrl 或 Alt。",
+  "changelog": {
+    "title": {
+      "value": "更新日誌",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "更新時間：",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "更新內容：",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "最新",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "此版本尚無更新說明。",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "新增功能",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "最佳化與改進",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "問題修正",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "安全性與穩定性",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "已移除",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "意見回饋",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "向 PEP HUD 傳送意見回饋",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "歡迎分享功能建議或介面改進點子，將直接送出至 GitHub Issues。",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "回饋分類",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "新功能建議",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "介面與體驗",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "效能與穩定",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "其他",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "簡短標題",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "例如：在歷史紀錄中新增區域篩選...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "詳細內容",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ 僅傳送應用程式版本、作業系統、介面語言與您的回饋內容（不含日誌或 UID）。",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "送出回饋",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "開啟 GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "送出前請先輸入標題或內容。",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "正在送出回饋至 GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "感謝回饋！您的意見已成功送出。",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "自動送出失敗 ({error})，您可改用開啟 GitHub Issues。",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "已在瀏覽器中開啟 GitHub Issues 頁面。",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "每日與每週清單",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "每日清單",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "日更 {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "菜市 {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "週更 {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "清單懸浮視窗",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "重設位置",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ 新增事項",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "自訂",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "完成",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "重設今日",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "確定重設目前帳號今日的所有勾選紀錄嗎？",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "全部",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "手機",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "星球",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "友鄰",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "額外與每週",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "釘選懸浮",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "顯示",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "隱藏",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "刪除",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "選擇友鄰",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "親密度 Lv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "今日生日",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "即將生日",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "自訂事項",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "每週事項",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "新增自訂事項",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "事項名稱",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "例如：幫好友澆花",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "類型",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "勾選框（單次）",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "計數器（0/N）",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "目標次數",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "重設週期",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "每日（{time}）",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "每週（週一 {time}）",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "在懸浮清單中顯示",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "儲存事項",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "距離伺服器重設還有 {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "立即檢視",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+點擊快速勾選 · Alt+拖曳移位",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "還有 +{count} 項",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "每日清單懸浮視窗",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "在遊戲中顯示每日清單懸浮視窗",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "精簡清單樣式",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "預設停靠位置",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "左側中上",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "右側（訂單下方）",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "重設前 5 分鐘倒數提醒",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "完成後自動隱藏延遲",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} 秒",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "重設清單位置",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "清單懸浮視窗設定",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "此分類下暫無已啟用的事項。",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "已聊天",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "已贈送",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "快捷事項",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "星球日常",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "友鄰",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "更多活動",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "鑿石頭",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "帽子禮盒",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "兌換玩偶",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "探險",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "詠春切磋",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "趣味交通問答",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "鬥蟲對戰",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "購買3個星錨",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "每日足跡",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "配送星訂單",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "活動獎勵",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "查看信箱",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "HoYoLAB簽到",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "領取月卡獎勵",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "領取圖鑑獎勵",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "查看菜市價格並出售",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "逛格連商店",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "幫作物和鮮花澆水",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "照料露卡樹",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "原木、碎石、土丘",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "飛流星和漂流星",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "鏟雪",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "檢查肥料桶",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "星海旅行",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "街樂果凍",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "烹飪提升熟練度",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "萬象館答題",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "禾夏創想禮盒",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "塔法創想禮盒",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "在其他星球購物",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "禮帽魔術大轉盤",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "贈送3個星光",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "寄寫3則星念",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "魔法泡泡兌換",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "舉辦2次聚餐",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "向萬象館捐贈新生物",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "依伺服器重置時間同步記錄每日進度。",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "{hours}小時{mins}分後刷新",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "{mins}分鐘後刷新",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "編輯清單",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "自訂清單",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "任務",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "友鄰",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ 新增自訂事項",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "開啟",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "每日小遊戲",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "點擊隱藏尚未結識的友鄰",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "每日小遊戲：關閉尚未解鎖的項目",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "在絡米商城購買",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "前幾輪獎勵最豐厚",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "領取進行中的活動獎勵",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "每日訂單數量有限",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "{time} 刷新",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "領取禮物與系統通知",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "領取每日月卡獎勵",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "領取新增圖鑑收集獎勵",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "雨天或雪天無需澆水",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "每天都會重新刷新",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "留意夜空與海灘",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "僅限下雪天",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "{t1} 與 {t2} 刷新菜價",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "查看每日輪換商品",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "每日照料與收穫",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "收取並製作新一輪肥料",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "本週進度，每週一刷新",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "每座島消耗一個星錨",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "來自市集每日交流活動",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "每道菜品均有每日上限",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "每日一道生物問答",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "禾夏家具配方",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "塔法家具配方",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "逛逛好友星球的商店",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "可用市集果凍兌換券",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "每日免費贈予星空友人3次",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "等級越高可寫越多",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "每月 · 妮妙 · 10朵金花=1魔髮泡泡",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "捐贈新捕獲的物種",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "{time} 重置 · 剩餘 {hours}小時{mins}分",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "{time} 重置 · 剩餘 {mins}分",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "完成",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ 新增事項",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "新增",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "開啟 ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "星球友鄰",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

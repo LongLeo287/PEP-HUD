@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "th",
+    "native_name": "ภาษาไทย",
+    "edition": "cjk",
+    "status": "community_pending",
+    "ocr_model": "th_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/th/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/th/messages.json",
+    "gameta_i18n_sha256": "7d55ad705b3f080ef41a0cbddeac260da2dfd669db2e6c4c70b2f0ab3d3ba882",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/th/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "รุ่นมาตรฐาน",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "รุ่นขยาย",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "อ่านอย่างเดียว · ปลอดภัย",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "รุ่นพกพารวมภาษา",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD เปิดอยู่แล้ว — นำหน้าต่างเดิมขึ้นมาด้านหน้าแล้ว",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "เชื่อมต่อกับ Petit Planet แล้ว",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "กำลังรอเปิดเกม",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "โอเวอร์เลย์กำลังทำงาน",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "โอเวอร์เลย์หยุดทำงาน",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "UID ที่ล็อกไว้: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "รอตรวจจับ UID อัตโนมัติเมื่อเข้าเกม",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "เชื่อมต่อแล้ว · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "ยังไม่ได้เปิดโอเวอร์เลย์",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "กำลังเชื่อมต่อ",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "ไม่พบตัวเกม",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "เชื่อมต่อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "ยังไม่ได้เปิดเกม (กรุณาเปิด Petit Planet)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "เวลา",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "เล่น",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "พลังงาน",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "พลังงานที่ใช้",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "ระบบ",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "ไม่มีข้อมูล",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "เงินโด",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "เครือข่าย",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "อัตรา",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "กิจกรรม",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "ไม่ทราบผู้จับ",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "ผลลัพธ์ของผู้เล่นอื่น",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "สัญญาณขาดหาย · กำลังเชื่อมต่อใหม่",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "หลักฐานการตรวจจับไม่เพียงพอ",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "ตลอดทั้งปี",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "ทั้งวัน",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "สภาพอากาศใดก็ได้",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "เพิ่งเก็บ",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "ปลา",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "สัตว์ชายฝั่ง",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "แมลง",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "ชายฝั่ง",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "ไม้",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "ยางไม้",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "ขุดแร่",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "ผลไม้",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "ดอกไม้",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "เปลือกหอย",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "กิ่งปะการัง",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "เห็ด",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "ต้นหญ้า",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "พืชผล",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "หายาก",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "ทอง",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "ธรรมดา",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "สีเทา",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "ตลอดทั้งปี",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "ฤดูใบไม้ผลิ",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "ฤดูร้อน",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "ฤดูใบไม้ร่วง",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "ฤดูหนาว",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "ใบไม้ผลิ",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "ร้อน",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "ใบไม้ร่วง",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "หนาว",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "ทั้งวัน",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "กลางวัน",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "กลางคืน",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "สภาพอากาศใดก็ได้",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "วันฝนตก",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "หิมะตก",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "มหาสมุทร",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "แม่น้ำ",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "ทะเลสาบบนภูเขา",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "ทะเลสาบที่ราบต่ำ",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "เขตชายฝั่ง",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "กลางอากาศ",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "ต้นไม้",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "พื้น",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "หิน",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "พุ่มดอกไม้",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "พุ่มไม้",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "หน้าผา",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "พืชผล",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "ฤดูหิมะตก",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "ทุกพื้นที่",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "ของพิเศษประจำเกาะ",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "เฉพาะเกาะเขต H83 เหอเซี่ย",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "เฉพาะเกาะเขต T31 ทัฟเฟ่",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "เฉพาะเกาะฤดูหิมะตก",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "รีเซ็ตรายวันเวลา {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · รีเซ็ต {local_hhmm} เวลาเครื่อง",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "รีเซ็ตทุกวันเวลา {local_hhmm} เวลาเครื่อง ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "โปรไฟล์",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "ประวัติ",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "ตั้งค่า",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "ออเดอร์",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "รายวัน",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "สถานะเกมและ UID",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "โปรไฟล์ UID ที่พบ",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "แก้ไขโปรไฟล์ที่เลือก",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "สแกน UID ใหม่",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "ส่งคำสั่งสแกน UID ใหม่ไปยังโอเวอร์เลย์แล้ว",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "โอเวอร์เลย์ยังไม่ทำงาน — เปิดโอเวอร์เลย์เพื่อสแกน UID",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "รีเฟรช",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "ชื่อที่แสดง",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "เซิร์ฟเวอร์",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "ชื่อที่แสดง",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "เซิร์ฟเวอร์",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "คัดลอก",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "คัดลอกรหัสไปยังคลิปบอร์ดแล้ว",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "โปรไฟล์นี้ยังไม่มีรหัส",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "บันทึกโปรไฟล์",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "บันทึกโปรไฟล์ UID {uid} แล้ว",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "ยังไม่มีโปรไฟล์ UID — เปิดเกมเพื่อตรวจจับอัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "เลือกโปรไฟล์ UID เพื่อแก้ไข",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "รหัสดาว",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "รหัสดาว",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "ลบโปรไฟล์",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "ลบโปรไฟล์",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "ลบโปรไฟล์ของ UID {uid} หรือไม่? ข้อมูลกิจกรรมที่บันทึกไว้จะยังคงปลอดภัย",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "ลบโปรไฟล์ UID {uid} แล้ว",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "ไม่สามารถลบ UID {uid} ขณะที่ล็อกอยู่ในเกม",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "บัญชีปัจจุบัน",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "ยังไม่พบ UID",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "กำหนด UID ที่ติดตามเอง",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "ตั้งเป็น UID ติดตาม",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID ต้องเป็นตัวเลข ASCII 1 ถึง 32 หลักและไม่เป็นศูนย์ทั้งหมด",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "รหัสดาวต้องเป็นข้อความ",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "รหัสดาวต้องยาวไม่เกิน 64 ตัวอักษรและไม่มีอักขระควบคุม",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "ไม่รองรับเวอร์ชันโครงสร้างฐานข้อมูลโปรไฟล์นี้",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "คลังโปรไฟล์ถูกเปิดในโหมดอ่านอย่างเดียว",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "ชื่อโปรไฟล์ต้องยาว 1–60 ตัวอักษรและไม่มีอักขระควบคุม",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "ไม่พบโปรไฟล์ที่ตรงกับ UID นี้",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "มีโปรไฟล์สำหรับ UID นี้อยู่แล้ว",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "ไม่พบโปรไฟล์ต้นทางสำหรับการเปลี่ยน UID",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "UID ใหม่มีอยู่ในรายการโปรไฟล์แล้ว",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "ปฏิเสธการสร้างโปรไฟล์: UID เป็นส่วนหน้าของ UID ที่ยืนยันแล้ว",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "ตั้งค่า UID {uid} เป็นโปรไฟล์ติดตามแล้ว",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "โปรไฟล์ UID",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "วันที่เซิร์ฟเวอร์",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "UID ทั้งหมด",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "ทุกวันที่",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "รีเฟรช",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "ช่วงเวลา",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "ระยะเวลา",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "พลังงาน",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "สิ่งมีชีวิต",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "เก็บเกี่ยว",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "รายละเอียดเซสชัน",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "สิ่งมีชีวิต",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "การเก็บเกี่ยว (10 หมวด)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "รายการไอเทมที่บันทึก",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "ชื่อไอเทม",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "หมวดหมู่",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "ระดับ",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "จำนวน",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "ยังไม่มีเซสชันที่บันทึกไว้",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "ยังไม่มีไอเทมในเซสชันนี้",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "กำลังทำงาน",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "เงินโด",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "ค้นหาไอเทม...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "กลุ่ม",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "ระดับ",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "ทั้งหมด",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "ชายฝั่ง",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "ยังไม่มีกิจกรรมที่บันทึกในเซสชันนี้",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "อัตรา",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "เก็บสำรองไว้",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "ตั้งค่า",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "ปรับแต่งรูปลักษณ์และ HUD",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "ค้นหาการตั้งค่า...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "ภาษาและรูปลักษณ์",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "แถวที่ 3 — หมวดเก็บเกี่ยว",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "โฟลเดอร์ข้อมูล",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "การทำงานของแอป",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "อัปเดต",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "ภาษา",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "รอชุมชนตรวจสอบ",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "คำศัพท์เกมบางส่วนยังรอการตรวจสอบ รายการที่ขาดจะใช้ข้อความสำรองอย่างปลอดภัย",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "ธีม",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "มืด",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "สว่าง",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "ตามระบบ",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "ความโปร่งใส",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "ซ่อน HUD จากภาพหน้าจอและ OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "ซ่อน HUD ไม่ให้ติดในภาพหน้าจอและ OBS",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "โหมดสตรีมเมอร์",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "ซ่อน PEP HUD จาก OBS/การจับภาพ และปิดบัง UID",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "แสดงแถวที่ 3 (เก็บเกี่ยว)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "โฟลเดอร์ที่ใช้งาน",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "เลือกโฟลเดอร์...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "เปิดโฟลเดอร์",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "ย้ายโฟลเดอร์ข้อมูลไปยัง: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "ไม่สามารถเปลี่ยนโฟลเดอร์ข้อมูลได้: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "เมื่อกดปุ่มปิด (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "ซ่อนไว้ที่ System Tray",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "ออกจาก PEP HUD ทั้งหมด",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "ยืนยันการปิด",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "คุณต้องการให้ PEP HUD ดำเนินการอย่างไรเมื่อปิดหน้าต่างนี้?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "จำตัวเลือกของฉันไว้",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "ยกเลิก",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "เปิดอัตโนมัติพร้อม Windows",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "บันทึกการเปิดพร้อม Windows แล้ว",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "เวอร์ชันปัจจุบัน",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "ตรวจสอบอัปเดต",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "กำลังตรวจสอบเวอร์ชันล่าสุด...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "คุณใช้เวอร์ชันล่าสุดแล้ว (v{version})",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "มีอัปเดตใหม่ v{latest} ({asset})",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "ไม่สามารถตรวจสอบอัปเดตได้ (ออฟไลน์หรือเครือข่ายขัดข้อง)",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "อัปเดตทันที",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "กำลังดาวน์โหลดอัปเดต v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "กำลังติดตั้งอัปเดตและรีสตาร์ท PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "อัปเดตไม่สำเร็จ: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "ไม่สามารถติดตั้งอัปเดตที่นี่ได้ (โฟลเดอร์อ่านอย่างเดียวหรือกำลังรันจากซอร์สโค้ด)",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "ใช้การตั้งค่าทันทีแล้ว",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "ทั่วไปและธีม",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "แถว 3 (10 หมวด)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "ข้อมูลและระบบ",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "อัปเดต",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "แนะนำ",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "เลือกหมวดการเก็บเกี่ยวที่แสดงในแถว 3",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "มีอัปเดตใหม่",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "ตรวจหาอัปเดตอัตโนมัติเมื่อเปิดแอป",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "อนุญาตให้อัปเดตเบื้องหลังแบบเงียบ",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "ดาวน์โหลดและตรวจ SHA-256 เงียบๆ ในพื้นหลัง แล้วแจ้งเตือนติดตั้งโดยไม่ขัดจังหวะการเล่น",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "เกี่ยวกับ",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "เกี่ยวกับและกฎหมาย",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · ฟรีและโอเพนซอร์ส",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "ลิงก์ทางการ",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "แจ้งปัญหา",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "สนับสนุน (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "ฟรี · ความเป็นส่วนตัว · ความปลอดภัยและ DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "ฟรี 100% และโอเพนซอร์ส (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "ใช้งานฟรีทั้งหมด ไม่มีค่าใช้จ่าย ไม่มีโฆษณา และไม่ล็อกฟีเจอร์",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "ปลอดภัยแบบอ่านอย่างเดียว (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "ไม่อ่านหรือเขียนหน่วยความจำเกม ไม่ฉีด DLL ไม่แก้ไขไฟล์เกม และไม่จำลองอินพุต",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "ความเป็นส่วนตัวและข้อมูลในเครื่อง",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "ประวัติ UID และรหัสดาวถูกเก็บไว้ใน ./data/ บนเครื่องของคุณ 100% ไม่มีการเก็บข้อมูลการใช้งานหรืออัปโหลดข้อมูลส่วนตัว",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "ลิขสิทธิ์และ DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "โปรเจกต์แฟนเมดไม่แสวงหากำไรสำหรับ Petit Planet ไม่มีส่วนเกี่ยวข้องกับ HoYoverse / Cognosphere ทรัพย์สินต้นฉบับเป็นของเจ้าของสิทธิ์ พร้อมรองรับการแจ้งลบตามลิขสิทธิ์ / DMCA อย่างโปร่งใสผ่าน GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md)",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "สนับสนุน PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD ฟรี 100% และเป็นโอเพนซอร์ส (AGPL-3.0) การสนับสนุนทั้งหมดเป็นความสมัครใจ — ขอบคุณที่เป็นส่วนหนึ่งของชุมชน!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "เปิด GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "ปิด",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "ยกเลิก",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "ยกเลิกการอัปเดตแล้ว",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "กำลังตรวจสอบ SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "กำลังเตรียมแพ็กเกจอัปเดต...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "ดาวน์โหลดและยืนยัน SHA-256 ของ v{latest} แล้ว พร้อมติดตั้ง",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "ติดตั้งและรีสตาร์ททันที",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "ภายหลัง",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "เหลืออีก ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "พร้อมติดตั้ง PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "ดาวน์โหลดและตรวจสอบ SHA-256 เรียบร้อยแล้ว กด ติดตั้งและรีสตาร์ททันที เพื่อปิด PEP HUD ชั่วคราว (ข้อมูลใน data/ อยู่ครบ 100%) แล้วเปิดเวอร์ชันใหม่อัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "บันทึกข้อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "บันทึกข้อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "ข้อผิดพลาดล่าสุด (ปกปิด UID และชื่อผู้ใช้โดยอัตโนมัติ)",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "ยังไม่มีบันทึกข้อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "รีเฟรช",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "คัดลอกล็อก",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "คัดลอกบันทึกข้อผิดพลาดที่ซ่อนข้อมูลส่วนตัวแล้ว",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "เปิดโฟลเดอร์ล็อก",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "ล้างล็อกเก่า",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "ล้างบันทึกข้อผิดพลาดเก่าเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "แสดง {count} บรรทัดล่าสุดของคำเตือน/ข้อผิดพลาด (ซ่อนข้อมูลส่วนตัวแล้ว)",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "ภาษาของแอป",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "ภาษาในเกม",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "ตรวจจับอัตโนมัติ (แนะนำ)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "ตั้งให้ตรงกับภาษาข้อความในเกมเพื่อการตรวจจับ",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "อัตราฟาร์ม & เป้าหมายรอบนี้",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "ปุ่มจับเวลาความเร็วบน HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "แสดงปุ่มจับเวลาวัดอัตราการจับ",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "เป้าหมายรอบนี้",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "ตั้งเป้าหมายแยกอิสระสำหรับสิ่งมีชีวิตแต่ละประเภท",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "ตัวชี้วัด",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "เป้าหมาย",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "ใช้งาน",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "สิ่งมีชีวิตทั้งหมด",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "ปลา",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "เงินโด",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "พลังงานที่ใช้",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "ตำแหน่งแถบความเร็วและเป้าหมาย",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "ด้านซ้าย",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "ด้านขวา",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "จับเวลา & เป้าหมาย",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "ซ่อนแถว 3 อัตโนมัติเมื่อไม่ได้เก็บ",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "ซ่อนแถว 3 เมื่อว่างแต่ยังคงนับต่อ",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0วิ (แสดงเสมอ)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "เปิดโอเวอร์เลย์อัตโนมัติพร้อมเกม",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "เปิดโอเวอร์เลย์อัตโนมัติเมื่อเปิดเกม",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "ปุ่มเป้าหมายบน HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "สลับแถบเป้าหมายเซสชันอย่างรวดเร็ว",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "ย่อแถบสถานะอัตโนมัติเมื่อว่าง",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "คงแถว 1 ไว้เมื่อว่าง และขยายเมื่อมีกิจกรรม",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "ปิด (แสดงตลอด)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 วินาที",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 นาที",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 นาที",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 นาที",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 นาที",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "โอเวอร์เลย์และ HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "ระบบและข้อมูล",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "วินิจฉัยและสนับสนุน",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "ภาษาและธีมสว่าง/มืด",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "หมวดการเก็บเกี่ยวในแถว 3",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "แถบความเร็วและเป้าหมายสิ่งมีชีวิตต่อเซสชัน",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "โฟลเดอร์ข้อมูล การเปิดเครื่อง และการสำรอง",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "ตรวจสอบและจัดการอัปเดตแอป",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "สถานะแอป บันทึกแบบปกปิดข้อมูล และการแจ้งปัญหา",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "ลิงก์ทางการ สัญญาอนุญาต และการสนับสนุน",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "ไม่พบการตั้งค่าที่ตรงกับคำค้นหา",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "พบ {count} หมวดที่ตรงกัน",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "เปิด",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "ปิด",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "ภาษาที่แสดงผลในอินเทอร์เฟซของแอป",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "เลือกโหมดมืด โหมดสว่าง หรือตาม Windows",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "ความโปร่งใสของ HUD ในเกม (20%–100%)",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "เก็บโปรไฟล์ ประวัติ และการตั้งค่า",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "เปิดแบบย่อไว้ที่ถาดระบบเมื่อเข้าสู่ Windows",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "สำรอง กู้คืน และรีเซ็ต",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "ไม่รวม UID การรีเซ็ตจะยังคงเก็บประวัติไว้",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "ส่งออกสำรอง",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "กู้คืนสำรอง",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "คืนค่าเริ่มต้น",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "ส่งออกไฟล์สำรองการตั้งค่าเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "กู้คืนการตั้งค่าจากไฟล์สำรองแล้ว (ไฟล์เดิมสำรองเป็น .bak)",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "สำรอง/กู้คืนการตั้งค่าไม่สำเร็จ: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้น?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "การตั้งค่าโอเวอร์เลย์และแถบสถานะจะถูกคืนค่าเริ่มต้น โปรไฟล์ UID และประวัติเซสชันของคุณจะไม่ถูกลบ",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "คืนค่าการตั้งค่าเริ่มต้นแล้ว (ไฟล์เดิมบันทึกเป็น .bak)",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "วินิจฉัยรันไทม์ (อ่านอย่างเดียว)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "ตรวจสอบสถานะแบบอ่านอย่างเดียว ไม่มีข้อมูลส่วนตัว",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "รีเฟรช",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "คัดลอกวินิจฉัย",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "คัดลอกข้อมูลวินิจฉัยแบบปกปิดข้อมูลไปยังคลิปบอร์ดแล้ว",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "ส่งออก ZIP วินิจฉัย",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "ส่งออกชุดวินิจฉัยในเครื่อง",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "บันทึกไฟล์ ZIP วินิจฉัยแบบปกปิดข้อมูลไว้ในเครื่อง (ตัด UID ชื่อผู้เล่น พาธ โทเค็น และไม่รวมภาพหน้าจอหรือฐานข้อมูล) หรือไม่? ไม่มีการส่งข้อมูลผ่านเครือข่าย",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "ส่งออกชุดวินิจฉัยในเครื่องแล้ว: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "แอปและรุ่น",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "ภาษา",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "ฐานข้อมูล",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "รันไทม์และระบบแจ้งปัญหา",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "ล้างข้อมูลในเครื่อง",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "ล้างไฟล์ชั่วคราวและจัดการระยะเวลาเก็บข้อมูล",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "รีเซ็ตตัวช่วยตั้งค่าครั้งแรก",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "รีเซ็ตตัวช่วยตั้งค่าครั้งแรก",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "ล้างสถานะการตั้งค่าครั้งแรกของโฟลเดอร์ข้อมูลพกพานี้หรือไม่? หน้าจอตั้งค่าจะแสดงอีกครั้งเมื่อเปิด PEP HUD ครั้งถัดไป",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "รีเซ็ตตัวช่วยตั้งค่าครั้งแรกแล้ว จะแสดงอีกครั้งเมื่อเปิดแอปครั้งถัดไป",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD และโอเวอร์เลย์",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "การแสดงผลและความเป็นส่วนตัว",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "ความโปร่งใส ความเป็นส่วนตัว และแถว 3",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "รูปลักษณ์และ HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "ภาษา ธีม การซ่อนอัตโนมัติ แถบสถานะ กิจกรรม และโอเวอร์เลย์ออเดอร์",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "ทั่วไป",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "แถบสถานะ",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "กิจกรรมและออเดอร์",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "การแสดงผลและความเป็นส่วนตัว",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "ซ่อน HUD ทั้งหมดอัตโนมัติเมื่อไม่ได้ใช้งาน",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "ซ่อนแถว 2–3 การแจ้งเตือนกิจกรรม และออเดอร์พร้อมกันเมื่อว่าง",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "ควบคุมโดยการซ่อน HUD หลักอัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "ความเร็วเอฟเฟกต์ซ่อน/แสดง",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "ปิด (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "เร็ว (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "นุ่มนวล (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "ช้า (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "น.",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "รูปแบบการแสดงผล",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "เต็มรูปแบบ (มีไอคอน)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "กะทัดรัด (ไม่มีไอคอน)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "เต็มรูปแบบ",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "กะทัดรัด",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "แถว 1 — สถิติเซสชัน",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "แสดงเสมอ",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "แถว 2 — สิ่งมีชีวิตที่จับได้",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "แถว 3 — ไอเทมที่เก็บเกี่ยว",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "ซ่อนอัตโนมัติเมื่อว่าง",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "การแจ้งเตือนกิจกรรม",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "แสดงการ์ดแจ้งเตือนการจับ/เก็บล่าสุด และซ่อนอัตโนมัติเมื่อไม่มีกิจกรรม",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "โอเวอร์เลย์ออเดอร์",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "ไม่พบรูปภาพ QR\nกรุณาเปิด GitHub #support ด้านล่าง",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "ไม่สามารถเขียนข้อมูลในโฟลเดอร์ได้: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "เอฟเฟกต์การเคลื่อนไหว",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "เปิดเพื่อแสดง/ซ่อน HUD แบบนุ่มนวล (250ms) หรือปิดเพื่อแสดงทันที",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "ผู้ช่วยขนาดเบาสำหรับ Petit Planet · โอเพนซอร์ส",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · รุ่น {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "หน้าหลักโปรเจกต์",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "บันทึกการอัปเดต",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "โดย LongLeo · ผู้ช่วยขนาดเบา ฟรีและโอเพนซอร์สสำหรับ Petit Planet",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "ชุดภาษา",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "ดาวน์โหลดหรือลบชุดภาษา ฟอนต์ และตัวรู้จำข้อความตามต้องการ",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "ปุ่มลัด",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "ลองใหม่",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} พร้อมแล้ว — ติดตั้งทันที",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ ตรวจสอบ SHA-256 แล้ว",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "เปิดโฟลเดอร์ข้อมูลแล้ว",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "เปิดลิงก์ในเบราว์เซอร์แล้ว",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "รีเฟรชข้อมูลแล้ว",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "อัปเดต v{version}",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "ติดตั้ง v{version}",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "ติดตั้งและเปิดใหม่",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "ติดตั้ง PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "รีสตาร์ตอัตโนมัติหลังติดตั้ง โดยเก็บข้อมูลทั้งหมดของคุณไว้ครบถ้วน",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · เชื่อมต่อแล้ว",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · รอเปิดเกม",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "เปิด PEP HUD",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "สลับโหมดมืด / สว่าง",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "สแกน UID ใหม่",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "เปิดโฟลเดอร์ข้อมูล",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "ออกจาก PEP HUD",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · เชื่อมต่อผิดพลาด",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "เปิด/ปิดโอเวอร์เลย์",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "ตรวจหาอัปเดต",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "ย่อโปรแกรม PEP HUD ไปยังถาดระบบแล้ว",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · มีเวอร์ชันใหม่ v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — มีเวอร์ชันใหม่ v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "คลิกเพื่อเปิด ตั้งค่า → อัปเดต และติดตั้งเวอร์ชันใหม่",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · หยุดทำงาน",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "เริ่มโอเวอร์เลย์",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "หยุดโอเวอร์เลย์",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "เริ่มโอเวอร์เลย์แบบอ่านอย่างเดียวแล้ว (PID {pid})",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "โอเวอร์เลย์กำลังทำงานอยู่แล้ว",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "ส่งคำสั่งหยุดไปยังโอเวอร์เลย์แล้ว",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "โอเวอร์เลย์ไม่ได้ทำงานอยู่",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "เริ่มทำงาน Overlay แล้ว",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "หยุด Overlay อัตโนมัติและบันทึกเซสชันเรียบร้อยหลังปิดเกม",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}วิ/ตัว",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}น. {sec}วิ/ตัว",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count} ตัว",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "กด Alt ค้าง + คลิกที่ไอคอน",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "แจ้งปัญหา",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "แจ้งปัญหาและข้อเสนอแนะ",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "ส่งตรงถึงผู้พัฒนา · ซ่อน UID และข้อมูลส่วนตัวให้อัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "ประเภทปัญหา",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "บั๊ก / แอปค้าง",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "การตรวจจับ OCR / แบนเนอร์",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "อินเทอร์เฟซโอเวอร์เลย์ / หน้าต่าง",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "อัปเดตอัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "อื่นๆ / คำถาม",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "หัวข้อสั้นๆ",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "เช่น โอเวอร์เลย์เลื่อนเมื่อเข้าโหมดรดน้ำต้นไม้...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "รายละเอียดเพิ่มเติม (ไม่บังคับ)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "ตัวอย่างข้อมูลที่จะส่ง (ปกปิดแล้ว — ไม่มี UID ชื่อผู้เล่น พาธ หรือภาพหน้าจอ)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "รีเฟรชตัวอย่าง",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "ฉันได้ตรวจสอบตัวอย่างที่ปกปิดข้อมูลด้านบนและยินยอมส่งรายงานนี้",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "บันทึกไฟล์ ZIP วินิจฉัยแบบปกปิดข้อมูลไว้ในเครื่องด้วย",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "ส่งรายงาน",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "บันทึกไฟล์วินิจฉัย (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "ลงชื่อเข้าใช้ GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "ออกจากระบบ",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "อนุญาต GitHub แล้ว (สิทธิ์สร้าง Issue เท่านั้น)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "ยังไม่ได้ลงชื่อเข้าใช้ GitHub — กดส่งเพื่อเปิดหน้าเข้าสู่ระบบหรือใช้ไฟล์ ZIP แทน",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "กรอกรหัส {code} ในเบราว์เซอร์ ({url}) เพื่ออนุญาต PEP HUD กำลังรอ...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "กรุณาตรวจสอบตัวอย่างที่ปกปิดข้อมูลและติ๊กช่องยินยอมก่อนส่ง",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "กำลังส่งรายงาน...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "ส่งรายงาน #{number} สำเร็จแล้ว! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "มีการส่งรายงานที่เหมือนกันไปแล้ว ({url})",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "บันทึกไฟล์วินิจฉัยแล้ว ({filename}) คุณสามารถส่งไฟล์นี้ให้ผู้พัฒนาได้",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "ไม่สามารถเชื่อมต่อ GitHub ได้ ({error}) กรุณาใช้ปุ่มส่งออก ZIP และเปิด GitHub",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "ปิด",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "ไม่แน่ใจ / ปัญหาทั่วไป",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "ตรวจไม่พบ / นับจำนวนผิด",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "การแสดงผล / ตำแหน่งโอเวอร์เลย์",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "ออเดอร์",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "แอปเด้ง / ปิดตัวผิดปกติ",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "ข้อเสนอแนะ / ขอฟีเจอร์",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD ปิดตัวลงอย่างกะทันหัน",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "ครั้งล่าสุดแอปปิดตัวลงอย่างกะทันหัน — กด ส่งรายงาน ด้านล่างเพื่อให้เราตรวจสอบได้ทันที",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "แอปปิดตัวลงอย่างกะทันหันในการใช้งานครั้งก่อน",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "แอปเกิดข้อผิดพลาดขณะเริ่มต้น",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "โอเวอร์เลย์ปิดตัวผิดปกติระหว่างทำงาน",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "แอปพบข้อผิดพลาดที่ไม่คาดคิด",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "กำลังส่งรายงานนี้อยู่แล้ว",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "เพิ่งส่งรายงานที่เหมือนกันไปเมื่อสักครู่",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "ส่งรายงานบ่อยเกินไปหรือซ้ำกัน กรุณาลองใหม่ในอีกไม่กี่นาทีหรือส่งออกชุดวินิจฉัย (.zip)",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "เซิร์ฟเวอร์รับรายงานไม่พร้อมใช้งานชั่วคราว คุณสามารถส่งออกชุดวินิจฉัย (.zip) แทนได้",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "เชื่อมต่อเซิร์ฟเวอร์รับรายงานไม่ได้ (เครือข่ายขัดข้องหรือหมดเวลา) คุณสามารถส่งออกชุดวินิจฉัย (.zip) แทนได้",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "ส่งรายงานไม่สำเร็จ: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "ส่งรายงาน",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "การตอบกลับ",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "ดูการตอบกลับแบบไม่ระบุตัวตนจากผู้พัฒนาสำหรับรายงานที่คุณส่งไป",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "ตรวจสอบการตอบกลับ",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "กำลังตรวจสอบการตอบกลับ...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "ยังไม่มีการตอบกลับใหม่",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "พบการอัปเดตใหม่ {count} รายการ!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "คุณยังไม่ได้ส่งรายงานปัญหาใดๆ จากเครื่องนี้",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "กำลังตรวจสอบ",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "แก้ไขแล้ว",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "กำลังรอการตอบกลับ — PEP HUD จะแจ้งเตือนอัตโนมัติเมื่อมีคำตอบใหม่",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "ดูรายละเอียด ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "คุณกำลังทำอะไรอยู่ตอนที่เกิดปัญหานี้?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ ดูข้อมูลทางเทคนิคที่จะส่ง (ซ่อน UID และข้อมูลเครื่องแล้ว)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ ซ่อนข้อมูลทางเทคนิค",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "กรุณากรอกหัวข้อสั้นๆ ก่อนส่งรายงาน",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "ยินดีต้อนรับสู่ PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "ยินดีต้อนรับสู่ PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "ตั้งค่าด่วนครั้งเดียวสำหรับโฟลเดอร์ข้อมูลพกพานี้ ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "ภาษาของแอป",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "เลือกภาษาแสดงผลสำหรับหน้าต่างจัดการ แถบสถานะ และประวัติ",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "สร้างทางลัดบนเดสก์ท็อป",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "ตัวเลือกสร้างทางลัดสำหรับผู้ใช้เพื่อเปิด PEP HUD หากล้มเหลวแอปจะยังทำงานต่อได้อย่างปลอดภัย",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "สร้างทางลัดไม่สำเร็จ",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "ไม่สามารถสร้างทางลัดบนเดสก์ท็อปได้ ({error}) PEP HUD จะทำงานต่อตามปกติ",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "บันทึกเฉพาะในโฟลเดอร์ข้อมูลพกพานี้เท่านั้น",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "เริ่มใช้งาน",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "เปิดอัตโนมัติเมื่อเข้าเกม",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "เปิดโอเวอร์เลย์อัตโนมัติทันทีที่เปิดเกม Petit Planet",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "แคชและไฟล์ชั่วคราว",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "ลบเฉพาะไฟล์แคชและไฟล์ชั่วคราว ข้อมูลของคุณยังคงอยู่",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "ไฟล์แคช",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "ไฟล์ชั่วคราว",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "ล้างแคช",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "ล้างไฟล์ชั่วคราว",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} ไฟล์ · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "ระยะเวลาเก็บบันทึกและประวัติ",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "เลือกระยะเวลาแล้วกดล้างด้วยตนเอง",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "ระยะเวลาเก็บรักษา",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "ไม่ลบ",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 วัน",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 วัน",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 วัน",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "บันทึกการตั้งค่าระยะเวลาแล้ว: {choice} ยังไม่มีการลบข้อมูล",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "ปิดการลบตามระยะเวลาทั้งอัตโนมัติและด้วยตนเอง (ไม่ลบ)",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "เก่ากว่า {days} วัน: บันทึก {logs} ไฟล์, เซสชันที่จบแล้ว {sessions} รายการ",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "ล้างตามกำหนด",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "ล้างไฟล์แคช",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "ลบไฟล์แคชที่ปลอดภัยจำนวน {count} ไฟล์ ({size}) ในโฟลเดอร์ข้อมูลพกพาปัจจุบันหรือไม่? ระบบจะบันทึกสรุปการวินิจฉัยแบบปกปิดข้อมูลไว้ในเครื่องเท่านั้น",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "ล้างไฟล์ชั่วคราว",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "ลบไฟล์ชั่วคราวที่ปลอดภัยจำนวน {count} ไฟล์ ({size}) ในโฟลเดอร์ข้อมูลพกพาปัจจุบันหรือไม่? ระบบจะบันทึกสรุปการวินิจฉัยแบบปกปิดข้อมูลไว้ในเครื่องเท่านั้น",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "ล้างบันทึกและประวัติตามระยะเวลา",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "ลบไฟล์บันทึก {logs} ไฟล์ และเซสชันที่จบแล้ว {sessions} รายการที่เก่ากว่า {days} วันในโฟลเดอร์ข้อมูลพกพาปัจจุบันหรือไม่? เซสชันที่กำลังทำงาน โปรไฟล์ และการตั้งค่าจะยังคงอยู่",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "ลบแล้ว {count} ไฟล์ ({size})",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "ลบไฟล์บันทึก {logs} ไฟล์ และเซสชันที่จบแล้ว {sessions} รายการ",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "ยกเลิกการล้างแล้ว ไม่มีการลบไฟล์ใดๆ",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "ออเดอร์",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "โอเวอร์เลย์ออเดอร์",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "รีเซ็ตตำแหน่ง",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "รีเซ็ตตำแหน่งโอเวอร์เลย์ออเดอร์กลับเป็นค่าเริ่มต้นแล้ว",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ เพิ่มออเดอร์",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "เริ่ม",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "พักชั่วคราว",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "ทำต่อ",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "รีเซ็ต",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "ยกเลิก",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "ยืนยัน?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "ยืนยัน?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "ถัดไป",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "เริ่มออเดอร์ถัดไป",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "เสร็จ",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "จบก่อนกำหนด",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "แก้ไข",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "ลบ",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "ทั้ง 3 ประเภท",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "เพิ่มเข้าคิว",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "เพิ่มและเริ่มทันที",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "บันทึกการแก้ไข",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "ปิด",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "ว่าง",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "รอคิว",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "กำลังฟาร์ม",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "พักชั่วคราว",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "เสร็จสิ้น",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "ยกเลิกแล้ว",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "ไม่มีออเดอร์ที่กำลังทำ",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "คลิก \"+ เพิ่มออเดอร์\" เพื่อสร้างออเดอร์ใหม่หรือเริ่มจากคิว",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "มี {count} ออเดอร์รอในคิว — คลิกเพื่อเริ่ม",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "คิวออเดอร์",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "ขณะนี้ยังไม่มีออเดอร์ในคิว",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "ประวัติออเดอร์",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "วันนี้ ({date}) · เสร็จ {completed} ออเดอร์",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "รอคิว",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "เสร็จสิ้น",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "ยกเลิกแล้ว",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "ทั้งหมด",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "ค้นหารหัส ลูกค้า UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "รหัส",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "เวลาที่เสร็จ",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "ลูกค้า",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "รายละเอียดรายการ",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "ทำได้/เป้าหมาย",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "เวลาที่ใช้",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "สถานะ",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "การจัดการ",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "ออเดอร์ · ว่าง",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "ออเดอร์ · รอคิว {count}",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "กด Alt ค้างเพื่อลากหรือเปิดตัวจัดการ",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "คิว: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "เสร็จสิ้น · กด Alt ค้างเพื่อเลือกถัดไป / เสร็จ",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "เพิ่มออเดอร์ใหม่",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "แก้ไขออเดอร์ {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "จำนวนที่จับได้แล้วของประเภทที่คงไว้จะถูกเก็บรักษาไว้",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "เลือกประเภทสิ่งมีชีวิตและเป้าหมาย",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "ค่าด่วน:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "จำนวนออเดอร์",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "สร้างหลายออเดอร์แยกอิสระต่อกันในคิว",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "ชื่อลูกค้า",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "UID ลูกค้า",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "บันทึกเฉพาะในเครื่อง · ปิดบังอัตโนมัติในโหมดสตรีมเมอร์",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "หมายเหตุ",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "ไม่บังคับ",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "กรุณาเลือกประเภทสิ่งมีชีวิตอย่างน้อย 1 ประเภท",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "จำนวนเป้าหมายต้องเป็นจำนวนเต็มบวก",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "จำนวนออเดอร์ต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 100",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "รีเซ็ตความคืบหน้าออเดอร์",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "รีเซ็ตจำนวนที่นับไว้ของออเดอร์ {code} กลับเป็น 0 หรือไม่? แถบสถานะและประวัติเซสชันจะไม่ได้รับผลกระทบ",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "ยกเลิกออเดอร์",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "ยกเลิกออเดอร์ {code} ที่กำลังทำอยู่หรือไม่? แถบสถานะและประวัติเซสชันจะไม่ได้รับผลกระทบ",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "สร้างออเดอร์ด่วน",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "คิว ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "ประวัติ ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "รอคิว {count}",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "ไม่มีออเดอร์ในคิว",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "ลูกค้า (ไม่บังคับ)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (ไม่บังคับ)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "จำนวน",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ สร้างและเริ่ม",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ เข้าคิว",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "วันนี้: เสร็จ {completed}",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "กำลังทำ ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "ยังไม่มีออเดอร์ที่กำลังทำ",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "จบงาน",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "มี {count} ออเดอร์ที่พักไว้ในแท็บกำลังทำ — คลิกเพื่อทำต่อ",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "รอคิว {count} ออเดอร์",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "รอคิว {count} ออเดอร์",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "ไม่มีออเดอร์ในคิว",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "ยังไม่มีออเดอร์",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "ผู้รับงาน",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "ผู้รับงาน: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ เสร็จสิ้น",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "เสร็จสิ้นออเดอร์ {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "ทำเครื่องหมายออเดอร์ {code} ว่าเสร็จสิ้นและย้ายไปยังประวัติหรือไม่?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "สร้างออเดอร์",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "เสียงแจ้งเตือนเมื่อครบคำสั่งซื้อ",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "เล่นเสียงเบาๆ 1 ครั้งเมื่อคำสั่งซื้อที่กำลังทำครบ 100%",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "เสียงเตือน",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "ระฆังนุ่มนวล",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "คอร์ดอบอุ่น",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "จังหวะเบาๆ",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "ระดับเสียง",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "ฟังตัวอย่าง",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "ทดลองเล่นเสียงแจ้งเตือนคำสั่งซื้อแล้ว ({volume}%)",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "ยืนยัน",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "ยกเลิก",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "มีเวอร์ชันใหม่ v{latest}",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "มีอะไรใหม่",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "เวอร์ชันใหม่พร้อมให้ใช้งานแล้วพร้อมการปรับปรุงและแก้ไขบั๊ก",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "อัปเดตทันที",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "ดูรายละเอียด",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "ไว้ทีหลัง",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ เก็บข้อมูล (data/), ประวัติเซสชัน และคำสั่งซื้อเดิมไว้ 100%",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "มีอัปเดตใหม่ v{latest} — คลิกเพื่ออัปเดต",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "พร้อมติดตั้ง v{latest} — คลิกเพื่อติดตั้ง",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "มีเวอร์ชันใหม่พร้อมแล้ว อัปเดตได้อย่างรวดเร็วโดยเก็บข้อมูลทั้งหมดของคุณไว้ครบ",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "จัดการชุดภาษา",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "ภาษาเวียดนามและภาษาอังกฤษติดตั้งมาในตัว ส่วนอีก 13 ภาษาทางการสามารถดาวน์โหลดเพิ่มลงโฟลเดอร์ข้อมูลพกพาและคงอยู่หลังอัปเดต",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "รีเฟรช",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "กำลังอัปเดตรายการชุดภาษา...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "อัปเดตรายการชุดภาษาแล้ว",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ — ใช้รายการออฟไลน์แทน",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "พื้นที่ที่ใช้: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "ติดตั้งมาในตัว",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "ติดตั้งแล้ว",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "พร้อมดาวน์โหลด",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "ในตัว",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "กำลังใช้งาน",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "ยังไม่ได้ติดตั้งชุดภาษาเพิ่มเติม",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "ติดตั้งชุดภาษาทางการครบทั้งหมดแล้ว",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "ใช้ฟอนต์และโมเดล OCR ร่วมกัน",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "ขนาดดาวน์โหลด: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "ดาวน์โหลด",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "ลบ",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "ยกเลิก",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "ลองใหม่",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "กำลังดาวน์โหลด {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "กำลังตรวจสอบ SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "กำลังติดตั้ง {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "ติดตั้ง {language} แล้ว",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "การตรวจสอบ SHA-256 ล้มเหลว ระบบได้ยกเลิกไฟล์ที่ดาวน์โหลดเพื่อความปลอดภัย",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "ยกเลิกการดาวน์โหลดชุดภาษาแล้ว",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "ไม่สามารถดาวน์โหลดชุดภาษาได้: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "ภาษานี้กำลังถูกใช้งานอยู่",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} กำลังใช้งานอยู่สำหรับอินเทอร์เฟซหรือ OCR เกม ต้องการสลับเป็นภาษาอังกฤษก่อนแล้วลบชุดภาษานี้หรือไม่?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "สลับและลบ",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "ติดตั้งชุดภาษา {language} แล้ว",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "ลบชุดภาษา {language} แล้ว",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "กำลังลองใหม่ {language} (ครั้งที่ {attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "กำลังแตกไฟล์ {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "ลองใหม่ {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "ตรวจพบเกมใช้ภาษา {language} (ยังไม่ได้ติดตั้งแพ็ก ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "ดาวน์โหลด ~{size} เลย",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "ไว้ทีหลัง",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — ตรวจพบภาษาเกม",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "เกมกำลังใช้ภาษา {language} (ยังไม่ได้ติดตั้งแพ็ก ~{size}) เปิด PEP HUD เพื่อดาวน์โหลด",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "อัปเดตแพ็กภาษาและข้อมูลเกมเบื้องหลังอัตโนมัติ",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "อัปเดตแพ็กภาษาที่ติดตั้งและฐานข้อมูลเกมใหม่ล่าสุดแบบเงียบ ๆ โดยไม่ต้องติดตั้งแอปใหม่",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "ตรวจสอบอัปเดตข้อมูล",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "กำลังตรวจสอบอัปเดตภาษาและข้อมูล...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "ข้อมูลเป็นเวอร์ชันล่าสุดแล้ว",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "อัปเดตแพ็กภาษาเบื้องหลังแล้ว {count} แพ็ก",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "อัปเดตฐานข้อมูลเกมเบื้องหลังแล้ว",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "อัปเดตแพ็กภาษา {count} แพ็กและข้อมูลเกมแล้ว",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "ออฟไลน์ — ใช้ข้อมูลในเครื่องปัจจุบัน",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "ปิดการอัปเดตเบื้องหลังอัตโนมัติอยู่",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "ปุ่มลัดส่วนกลาง",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "ใช้ปุ่มลัดมาตรฐานของ Windows โดยไม่รบกวนการควบคุมในเกม",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "เปิดใช้ปุ่มลัดส่วนกลาง",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "ซ่อน/แสดงโอเวอร์เลย์ทั้งหมดอย่างรวดเร็ว",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "สลับการแสดงแถบสถานะ กิจกรรม และคำสั่งซื้อโดยไม่หยุดบันทึกเซสชัน",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "สลับโหมดสตรีมเมอร์อย่างรวดเร็ว",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "เปิด/ปิดการซ่อนจากการบันทึกหน้าจอและการบัง UID ทันที",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "สแกน UID และภาษาเกมใหม่",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "สั่งสแกน UID และภาษาในเกมใหม่ 1 ครั้ง",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "กดปุ่มลัดที่ต้องการ... (Esc ยกเลิก)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "ยังไม่ตั้งค่า",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "รีเซ็ตค่าเริ่มต้น",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "คืนค่าปุ่มลัดเริ่มต้นเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "ปุ่มลัดส่วนกลางเปิดใช้งานอยู่",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "ปุ่มลัดส่วนกลางปิดอยู่",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "ต้องมี Ctrl, Alt หรือ Shift (หรือใช้ F1–F12 เดี่ยวได้) เพื่อไม่ให้ชนปุ่มเกม",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "ไม่รองรับปุ่มนี้สำหรับปุ่มลัดส่วนกลาง",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "ปุ่มลัดซ้ำกับ \"{other}\"",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} ถูกใช้งานโดยแอปอื่นบน Windows อยู่แล้ว",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "สลับการแสดงผลโอเวอร์เลย์แล้ว",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "เปิดโหมดสตรีมเมอร์ด้วยปุ่มลัดแล้ว",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "ปิดโหมดสตรีมเมอร์ด้วยปุ่มลัดแล้ว",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "ส่งคำขอสแกน UID และภาษาเกมใหม่แล้ว",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "ล้างปุ่มลัดแล้ว",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "สำรองและกู้คืนข้อมูล (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "บีบอัดฐานข้อมูล SQLite โปรไฟล์ คำสั่งซื้อ และการตั้งค่าเป็นไฟล์ .zip ในเครื่องอย่างปลอดภัย (ไม่รวม log/cache)",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "สำรองอัตโนมัติ: {count} ไฟล์ (เก็บล่าสุด 3 ไฟล์) · ล่าสุด: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "สำรองอัตโนมัติ: ยังไม่มี (สร้างอัตโนมัติก่อนอัปเดตหรือย้ายโครงสร้างฐานข้อมูล)",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "สำรองข้อมูลทันที",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "กู้คืนข้อมูล",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "ส่งออกไฟล์สำรองข้อมูลเรียบร้อย: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "กู้คืนข้อมูลจาก {filename} แล้ว (สร้างไฟล์สำรองความปลอดภัยไว้ก่อนหน้าแล้ว)",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "ยืนยันการกู้คืนข้อมูลสำรอง?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD จะตรวจสอบความสมบูรณ์ของ {filename} สำรองข้อมูลปัจจุบันไว้ก่อน แล้วจึงกู้คืนประวัติ โปรไฟล์ คำสั่งซื้อ และการตั้งค่า",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "ดำเนินการสำรองข้อมูลไม่สำเร็จ: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "เปิดโฟลเดอร์สำรองข้อมูล",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "เปิดโฟลเดอร์สำรองข้อมูลแล้ว",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "พรีเซ็ต HUD คลิกเดียว",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "กำหนดเอง",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "เต็มรูปแบบ",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "แถบสถานะ 3 แถว กิจกรรม 4 วินาที และโอเวอร์เลย์คำสั่งซื้อเต็มรูปแบบ",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "มินิมอล",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "แถบสถานะแบบกะทัดรัด 2 แถว ซ่อนแถว 3 และปิดคำสั่งซื้อ",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "เน้นฟาร์มคำสั่งซื้อ",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "โอเวอร์เลย์คำสั่งซื้อเต็มรูปแบบ + เสียงแจ้งเตือนครบ 100% กับ HUD กะทัดรัด",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "ไลฟ์สตรีม",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "เปิดโหมดสตรีมเมอร์ (ซ่อนจาก OBS + บัง UID) พร้อม HUD กะทัดรัด",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "ใช้พรีเซ็ต HUD แล้ว: {preset}",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt ชนกับปุ่ม AltGr บนแป้นพิมพ์สากล กรุณาใช้ Ctrl+Shift หรือ Alt+ปุ่มอื่นแทน",
+  "hotkeys.err_shift_symbol_conflict": "Shift กับเครื่องหมายวรรคตอนแตกต่างกันตามผังแป้นพิมพ์ กรุณาใช้ Ctrl หรือ Alt แทน",
+  "changelog": {
+    "title": {
+      "value": "บันทึกการอัปเดต",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "วันที่อัปเดต:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "รายละเอียดการอัปเดต:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "ล่าสุด",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "ยังไม่มีบันทึกการเปลี่ยนแปลงสำหรับเวอร์ชันนี้",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "ฟีเจอร์ใหม่",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "การปรับปรุง",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "การแก้ไขบั๊ก",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "ความปลอดภัยและเสถียรภาพ",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "นำออก",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "ข้อเสนอแนะ",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "ส่งข้อเสนอแนะสำหรับ PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "แบ่งปันไอเดียฟีเจอร์หรือการปรับปรุงหน้าตา — ส่งตรงไปยัง GitHub Issues",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "หัวข้อ",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "ฟีเจอร์ใหม่",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "ปรับปรุง UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "ประสิทธิภาพ",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "อื่นๆ",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "หัวข้อสั้นๆ",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "ตัวอย่าง: เพิ่มตัวกรองพื้นที่ในประวัติเซสชัน...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "รายละเอียด",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ ส่งเฉพาะเวอร์ชันแอป, OS, ภาษา UI และข้อเสนอแนะของคุณ (ไม่แนบ log หรือ UID)",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "ส่งข้อเสนอแนะ",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "เปิด GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "กรุณากรอกหัวข้อหรือรายละเอียดก่อนส่ง",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "กำลังส่งข้อเสนอแนะไปยัง GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "ขอบคุณ! ส่งข้อเสนอแนะเรียบร้อยแล้ว",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "ส่งอัตโนมัติไม่สำเร็จ ({error}) คุณสามารถเปิด GitHub Issues ได้",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "เปิดหน้า GitHub Issues ในเบราว์เซอร์แล้ว",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "รายการรายวัน",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "ภารกิจรายวัน",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "รีเซ็ตวัน {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "ตลาดเขียว {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "รีเซ็ตสัปดาห์ {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "โอเวอร์เลย์รายวัน",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "รีเซ็ตตำแหน่ง",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ เพิ่มงาน",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "ปรับแต่ง",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "เสร็จสิ้น",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "รีเซ็ตวันนี้",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "รีเซ็ตเครื่องหมายวันนี้ทั้งหมดของบัญชีปัจจุบันหรือไม่?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "ทั้งหมด",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "โทรศัพท์",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "ดาวเคราะห์",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "เพื่อนบ้าน",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "เพิ่มเติมและรายสัปดาห์",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "ปักหมุด",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "แสดง",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "ซ่อน",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "ลบ",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "เลือกเพื่อนบ้าน",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "ความสนิท Lv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "วันเกิดวันนี้",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "ใกล้ถึงวันเกิด",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "งานที่เพิ่มเอง",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "รายสัปดาห์",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "เพิ่มงานส่วนตัว",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "ชื่องาน",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "เช่น รดน้ำดอกไม้ให้เพื่อน",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "ประเภท",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "ช่องติ๊ก (1 ครั้ง)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "ตัวนับ (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "เป้าหมาย",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "รอบรีเซ็ต",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "รายวัน ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "รายสัปดาห์ (จันทร์ {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "แสดงบนโอเวอร์เลย์รายวัน",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "บันทึกงาน",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "เซิร์ฟเวอร์จะรีเซ็ตใน {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "ดูเลย",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+คลิก ติ๊กเร็ว · Alt+ลาก ย้ายตำแหน่ง",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "อีก +{count} รายการ",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "โอเวอร์เลย์รายการรายวัน",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "แสดงโอเวอร์เลย์รายการรายวันในเกม",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "โหมดกะทัดรัด",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "ตำแหน่งเริ่มต้น",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "ขอบซ้ายบน-กลาง",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "ขอบขวา (ใต้คำสั่งซื้อ)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "แจ้งเตือนนับถอยหลัง 5 นาทีก่อนรีเซ็ต",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "ซ่อนรายการที่เสร็จแล้วหลัง",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} วินาที",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "รีเซ็ตตำแหน่งรายการรายวัน",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "ตั้งค่าโอเวอร์เลย์รายวัน",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "ไม่มีรายการที่เปิดใช้งานในหมวดนี้",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "แชทแล้ว",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "มอบแล้ว",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "เมนูด่วน",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "บนดาวเคราะห์",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "เพื่อนบ้าน",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "กิจกรรมเสริม",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "ทุบหิน",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "กล่องของขวัญหมวก",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "แลกตุ๊กตา",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "การสำรวจ",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "การประลองหย่งชุน",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "ตอบคำถามเรื่องจราจรแสนสนุก",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "ศึกประลองแมลง",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "ซื้อสมอดาว 3 อัน",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "รอยเท้าประจำวัน",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "ออเดอร์ดาวชวนชิม",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "รางวัลกิจกรรม",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "ตรวจกล่องจดหมาย",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "เช็กอิน HoYoLAB",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "รับรางวัลบัตรรายเดือน",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "รับรางวัลสมุดภาพ",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "เช็กราคาและขายที่ตลาดเขียว",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "แวะร้านของเกล็นน์",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "รดน้ำพืชผลและดอกไม้",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "ดูแลต้นลูก้า",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "ไม้ หิน กองดิน",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "ดาวพุ่งทะยานและดาวลอยล่อง",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "ตักหิมะ",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "ตรวจถังหมักปุ๋ย",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "ท่องทะเลดาว",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "เจลลี่บาร์ซ่า",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "ทำอาหารเพิ่มความชำนาญ",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "ตอบคำถามแกลลอรีโอมนิ",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "กล่องของขวัญไอเดีย Hexia",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "กล่องของขวัญไอเดีย Taffeh",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "ซื้อของบนดาวดวงอื่น",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "วงล้อหมวกมายากล",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "มอบแสงดาว 3 ครั้ง",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "เขียนบันทึกดวงดาว 3 ฉบับ",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "แลกเปลี่ยนฟองสระผมวิเศษ",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "จัดสังสรรค์ 2 ครั้ง",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "บริจาคสิ่งมีชีวิตใหม่ให้หอศิลป์สรรพสิ่ง",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "ติดตามภารกิจประจำวันตามเวลารีเซ็ตเซิร์ฟเวอร์",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "วันใหม่ในอีก {hours} ชม. {mins} นาที",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "วันใหม่ในอีก {mins} นาที",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "แก้ไขรายการ",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "ปรับแต่งเช็กลิสต์",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "ภารกิจ",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "เพื่อนบ้าน",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ เพิ่มรายการของคุณ",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "เปิด",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "มินิเกมประจำวัน",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "แตะเพื่อนบ้านที่คุณยังไม่เคยพบ",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "มินิเกมประจำวัน: ปิดเกมที่ยังไม่ได้ปลดล็อก",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "ที่ร้านค้า Loomix",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "รอบแรกๆ ให้รางวัลมากที่สุด",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "รับรางวัลกิจกรรมที่กำลังดำเนินอยู่",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "จำกัดจำนวนส่งต่อวัน",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "รีเซ็ตเวลา {time}",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "รับของขวัญและประกาศใหม่",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "รับโบนัสบัตรรายเดือนประจำวัน",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "รับรางวัลความคืบหน้าสมุดภาพ",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "ไม่ต้องรดในวันที่ฝนหรือหิมะตก",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "เกิดใหม่ทุกวัน",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "มองขึ้นฟ้าและเดินดูที่ชายหาด",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "เฉพาะวันที่มีหิมะตก",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "ราคาเปลี่ยนเวลา {t1} และ {t2}",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "ดูสินค้าหมุนเวียนประจำวัน",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "ดูแลและเก็บเกี่ยวประจำวัน",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "เก็บและผสมปุ๋ยรอบใหม่",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "สัปดาห์นี้ รีเซ็ตวันจันทร์",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "แต่ละเกาะใช้สมอดาว 1 อัน",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "จากกิจกรรมพบปะประจำวันที่ตลาด",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "แต่ละเมนูมีขีดจำกัดต่อวัน",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "คำถามเกี่ยวกับสิ่งมีชีวิตวันละ 1 ข้อ",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "แบบแปลนเฟอร์นิเจอร์ Hexia",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "แบบแปลนเฟอร์นิเจอร์ Taffeh",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "แวะซื้อของที่ดาวของเพื่อน",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "แลกตั๋วด้วยเยลลี่ตลาด",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "ฟรีวันละ 3 ครั้งให้เพื่อนดวงดาว",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "เลเวลสูงขึ้นเขียนได้มากขึ้น",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "รายเดือน · นิมูเวย์ · ดอกไม้ทอง 10 = 1",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "บริจาคสิ่งมีชีวิตชนิดใหม่",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "รีเซ็ต {time} · เหลือ {hours} ชม. {mins} นาที",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "รีเซ็ต {time} · เหลือ {mins} นาที",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "เสร็จสิ้น",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ เพิ่มรายการใหม่",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "เพิ่ม",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "เปิด ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "ชาวดาวเคราะห์",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

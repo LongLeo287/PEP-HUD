@@ -1,0 +1,3857 @@
+{
+  "_meta": {
+    "locale": "vi",
+    "native_name": "Tiếng Việt",
+    "edition": "latin",
+    "status": "verified",
+    "ocr_model": "latin_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/vi/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/vi/messages.json",
+    "gameta_i18n_sha256": "0b5899a882e730993d5e290fdfcd1603d98ef1b04a4a9289900b3766481e7d13",
+    "hud_entities_covered": 618,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 100.0,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 0,
+    "terminology_source": "Verified Petit Planet VI in-game UI + catalog.sqlite3 + Gameta (https://gameta.gg/petit-planet/vi/)"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "Bản Thường",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "Bản Mở Rộng",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "An toàn · Không can thiệp game",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Bản Portable",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD đang mở sẵn — đã đưa cửa sổ hiện có lên trên.",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Đang gắn Petit Planet",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "Đang chờ mở game",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "Overlay đang chạy",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "Overlay đang tắt",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "UID đang khóa: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "Chờ tự động nhận diện UID khi vào game",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "Đã kết nối · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "Chưa kích chạy Overlay",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "Đang kết nối",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "Chưa thấy game",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "Lỗi kết nối",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Chưa mở game (hãy mở Petit Planet)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "Giờ",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "Chơi",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "Thể lực",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "Tiêu hao thể lực",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "Xu",
+      "origin": "verified_game"
+    },
+    "telemetry": {
+      "value": "Tài nguyên",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "chưa có dữ liệu",
+      "origin": "app_ui"
+    },
+    "network": {
+      "value": "Mạng",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Tốc độ",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "Hoạt động",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "Chưa xác định người bắt",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "Kết quả của người khác",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "Mất tín hiệu · Đang kết nối lại",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "Chưa đủ bằng chứng nhận dạng",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "Quanh năm",
+      "origin": "verified_game"
+    },
+    "all_day": {
+      "value": "Cả ngày",
+      "origin": "verified_game"
+    },
+    "any_weather": {
+      "value": "Mọi thời tiết",
+      "origin": "verified_game"
+    },
+    "just_gathered": {
+      "value": "Vừa nhặt",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "Cá",
+      "origin": "verified_game"
+    },
+    "shellfish": {
+      "value": "Sinh vật biển",
+      "origin": "verified_game"
+    },
+    "insect": {
+      "value": "Côn trùng",
+      "origin": "verified_game"
+    },
+    "shellfish_short": {
+      "value": "Biển",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "Gỗ",
+      "origin": "verified_game"
+    },
+    "sap": {
+      "value": "Nhựa cây",
+      "origin": "verified_game"
+    },
+    "ore": {
+      "value": "Quặng",
+      "origin": "verified_game"
+    },
+    "fruit": {
+      "value": "Trái cây",
+      "origin": "verified_game"
+    },
+    "flower": {
+      "value": "Hoa",
+      "origin": "verified_game"
+    },
+    "shell": {
+      "value": "Vỏ sò",
+      "origin": "verified_game"
+    },
+    "coral": {
+      "value": "San hô",
+      "origin": "verified_game"
+    },
+    "mushroom": {
+      "value": "Nấm",
+      "origin": "verified_game"
+    },
+    "weed": {
+      "value": "Cỏ dại",
+      "origin": "verified_game"
+    },
+    "crop": {
+      "value": "Cây trồng",
+      "origin": "verified_game"
+    }
+  },
+  "tiers": {
+    "white": {
+      "value": "Thường",
+      "origin": "verified_game"
+    },
+    "grey": {
+      "value": "Xám",
+      "origin": "verified_game"
+    },
+    "purple": {
+      "value": "Tím",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "Vàng",
+      "origin": "app_ui"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "Quanh năm",
+      "origin": "verified_game"
+    },
+    "spring": {
+      "value": "Mùa xuân",
+      "origin": "verified_game"
+    },
+    "summer": {
+      "value": "Mùa hè",
+      "origin": "verified_game"
+    },
+    "autumn": {
+      "value": "Mùa thu",
+      "origin": "verified_game"
+    },
+    "winter": {
+      "value": "Mùa đông",
+      "origin": "verified_game"
+    },
+    "spr": {
+      "value": "Xuân",
+      "origin": "verified_game"
+    },
+    "sum": {
+      "value": "Hè",
+      "origin": "verified_game"
+    },
+    "aut": {
+      "value": "Thu",
+      "origin": "verified_game"
+    },
+    "win": {
+      "value": "Đông",
+      "origin": "verified_game"
+    },
+    "all_day": {
+      "value": "Cả ngày",
+      "origin": "verified_game"
+    },
+    "day": {
+      "value": "Ban ngày",
+      "origin": "verified_game"
+    },
+    "night": {
+      "value": "Ban đêm",
+      "origin": "verified_game"
+    },
+    "any_weather": {
+      "value": "Mọi thời tiết",
+      "origin": "verified_game"
+    },
+    "rain": {
+      "value": "Mưa",
+      "origin": "verified_game"
+    },
+    "snow": {
+      "value": "Tuyết",
+      "origin": "verified_game"
+    },
+    "ocean": {
+      "value": "Đại dương",
+      "origin": "verified_game"
+    },
+    "river": {
+      "value": "Sông",
+      "origin": "verified_game"
+    },
+    "mountain_lake": {
+      "value": "Hồ núi",
+      "origin": "verified_game"
+    },
+    "plains_lake": {
+      "value": "Hồ đồng bằng",
+      "origin": "verified_game"
+    },
+    "tidal_zone": {
+      "value": "Vùng triều",
+      "origin": "verified_game"
+    },
+    "air": {
+      "value": "Trên không",
+      "origin": "verified_game"
+    },
+    "trees": {
+      "value": "Cây cối",
+      "origin": "verified_game"
+    },
+    "ground": {
+      "value": "Mặt đất",
+      "origin": "verified_game"
+    },
+    "rock": {
+      "value": "Đá",
+      "origin": "verified_game"
+    },
+    "flowers": {
+      "value": "Khóm hoa",
+      "origin": "verified_game"
+    },
+    "bushes": {
+      "value": "Bụi cây",
+      "origin": "verified_game"
+    },
+    "cliff": {
+      "value": "Vách núi",
+      "origin": "verified_game"
+    },
+    "crops": {
+      "value": "Cây trồng",
+      "origin": "verified_game"
+    },
+    "snowy_season": {
+      "value": "Mùa Tuyết Phủ",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "Toàn Khu Vực",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Đặc Sản Đảo Sao",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Đặc Sản Đảo Sao Khu H83 Hexia",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Đặc Sản Đảo Sao Khu T31 Taffeh",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Đặc Sản Đảo Sao Mùa Tuyết Phủ",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Châu Á (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "Châu Mỹ (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Châu Âu (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "Reset ngày lúc {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · Reset {local_hhmm} giờ máy",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "Reset mỗi ngày lúc {local_hhmm} giờ máy ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "Hồ sơ",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "Lịch sử phiên",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "Cài đặt",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Đơn hàng",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "Hằng ngày",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "Trạng thái game & UID",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "Hồ sơ UID đã nhận diện",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "Chỉnh sửa hồ sơ đang chọn",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Quét lại UID",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "Đã gửi lệnh quét lại UID tới overlay.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "Overlay chưa chạy — mở overlay để quét UID trong game.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "Tên hiển thị",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "Máy chủ",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "Mã Trời Sao",
+      "origin": "verified_game"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "Tên hiển thị",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "Máy chủ",
+      "origin": "app_ui"
+    },
+    "field_star_code": {
+      "value": "Mã Trời Sao",
+      "origin": "verified_game"
+    },
+    "copy_star_code": {
+      "value": "Sao chép",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "Đã sao chép Mã Trời Sao vào khay nhớ tạm.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "Hồ sơ này chưa có Mã Trời Sao.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "Lưu hồ sơ",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "Đã lưu hồ sơ UID {uid}.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "Chưa có hồ sơ UID nào — mở game để tự động phát hiện.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "Chọn một hồ sơ UID trong danh sách để chỉnh sửa.",
+      "origin": "app_ui"
+    },
+    "delete_profile": {
+      "value": "Xóa hồ sơ",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "Xác nhận xóa hồ sơ",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "Xóa hồ sơ UID {uid}? Lịch sử sự kiện vẫn được giữ an toàn.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "Đã xóa hồ sơ UID {uid}.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "Không thể xóa UID {uid} đang được khóa trong game.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "Tài khoản hiện tại",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "Chưa nhận diện UID",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Ghi đè UID đang theo dõi (thủ công)",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Đặt làm UID theo dõi",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID phải gồm từ 1 đến 32 chữ số ASCII và khác 0.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "Mã Trời Sao phải là chuỗi ký tự.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "Mã Trời Sao tối đa 64 ký tự và không chứa ký tự điều khiển.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Phiên bản cơ sở dữ liệu hồ sơ chưa được hỗ trợ.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "Kho hồ sơ đang bị khóa ghi tạm thời.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "Tên hồ sơ phải dài 1–60 ký tự và không chứa ký tự điều khiển.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Không tìm thấy hồ sơ tương ứng với UID này.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "UID này đã có hồ sơ.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "Không tìm thấy hồ sơ nguồn để đổi UID.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "UID mới đã tồn tại trong danh sách hồ sơ.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Từ chối tạo hồ sơ mới: UID là tiền tố cắt cụt của UID đã xác nhận.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "Đã đặt UID {uid} làm tài khoản theo dõi.",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "Hồ sơ UID",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "Ngày server",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "Tất cả UID",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "Tất cả ngày",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "Thời gian",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "Thời lượng",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "Thể lực",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "Xu",
+      "origin": "verified_game"
+    },
+    "col_fauna": {
+      "value": "Sinh vật",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "Nhặt",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "Chi tiết phiên đã chọn",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "Sinh vật (Cá / Biển / Côn trùng)",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "Phần nhặt (10 nhóm)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "Danh sách vật phẩm đã ghi nhận",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "Tên vật phẩm",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "Nhóm",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "Phẩm chất",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "Số lượng",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "Chưa có phiên nào được ghi nhận.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "Chưa có vật phẩm trong phiên này.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "Đang chạy",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Tìm vật phẩm...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "Nhóm",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "Phẩm chất",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Tất cả",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "Biển",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "Chưa có hoạt động trong phiên này.",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Tốc độ",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Tạm lưu (Bảo lưu)",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "Cài đặt",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Tùy chỉnh giao diện và HUD.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Tìm kiếm cài đặt...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "Ngôn ngữ & Giao diện",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "Hàng 3 — Phần nhặt",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "Thư mục dữ liệu",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "Hành vi ứng dụng",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "Cập nhật",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "Ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "Chờ cộng đồng",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "Ngôn ngữ này đã đồng bộ 597/618 mục HUD từ Gameta; 21 mục nhặt ngoài Gameta tự động hiển thị bằng tiếng Anh (EN).",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "Giao diện",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "Tối (Dark)",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "Sáng (Light)",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "Theo hệ thống",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "Độ trong suốt",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "Ẩn HUD khi quay màn hình / OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Ẩn HUD khỏi ảnh chụp màn hình và OBS.",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "Chế độ Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Ẩn PEP HUD khỏi OBS/quay chụp & che UID.",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "Hiện Hàng 3 (Phần nhặt)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "Đường dẫn hiện tại",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "Chọn thư mục...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "Mở thư mục",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "Đã chuyển thư mục dữ liệu sang: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "Không thể chuyển thư mục dữ liệu: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "Khi bấm nút đóng (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "Thu nhỏ xuống khay hệ thống",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "Thoát PEP HUD",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "Xác nhận đóng",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "Bạn muốn xử lý PEP HUD như thế nào?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Ghi nhớ lựa chọn, không hỏi lại lần sau",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Khởi động cùng Windows",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Đã cập nhật khởi động cùng Windows.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "Phiên bản hiện tại",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Kiểm tra cập nhật",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "Đang kiểm tra bản phát hành mới...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "Bạn đang dùng bản mới nhất (v{version}).",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "Có bản mới v{latest} ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "Không thể kiểm tra cập nhật (ngoại tuyến hoặc lỗi mạng).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "Cập nhật ngay",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "Đang tải bản cập nhật v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "Đang áp dụng bản cập nhật và khởi động lại PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "Cập nhật thất bại: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "Không thể tự cập nhật tại đây (thư mục bị khóa ghi hoặc đang chạy từ mã nguồn).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "Đã áp dụng cài đặt trực tiếp.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "Chung & Giao diện",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "Hàng 3 (10 nhóm)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "Dữ liệu & Hệ thống",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "Cập nhật",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "Đề xuất",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "Chọn nhóm phần nhặt ở Hàng 3.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "Có bản mới",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "Tự động kiểm tra bản mới khi mở PEP HUD",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "Cho phép cập nhật im lặng",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "Tự tải & xác minh SHA-256 ở nền rồi thông báo cài đặt — không tự tắt app khi đang chơi.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "Thông tin",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "Thông tin & Pháp lý",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · Miễn phí & Mã nguồn mở",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "Liên kết chính thức",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "Báo lỗi (Issues)",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "Ủng hộ (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "Miễn phí · Bảo mật · Dữ liệu cá nhân & DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% Miễn phí & Mã nguồn mở (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "Hoàn toàn miễn phí, không thu tiền, không quảng cáo, không bán tính năng.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "An toàn tuyệt đối · Không can thiệp game",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "Không đọc/ghi RAM game, không chèn DLL, không sửa tệp game, không giả lập chuột/phím.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "Bảo mật & Dữ liệu cá nhân",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "Lịch sử, UID và Mã Trời Sao chỉ lưu 100% cục bộ tại ./data/ trên máy người dùng; không thu thập telemetry hay gửi dữ liệu cá nhân ra ngoài.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "Bản quyền & DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Dự án fan-made phi thương mại độc lập cho Petit Planet, không trực thuộc HoYoverse / Cognosphere; mọi tài sản gốc thuộc chủ sở hữu tương ứng, hỗ trợ tiếp nhận yêu cầu bản quyền / DMCA minh bạch qua GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "Ủng hộ PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD hoàn toàn 100% miễn phí & mã nguồn mở (AGPL-3.0). Mọi sự ủng hộ đều hoàn toàn tự nguyện — cảm ơn bạn đã đồng hành!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "Mở GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "Đóng",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Đã hủy cập nhật.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Đang kiểm tra SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Đang giải nén bản cập nhật...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "Bản v{latest} đã tải & xác minh SHA-256 an toàn, sẵn sàng cài đặt.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Cài đặt & Khởi động lại ngay",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Để sau",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "còn ~{eta}",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Sẵn sàng cài đặt PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "Bản cập nhật đã tải xong và xác minh SHA-256 an toàn. Nhấn Cài đặt & Khởi động lại ngay để tạm đóng PEP HUD (giữ nguyên toàn bộ dữ liệu data/) và tự khởi động lại bản mới.",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Nhật ký lỗi",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Nhật ký lỗi",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Lỗi gần đây (tự động che UID và tên máy).",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Chưa ghi nhận lỗi nào.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Sao chép log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Đã sao chép nhật ký lỗi (đã che UID & tên người dùng).",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Mở thư mục log",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Xóa log cũ",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Đã xóa nhật ký lỗi cũ.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Đang hiển thị {count} dòng lỗi/cảnh báo gần nhất (đã che riêng tư).",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Ngôn ngữ ứng dụng",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Ngôn ngữ trong game",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Tự động nhận diện (Khuyên dùng)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Khớp ngôn ngữ chữ trong game để nhận diện.",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Tốc độ farm & Mục tiêu phiên",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "Nút đo Tốc độ trên HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Hiện nút bấm giờ đo tốc độ bắt.",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Mục tiêu phiên",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Đặt mục tiêu riêng cho từng loại.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Loại mục tiêu",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Mục tiêu",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Áp dụng",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Tổng sinh vật",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Cá",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Xu",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Thể lực tiêu hao",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Vị trí nút Tốc độ & Mục tiêu",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Bên trái",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Bên phải",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Tốc độ & Mục tiêu",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Tự ẩn Hàng 3 khi không nhặt",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Tự ẩn Hàng 3 khi không nhặt thêm.",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Luôn hiện)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Tự động mở Overlay cùng game",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Tự bật Overlay khi mở game.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Nút Mục tiêu trên HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Bật/tắt nhanh mục tiêu trên HUD.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Tự thu gọn thanh trạng thái khi rảnh",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Giữ Hàng 1 khi rảnh, tự mở lại khi chơi.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Tắt (luôn hiện)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 giây",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 phút",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 phút",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 phút",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 phút",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "Overlay & HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "Hệ thống & Dữ liệu",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Chẩn đoán & Hỗ trợ",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Ngôn ngữ và giao diện sáng/tối.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "Nhóm phần nhặt ở Hàng 3.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Nút đo tốc độ và mục tiêu phiên.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Thư mục dữ liệu, khởi động và sao lưu.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Kiểm tra và tự động cập nhật.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Trạng thái ứng dụng, nhật ký và báo lỗi.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Liên kết chính thức, giấy phép và ủng hộ.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "Không tìm thấy cài đặt phù hợp.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "Khớp {count} mục cài đặt",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "BẬT",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "TẮT",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Ngôn ngữ hiển thị của ứng dụng.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Chọn nền Tối, Sáng hoặc theo Windows.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Độ mờ của HUD trong game (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "Nơi lưu hồ sơ, lịch sử và cài đặt.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Mở gọn vào khay hệ thống khi bật máy.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Sao lưu, Khôi phục & Đặt lại",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "Không gồm UID. Đặt lại giữ nguyên lịch sử.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Xuất sao lưu",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Khôi phục",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Đặt lại mặc định",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Đã xuất bản sao lưu cài đặt an toàn.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Đã khôi phục cài đặt từ bản sao lưu (bản cũ lưu thành .bak).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Sao lưu/khôi phục cài đặt thất bại: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Đặt lại cài đặt mặc định?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "Cài đặt Overlay và Thanh Trạng Thái sẽ trở về mặc định. Hồ sơ, UID và lịch sử phiên của bạn sẽ KHÔNG bị xóa.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Đã đặt lại cài đặt mặc định (bản cũ lưu thành .bak).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Chẩn đoán hệ thống",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Thông tin an toàn, không chứa UID hay dữ liệu cá nhân.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Sao chép chẩn đoán",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Đã sao chép thông tin chẩn đoán (đã ẩn PII) vào bộ nhớ tạm.",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "Xuất ZIP chẩn đoán",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Xuất gói chẩn đoán cục bộ",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Lưu tệp ZIP chẩn đoán đã ẩn UID, tên người chơi, đường dẫn máy, token và không chứa ảnh khung hình vào máy cục bộ? Không có dữ liệu nào được gửi lên mạng.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Đã xuất gói chẩn đoán cục bộ (đã ẩn PII): {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "Ứng dụng & Bản",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "Ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Cơ sở dữ liệu",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Tiến trình & Báo lỗi",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "Dọn dẹp cục bộ",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "Dọn tệp tạm và giới hạn lưu lịch sử.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "Đặt lại màn hình lần đầu",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "Đặt lại màn hình lần đầu",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "Xóa dấu hiệu đã hoàn tất thiết lập lần đầu trong thư mục dữ liệu portable này? Màn hình chào mừng sẽ hiện lại ở lần mở PEP HUD tiếp theo.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "Đã đặt lại dấu hiệu thiết lập lần đầu. Màn hình sẽ hiện lại khi mở ứng dụng lần tới.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD & Overlay",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Hiển thị & Quyền riêng tư",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Độ mờ, riêng tư và Hàng 3.",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Giao diện & HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Ngôn ngữ, giao diện, tự động ẩn HUD, Thanh trạng thái, Noti và Đơn hàng",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "Chung",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Thanh trạng thái",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Noti & Đơn hàng",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Hiển thị & Quyền riêng tư",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Tự động ẩn HUD khi rảnh (Chung)",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "Tự ẩn đồng bộ Hàng 2, Hàng 3, Noti và Đơn hàng khi rảnh.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Đang dùng theo Tự động ẩn HUD chung",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Tốc độ hiệu ứng ẩn/hiện",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Tắt (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Nhanh (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Mượt (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Chậm (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "p",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Kiểu hiển thị",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Đầy đủ (có icon)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Thu gọn (không icon)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Đầy đủ",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Thu gọn",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "Hàng 1 — Thông số phiên",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Luôn hiển thị",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "Hàng 2 — Sinh vật đã bắt",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "Hàng 3 — Phần nhặt",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Tự ẩn khi rảnh",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Thông báo hoạt động (Noti)",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Hiển thị thẻ vật phẩm vừa bắt/nhặt ở góc màn hình và tự động ẩn sau thời gian chờ.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Overlay Đơn hàng",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "Không tìm thấy ảnh QR.\nVui lòng mở GitHub #support bên dưới.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Thư mục không có quyền ghi: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Hiệu ứng chuyển động",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Bật để ẩn/hiện HUD mượt mà (250ms); tắt để hiện/ẩn tức thì.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Trợ lý siêu nhẹ cho Petit Planet · Mã nguồn mở",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Trang chủ dự án",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Nhật ký cập nhật",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Tác giả: LongLeo · Trợ lý siêu nhẹ, miễn phí & mã nguồn mở cho Petit Planet",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Gói ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Tải thêm hoặc gỡ gói ngôn ngữ, phông chữ và bộ nhận diện chữ",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Phím tắt",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Thử lại",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "Bản v{latest} đã tải sẵn — Cài đặt ngay",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ Đã xác minh SHA-256",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Đã mở thư mục dữ liệu.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Đã mở liên kết trong trình duyệt.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Đã làm mới dữ liệu.",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "Cập nhật v{version}",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "Cài đặt v{version}",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "Cài đặt & Mở lại",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "Cài đặt PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "Tự khởi động lại sau khi cài và giữ nguyên toàn bộ dữ liệu của bạn.",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · Đang kết nối",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · Chờ game",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "Mở PEP HUD",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "Chuyển Tối / Sáng",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Quét lại UID",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "Mở thư mục dữ liệu",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "Thoát PEP HUD",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · Lỗi kết nối",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "Bật / Tắt Overlay",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Kiểm tra cập nhật",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "Chương trình đã được thu nhỏ vào khay hệ thống",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · Có bản mới v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — Có phiên bản mới v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Bấm để mở Cài đặt → Cập nhật và tải bản mới ngay.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Đã dừng",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "Khởi động Overlay",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "Dừng Overlay",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "Đã khởi động Overlay (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "Overlay đang chạy sẵn.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "Đã gửi yêu cầu dừng Overlay.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "Overlay hiện không chạy.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Đã khởi động Overlay.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Đã tự động dừng Overlay và lưu phiên sau khi tắt game.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}s/con",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}p {sec}s/con",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count} con",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Giữ Alt + click biểu tượng để mở",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Gửi báo lỗi",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Báo lỗi & Góp ý",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Gửi nhanh cho nhà phát triển · Tự động ẩn UID và thông tin riêng tư.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Loại vấn đề",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Lỗi / Treo ứng dụng",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "Nhận diện OCR / Banner",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Giao diện Overlay / Cửa sổ",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Cập nhật tự động",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Khác / Góp ý",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Tiêu đề ngắn",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Ví dụ: Overlay bị lệch khi vào chế độ tưới cây...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Mô tả thêm (không bắt buộc)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Xem trước dữ liệu đã che (nội dung gửi đi — KHÔNG chứa UID, tên, đường dẫn hay ảnh màn hình)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Cập nhật xem trước",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "Tôi đã xem trước nội dung đã che ở trên và đồng ý gửi báo lỗi",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Đồng thời lưu gói ZIP chẩn đoán đã che trên máy",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Gửi báo lỗi",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Lưu file lỗi (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "Ủy quyền GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Đăng xuất",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "Đã ủy quyền GitHub (chỉ quyền tạo Issue)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "Chưa ủy quyền GitHub — bấm Gửi sẽ mở trình duyệt đăng nhập hoặc dùng Xuất ZIP",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "Nhập mã {code} trên trình duyệt ({url}) để ủy quyền PEP HUD, đang chờ...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Hãy xem trước nội dung đã che và tích xác nhận đồng ý trước khi gửi.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Đang gửi báo lỗi...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Đã gửi báo lỗi #{number} thành công! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "Báo lỗi giống hệt vừa được gửi ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "Đã lưu file lỗi ({filename}). Bạn có thể gửi file này cho nhà phát triển.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "Không kết nối được GitHub ({error}). Hãy dùng nút Xuất ZIP & Mở GitHub.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Đóng",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Không rõ / Lỗi chung",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Không nhận diện / Đếm sai",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Overlay hiển thị / Vị trí",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Đơn hàng",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Treo / Đóng bất ngờ",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Góp ý / Tính năng",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD vừa đóng đột ngột",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "Lần chạy trước ứng dụng bị tắt đột ngột — bấm Gửi báo lỗi bên dưới để mình kiểm tra ngay.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "Ứng dụng đóng đột ngột ở lần chạy trước",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "Ứng dụng gặp lỗi ngay khi khởi động",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "Overlay dừng bất ngờ khi đang chạy",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "Ứng dụng gặp lỗi không mong muốn",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "Báo cáo này đang được gửi đi.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "Một báo cáo giống hệt vừa được gửi trước đó vài giây.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Bạn vừa gửi quá nhiều báo cáo hoặc báo cáo trùng lặp. Vui lòng thử lại sau ít phút hoặc xuất gói chẩn đoán (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "Máy chủ tiếp nhận báo lỗi đang tạm bảo trì. Bạn có thể xuất gói chẩn đoán (.zip) để gửi thủ công.",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Không thể kết nối máy chủ báo lỗi (mất mạng hoặc quá thời gian chờ). Bạn có thể xuất gói chẩn đoán (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Không thể gửi báo lỗi: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "Gửi lỗi",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "Phản hồi",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "Xem phản hồi ẩn danh từ nhà phát triển cho các báo lỗi bạn đã gửi.",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "Kiểm tra phản hồi",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "Đang kiểm tra phản hồi...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "Không có phản hồi mới.",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "Có {count} cập nhật mới!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "Bạn chưa gửi báo lỗi nào từ máy này.",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "Đang mở",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "Đã xử lý",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "Đang chờ phản hồi — PEP HUD sẽ tự báo khi có trả lời mới.",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "Xem chi tiết ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "Bạn đang làm gì khi gặp lỗi?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ Xem nội dung kỹ thuật gửi đi (đã ẩn UID & thông tin máy)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ Ẩn nội dung kỹ thuật gửi đi",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "Vui lòng nhập tiêu đề ngắn trước khi gửi.",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "Chào mừng đến với PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Chào mừng đến với PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Thiết lập nhanh một lần cho thư mục dữ liệu portable này. Không cần quyền quản trị.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "Ngôn ngữ ứng dụng",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "Chọn ngôn ngữ hiển thị cho cửa sổ quản lý, thanh trạng thái và lịch sử.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "Tạo lối tắt ngoài màn hình nền",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "Tùy chọn tạo shortcut cá nhân để mở PEP HUD. Nếu lỗi, ứng dụng vẫn tiếp tục an toàn.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "Không thể tạo lối tắt",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "Không thể tạo lối tắt trên Desktop ({error}). PEP HUD sẽ tiếp tục bình thường.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "Chỉ lưu trong thư mục dữ liệu portable này.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "Bắt đầu",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Tự động bật khi mở game",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Tự động bật Overlay ngay khi phát hiện Petit Planet khởi chạy.",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "Bộ nhớ đệm & tệp tạm",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "Chỉ xóa tệp đệm và tệp tạm, giữ nguyên dữ liệu.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "Tệp bộ nhớ đệm",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "Tệp tạm thời",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "Xóa bộ nhớ đệm",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "Xóa tệp tạm",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} tệp · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "Thời gian lưu nhật ký & lịch sử",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "Chọn thời hạn rồi bấm Dọn để xóa thủ công.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "Thời hạn lưu giữ",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "Không xóa",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 ngày",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 ngày",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 ngày",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "Đã lưu thời hạn giữ dữ liệu: {choice}. Chưa có gì bị xóa.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "Chức năng dọn theo thời hạn đang tắt (Không xóa).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "Cũ hơn {days} ngày: {logs} tệp nhật ký, {sessions} phiên đã kết thúc.",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "Dọn theo thời hạn",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "Xóa tệp bộ nhớ đệm",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "Xóa {count} tệp bộ nhớ đệm an toàn ({size}) trong thư mục dữ liệu portable hiện tại? Chỉ ghi nhận một bản tóm tắt chẩn đoán đã ẩn PII cục bộ.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "Xóa tệp tạm thời",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "Xóa {count} tệp tạm thời an toàn ({size}) trong thư mục dữ liệu portable hiện tại? Chỉ ghi nhận một bản tóm tắt chẩn đoán đã ẩn PII cục bộ.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "Dọn nhật ký & lịch sử theo thời hạn",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "Xóa {logs} tệp nhật ký và {sessions} phiên đã kết thúc cũ hơn {days} ngày trong thư mục dữ liệu portable hiện tại? Phiên đang chạy, hồ sơ và cài đặt vẫn được giữ nguyên.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "Đã xóa {count} tệp ({size}).",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "Đã xóa {logs} tệp nhật ký và {sessions} phiên đã kết thúc.",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "Đã hủy dọn dẹp. Không có tệp nào bị xóa.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Đơn hàng",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Overlay Đơn hàng",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Đặt lại vị trí",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Đã đặt lại vị trí Overlay Đơn hàng về mặc định.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Thêm đơn",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Bắt đầu",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Tạm dừng",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Tiếp tục",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Đặt lại",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Xác nhận?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Hủy đơn?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Đơn tiếp",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Bắt đầu đơn tiếp",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Xong",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Hoàn thành sớm",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Sửa",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Xóa",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "Cả 3 loại",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "Thêm vào hàng đợi",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Thêm & Bắt đầu ngay",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Lưu thay đổi",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Đóng",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Chờ",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "Đang chờ",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "Đang cày",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Tạm dừng",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Hoàn thành",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "Đã hủy",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "Chưa có đơn hàng đang chạy",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Nhấn \"+ Thêm đơn\" để tạo đơn mới hoặc bắt đầu từ hàng đợi.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "Có {count} đơn đang chờ trong hàng đợi — bấm để bắt đầu.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Hàng đợi đơn hàng",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "Hàng đợi hiện đang trống.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "Lịch sử đơn hàng",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Tổng hôm nay ({date}) · Xong {completed} đơn",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "Đang chờ",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Hoàn thành",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "Đã hủy",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Tất cả",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Tìm mã đơn, tên khách, UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Mã đơn",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Thời điểm xong",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Khách hàng",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Chi tiết mục tiêu",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Thực tế/Mục tiêu",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Thời gian chạy",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Trạng thái",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "Thao tác",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Đơn hàng · Trống",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Đơn hàng · Chờ {count} đơn",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Giữ Alt để kéo hoặc mở Trình quản lý",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Chờ: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Hoàn thành · Giữ Alt để chọn đơn tiếp",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Thêm đơn hàng mới",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "Chỉnh sửa đơn {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "Số lượng đã bắt của các loại được giữ lại sẽ được bảo toàn.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Chọn loại sinh vật & mục tiêu",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Mức nhanh:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Số lượng đơn",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Tạo nhiều đơn độc lập nối tiếp nhau trong hàng đợi",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Tên khách hàng",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "UID khách hàng",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Chỉ lưu cục bộ · Tự động ẩn khi bật Chế độ Streamer",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Ghi chú",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "Không bắt buộc",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Vui lòng chọn ít nhất 1 loại sinh vật.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "Mục tiêu phải là số nguyên lớn hơn 0.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "Số lượng đơn phải là số nguyên từ 1 đến 100.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Đặt lại tiến độ đơn hàng",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "Đặt lại số lượng đã đếm của đơn {code} về 0? Thanh trạng thái và lịch sử phiên không bị ảnh hưởng.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Hủy đơn hàng",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Hủy đơn {code} hiện tại? Thanh trạng thái và lịch sử phiên không bị ảnh hưởng.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Tạo đơn nhanh",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Hàng đợi ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "Lịch sử ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "Còn {count} đơn chờ",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "Chưa có đơn chờ",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Tên khách (tùy chọn)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (tùy chọn)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Số đơn",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Tạo & Bắt đầu",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Hàng đợi",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Hôm nay: {completed} xong",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "Đang làm ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "Chưa có đơn hàng nào đang làm.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Xong",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "Có {count} đơn đang tạm dừng trong tab Đang làm — bấm để tiếp tục.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "Còn {count} đơn chờ",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "Còn {count} đơn chờ",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "Chưa có đơn chờ",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "Chưa có đơn nào",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Người nhận",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Nhận: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Hoàn thành",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "Hoàn thành đơn {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "Đánh dấu đơn {code} là đã hoàn thành và chuyển sang Lịch sử?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Tạo đơn mới",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Âm báo khi hoàn thành Đơn hàng",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Phát âm báo nhẹ nhàng đúng 1 lần khi Đơn hàng đang làm chạm mốc 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Kiểu chuông",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Chuông mật ong",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Hợp âm ấm",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Nhịp nhẹ",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Âm lượng",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Nghe thử",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Đã phát thử âm báo hoàn thành đơn ({volume}%).",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Xác nhận",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "Đã có phiên bản mới v{latest}",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "Có gì mới",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "Bản cập nhật mới đã sẵn sàng với nhiều cải tiến và sửa lỗi.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Cập nhật ngay",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "Xem chi tiết",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Để sau",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Giữ nguyên 100% dữ liệu (data/), lịch sử phiên và đơn hàng.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Có phiên bản mới v{latest} — Bấm để cập nhật",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Sẵn sàng cài đặt v{latest} — Bấm để cài",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "Bản mới đã sẵn sàng. Tự cập nhật nhanh và giữ nguyên toàn bộ dữ liệu của bạn.",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Quản lý gói ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Tiếng Việt và Tiếng Anh được tích hợp sẵn. 13 ngôn ngữ còn lại tải theo nhu cầu vào thư mục dữ liệu riêng và giữ nguyên khi cập nhật.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Làm mới",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Đang cập nhật danh sách gói ngôn ngữ...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Đã cập nhật danh sách gói ngôn ngữ mới nhất.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Không thể kết nối máy chủ — đang dùng danh sách ngoại tuyến.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Dung lượng đã dùng: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Tích hợp sẵn",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Đã cài đặt",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Có thể tải xuống",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Tích hợp sẵn",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Đang dùng",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Chưa cài thêm gói ngôn ngữ nào.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Tất cả gói ngôn ngữ chính thức đều đã được cài đặt.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Dùng chung phông chữ & bộ nhận diện",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Dung lượng tải: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Tải xuống",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Xóa",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Hủy",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Thử lại",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Đang tải gói {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Đang kiểm tra toàn vẹn SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Đang cài đặt {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "Đã cài đặt {language}",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Kiểm tra SHA-256 thất bại. Gói tải về đã bị hủy để đảm bảo an toàn.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Đã hủy tải gói ngôn ngữ.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Không thể tải gói ngôn ngữ: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Ngôn ngữ đang được sử dụng",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} đang được chọn cho giao diện hoặc ngôn ngữ game. Chuyển sang Tiếng Anh trước rồi xóa gói này?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Chuyển & Xóa",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Đã cài đặt gói ngôn ngữ {language}.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Đã xóa gói ngôn ngữ {language}.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Đang thử lại {language} (lần {attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Đang giải nén {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Thử lại {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Phát hiện game đang chạy {language} (chưa cài gói ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Tải gói ~{size} ngay",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Để sau",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Phát hiện ngôn ngữ game",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Game đang chạy {language} (chưa cài gói ~{size}). Mở PEP HUD để tải ngay.",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "Tự động cập nhật ngầm gói ngôn ngữ & dữ liệu game",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "Âm thầm tải bản dịch và danh mục sinh vật mới nhất cho các gói đã cài mà không cần cài lại ứng dụng.",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "Kiểm tra cập nhật dữ liệu",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "Đang kiểm tra bản cập nhật ngôn ngữ & dữ liệu...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "Đã đồng bộ bản mới nhất",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "Đã tự động cập nhật ngầm {count} gói ngôn ngữ",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "Đã tự động cập nhật ngầm dữ liệu danh mục game",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "Đã tự động cập nhật ngầm {count} gói ngôn ngữ & dữ liệu game",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "Đang ngoại tuyến — giữ nguyên dữ liệu hiện có",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "Cập nhật ngầm đang tắt",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Phím tắt toàn cục",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Hoạt động khi đang chơi game bằng phím tắt chuẩn Windows, không can thiệp thao tác game.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Bật phím tắt toàn cục",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Ẩn/Hiện nhanh toàn bộ Overlay",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Ẩn hoặc hiện Thanh trạng thái, Thẻ hoạt động và Đơn hàng mà không dừng phiên.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Bật/Tắt nhanh Chế độ Streamer",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Bật/tắt ẩn cửa sổ khỏi OBS và che UID ngay lập tức.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Quét lại UID & Ngôn ngữ game",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Chạy 1 lượt quét mới để nhận diện UID và ngôn ngữ trong game.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Nhấn tổ hợp phím... (Esc để hủy)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Chưa gán",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Khôi phục mặc định",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Đã khôi phục toàn bộ phím tắt mặc định.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Phím tắt toàn cục đang hoạt động.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Phím tắt toàn cục đang tắt.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Cần ít nhất 1 phím bổ trợ (Ctrl, Alt hoặc Shift) trừ phím F1–F12 để tránh ảnh hưởng điều khiển game.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Phím này chưa được hỗ trợ làm phím tắt toàn cục.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Tổ hợp phím đang trùng với \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "Tổ hợp {combo} đang được ứng dụng khác sử dụng trên Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Đã chuyển ẩn/hiện nhanh toàn bộ Overlay.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Đã BẬT Chế độ Streamer qua phím tắt.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Đã TẮT Chế độ Streamer qua phím tắt.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Đã gửi yêu cầu quét lại UID & ngôn ngữ game.",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Đã bỏ gán phím tắt.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Sao lưu & Khôi phục dữ liệu (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Đóng gói an toàn cơ sở dữ liệu phiên, hồ sơ, đơn hàng và cài đặt thành tệp .zip cục bộ (không gồm log/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Sao lưu tự động: {count} bản (giữ tối đa 3 bản) · Mới nhất: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Sao lưu tự động: Chưa có bản nào (tự tạo trước khi cập nhật hoặc nâng cấp dữ liệu).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Sao lưu ngay",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Khôi phục sao lưu",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Đã xuất bản sao lưu dữ liệu thành công: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Đã khôi phục dữ liệu từ {filename} (đã tạo bản sao lưu an toàn trước đó).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Khôi phục bản sao lưu dữ liệu?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD sẽ kiểm tra toàn vẹn tệp {filename}, tự động sao lưu dữ liệu hiện tại trước rồi mới khôi phục phiên chơi, hồ sơ, đơn hàng và cài đặt.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Không thể xử lý sao lưu: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Mở thư mục sao lưu",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Đã mở thư mục sao lưu.",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Cấu hình HUD nhanh",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Tùy chỉnh",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Đầy đủ",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Thanh trạng thái 3 hàng, Thông báo 4 giây và Đơn hàng đầy đủ.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Tối giản",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Thanh trạng thái gọn 2 hàng, ẩn Hàng 3 và ẩn Đơn hàng.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Cày đơn",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Tập trung Đơn hàng đầy đủ kèm âm báo hoàn thành và HUD gọn.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Bật Chế độ Streamer che UID, ẩn cửa sổ khỏi OBS cùng HUD gọn.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Đã áp dụng cấu hình HUD: {preset}.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Không dùng Ctrl+Alt (trùng phím AltGr trên bàn phím quốc tế). Hãy chọn Ctrl+Shift hoặc Alt+phím.",
+  "hotkeys.err_shift_symbol_conflict": "Không dùng Shift kèm ký tự dấu câu vì dễ lệch giữa các kiểu bàn phím. Hãy dùng Ctrl hoặc Alt.",
+  "changelog": {
+    "title": {
+      "value": "Nhật ký cập nhật",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Thời gian cập nhật:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Nội dung cập nhật:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Mới nhất",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Chưa có ghi chú thay đổi cho phiên bản này.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Tính năng mới",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Tối ưu & Cải tiến",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Sửa lỗi",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Bảo mật & Ổn định",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Đã gỡ bỏ",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Góp ý",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Góp ý cải thiện PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Chia sẻ ý tưởng tính năng hoặc cải thiện giao diện — gửi thẳng lên GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Chủ đề góp ý",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Tính năng mới",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Cải thiện giao diện",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Hiệu năng & Độ ổn định",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Khác",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Tiêu đề góp ý",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Ví dụ: Thêm bộ lọc theo khu vực câu cá...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Nội dung chi tiết",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Chỉ gửi phiên bản app, hệ điều hành, ngôn ngữ UI và nội dung góp ý (không đính kèm log hay UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Gửi góp ý",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Mở GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Vui lòng nhập tiêu đề hoặc nội dung góp ý trước khi gửi.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Đang gửi góp ý lên GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Cảm ơn bạn! Góp ý đã được gửi thành công.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Chưa gửi được tự động ({error}). Bạn có thể bấm Mở GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Đã mở trang tạo góp ý trên GitHub.",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "Checklist Hằng Ngày",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "Việc Hằng Ngày",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "Reset ngày {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "Chợ Xanh {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "Reset tuần {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "Overlay Checklist",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "Đặt lại vị trí",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ Thêm việc",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "Tùy chỉnh",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "Xong tùy chỉnh",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "Đặt lại hôm nay",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "Đặt lại toàn bộ dấu tích hôm nay cho tài khoản hiện tại?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "Tất cả",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "Điện thoại",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "Hành tinh",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "Hàng Xóm",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "Thêm & Tuần",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "Ghim Overlay",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "Hiện",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "Ẩn",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Xóa",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "Chọn Hàng Xóm",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "Thân thiết Lv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "Sinh nhật hôm nay",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "Sắp sinh nhật",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "Việc cá nhân",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "Hằng tuần",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "Thêm việc cá nhân",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "Tên công việc",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "VD: Tưới hoa cho bạn bè",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "Loại",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "Ô tích (1 lần)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "Bộ đếm (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "Mục tiêu",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "Chu kỳ reset",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "Hằng ngày ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "Hằng tuần (Thứ 2 {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "Hiện trên Overlay Checklist",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "Lưu công việc",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "Sắp reset server sau {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "Xem ngay",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+Click tích nhanh · Alt+Kéo di chuyển",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "+{count} việc nữa",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "Overlay Checklist Hằng Ngày",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "Hiện Overlay Checklist trong game",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "Chế độ thu gọn Checklist",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "Vị trí neo mặc định",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "Mép Trái Trên-Giữa",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "Mép Phải (dưới Đơn hàng)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "Nhắc đếm ngược 5 phút trước reset",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "Tự ẩn mục đã xong sau",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} giây",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "Đặt lại vị trí Checklist",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "Cài đặt Overlay Checklist",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "Không có mục nào đang bật trong nhóm này.",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "Đã trò chuyện",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "Đã Tặng",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "Tiện ích nhanh",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "Trên Hành Tinh",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "Hàng Xóm",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "Hoạt động thêm",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "Bổ đá",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "Hộp Quà Mũ",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "Đổi Gấu Bông",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "Thám hiểm",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "So Tài Vịnh Xuân",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "Đố Vui Giao Thông Thú Vị",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "Trận Đấu Bọ",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "Mua 3 Mỏ Neo Sao",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "Dấu Chân Hàng Ngày",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "Giao Đơn Hàng Sao",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "Phần Thưởng Sự Kiện",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "Kiểm tra Hộp Thư",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "Điểm danh HoYoLAB",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "Nhận Thẻ Tháng",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Nhận thưởng Cẩm Nang Sinh Vật",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "Xem giá & bán Chợ Xanh",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "Ghé Tiệm Của Glenn",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "Tưới cây trồng và hoa",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "Chăm sóc Cây Luca",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "Gỗ, đá, gò đất",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "Sao Băng, Ngôi Sao Trôi Dạt",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "Xúc tuyết",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "Kiểm tra Thùng Phân Bón",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "Du Hành Biển Sao",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "Thạch Chợ Phiên",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "Nấu ăn tăng Độ Thuần Thục",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "Hỏi đáp Vạn Tượng Hội Quán",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "Hộp Tạo Hexia",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "Hộp Tạo Taffeh",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "Mua ở hành tinh khác",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "Vòng Quay Ma Thuật Mũ",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "Tặng 3 Ánh Sao",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "Viết 3 Nỗi Niềm",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Đổi Bọt Tóc Ma Thuật",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "Tổ chức 2 lần tụ họp",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "Góp tặng sinh vật mới vào Vạn Tượng Hội Quán",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "Theo dõi tiến độ hằng ngày theo giờ reset máy chủ.",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "Ngày mới sau {hours} giờ {mins} phút",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "Ngày mới sau {mins} phút",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "Sửa danh sách",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "Tùy chỉnh Checklist",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "Nhiệm vụ",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "Hàng Xóm",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ Thêm việc của bạn",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "Mở",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "Trò chơi mỗi ngày",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "Chạm vào Hàng Xóm bạn chưa gặp",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "Trò chơi mỗi ngày: tắt những trò bạn chưa mở khóa",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "Tại Mua Sắm Loomix",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "Những vòng đầu thưởng nhiều nhất",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "Nhận thưởng sự kiện đang diễn ra",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "Số lượng mỗi ngày có giới hạn",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "Ngày mới lúc {time}",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "Nhận quà và thông báo mới",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "Nhận thưởng thẻ tháng hằng ngày",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Nhận mốc thưởng bộ sưu tập mới",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "Không cần khi trời mưa hoặc tuyết",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "Ngày nào cũng có lại",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "Nhìn lên trời và ra bãi biển",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "Chỉ vào ngày có tuyết",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "Đổi giá lúc {t1} và {t2}",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "Xem hàng mới xoay vòng hằng ngày",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "Tưới và chăm sóc hằng ngày",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "Thu hoạch và trộn mẻ phân mới",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "Tuần này. Làm mới vào thứ hai",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "Mỗi đảo cần một Mỏ Neo Sao",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "Từ Giao Lưu Hằng Ngày ở Chợ Phiên",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "Mỗi món có giới hạn hằng ngày",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "Mỗi ngày một câu hỏi về sinh vật",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Công thức nội thất Bóng Sen Mờ",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Công thức nội thất Cỏ Láng",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "Ghé tiệm trên hành tinh bạn bè",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "Phiếu đổi bằng Thạch Chợ Phiên",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "3 lượt miễn phí/ngày cho Khách Trời Sao",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "Cấp cao hơn viết được nhiều hơn",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Hàng tháng · Nimue · 10 hoa Vàng = 1",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "Đóng góp sinh vật chưa có trong quán",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "Reset {time} · Còn {hours}g {mins}p",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "Reset {time} · Còn {mins}p",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "Xong",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ Thêm việc mới",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "Thêm",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "Mở ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "Cư dân trên Hành Tinh",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

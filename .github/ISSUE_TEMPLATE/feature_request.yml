@@ -1,0 +1,25 @@
+name: Feature Request / Góp ý tính năng
+description: Suggest an enhancement or quality-of-life improvement for PEP HUD.
+title: "[FEATURE] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        PEP HUD is strictly **100% read-only** (no memory reading, no DLL injection, no input automation, no game file modification). Please keep suggestions within read-only companion boundaries.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case / Nhu cầu thực tế
+      placeholder: "What friction or missing workflow during Petit Planet gameplay would this solve?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Improvement / Đề xuất giải pháp
+      placeholder: "Describe how you envision this feature working in the Overlay or Manager Window."
+    validations:
+      required: true

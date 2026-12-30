@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "pt",
+    "native_name": "Português",
+    "edition": "latin",
+    "status": "community_pending",
+    "ocr_model": "latin_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/pt/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/pt/messages.json",
+    "gameta_i18n_sha256": "dc231611fe4f6a587fc1ba042e0d60d69b2070f1ba3157a23553237162da95f6",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/pt/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "Padrão",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "Estendida",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "Somente leitura · Seguro",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Portátil Unificado",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD já está aberto — a janela existente foi trazida para frente.",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Conectado ao Petit Planet",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "Aguardando o jogo",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "Overlay em execução",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "Overlay parado",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "UID fixado: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "Aguardando detecção automática de UID",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "Conectado · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "Overlay não iniciado",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "Conectando",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "Jogo não encontrado",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "Erro de conexão",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Jogo não aberto (abra o Petit Planet)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "Hora",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "Jogo",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "Vigor",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "Vigor gasto",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "Sistema",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "indisponível",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "Dindim",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Rede",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Ritmo",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "Atividade",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "Jogador desconhecido",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "Captura de outro jogador",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "Sinal perdido · Reconectando",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "Evidência de reconhecimento insuficiente",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "O ano todo",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "O dia todo",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "Qualquer clima",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Coletado",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "Peixes",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "Criaturas da praia",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "Insetos",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "Praia",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "Madeira",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "Resina",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "Mineração",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "Frutas",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "Flores",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "Concha",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "Galho de Coral",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "Cogumelo",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "Grama Silvestre",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "Plantação",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "Raro",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "Ouro",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "Comum",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "Cinza",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "O ano todo",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "Primavera",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "Verão",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "Outono",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "Inverno",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "Pri",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "Ver",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "Out",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "Inv",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "O dia todo",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "Dia",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "Noite",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "Qualquer clima",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "Dia de Chuva",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "Nevado",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "Oceano",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "Rio",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "Lago de Montanha",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "Lago de Planície",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "Zona Costeira",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "Aéreo",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "Árvores",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "Solo",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "Pedra",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "Jardim de Flores",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "Arbustos",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "Penhascos",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "Plantação",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "Temporada de neve",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "Todas as áreas",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Especialidade das ilhotas",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Especialidade das ilhotas de Hexia (H83)",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Especialidade das ilhotas de Taffeh (T31)",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Especialidade das ilhotas (Temporada de neve)",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Ásia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "América (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europa (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "Reset diário às {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · Reinício {local_hhmm} local",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "Reinício diário às {local_hhmm} local ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "Perfis",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "Histórico",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "Configurações",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Pedidos",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "Diárias",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "Status do jogo e UID",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "Perfis UID detectados",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "Editar perfil selecionado",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Reescanear UID",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "Sinal de rescan de UID enviado ao overlay.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "O overlay não está ativo — inicie o overlay para escanear o UID.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Atualizar",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "Nome de exibição",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "Servidor",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "Nome de exibição",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "Servidor",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "Copiar",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "Código copiado para a área de transferência.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "Este perfil ainda não possui código.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "Salvar perfil",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "Perfil salvo para UID {uid}.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "Nenhum perfil UID ainda — abra o Petit Planet para detectar.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "Selecione um perfil UID para editar.",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "Código Estelar",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "Código Estelar",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "Excluir perfil",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "Excluir perfil",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "Excluir perfil do UID {uid}? Os eventos registrados serão preservados com segurança.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "Perfil excluído para o UID {uid}.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "Não é possível excluir o UID {uid} enquanto ele está bloqueado no jogo.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "Conta atual",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID não detectado",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Substituir UID de rastreamento ativo",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Definir UID monitorado",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "O UID deve ter de 1 a 32 dígitos ASCII diferentes de zero.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "O Código Estelar deve ser uma string de texto.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "O Código Estelar deve ter no máximo 64 caracteres sem caracteres de controle.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Versão de esquema do banco de perfis não suportada.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "O armazenamento de perfis está aberto em modo somente leitura.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "O nome do perfil deve ter de 1 a 60 caracteres sem caracteres de controle.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Perfil correspondente a este UID não encontrado.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "Já existe um perfil com este UID.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "Perfil de origem para renomeação do UID não encontrado.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "O novo UID já existe nos perfis.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Recusado: o UID é um prefixo truncado de um UID já confirmado.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} definido como perfil ativo.",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "Perfil UID",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "Data do servidor",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "Todos os UIDs",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "Todas as datas",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Atualizar",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "Horário",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "Duração",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "Vigor",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "Fauna",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "Coleta",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "Detalhes da sessão",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "Fauna",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "Coleta (10 categorias)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "Itens registrados",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "Nome do item",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "Categoria",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "Raridade",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "Qtd",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "Nenhuma sessão registrada ainda.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "Nenhum item nesta sessão.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "Ativa",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "Dindim",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "Pesquisar itens...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "Grupo",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "Raridade",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Todos",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "Praia",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "Nenhuma atividade registrada nesta sessão.",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Ritmo",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Preservado",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "Configurações",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Personalize aparência e HUD.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Pesquisar configurações...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "Idioma e aparência",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "Linha 3 — Categorias de coleta",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "Pasta de dados",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "Comportamento do app",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "Atualizações",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "Idioma",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "Pendente da comunidade",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "Alguns termos do jogo aguardam verificação; fallback seguro ativo.",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "Tema",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "Escuro",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "Claro",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "Sistema",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "Opacidade",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "Ocultar HUD em capturas e OBS",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Mantém o HUD oculto em capturas de tela e OBS.",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "Modo Streamer",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "Oculta o PEP HUD no OBS/capturas e mascara o UID.",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "Mostrar linha 3 (Coleta)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "Pasta ativa",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "Escolher pasta...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "Abrir pasta",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "Pasta de dados movida para: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "Não foi possível alterar a pasta de dados: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "Ação do botão Fechar (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "Ocultar na bandeja do sistema",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "Sair completamente do PEP HUD",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "Confirmar fechamento",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "O que o PEP HUD deve fazer ao fechar esta janela?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Lembrar minha escolha",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "Cancelar",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Iniciar com o Windows",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Inicialização com o Windows atualizada.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "Versão atual",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Verificar atualizações",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "Verificando última versão...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "Você está na versão mais recente (v{version}).",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "Atualização v{latest} disponível ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "Não foi possível verificar atualizações (offline ou erro de rede).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "Atualizar agora",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "Baixando atualização v{latest}...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "Aplicando atualização e reiniciando o PEP HUD...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "Falha na atualização: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "Não é possível atualizar aqui (pasta somente leitura ou rodando do código-fonte).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "Configurações aplicadas ao vivo.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "Geral e tema",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "Linha 3 (10 grupos)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "Dados e sistema",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "Atualizações",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "Recomendado",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "Escolha as categorias de coleta na linha 3.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "Atualização disponível",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "Verificar atualizações automaticamente ao iniciar",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "Permitir atualizações silenciosas em segundo plano",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "Baixa e verifica SHA-256 silenciosamente e avisa para instalar sem interromper o jogo.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "Sobre",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "Sobre e avisos legais",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · Grátis e código aberto",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "Links oficiais",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "Reportar problema",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "Apoiar (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "Grátis · Privacidade · Segurança e DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% gratuito e código aberto (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "Totalmente gratuito: sem taxas, sem anúncios e sem recursos pagos.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "Somente leitura seguro (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "Nunca lê/grava memória do jogo, não injeta DLLs, não altera arquivos do jogo nem envia comandos simulados.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "Privacidade e dados locais",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "Histórico, UIDs e Códigos Estelares ficam 100% locais em ./data/ no seu PC; zero telemetria e zero envio de dados pessoais.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "Direitos autorais e DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Projeto independente de fãs sem fins lucrativos para Petit Planet, sem vínculo com HoYoverse / Cognosphere; os recursos originais pertencem aos respectivos titulares, com tratamento transparente de direitos autorais / DMCA via GitHub Issues (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "Apoiar o PEP HUD",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "O PEP HUD é 100% gratuito e de código aberto (AGPL-3.0). Qualquer apoio é totalmente voluntário — obrigado por fazer parte da comunidade!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "Abrir GitHub #support",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "Fechar",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "Cancelar",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Atualização cancelada.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "Verificando SHA-256...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Preparando pacote de atualização...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} verificada via SHA-256 e pronta para instalar.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Instalar e reiniciar agora",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Mais tarde",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "~{eta} restantes",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "Pronto para instalar PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "A atualização foi baixada e verificada por SHA-256. Clique em Instalar e reiniciar agora para fechar brevemente o PEP HUD (todos os arquivos em data/ ficam intactos) e abrir a nova versão automaticamente.",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Registro de erros",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Registro de erros",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Erros recentes (UIDs e usuários ocultados automaticamente).",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Nenhum erro registrado.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Atualizar",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Copiar log",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Log ocultado copiado para a área de transferência.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Abrir pasta de logs",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Limpar logs",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Logs antigos removidos.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Exibindo {count} linhas recentes de erro/aviso (ocultadas).",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Idioma do aplicativo",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Idioma do jogo",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Detecção automática (Recomendado)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Corresponde ao idioma do jogo para reconhecimento.",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Ritmo e Meta da sessão",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "Botão de cronômetro no HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Exibe cronômetro para medir o ritmo de captura.",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Meta da sessão",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Defina metas independentes por categoria de fauna.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Métrica",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Meta",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Aplicar",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Todas as criaturas",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Peixes",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Dindim",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Vigor gasto",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Lado do painel de velocidade e metas",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Esquerda",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Direita",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Cronos e Meta",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Ocultar Linha 3 ao ficar ocioso",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Oculta a linha 3 ao ficar ocioso; continua contando.",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0s (Mostrar sempre)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Iniciar Overlay automaticamente com o jogo",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Inicia o overlay automaticamente quando o jogo abre.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "Botão de metas no HUD",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Alterna rápido as barras de metas da sessão.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Recolher barra de status ao ficar ocioso",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Mantém a linha 1 ocioso; expande com atividade.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Desativado (sempre mostrar)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 segundos",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 minuto",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 minutos",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 minutos",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 minutos",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "Overlay e HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "Sistema e dados",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Diagnóstico e suporte",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Idioma e tema claro/escuro.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "Categorias de coleta na linha 3.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Painel de ritmo e metas da sessão.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Pasta de dados, inicialização e backup.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Verificar e gerenciar atualizações.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Saúde do app, logs anonimizados e relatórios.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Links oficiais, licença e apoio.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "Nenhuma configuração corresponde à busca.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "{count} seção(ões) encontrada(s)",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "SIM",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "NÃO",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Idioma de exibição da interface.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Escolha Escuro, Claro ou seguir o Windows.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Opacidade do HUD no jogo (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "Armazena perfis, histórico e configurações.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Inicia minimizado na bandeja ao entrar no Windows.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Backup, restauração e redefinição",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "Sem UIDs. Redefinir mantém o histórico.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Exportar backup",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Restaurar",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Redefinir padrão",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Backup de configurações exportado com sucesso.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Configurações restauradas (arquivos anteriores salvos como .bak).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Falha ao fazer backup/restaurar configurações: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Redefinir para o padrão?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "As configurações do overlay e da barra de status voltarão ao padrão. Perfis, UID e histórico NÃO serão excluídos.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Configurações redefinidas (arquivos antigos salvos como .bak).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Diagnóstico em execução (somente leitura)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Verificação somente leitura sem dados pessoais.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "Atualizar",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Copiar diagnóstico",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Diagnóstico anonimizado copiado para a área de transferência.",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "Exportar ZIP diagnóstico",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Exportar diagnóstico local",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Salvar um ZIP diagnóstico local anonimizado (sem UIDs, nomes, caminhos, tokens, imagens ou bancos)? Nada é enviado pela rede.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Diagnóstico local exportado: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "App e edição",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "Idioma",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Bancos de dados",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Execução e relatórios",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "Limpeza local",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "Limpar temporários e gerenciar retenção.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "Redefinir guia inicial",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "Redefinir guia inicial",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "Limpar o marcador de configuração inicial desta pasta portátil? O guia aparecerá novamente na próxima abertura.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "Guia inicial redefinido. Ele aparecerá na próxima execução.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD e overlay",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Exibição e privacidade",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Opacidade, privacidade e linha 3.",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Aparência e HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Idiomas, tema, auto-ocultar, barra de status, avisos e pedidos",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "Geral",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Barra de status",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Avisos e pedidos",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Exibição e privacidade",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Ocultar todo o HUD automaticamente ao ficar ocioso",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "Oculta linhas 2–3, avisos e pedidos juntos quando ocioso.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Controlado pelo auto-ocultar geral",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Velocidade da animação",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Desativada (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Rápida (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Suave (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Lenta (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "min",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Estilo de exibição",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Completo (com ícones)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Compacto (sem ícones)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Completo",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Compacto",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "Linha 1 — Estatísticas da sessão",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Sempre visível",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "Linha 2 — Criaturas capturadas",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "Linha 3 — Itens coletados",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Ocultar ao ficar ocioso",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Notificações de atividade",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Mostra o cartão da captura/coleta mais recente e oculta após inatividade.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Overlay de pedidos",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "Imagem QR indisponível.\nAbra o GitHub #support abaixo.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Diretório sem permissão de escrita: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Efeitos de movimento",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Ativa transições suaves do HUD (250 ms); desative para exibição instantânea.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Assistente leve para Petit Planet · Código aberto",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · Edição {edition}",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Página do projeto",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Notas de versão",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Por LongLeo · Assistente leve, gratuito e de código aberto para Petit Planet",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Pacotes de idioma",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "Baixe ou remova pacotes de idioma, fontes e OCR sob demanda",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Atalhos",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Tentar novamente",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} pronta — Instalar agora",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 verificado",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Pasta de dados aberta.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Link aberto no navegador.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Dados atualizados.",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "Atualizar v{version}",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "Instalar v{version}",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "Instalar e reiniciar",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "Instalar PEP HUD v{latest}",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "Reinicia automaticamente e mantém todos os seus dados seguros.",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · Conectado",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · Aguardando jogo",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "Abrir PEP HUD",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "Alternar Escuro / Claro",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "Reescanear UID",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "Abrir pasta de dados",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "Sair do PEP HUD",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · Erro de conexão",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "Alternar overlay",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Verificar atualizações",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "O PEP HUD foi minimizado para a bandeja do sistema",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · Nova v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — Nova versão v{latest} disponível",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Clique para abrir Configurações → Atualizações e instalar a nova versão.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Parado",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "Iniciar Overlay",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "Parar Overlay",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "Overlay somente leitura iniciado (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "O overlay já está em execução.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "Sinal de parada enviado ao overlay.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "O overlay não está em execução.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay iniciado.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Overlay parado automaticamente e sessão salva após fechar o jogo.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}s/un",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}m {sec}s/un",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Segure Alt + clique no ícone",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Relatar erro",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Relatar problema e feedback",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Envie direto ao desenvolvedor · UID e dados pessoais são ocultados automaticamente.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Tipo de problema",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Erro / Travamento",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / Detecção de aviso",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Interface do overlay / Janela",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Atualizador automático",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Outro / Dúvida",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Título curto",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Ex.: O overlay desalinhou ao entrar no modo regar...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Mais detalhes (opcional)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Prévia anonimizada (conteúdo exato — sem UID, nome, caminho ou captura)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Atualizar prévia",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "Revisei a prévia anonimizada acima e concordo em enviar este relatório",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Também salvar o ZIP de diagnóstico anonimizado localmente",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Enviar relato",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Salvar diagnóstico (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "Entrar com GitHub",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Sair",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub autorizado (somente criação de issues)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "Não conectado ao GitHub — Enviar abre o login no navegador ou exporte o ZIP",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "Digite o código {code} no navegador ({url}) para autorizar o PEP HUD, aguardando...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Revise a prévia anonimizada e marque a caixa de consentimento primeiro.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Enviando relato...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Relato #{number} enviado com sucesso! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "Um relatório idêntico já foi enviado ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "Arquivo de diagnóstico salvo ({filename}). Você pode enviá-lo ao desenvolvedor.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub indisponível ({error}). Use Exportar ZIP e abrir GitHub.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Fechar",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Não sei / Problema geral",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Não detecta / Contagem errada",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Exibição / Posição do overlay",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Pedidos",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Fechamento inesperado / Crash",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Sugestão / Novo recurso",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "O PEP HUD fechou inesperadamente",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "O aplicativo fechou de repente na última vez — clique em Enviar relato abaixo para verificarmos.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "O aplicativo fechou inesperadamente na execução anterior",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "O app travou na inicialização",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "O overlay fechou inesperadamente durante o uso",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "O app encontrou um erro inesperado",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "Este relatório já está sendo enviado.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "Um relatório idêntico acabou de ser enviado.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Muitos relatórios recentes ou duplicados. Tente novamente em alguns minutos ou exporte o pacote (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "O servidor de relatórios está temporariamente indisponível. Exporte o pacote (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Não foi possível alcançar o servidor de relatórios (erro de rede ou tempo esgotado). Exporte o pacote (.zip).",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Não foi possível enviar o relatório: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "Enviar relato",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "Respostas",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "Veja respostas anônimas do desenvolvedor para os relatos enviados por você.",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "Verificar respostas",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "Verificando respostas...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "Nenhuma resposta nova ainda.",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "{count} nova(s) atualização(ões)!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "Você ainda não enviou nenhum relato deste PC.",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "Aberto",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "Resolvido",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "Aguardando resposta — o PEP HUD avisará automaticamente quando houver novidades.",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "Ver detalhes ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "O que você estava fazendo quando isso aconteceu?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ Ver detalhes técnicos enviados (UID e dados do PC ocultos)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ Ocultar detalhes técnicos",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "Digite um título curto antes de enviar.",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "Bem-vindo ao PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Bem-vindo ao PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Configuração rápida única para esta pasta portátil. Sem necessidade de administrador.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "Idioma do aplicativo",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "Escolha o idioma da janela principal, barra de status e histórico.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "Criar atalho na Área de Trabalho",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "Atalho opcional de usuário para abrir o PEP HUD. Se falhar, o aplicativo continua normalmente.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "Falha ao criar atalho",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "Não foi possível criar o atalho na Área de Trabalho ({error}). O PEP HUD continuará sem ele.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "Salvo apenas nesta pasta de dados portátil.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "Começar",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Iniciar ao abrir o jogo",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Inicia o overlay automaticamente assim que o Petit Planet abrir.",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "Cache e arquivos temporários",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "Limpa apenas cache e temporários; mantém seus dados.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "Arquivos de cache",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "Arquivos temporários",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "Limpar cache",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "Limpar temporários",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} arquivo(s) · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "Retenção de logs e histórico",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "Escolha um prazo e clique manualmente em Aplicar retenção.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "Período de retenção",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "Não excluir",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 dias",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 dias",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 dias",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "Preferência de retenção salva: {choice}. Nada foi excluído.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "A limpeza por retenção está desativada (Não excluir).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "Mais de {days} dias: {logs} log(s), {sessions} sessão(ões) encerrada(s).",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "Aplicar retenção",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "Limpar arquivos de cache",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "Excluir {count} arquivo(s) de cache seguro(s) ({size}) na pasta de dados portátil ativa? Apenas um resumo diagnóstico anonimizado será registrado localmente.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "Limpar arquivos temporários",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "Excluir {count} arquivo(s) temporário(s) seguro(s) ({size}) na pasta de dados portátil ativa? Apenas um resumo diagnóstico anonimizado será registrado localmente.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "Aplicar retenção de logs e histórico",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "Excluir {logs} arquivo(s) de log e {sessions} sessão(ões) encerrada(s) com mais de {days} dias na pasta portátil? Sessões ativas, perfis e configurações são preservados.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "{count} arquivo(s) excluído(s) ({size}).",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "{logs} log(s) e {sessions} sessão(ões) encerrada(s) excluído(s).",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "Limpeza cancelada. Nada foi excluído.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Pedidos",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Overlay de pedidos",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Redefinir posição",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Posição do overlay de pedidos redefinida.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Novo pedido",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Iniciar",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Pausar",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Retomar",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Redefinir",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "Cancelar",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Confirmar?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Confirmar?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Próximo",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Iniciar próximo",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Concluído",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Concluir antes",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Editar",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Excluir",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "Todos os 3",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "Adicionar à fila",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Adicionar e iniciar",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Salvar alterações",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Fechar",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Ocioso",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "Na fila",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "Em andamento",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Pausado",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Concluído",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "Cancelado",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "Nenhum pedido ativo",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Clique em \"+ Novo pedido\" para criar um pedido ou iniciar um da fila.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "{count} pedido(s) na fila — clique para iniciar.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Fila de pedidos",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "A fila de pedidos está vazia.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "Histórico de pedidos",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Hoje ({date}) · {completed} concluído(s)",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "Na fila",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Concluídos",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "Cancelados",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Todos",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Buscar código, cliente, UID...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Código",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Concluído em",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Cliente",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Detalhes das metas",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Atual/Meta",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Tempo",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Status",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "Ações",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Pedidos · Ocioso",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Pedidos · {count} na fila",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Segure Alt para mover ou abrir o gerenciador",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Fila: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Concluído · Segure Alt para Próximo / Concluído",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Adicionar novo pedido",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "Editar pedido {code}",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "As contagens existentes das categorias mantidas serão preservadas.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Selecione categorias e metas",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Rápidos:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Qtd. de pedidos",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Cria pedidos sequenciais independentes na fila",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Nome do cliente",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "UID do cliente",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Salvo só localmente · Oculto automaticamente no Modo Streamer",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Nota",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "Opcional",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Selecione ao menos uma categoria de fauna.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "A meta deve ser um número inteiro positivo.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "A quantidade de pedidos deve ser um inteiro entre 1 e 100.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Redefinir progresso do pedido",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "Zerar o progresso do pedido {code}? A barra de status e o histórico não serão afetados.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Cancelar pedido",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Cancelar o pedido ativo {code}? A barra de status e o histórico não serão afetados.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Criar pedido rápido",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Fila ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "Histórico ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "{count} na fila",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "Fila vazia",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Cliente (opcional)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (opcional)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Qtd",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Criar e iniciar",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Fila",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Hoje: {completed} feitos",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "Em andamento ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "Nenhum pedido em andamento.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Finalizar",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "{count} pedido(s) pausado(s) em Em andamento — clique para retomar.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "{count} pedido na fila",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "{count} pedidos na fila",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "Nenhum na fila",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "Nenhum pedido ainda",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Responsável",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Responsável: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Concluir",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "Concluir pedido {code}?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "Marcar o pedido {code} como concluído e movê-lo para o histórico?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Criar pedido",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Toque ao concluir Pedido",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Reproduz um som suave uma única vez quando o pedido ativo atinge 100%.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Toque",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Sino suave",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Acorde aconchegante",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Pulso leve",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Volume",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Ouvir",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Prévia do som de pedido reproduzida ({volume}%).",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Confirmar",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "Cancelar",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "Nova versão v{latest} disponível",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "Novidades",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "Uma nova versão está pronta com melhorias e correções.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Atualizar agora",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "Ver detalhes",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Depois",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Mantém 100% dos seus dados (data/), histórico de sessões e pedidos.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Atualização disponível: v{latest} — Clique para atualizar",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "Pronto para instalar v{latest} — Clique para instalar",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "Uma nova atualização está pronta. Atualiza rápido e mantém seus dados seguros.",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Gerenciador de pacotes de idioma",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Vietnamita e inglês vêm integrados. Os outros 13 idiomas oficiais são baixados sob demanda na pasta de dados portátil e mantidos nas atualizações.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Atualizar",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Atualizando lista de pacotes...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Lista de pacotes de idioma atualizada.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Sem conexão ao servidor — usando lista offline.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Espaço usado: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Integrados",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Instalados",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "Disponíveis para download",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Integrado",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Ativo",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Nenhum pacote de idioma adicional instalado.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Todos os pacotes de idioma oficiais estão instalados.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Compartilha fonte e modelo OCR",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "Tamanho do download: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "Baixar",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Excluir",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "Cancelar",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Tentar novamente",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "Baixando {language}...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "Verificando SHA-256 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "Instalando {language}...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} instalado",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "Falha na verificação SHA-256. O pacote baixado foi descartado por segurança.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Download do pacote de idioma cancelado.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Falha ao baixar pacote de idioma: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Idioma em uso",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} está ativo na interface ou no OCR do jogo. Mudar para inglês primeiro e excluir este pacote?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Trocar e excluir",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "Pacote de idioma {language} instalado.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "Pacote de idioma {language} excluído.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "Tentando novamente {language} ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "Extraindo {language}...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Tentativa {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Jogo detectado em {language} (pacote não instalado, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Baixar ~{size} agora",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Depois",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Idioma do jogo detectado",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "O jogo está em {language} (pacote ~{size} não instalado). Abra o PEP HUD para baixar.",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "Atualizar pacotes de idioma e dados em segundo plano",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "Atualiza silenciosamente pacotes instalados e o catálogo do jogo sem reinstalar o app.",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "Verificar dados",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "Verificando atualizações de idioma e dados...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "Sincronizado com os dados mais recentes",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "{count} pacote(s) de idioma atualizado(s) em segundo plano",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "Catálogo do jogo atualizado em segundo plano",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "{count} pacote(s) e dados do jogo atualizados",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "Sem conexão — mantendo dados locais atuais",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "Atualização automática em segundo plano desativada",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Atalhos globais",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Usa atalhos padrão do Windows sem interferir nos comandos do jogo.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Ativar atalhos globais",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Ocultar/Mostrar todos os Overlays",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Alterna Barra de status, Atividade e Pedidos sem parar a sessão.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Alternar Modo Streamer",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Ativa ou desativa na hora a proteção de captura e máscara de UID.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "Reescanear UID e idioma do jogo",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Dispara uma única nova leitura de UID e idioma do jogo.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Pressione uma combinação... (Esc cancela)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Não definido",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Restaurar padrões",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Atalhos globais restaurados para o padrão.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Os atalhos globais estão ativos.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Os atalhos globais estão desativados.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Exige Ctrl, Alt ou Shift (ou F1–F12) para não bloquear comandos do jogo.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Esta tecla não é compatível como atalho global.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Atalho em conflito com \"{other}\".",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} já está em uso por outro aplicativo no Windows.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Visibilidade do Overlay alternada.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Modo Streamer ativado por atalho.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Modo Streamer desativado por atalho.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "Reescaneamento de UID e idioma solicitado.",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Atalho removido.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Backup e Restauração de dados (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Empacota com segurança SQLite, perfis, pedidos e configurações em um .zip local (sem logs/cache).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Backups automáticos: {count} salvos (máx. 3) · Último: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Backups automáticos: Nenhum ainda (criados antes de atualizações ou migrações).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Fazer backup",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Restaurar backup",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Backup completo exportado: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Dados restaurados de {filename} (um backup de segurança foi criado antes).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Restaurar backup de dados?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "O PEP HUD verificará a integridade de {filename}, criará um backup de segurança dos dados atuais e restaurará sessões, perfis, pedidos e configurações.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Falha no backup: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Abrir pasta de backups",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Pasta de backups aberta.",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Predefinições rápidas do HUD",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Personalizado",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Completo",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "Barra de 3 linhas, Atividade (4s) e Pedidos completos.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimalista",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Barra compacta de 2 linhas, sem Linha 3 nem Overlay de Pedidos.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Foco em Pedidos",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Pedidos completos com toque de conclusão e barra compacta.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Livestream",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Modo Streamer ligado (proteção OBS + máscara UID) e HUD compacto.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "Predefinição de HUD aplicada: {preset}.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt entra em conflito com AltGr em teclados internacionais. Use Ctrl+Shift ou Alt+tecla.",
+  "hotkeys.err_shift_symbol_conflict": "Shift com símbolos varia conforme o layout do teclado. Use Ctrl ou Alt em vez disso.",
+  "changelog": {
+    "title": {
+      "value": "Registro de atualizações",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Data da atualização:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "O que mudou:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Nova",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Nenhuma nota disponível para esta versão.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Novos recursos",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "Melhorias",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Correções",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Segurança e estabilidade",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Removido",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Sugestões",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Enviar sugestão para o PEP HUD",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Compartilhe ideias de recursos ou melhorias de interface — enviado direto ao GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Assunto",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Novo recurso",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Melhoria de UI/UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Desempenho",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Outro",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Título curto",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Exemplo: Adicionar filtro por região no histórico...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detalhes",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Envia apenas versão do app, sistema operacional, idioma e sua sugestão (sem logs ou UID).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Enviar sugestão",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Abrir GitHub Issues",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Informe um título ou descrição antes de enviar.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Enviando sugestão para o GitHub Issues...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Obrigado! Sua sugestão foi enviada com sucesso.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Não foi possível enviar automaticamente ({error}). Você pode abrir o GitHub Issues.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "Página do GitHub Issues aberta no navegador.",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "Lista Diária",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "Tarefas Diárias",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "Reinício {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "Mercado {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "Semanal {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "Overlay Diário",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "Redefinir posição",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ Nova tarefa",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "Personalizar",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "Concluir",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "Zerar hoje",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "Redefinir todas as marcações de hoje da conta ativa?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "Tudo",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "Celular",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "Planeta",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "Vizinhos",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "Extra e Semanal",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "Fixar",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "Mostrar",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "Ocultar",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Excluir",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "Escolher Vizinhos",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "Vínculo Nv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "Aniversário hoje",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "Aniversário em breve",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "Tarefas pessoais",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "Semanal",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "Adicionar tarefa pessoal",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "Nome da tarefa",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "Ex.: Regar flores de um amigo",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "Tipo",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "Caixa (1x)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "Contador (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "Meta",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "Ciclo de reinício",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "Diário ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "Semanal (Seg {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "Mostrar no Overlay Diário",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "Salvar tarefa",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "Reinício do servidor em {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "Ver agora",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+Clique marcar · Alt+Arrastar mover",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "+{count} mais",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "Overlay de Lista Diária",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "Mostrar Overlay Diário no jogo",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "Layout compacto",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "Posição padrão",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "Esquerda superior-meio",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "Direita (abaixo de Pedidos)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "Contagem de 5 min antes do reinício",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "Ocultar concluídas após",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} s",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "Redefinir posição diária",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "Configurações do Overlay Diário",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "Nenhum item ativo nesta categoria.",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "Conversou",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "Presente dado",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "Acesso rápido",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "No Planeta",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "Vizinhos",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "Atividades extras",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "Quebrar pedras",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "Caixa de Chapéu",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "Troca de bichinho de pelúcia",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "Expedição",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "Treino de Wing Chun",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "Quiz de Trânsito do Mar Estelar",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "Luta de Besouros",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "Comprar 3 Âncoras Estelares",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "Pegadas Diárias",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "Pedidos da Entregaláctica",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "Recompensas de eventos",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "Verificar caixa de correio",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "Check-in no HoYoLAB",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "Resgatar Passe Mensal",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Resgatar recompensas da Enciclopédia",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "Ver preços e vender no Mercado Verde",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "Visitar a Loja do Glenn",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "Regar plantações e flores",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "Cuidar da Árvore de Luca",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "Troncos, pedras e montes",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "Estrelas Cadentes e à Deriva",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "Remover neve",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "Verificar composteira",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "Passeio Estelar",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "Gelatina do Bazar",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "Cozinhar por Proficiência",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "Pergunta da Omnigaleria",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "Caixa de ideias de Hexia",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "Caixa de ideias de Taffeh",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "Comprar em outros planetas",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "Roleta da Cartola Mágica",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "Dar 3 luzes estelares",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "Escrever 3 notas estelares",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Troca de Bolhas Mágicas",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "Organizar 2 refeições",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "Doar novas criaturas à Omnigaleria",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "Acompanhe o progresso diário no horário do servidor.",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "Novo dia em {hours} h {mins} min",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "Novo dia em {mins} min",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "Editar lista",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "Personalizar lista",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "Tarefas",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "Vizinhos",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ Adicionar sua tarefa",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "Abrir",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "Jogo diário",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "Toque nos Vizinhos que ainda não conheceu",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "Jogos diários: desative os ainda bloqueados",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "Na Loja Loomix",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "As primeiras rodadas dão mais recompensas",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "Resgate recompensas de eventos ativos",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "Quantidade diária limitada",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "Reinicia às {time}",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "Resgate presentes e avisos",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "Resgate o bônus do passe mensal",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Resgate marcos da coleção",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "Dispensável em dias de chuva ou neve",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "Reaparecem todos os dias",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "Olhe para o céu e para a praia",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "Apenas em dias de neve",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "Preços mudam às {t1} e {t2}",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "Confira o estoque diário",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "Cuide e colha todos os dias",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "Colete e misture o próximo lote",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "Esta semana. Reinicia na segunda",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "Cada ilha exige uma Âncora Estelar",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "Das interações diárias no Bazar",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "Cada prato tem limite diário",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "Uma pergunta sobre criaturas por dia",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Projetos de móveis de Hexia",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Projetos de móveis de Taffeh",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "Compre nos planetas de amigos",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "Bilhetes trocados por Geleias do Bazar",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "3 envios grátis/dia para amigos",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "Nível mais alto permite mais notas",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Mensal · Nimue · 10 flores Ouro = 1",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "Doe espécies recém-capturadas",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "Reset {time} · Faltam {hours}h {mins}m",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "Reset {time} · Faltam {mins}m",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "Concluir",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ Nova tarefa",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "Adicionar",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "Abrir ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "Moradores do planeta",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

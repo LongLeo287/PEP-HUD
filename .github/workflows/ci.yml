@@ -1,0 +1,157 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Watermark: PEP-WM-v1:TG9uZ0xlbzI4NyB8IFBFUC1IVUQgfCBBR1BMLTMuMA==
+name: Continuous Integration
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Windows CI (Compile, Privacy, i18n, Headless Tests)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install CI verification dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install "setuptools>=68,<81" "wheel>=0.42,<1" "tzdata>=2024.1" "Pillow>=10,<14" "numpy>=1.26,<3" "opencv-python-headless>=4.9,<6" "onnxruntime>=1.18,<2" "rapidocr>=2,<4"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --no-deps --no-build-isolation .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile-check Python packages and tools
+        shell: pwsh
+        run: |
+          python -m compileall -q fishing_intelligence tools
+
+      - name: Enforce public privacy & copyright gate (PRIVACY_LEAKS=0)
+        shell: pwsh
+        run: |
+          python -X utf8 tools/privacy_audit.py --root .
+
+      - name: Verify 15/15 locale parity, offline catalog integrity & OCR model SHA-256
+        shell: pwsh
+        run: |
+          @'
+          import hashlib, json, pathlib, sqlite3
+          from fishing_intelligence.i18n import SUPPORTED_LANGUAGES, validate_all_locale_packs
+
+          assert len(SUPPORTED_LANGUAGES) == 15, f'Expected 15 locales, found {len(SUPPORTED_LANGUAGES)}'
+          missing = validate_all_locale_packs()
+          assert missing == {}, f'Locale parity mismatches: {missing}'
+          print(f'PASS 15/15 locale parity ({len(SUPPORTED_LANGUAGES)} languages)')
+
+          cat_dir = pathlib.Path('fishing_intelligence/catalog_data')
+          src_manifest = json.loads((cat_dir / 'source-manifest.json').read_text(encoding='utf-8'))
+          cat_bytes = (cat_dir / 'catalog.sqlite3').read_bytes()
+          assert hashlib.sha256(cat_bytes).hexdigest() == src_manifest['catalog_sha256'], 'catalog.sqlite3 SHA-256 mismatch'
+          with sqlite3.connect(cat_dir / 'catalog.sqlite3') as conn:
+              assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+          print('PASS offline catalog SHA-256 & SQLite integrity')
+
+          ocr_dir = pathlib.Path('models/ocr')
+          ocr_manifest = json.loads((ocr_dir / 'manifest.json').read_text(encoding='utf-8'))
+          artifacts = [ocr_manifest['artifacts']['detector'], *ocr_manifest['recognizers'].values()]
+          seen = set()
+          for art in artifacts:
+              fname = art['filename']
+              if fname in seen:
+                  continue
+              seen.add(fname)
+              fpath = ocr_dir / fname
+              assert fpath.is_file(), f'Missing tracked OCR model: {fpath}'
+              actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
+              assert actual == art['sha256'], f"SHA-256 mismatch for {fname}: {actual} != {art['sha256']}"
+          print(f'PASS {len(seen)} tracked FP16-B PP-OCRv5 ONNX model SHA-256 hashes')
+          '@ | python -X utf8 -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run headless-safe tracked unit tests
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          $headlessTests = @(
+            'tools/test_15_lang_exhaustive_e2e.py',
+            'tools/test_all_15_locales_translation_completeness.py',
+            'tools/test_banner_burst_and_pingpong.py',
+            'tools/test_banner_icon_backup.py',
+            'tools/test_catalog_enrichment_and_search.py',
+            'tools/test_daily_checklist.py',
+            'tools/test_full_app_responsiveness.py',
+            'tools/test_issue_reporter_oauth.py',
+            'tools/test_lang_packs_v104.py',
+            'tools/test_live_audit_p0_fixes.py',
+            'tools/test_live_hardkill_crash_replay.py',
+            'tools/test_low_spec_performance.py',
+            'tools/test_ocr_throughput_decimation.py',
+            'tools/test_orders.py',
+            'tools/test_ota_data_updater.py',
+            'tools/test_overlay_alt_dock.py',
+            'tools/test_overlay_history_orphan.py',
+            'tools/test_overlay_sync.py',
+            'tools/test_post_harvest_p1_fixes.py',
+            'tools/test_report_inbox.py',
+            'tools/test_row3_motion.py',
+            'tools/test_v104_wave2.py',
+            'tools/test_v104_wave3.py',
+            'tools/test_v104_wave4_hardening.py',
+            'tools/test_v104_wave5_quickwin.py',
+            'tools/test_v104_wave6_assets.py',
+            'tools/test_v104_wave7_installer.py',
+            'tools/test_v104_wave8_hardening.py',
+            'tools/test_v104_wave9_issue_fixes.py'
+          )
+          foreach ($testFile in $headlessTests) {
+            Write-Output "=== Running $testFile ==="
+            python -X utf8 -m unittest $testFile -v
+            if ($LASTEXITCODE -ne 0) {
+              throw "Headless CI unit test failed: $testFile"
+            }
+          }
+
+  security-scan:
+    name: Supply-Chain Security (TruffleHog Secrets & Trivy Vulnerability Scan)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository for leaked secrets (TruffleHog)
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --only-verified
+
+      - name: Set up Trivy CLI
+        uses: aquasecurity/setup-trivy@v0.3.1
+
+      - name: Scan filesystem & dependencies for vulnerabilities (Trivy)
+        run: trivy fs --format table --exit-code 0 --ignore-unfixed --severity CRITICAL,HIGH .

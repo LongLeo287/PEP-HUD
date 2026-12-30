@@ -1,0 +1,10 @@
+# Created with PEP HUD v1.0.6 release automation (template for microsoft/winget-pkgs)
+# NOTE: Official submission to microsoft/winget-pkgs will occur after SignPath Foundation
+# Authenticode code signing is enabled for release artifacts.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.6.0.schema.json
+
+PackageIdentifier: LongLeo287.PEPHUD
+PackageVersion: 1.0.6
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

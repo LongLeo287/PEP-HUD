@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "ko",
+    "native_name": "한국어",
+    "edition": "cjk",
+    "status": "community_pending",
+    "ocr_model": "korean_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/ko/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/ko/messages.json",
+    "gameta_i18n_sha256": "713a6f059a69f211cdeda8d9cf39da6046abc9bb1b24341f03aca1bfe067a600",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/ko/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "표준판",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "확장판",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "읽기 전용 · 안전",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "통합 포터블",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD가 이미 실행 중입니다 — 기존 창을 앞으로 가져왔습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Petit Planet 연결됨",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "게임 실행 대기 중",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "오버레이 실행 중",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "오버레이 중지됨",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "고정된 UID: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "게임 진입 시 UID 자동 감지 대기 중",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "연결됨 · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "오버레이 미실행",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "연결 중",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "게임 미감지",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "연결 오류",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "게임 미실행 (Petit Planet을 실행하세요)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "시각",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "플레이",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "스태미나",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "소모 스태미나",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "시스템",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "사용 불가",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "코인",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "네트워크",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "효율",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "활동",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "획득자 불명",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "다른 플레이어의 획득",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "신호 끊김 · 재연결 중",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "인식 근거 부족",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "일 년 내내",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "하루 종일",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "모든 날씨",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "방금 획득",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "물고기",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "해안 생물",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "곤충",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "해안",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "목재",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "나무 수액",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "채굴",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "과일류",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "꽃",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "조개껍데기",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "산호 가지",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "버섯",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "잡초",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "작물",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "희귀",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "골드",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "일반",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "회색",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "일 년 내내",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "봄",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "여름",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "가을",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "겨울",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "봄",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "여름",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "가을",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "겨울",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "하루 종일",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "낮",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "밤",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "모든 날씨",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "비 오는 날",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "눈",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "바다",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "강",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "산지 호수",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "평원 호수",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "해안 지대",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "공중",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "나무",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "바닥",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "바위",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "꽃덤불",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "덤불",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "절벽",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "작물",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "눈 내리는 계절",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "전 지역",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "섬 특산물",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "H83 헤샤 섬 특산물",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "T31 타파 섬 특산물",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "눈 내리는 계절 섬 특산물",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "매일 {hour:02d}:00 초기화 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · 현지 {local_hhmm} 초기화",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "매일 현지 {local_hhmm} 초기화 ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "프로필",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "기록",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "설정",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "주문",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "일일 체크",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "게임 및 UID 상태",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "감지된 UID 프로필",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "선택한 프로필 편집",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID 다시 스캔",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "오버레이에 UID 재스캔 신호를 보냈습니다.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "오버레이가 실행 중이 아닙니다 — 먼저 오버레이를 실행하세요.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "표시 이름",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "서버",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "표시 이름",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "서버",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "복사",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "코드를 클립보드에 복사했습니다.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "이 프로필에는 아직 코드가 없습니다.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "프로필 저장",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "UID {uid} 프로필을 저장했습니다.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "아직 UID 프로필이 없습니다 — 게임을 열면 자동 감지됩니다.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "편집할 UID 프로필을 목록에서 선택하세요.",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "별하늘 코드",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "별하늘 코드",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "프로필 삭제",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "프로필 삭제",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "UID {uid} 프로필을 삭제할까요? 기록된 이벤트는 안전하게 보존됩니다.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "UID {uid} 프로필을 삭제했습니다.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "게임에 잠금된 UID {uid}는 삭제할 수 없습니다.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "현재 계정",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID 미감지",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "활성 추적 UID 수동 지정",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "추적 UID 설정",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID는 0이 아닌 1~32자리 ASCII 숫자여야 합니다.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "별하늘 코드는 문자열이어야 합니다.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "별하늘 코드는 제어 문자 없이 최대 64자여야 합니다.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "지원하지 않는 프로필 데이터베이스 스키마 버전입니다.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "프로필 저장소가 읽기 전용 모드로 열려 있습니다.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "프로필 이름은 제어 문자 없이 1~60자여야 합니다.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "이 UID와 일치하는 프로필을 찾을 수 없습니다.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "이 UID의 프로필이 이미 존재합니다.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "UID 변경 대상 원본 프로필을 찾을 수 없습니다.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "새 UID가 이미 프로필에 존재합니다.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "프로필 생성 거부: 기존 확인된 UID의 일부 접두사입니다.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid}를 활성 추적 프로필로 설정했습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "UID 프로필",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "서버 날짜",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "모든 UID",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "모든 날짜",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "시간대",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "시간",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "스태미나",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "생물",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "채집",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "선택 세션 상세",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "생물",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "채집 내역 (10개 분류)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "기록된 아이템",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "아이템명",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "분류",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "등급",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "수량",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "기록된 세션이 아직 없습니다.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "이 세션에 기록된 아이템이 없습니다.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "진행 중",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "코인",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "아이템 검색...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "분류",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "등급",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "전체",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "해안",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "이 세션에 기록된 활동이 없습니다.",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "효율",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "보존됨",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "설정",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "외관과 HUD를 맞춤 설정합니다.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "설정 검색...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "언어 및 모양",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "3행 — 채집 분류",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "데이터 폴더",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "앱 동작",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "업데이트",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "언어",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "커뮤니티 검수 대기",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "일부 게임 용어가 검수 대기 중이며 누락 항목은 안전하게 대체됩니다.",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "테마",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "다크",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "라이트",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "시스템",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "투명도",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "스크린샷 및 OBS에서 HUD 숨기기",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "스크린샷과 OBS 캡처에 HUD가 나타나지 않습니다.",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "스트리머 모드",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "OBS·화면 캡처에서 PEP HUD를 숨기고 UID를 가립니다.",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "3행 표시 (채집)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "현재 폴더",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "폴더 선택...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "폴더 열기",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "데이터 폴더를 이동했습니다: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "데이터 폴더를 변경할 수 없습니다: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "닫기 버튼 (X) 동작",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "시스템 트레이로 숨기기",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "PEP HUD 완전히 종료",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "닫기 확인",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "이 창을 닫을 때 어떻게 동작할까요?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "내 선택 기억하기",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "취소",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Windows 시작 시 자동 실행",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Windows 시작 설정을 저장했습니다.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "현재 버전",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "업데이트 확인",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "최신 릴리스 확인 중...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "최신 버전(v{version})을 사용 중입니다.",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "업데이트 v{latest} 사용 가능 ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "업데이트를 확인할 수 없습니다 (오프라인 또는 네트워크 오류).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "지금 업데이트",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "업데이트 v{latest} 다운로드 중...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "업데이트를 적용하고 PEP HUD를 재시작하는 중...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "업데이트 실패: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "여기서 업데이트를 적용할 수 없습니다(읽기 전용 폴더이거나 소스에서 실행 중).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "설정이 즉시 적용되었습니다.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "일반 및 테마",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "3행 (10개 분류)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "데이터 및 시스템",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "업데이트",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "권장",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "3행에 표시할 채집 분류를 선택하세요.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "업데이트 있음",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "시작 시 자동으로 업데이트 확인",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "백그라운드 자동 다운로드 허용",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "백그라운드에서 조용히 다운로드 및 SHA-256 검증 후 게임을 방해하지 않고 설치를 안내합니다.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "정보",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "정보 및 법적 고지",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · 무료 오픈소스",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "공식 링크",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "문제 보고",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "후원 (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "무료 · 개인정보 · 보안 및 DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "100% 무료 및 오픈소스 (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "비용, 광고, 유료 기능 없이 100% 무료로 제공됩니다.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "안전한 읽기 전용 (100% Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "게임 메모리 읽기/쓰기, DLL 인젝션, 게임 파일 수정, 가상 입력을 절대 수행하지 않습니다.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "개인정보 및 로컬 데이터",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "기록, UID, 별하늘 코드는 PC의 ./data/에 100% 로컬 저장되며 텔레메트리나 개인정보 업로드가 전혀 없습니다.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "저작권 및 DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Petit Planet을 위한 비상업적 팬메이드 독립 프로젝트로 HoYoverse / Cognosphere와 관련이 없습니다. 원본 자산의 권리는 각 소유자에게 있으며 저작권 / DMCA 요청은 GitHub Issues로 투명하게 처리됩니다 (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "PEP HUD 후원",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD는 100% 무료 오픈소스(AGPL-3.0)입니다. 모든 후원은 전적으로 자발적입니다 — 함께해 주셔서 감사합니다!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "GitHub #support 열기",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "닫기",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "취소",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "업데이트가 취소되었습니다.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "SHA-256 검증 중...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "업데이트 패키지 준비 중...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} SHA-256 검증 완료, 설치 준비가 끝났습니다.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "지금 설치 및 재시작",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "나중에",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "약 {eta} 남음",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "PEP HUD v{latest} 설치 준비 완료",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "업데이트 다운로드와 SHA-256 검증이 완료되었습니다. 지금 설치 및 재시작을 누르면 PEP HUD를 잠시 닫고(data/ 데이터 100% 보존) 새 버전으로 자동 재실행합니다.",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "오류 로그",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "오류 로그",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "최근 오류 (UID와 사용자 이름은 자동 가림).",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "기록된 오류가 없습니다.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "로그 복사",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "마스킹된 오류 로그를 클립보드에 복사했습니다.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "로그 폴더 열기",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "이전 로그 삭제",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "이전 오류 로그를 삭제했습니다.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "최근 경고/오류 {count}줄 표시 중 (마스킹됨).",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "앱 언어",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "게임 내 언어",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "자동 감지 (권장)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "추적을 위해 게임 내 텍스트 언어와 일치시킵니다.",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "파밍 효율 및 세션 목표",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "HUD에 속도 타이머 버튼 표시",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "포획 속도 측정용 스톱워치를 표시합니다.",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "세션 목표",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "생물 분류별로 개별 목표를 설정합니다.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "목표 항목",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "목표치",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "적용",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "전체 생물",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "물고기",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "코인",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "소모 스태미나",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "속도 및 목표 도크 위치",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "왼쪽",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "오른쪽",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "타이머 및 목표",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "미획득 시 3행 자동 숨김",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "유휴 시 3행을 숨기며 카운트는 계속됩니다.",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0초 (항상 표시)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "게임과 함께 오버레이 자동 시작",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "게임이 열리면 오버레이를 자동으로 시작합니다.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "HUD에 목표 버튼 표시",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "세션 목표 막대를 빠르게 전환합니다.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "유휴 시 상태 표시줄 자동 접기",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "유휴 시 1행만 유지하고 활동 시 펼칩니다.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "끄기 (항상 표시)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30초",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1분",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3분",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5분",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10분",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "오버레이 및 HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "시스템 및 데이터",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "진단 및 지원",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "언어 및 라이트/다크 테마.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "3행에 표시할 채집 분류.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "속도 도크 및 세션 생물 목표.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "데이터 폴더, 시작 및 백업.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "앱 업데이트 확인 및 관리.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "앱 상태, 가려진 로그 및 문제 보고.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "공식 링크, 라이선스 및 후원.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "일치하는 설정이 없습니다.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "{count}개 섹션 일치",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "켬",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "끔",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "앱 UI 표시 언어.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "다크, 라이트 또는 Windows 설정 따르기.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "게임 내 HUD 불투명도 (20%–100%).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "프로필, 기록 및 설정을 저장합니다.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "로그인 시 트레이로 최소화하여 시작합니다.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "백업, 복원 및 초기화",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "UID 미포함. 초기화해도 기록은 유지됩니다.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "백업 내보내기",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "백업 복원",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "기본값 초기화",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "설정 백업을 안전하게 내보냈습니다.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "백업에서 설정을 복원했습니다(기존 파일은 .bak으로 저장됨).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "설정 백업/복원 실패: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "설정을 기본값으로 초기화할까요?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "오버레이와 상태 표시줄 설정이 기본값으로 복원됩니다. 프로필, UID, 세션 기록은 삭제되지 않습니다.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "설정을 기본값으로 초기화했습니다(이전 파일은 .bak으로 저장됨).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "런타임 진단 (읽기 전용)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "개인정보가 전혀 없는 읽기 전용 상태 점검.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "진단 복사",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "가려진 진단 정보를 클립보드에 복사했습니다.",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "진단 ZIP 내보내기",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "로컬 진단 번들 내보내기",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "UID, 이름, 로컬 경로, 토큰을 제외하고 화면이나 DB를 포함하지 않는 진단 ZIP을 로컬에 저장할까요? 네트워크로 전송되지 않습니다.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "가려진 로컬 진단 번들을 내보냈습니다: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "앱 및 에디션",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "언어",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "데이터베이스",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "런타임 및 보고기",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "로컬 정리",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "임시 파일 정리 및 보관 기간 관리.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "첫 실행 마법사 초기화",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "첫 실행 마법사 초기화",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "이 포터블 데이터 폴더의 초기 설정 완료 표시를 지울까요? 다음 실행 시 초기 설정 화면이 다시 표시됩니다.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "첫 실행 마법사가 초기화되었습니다. 다음 실행 시 표시됩니다.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD 및 오버레이",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "표시 및 개인정보",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "불투명도, 개인정보 및 3행.",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "외관 및 HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "언어, 테마, 자동 숨김, 상태 표시줄, 활동 및 주문 오버레이",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "일반",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "상태 표시줄",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "활동 및 주문",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "표시 및 개인정보",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "유휴 시 전체 HUD 자동 숨김",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "유휴 시 2~3행, 활동 알림, 주문을 함께 숨깁니다.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "전체 HUD 자동 숨김으로 제어됨",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "숨김/표시 애니메이션 속도",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "끄기 (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "빠르게 (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "부드럽게 (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "느리게 (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "분",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "표시 스타일",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "전체 (아이콘 포함)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "간소화 (아이콘 없음)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "전체",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "간소화",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "1행 — 세션 통계",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "항상 표시",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "2행 — 포획한 생물",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "3행 — 채집 아이템",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "유휴 시 자동 숨김",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "활동 알림",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "최근 포획/채집 알림 카드를 표시하고 유휴 시간 후 자동으로 숨깁니다.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "주문 오버레이",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "QR 이미지를 찾을 수 없습니다.\n아래 GitHub #support를 열어 주세요.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "폴더에 쓸 수 없습니다: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "모션 효과",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "켜면 HUD가 부드럽게 표시/숨김(250ms)되고, 끄면 즉시 전환됩니다.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet용 초경량 도우미 · 오픈소스",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition} 에디션",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "프로젝트 홈",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "변경 기록",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "제작: LongLeo · Petit Planet용 초경량 무료 오픈소스 도우미",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "언어 팩",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "언어, 글꼴 및 OCR 팩 다운로드 및 관리",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "단축키",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "다시 시도",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} 준비 완료 — 지금 설치",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 검증 완료",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "데이터 폴더를 열었습니다.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "브라우저에서 링크를 열었습니다.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "데이터를 새로고침했습니다.",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "v{version} 업데이트",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "v{version} 설치",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "설치 후 재시작",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "PEP HUD v{latest} 설치",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "설치 후 자동으로 재시작되며 모든 데이터는 안전하게 유지됩니다.",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · 연결됨",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · 게임 대기 중",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "PEP HUD 열기",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "다크 / 라이트 전환",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID 다시 스캔",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "데이터 폴더 열기",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "PEP HUD 종료",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · 연결 오류",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "오버레이 전환",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "업데이트 확인",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD가 시스템 트레이로 최소화되었습니다",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · 새 버전 v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — 새 버전 v{latest} 사용 가능",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "클릭하여 설정 → 업데이트에서 새 버전을 설치하세요.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · 중지됨",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "오버레이 시작",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "오버레이 중지",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "읽기 전용 오버레이를 시작했습니다 (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "오버레이가 이미 실행 중입니다.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "오버레이에 중지 신호를 보냈습니다.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "오버레이가 현재 실행 중이 아닙니다.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "오버레이를 시작했습니다.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "게임 종료로 오버레이가 자동 중지되고 세션이 저장되었습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}초/마리",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}분 {sec}초/마리",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}마리",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Alt 누른 채 아이콘 클릭",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "오류 신고",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "오류 신고 및 의견",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "개발자에게 바로 전송 · UID와 개인 정보는 자동으로 숨겨집니다.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "문제 유형",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "버그 / 충돌",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / 배너 인식",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "오버레이 / 창 UI",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "자동 업데이터",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "기타 / 문의",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "짧은 제목",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "예: 물주기 모드 진입 시 오버레이 위치가 어긋남...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "추가 설명 (선택)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "가려진 미리보기 (실제 전송 내용 — UID, 이름, 경로, 스크린샷 없음)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "미리보기 새로고침",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "위 가려진 미리보기를 확인했으며 이 보고서 제출에 동의합니다",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "가려진 진단 ZIP 번들도 로컬에 저장",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "신고 보내기",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "진단 파일 저장 (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "GitHub 로그인",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "로그아웃",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub 승인됨 (이슈 작성 권한만)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "GitHub 미로그인 — 제출 시 브라우저 로그인을 열거나 ZIP 내보내기를 사용할 수 있습니다",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "브라우저({url})에서 코드 {code}를 입력하여 PEP HUD를 승인하세요. 대기 중...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "가려진 미리보기를 확인하고 동의 체크박스를 선택해 주세요.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "신고를 보내는 중...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "신고 #{number}이(가) 전송되었습니다! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "동일한 보고서가 이미 제출되었습니다({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "진단 파일({filename})을 저장했습니다. 개발자에게 전달할 수 있습니다.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub에 연결할 수 없습니다({error}). ZIP 내보내기 후 GitHub 열기를 사용하세요.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "닫기",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "잘 모름 / 일반 문제",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "미감지 / 카운트 오류",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "오버레이 표시 / 위치",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "주문",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "충돌 / 비정상 종료",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "건의 / 기능 요청",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD가 예기치 않게 종료되었습니다",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "지난 실행 중 앱이 갑자기 종료되었습니다 — 아래 신고 보내기를 눌러 바로 확인하도록 전달해 주세요.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "이전 실행 중 앱이 예기치 않게 종료됨",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "시작 중 앱 충돌 발생",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "실행 중 오버레이가 예기치 않게 종료됨",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "앱에서 예기치 않은 오류 발생",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "이 보고서는 현재 제출 중입니다.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "방금 전에 동일한 보고서가 이미 제출되었습니다.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "최근 너무 많거나 중복된 보고서를 보냈습니다. 잠시 후 다시 시도하거나 진단 번들(.zip)을 내보내세요.",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "보고 서버가 일시적으로 점검 중입니다. 진단 번들(.zip)을 내보내세요.",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "보고 서버에 연결할 수 없습니다(네트워크 오류 또는 시간 초과). 진단 번들(.zip)을 내보내세요.",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "보고서 제출 실패: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "신고 작성",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "답변",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "보낸 신고에 대한 개발자의 익명 답변을 확인합니다.",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "답변 확인",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "답변 확인 중...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "새 답변이 없습니다.",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "새 업데이트 {count}건이 있습니다!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "이 PC에서 아직 보낸 신고가 없습니다.",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "진행 중",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "해결됨",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "답변 대기 중 — 새 답변이 오면 PEP HUD가 자동으로 알려드립니다.",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "자세히 보기 ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "문제가 발생했을 때 무엇을 하고 있었나요?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ 전송될 기술 정보 보기 (UID 및 PC 정보 숨김)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ 기술 정보 숨기기",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "보내기 전에 짧은 제목을 입력해 주세요.",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "PEP HUD에 오신 것을 환영합니다",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD에 오신 것을 환영합니다",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "이 포터블 데이터 폴더의 1회 초기 설정입니다. 관리자 권한이 필요하지 않습니다.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "앱 언어",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "관리 창, 상태 표시줄, 기록의 표시 언어를 선택하세요.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "바탕화면 바로가기 만들기",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "PEP HUD 실행용 사용자 바로가기를 만듭니다(선택). 실패해도 안전하게 계속됩니다.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "바로가기 생성 실패",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "바탕화면 바로가기를 만들지 못했습니다({error}). 없이 계속 진행합니다.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "이 포터블 데이터 폴더에만 저장됩니다.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "시작하기",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "게임 실행 시 자동 시작",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Petit Planet이 실행되면 오버레이를 자동으로 시작합니다.",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "캐시 및 임시 파일",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "캐시와 임시 파일만 지우며 데이터는 보존합니다.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "캐시 파일",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "임시 파일",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "캐시 삭제",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "임시 파일 삭제",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count}개 파일 · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "로그 및 기록 보관 기간",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "기간을 선택한 뒤 수동으로 적용을 클릭하세요.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "보관 기간",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "삭제 안 함",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7일",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15일",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30일",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "보관 설정이 저장되었습니다: {choice}. 아직 삭제된 항목은 없습니다.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "자동 및 수동 보관 기간 정리가 꺼져 있습니다(삭제 안 함).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "{days}일 초과: 로그 {logs}개, 종료된 세션 {sessions}개.",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "보관 기간 적용",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "캐시 파일 삭제",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "현재 포터블 데이터 폴더의 안전한 캐시 파일 {count}개({size})를 삭제할까요? 개인정보가 가려진 진단 요약만 로컬에 기록됩니다.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "임시 파일 삭제",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "현재 포터블 데이터 폴더의 안전한 임시 파일 {count}개({size})를 삭제할까요? 개인정보가 가려진 진단 요약만 로컬에 기록됩니다.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "로그 및 기록 보관 기간 적용",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "현재 포터블 데이터 폴더에서 {days}일이 지난 로그 {logs}개와 종료된 세션 {sessions}개를 삭제할까요? 진행 중인 세션, 프로필, 설정은 유지됩니다.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "{count}개 파일({size})을 삭제했습니다.",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "로그 {logs}개와 종료된 세션 {sessions}개를 삭제했습니다.",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "정리가 취소되었습니다. 삭제된 파일이 없습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "주문",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "주문 오버레이",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "위치 초기화",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "주문 오버레이 위치를 기본값으로 초기화했습니다.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ 주문 추가",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "시작",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "일시정지",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "재개",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "초기화",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "취소",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "확인?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "확인?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "다음",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "다음 주문 시작",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "완료",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "조기 완료",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "편집",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "삭제",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "3종 모두",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "대기열에 추가",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "추가 후 바로 시작",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "변경 저장",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "닫기",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "대기",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "대기 중",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "진행 중",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "일시정지",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "완료",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "취소됨",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "진행 중인 주문 없음",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "\"+ 주문 추가\"를 눌러 새 주문을 만들거나 대기열에서 시작하세요.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "대기열에 주문 {count}개 대기 중 — 클릭하여 시작.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "주문 대기열",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "현재 대기열이 비어 있습니다.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "주문 기록",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "오늘 ({date}) · 완료 {completed}건",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "대기 중",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "완료됨",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "취소됨",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "전체",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "코드, 고객, UID 검색...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "코드",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "완료 시각",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "고객",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "항목 상세",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "실적/목표",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "소요 시간",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "상태",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "작업",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "주문 · 대기 중",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "주문 · 대기 {count}건",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Alt를 눌러 이동하거나 관리자 열기",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "대기: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "완료 · Alt를 눌러 다음 / 완료 선택",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "새 주문 추가",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "주문 {code} 편집",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "유지되는 분류의 기존 카운트는 그대로 보존됩니다.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "생물 분류 및 목표 선택",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "프리셋:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "주문 개수",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "대기열에 독립된 연속 주문을 생성합니다",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "고객 이름",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "고객 UID",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "로컬에만 저장 · 스트리머 모드에서 자동 가림",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "메모",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "선택 사항",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "생물 분류를 하나 이상 선택해 주세요.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "목표 수량은 양의 정수여야 합니다.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "주문 개수는 1~100 사이의 정수여야 합니다.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "주문 진행 초기화",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "주문 {code}의 카운트를 0으로 초기화할까요? 상태 표시줄과 세션 기록에는 영향을 주지 않습니다.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "주문 취소",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "진행 중인 주문 {code}을(를) 취소할까요? 상태 표시줄과 세션 기록에는 영향을 주지 않습니다.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "빠른 주문 생성",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "대기열 ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "기록 ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "대기 {count}건",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "대기 주문 없음",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "고객 (선택)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (선택)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "수량",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ 생성 및 시작",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ 대기열",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "오늘: {completed}건 완료",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "진행 중 ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "현재 진행 중인 주문이 없습니다.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "완료",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "진행 중 탭에 일시정지된 주문 {count}개 — 클릭하여 재개.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "대기 주문 {count}건",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "대기 주문 {count}건",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "대기 중인 주문 없음",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "주문 없음",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "담당자",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "담당: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ 완료",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "주문 {code} 완료",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "주문 {code}을(를) 완료 처리하고 기록으로 이동할까요?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "주문 생성",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "주문 완료 알림음",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "진행 중인 주문이 100%에 도달하면 부드러운 알림음을 1회 재생합니다.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "알림음",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "부드러운 종소리",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "따뜻한 차임",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "가벼운 팝",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "볼륨",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "미리 듣기",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "주문 완료 알림음을 미리 재생했습니다 ({volume}%).",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "확인",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "취소",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "새 버전 v{latest} 출시",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "새로운 내용",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "개선 사항과 버그 수정이 포함된 새 릴리스가 준비되었습니다.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "지금 업데이트",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "자세히 보기",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "나중에",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ 데이터(data/), 세션 기록, 주문 내역이 100% 유지됩니다.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "새 버전 v{latest} 사용 가능 — 클릭하여 업데이트",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "v{latest} 설치 준비 완료 — 클릭하여 설치",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "새 업데이트가 준비되었습니다. 모든 데이터를 유지한 채 빠르게 업데이트됩니다.",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "언어 팩 관리자",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "베트남어와 영어는 기본 내장되어 있습니다. 나머지 13개 공식 언어는 필요 시 포터블 데이터 폴더에 다운로드되며 업데이트 후에도 유지됩니다.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "새로고침",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "언어 팩 목록을 새로고침하는 중...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "언어 팩 목록이 업데이트되었습니다.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "서버에 연결할 수 없어 오프라인 목록을 사용합니다.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "사용 공간: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "기본 내장",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "설치됨",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "다운로드 가능",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "기본 내장",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "사용 중",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "추가로 설치된 언어 팩이 없습니다.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "모든 공식 언어 팩이 설치되어 있습니다.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "글꼴 및 OCR 모델 공유",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "다운로드 크기: 약 {size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "다운로드",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "삭제",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "취소",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "다시 시도",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "{language} 다운로드 중...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "SHA-256 확인 중 ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "{language} 설치 중...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} 설치 완료",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 검증에 실패하여 안전을 위해 파일이 삭제되었습니다.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "언어 팩 다운로드가 취소되었습니다.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "언어 팩 다운로드 실패: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "현재 사용 중인 언어",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} 언어가 UI 또는 게임 OCR에서 사용 중입니다. 영어로 전환한 후 삭제할까요?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "전환 후 삭제",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "{language} 언어 팩이 설치되었습니다.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "{language} 언어 팩이 삭제되었습니다.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "{language} 다시 시도 중 ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "{language} 압축 해제 중...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "재시도 {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "게임이 {language}(으)로 실행 중입니다 (언어 팩 미설치, 약 {size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "지금 ~{size} 다운로드",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "나중에",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — 게임 언어 감지됨",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "게임이 {language}(으)로 실행 중입니다 (약 {size} 팩 미설치). PEP HUD에서 다운로드하세요.",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "언어 팩 및 게임 데이터 백그라운드 자동 업데이트",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "설치된 언어 팩과 게임 도감 데이터베이스를 재설치 없이 조용히 최신 상태로 유지합니다.",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "데이터 업데이트 확인",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "언어 팩 및 데이터 업데이트 확인 중...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "최신 데이터로 동기화됨",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "언어 팩 {count}개를 백그라운드에서 업데이트했습니다",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "게임 도감 데이터베이스를 업데이트했습니다",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "언어 팩 {count}개와 게임 데이터를 업데이트했습니다",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "오프라인 — 현재 로컬 데이터 유지",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "백그라운드 자동 업데이트가 꺼져 있습니다",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "전역 단축키",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "게임 입력에 간섭하지 않는 표준 Windows 단축키만 사용합니다.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "전역 단축키 사용",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "모든 오버레이 빠르게 숨기기/표시",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "세션 기록을 중단하지 않고 상태 표시줄·활동·주문 오버레이를 전환합니다.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "스트리머 모드 빠른 전환",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "캡처 제외와 UID 가림을 즉시 켜거나 끕니다.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "UID 및 게임 언어 다시 스캔",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "UID와 게임 언어를 1회 다시 감지합니다.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "단축키를 누르세요... (Esc 취소)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "지정 안 됨",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "기본값 복원",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "전역 단축키를 기본값으로 복원했습니다.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "전역 단축키가 활성화되어 있습니다.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "전역 단축키가 꺼져 있습니다.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "게임 조작 보호를 위해 Ctrl, Alt 또는 Shift(또는 F1–F12)가 필요합니다.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "이 키는 전역 단축키로 사용할 수 없습니다.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "\"{other}\" 단축키와 중복됩니다.",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} 단축키가 Windows의 다른 앱에서 사용 중입니다.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "오버레이 표시 상태를 전환했습니다.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "단축키로 스트리머 모드를 켰습니다.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "단축키로 스트리머 모드를 껐습니다.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "UID 및 게임 언어 다시 스캔을 요청했습니다.",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "단축키 지정을 해제했습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "데이터 백업 및 복원 (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "SQLite 기록, 프로필, 주문 및 설정을 안전한 로컬 .zip 파일로 묶어 보관합니다(로그/캐시 제외).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "자동 백업: {count}개 보관 (최신 3개 유지) · 최근: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "자동 백업: 아직 없음 (업데이트 또는 DB 마이그레이션 전에 자동 생성됩니다).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "지금 백업",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "백업 복원",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "전체 데이터 백업을 저장했습니다: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "{filename}에서 데이터를 복원했습니다(복원 전 안전 백업 생성됨).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "데이터 백업을 복원할까요?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "{filename}의 무결성을 검사하고 현재 데이터의 안전 백업을 만든 뒤 세션, 프로필, 주문 및 설정을 복원합니다.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "백업 작업 실패: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "백업 폴더 열기",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "백업 폴더를 열었습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "원클릭 HUD 프리셋",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "사용자 지정",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "전체",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3줄 상태 표시줄, 4초 활동 알림 및 전체 주문 오버레이.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "미니멀",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "간소화 2줄 상태 표시줄, 3행 및 주문 오버레이 숨김.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "주문 집중",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "전체 주문 오버레이 + 완료 알림음과 간소화 HUD.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "방송 모드",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "스트리머 모드 켜기(OBS 제외 + UID 가림) 및 간소화 HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD 프리셋 적용됨: {preset}.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt는 국제 키보드의 AltGr과 충돌합니다. Ctrl+Shift 또는 Alt+키를 사용하세요.",
+  "hotkeys.err_shift_symbol_conflict": "Shift+기호는 키보드 배열마다 다릅니다. 대신 Ctrl 또는 Alt를 사용하세요.",
+  "changelog": {
+    "title": {
+      "value": "업데이트 기록",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "업데이트 날짜:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "업데이트 내용:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "최신",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "이 버전에 대한 변경 내역이 없습니다.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "새 기능",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "개선 및 최적화",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "버그 수정",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "보안 및 안정성",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "제거됨",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "의견 보내기",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD 개선 의견 보내기",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "기능 제안이나 UI 개선 아이디어를 GitHub Issues로 바로 보낼 수 있습니다.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "유형",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "새 기능 제안",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "UI/UX 개선",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "성능 및 안정성",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "기타",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "간단한 제목",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "예: 세션 기록에 지역 필터 추가...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "상세 내용",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ 앱 버전, OS, UI 언어와 의견 내용만 전송됩니다(로그·UID 미포함).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "의견 보내기",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "GitHub Issues 열기",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "제목 또는 내용을 입력해 주세요.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "GitHub Issues로 의견을 전송하는 중...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "감사합니다! 의견이 성공적으로 등록되었습니다.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "자동 전송에 실패했습니다 ({error}). GitHub Issues를 직접 열 수 있습니다.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "브라우저에서 GitHub Issues 페이지를 열었습니다.",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "일일 체크리스트",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "일일 할 일",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "일일 {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "시세 {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "주간 {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "일일 오버레이",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "위치 초기화",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ 항목 추가",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "편집",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "완료",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "오늘 초기화",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "현재 계정의 오늘 완료 기록을 모두 초기화할까요?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "전체",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "휴대폰",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "행성·상점",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "이웃",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "추가·주간",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "오버레이 고정",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "표시",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "숨김",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "삭제",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "이웃 선택",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "친밀도 Lv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "오늘 생일",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "생일 임박",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "사용자 항목",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "주간 항목",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "사용자 항목 추가",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "항목 이름",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "예: 친구 꽃에 물 주기",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "유형",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "체크박스 (1회)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "카운터 (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "목표 횟수",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "초기화 주기",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "매일 ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "매주 (월 {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "일일 오버레이에 표시",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "저장",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "서버 초기화까지 {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "바로 보기",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+클릭으로 완료 · Alt+드래그로 이동",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "+{count}개 더",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "일일 체크리스트 오버레이",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "게임 내 일일 오버레이 표시",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "컴팩트 레이아웃",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "기본 고정 위치",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "좌측 중상단",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "우측 (주문 아래)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "초기화 5분 전 카운트다운 알림",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "완료 항목 자동 숨김 시간",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec}초",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "체크리스트 위치 초기화",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "일일 오버레이 설정",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "이 분류에 활성화된 항목이 없습니다.",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "대화 완료",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "선물 완료",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "빠른 메뉴",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "내 플래닛",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "이웃",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "추가 활동",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "돌 깨기",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "모자 선물 상자",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "인형 교환",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "탐험",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "영춘권 대련",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "재미있는 교통 퀴즈",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "곤충 배틀",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "스타 앵커 3개 구매",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "일일 발자취",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "스타 오더 배달",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "이벤트 보상",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "우편함 확인",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "HoYoLAB 출석체크",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "월정액 보상 수령",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "도감 보상 수령",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "그린마켓 시세 확인 및 판매",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "글렌의 상점 확인",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "작물과 꽃에 물 주기",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "루카 나무 돌보기",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "원목, 자갈, 흙더미",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "슈팅스타와 표류별",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "눈 치우기",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "비료통 확인",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "별바다 여행",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "바자 젤리",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "요리로 숙련도 올리기",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "만물 박물관 퀴즈",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "헥시아 영감 선물 상자",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "타페 영감 선물 상자",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "다른 플래닛에서 구매",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "마술모자 룰렛",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "별빛 3개 선물하기",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "별의 생각 3개 쓰기",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "매직 헤어 버블 교환",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "파티 2회 열기",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "만상관에 새 생물 기증",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "서버 초기화 시간에 맞춘 일일 진행 현황.",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "새 날까지 {hours}시간 {mins}분",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "새 날까지 {mins}분",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "목록 편집",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "체크리스트 설정",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "할 일",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "이웃",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ 내 할 일 추가",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "열기",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "일일 미니게임",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "아직 만나지 못한 이웃을 눌러 숨기세요",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "일일 미니게임: 아직 해금하지 않은 게임 끄기",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "Loomix 쇼핑에서 구매",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "초반 라운드 보상이 가장 큽니다",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "진행 중인 이벤트 보상 수령",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "일일 배달 횟수 제한 있음",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "{time} 초기화",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "선물과 새 알림 확인",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "월정액 일일 보상 수령",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "새 도감 달성 보상 수령",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "비나 눈이 오는 날엔 생략 가능",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "매일 다시 생성됩니다",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "하늘과 해변을 확인하세요",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "눈 오는 날 한정",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "{t1} 및 {t2} 시세 변동",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "매일 바뀌는 진열 상품 확인",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "매일 돌보고 수확하기",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "수거 후 다음 비료 배합",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "이번 주 진행도. 월요일 초기화",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "섬마다 별 닻 1개 필요",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "바자 일일 교류에서 획득",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "요리마다 일일 한도가 있습니다",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "하루 한 문제 생물 퀴즈",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Hexia 가구 도안",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Taffeh 가구 도안",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "친구 행성 상점 방문",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "바자 젤리로 티켓 교환",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "친구에게 매일 3회 무료 선물",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "레벨이 높을수록 더 많이 작성",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "매월 · 니뮤에 · 황금 꽃 10개 = 1개",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "새로 잡은 생물 기증",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "{time} 초기화 · {hours}시간 {mins}분 남음",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "{time} 초기화 · {mins}분 남음",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "완료",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ 새 항목 추가",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "추가",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "열기 ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "플래닛 주민",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}

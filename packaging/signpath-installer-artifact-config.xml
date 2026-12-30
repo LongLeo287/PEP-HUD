@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  SignPath.io Artifact Configuration (schema v1)
+  Slug: installer-executable
+
+  Signs strictly the single first-party Inno Setup installer executable staged
+  inside the lightweight GitHub Actions upload artifact (installer/PEP-HUD-Setup.exe),
+  built from the already-signed PEP-HUD.exe binary, in full compliance with
+  SignPath Foundation's "Sign Your Own Binaries Only" rule.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://signpath.io/artifact-configuration/v1 https://app.signpath.io/Web/artifact-configuration/v1.xsd">
+  <zip-file>
+    <pe-file path="installer/PEP-HUD-Setup.exe">
+      <authenticode-sign description="PEP HUD Installer (Official Windows x64 Setup)"
+                         description-url="https://github.com/LongLeo287/PEP-HUD" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

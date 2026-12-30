@@ -1,0 +1,365 @@
+# PEP HUD — Copyright (c) 2026 LongLeo (https://github.com/LongLeo287/PEP-HUD)
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Watermark: PEP-WM-v1:TG9uZ0xlbzI4NyB8IFBFUC1IVUQgfCBBR1BMLTMuMA==
+name: Release Portable Builds
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Expected PEP HUD version (e.g. 1.0.6). Leave blank to use APP_VERSION from source.'
+        required: false
+        type: string
+        default: ''
+      publish_release:
+        description: 'Publish/update GitHub Release for v<version> (leave false for dry-run artifact builds).'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+  id-token: write
+  attestations: write
+
+jobs:
+  verify-and-build:
+    name: Build, Verify, Attest & Publish Installer + Portable + Language Packs
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Resolve and validate release version metadata
+        id: release-meta
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $appVersion = (python -X utf8 -c "from fishing_intelligence.i18n import APP_VERSION; print(APP_VERSION)").Trim()
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appVersion)) {
+            throw 'Unable to read APP_VERSION from fishing_intelligence.i18n'
+          }
+          $scriptContent = Get-Content -Raw -LiteralPath 'tools/build_portable.ps1'
+          if ($scriptContent -notmatch ([regex]::Escape("`$version = '$appVersion'"))) {
+            throw "Version mismatch: tools/build_portable.ps1 does not match APP_VERSION ($appVersion)."
+          }
+
+          $targetVersion = $appVersion
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
+            $tagVersion = $Matches[1]
+            if ($tagVersion -ne $appVersion) {
+              throw "Git tag v$tagVersion does not match APP_VERSION ($appVersion)."
+            }
+            $targetVersion = $tagVersion
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
+            $reqVersion = $env:INPUT_VERSION.Trim().TrimStart('v')
+            if ($reqVersion -ne $appVersion) {
+              throw "Requested workflow_dispatch version '$reqVersion' does not match APP_VERSION ($appVersion)."
+            }
+            $targetVersion = $reqVersion
+          }
+
+          $targetTag = "v$targetVersion"
+          "version=$targetVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$targetTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Output "Resolved release version: $targetVersion (tag: $targetTag)"
+
+      - name: Provision build environment & verify tracked PP-OCRv5 models
+        shell: pwsh
+        run: |
+          .\setup_ocr.ps1 -IncludeCjk
+          .\.ocr-venv\Scripts\python.exe -m pip install "pyinstaller>=6.10,<7"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run privacy gate, 15/15 locale parity & clean wheel verification
+        shell: pwsh
+        run: |
+          .\verify_release.ps1
+          .\.ocr-venv\Scripts\python.exe -X utf8 -c "from fishing_intelligence.i18n import SUPPORTED_LANGUAGES, validate_all_locale_packs; assert len(SUPPORTED_LANGUAGES) == 15; r = validate_all_locale_packs(); assert r == {}, r; print('PASS 15/15 locale parity')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Unified Portable ZIP, Language Pack ZIPs, Manifest & SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          .\tools\build_portable.ps1 -Edition unified
+
+      - name: Stage unsigned PEP-HUD.exe binary for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        env:
+          SIGNPATH_HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          SIGNPATH_HAS_ORG: ${{ (secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID) != '' }}
+        run: |
+          if ($env:SIGNPATH_HAS_TOKEN -ne 'true') {
+            throw 'SIGNPATH_ENABLED is true, but repository secret SIGNPATH_API_TOKEN is missing.'
+          }
+          if ($env:SIGNPATH_HAS_ORG -ne 'true') {
+            throw 'SIGNPATH_ENABLED is true, but SIGNPATH_ORGANIZATION_ID (secret or variable) is missing.'
+          }
+          $stageRoot = Join-Path $env:RUNNER_TEMP 'signpath-unsigned'
+          if (Test-Path -LiteralPath $stageRoot) {
+            Remove-Item -LiteralPath $stageRoot -Recurse -Force
+          }
+          $exe = Get-ChildItem -LiteralPath 'build/pyi-dist-unified' -Filter 'PEP-HUD.exe' -Recurse -File | Select-Object -First 1
+          if (-not $exe) {
+            throw 'Built PEP-HUD.exe not found under build/pyi-dist-unified'
+          }
+          $targetDir = Join-Path $stageRoot 'portable'
+          New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+          Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $targetDir 'PEP-HUD.exe') -Force
+          Get-ChildItem -LiteralPath $stageRoot -Recurse -File | ForEach-Object {
+            Write-Output ("Staged for SignPath: {0} ({1:N2} MiB)" -f $_.FullName, ($_.Length / 1MB))
+          }
+
+      - name: Upload unsigned executable artifact for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: upload-unsigned-executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: pep-hud-unsigned-executables
+          path: ${{ runner.temp }}/signpath-unsigned
+          retention-days: 1
+
+      - name: Sign PEP-HUD.exe binary via SignPath.io
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: signpath-sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'pep-hud' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'portable-executables' }}
+          github-artifact-id: ${{ steps.upload-unsigned-executables.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ${{ runner.temp }}/signpath-signed
+
+      - name: Verify Authenticode signature & repackage signed Unified Portable ZIP
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signedRoot = Join-Path $env:RUNNER_TEMP 'signpath-signed'
+          $signedExe = Join-Path $signedRoot 'portable/PEP-HUD.exe'
+          if (-not (Test-Path -LiteralPath $signedExe)) {
+            throw "Signed executable missing from SignPath output: $signedExe"
+          }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedExe
+          $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '<none>' }
+          $ts = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { '<none>' }
+          Write-Output ("[unified] Authenticode Status={0} | Signer={1} | Timestamp={2}" -f $sig.Status, $signer, $ts)
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature verification failed for $signedExe (Status=$($sig.Status), Message=$($sig.StatusMessage))"
+          }
+          .\tools\build_portable.ps1 -Edition unified -RepackageOnly -SignedRootDir $signedRoot
+
+      - name: Build Official Inno Setup Installer (PEP-HUD-v*-win64-Setup.exe)
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $iscc = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to install Inno Setup 6 via choco' }
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          .\tools\build_installer.ps1 -Version $ver -IsccPath $iscc -UpdateChecksums
+
+      - name: Stage unsigned Setup.exe installer for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $setupExe = Join-Path 'dist' "PEP-HUD-v$ver-win64-Setup.exe"
+          if (-not (Test-Path -LiteralPath $setupExe)) {
+            throw "Built installer not found: $setupExe"
+          }
+          $stageRoot = Join-Path $env:RUNNER_TEMP 'signpath-installer-unsigned'
+          if (Test-Path -LiteralPath $stageRoot) {
+            Remove-Item -LiteralPath $stageRoot -Recurse -Force
+          }
+          $targetDir = Join-Path $stageRoot 'installer'
+          New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+          Copy-Item -LiteralPath $setupExe -Destination (Join-Path $targetDir 'PEP-HUD-Setup.exe') -Force
+          Write-Output ("Staged installer for SignPath: {0}" -f (Join-Path $targetDir 'PEP-HUD-Setup.exe'))
+
+      - name: Upload unsigned installer artifact for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: pep-hud-unsigned-installer
+          path: ${{ runner.temp }}/signpath-installer-unsigned
+          retention-days: 1
+
+      - name: Sign Setup.exe installer via SignPath.io
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: signpath-sign-installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'pep-hud' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIGURATION_SLUG || 'installer-executable' }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ${{ runner.temp }}/signpath-installer-signed
+
+      - name: Verify signed Setup.exe & refresh SHA256SUMS.txt
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $signedSetup = Join-Path $env:RUNNER_TEMP 'signpath-installer-signed\installer\PEP-HUD-Setup.exe'
+          if (-not (Test-Path -LiteralPath $signedSetup)) {
+            throw "Signed installer missing from SignPath output: $signedSetup"
+          }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedSetup
+          $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '<none>' }
+          $ts = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { '<none>' }
+          Write-Output ("[installer] Authenticode Status={0} | Signer={1} | Timestamp={2}" -f $sig.Status, $signer, $ts)
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature verification failed for $signedSetup (Status=$($sig.Status), Message=$($sig.StatusMessage))"
+          }
+          Copy-Item -LiteralPath $signedSetup -Destination (Join-Path 'dist' "PEP-HUD-v$ver-win64-Setup.exe") -Force
+          .\tools\build_portable.ps1 -Edition unified -WriteChecksumsOnly
+
+      - name: Audit final built Installer, Portable ZIP & Language Pack ZIPs for privacy & copyright compliance
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $portableZip = Join-Path 'dist' "PEP-HUD-v$ver-win64-portable.zip"
+          $setupExe = Join-Path 'dist' "PEP-HUD-v$ver-win64-Setup.exe"
+          if (-not (Test-Path -LiteralPath $portableZip)) {
+            throw "Expected built portable archive missing: $portableZip"
+          }
+          if (-not (Test-Path -LiteralPath $setupExe)) {
+            throw "Expected built installer missing: $setupExe"
+          }
+          $auditArgs = @('-X', 'utf8', '.\tools\privacy_audit.py', '--root', '.', '--zip', $portableZip)
+          $catalogZip = Join-Path 'dist' "PEP-HUD-catalog-v$ver.zip"
+          if (-not (Test-Path -LiteralPath $catalogZip)) {
+            throw "Expected OTA catalog archive missing: $catalogZip"
+          }
+          $auditArgs += @('--zip', $catalogZip)
+          foreach ($lpZip in @(Get-ChildItem -LiteralPath 'dist' -Filter "PEP-HUD-langpack-*-v$ver.zip" -File | Sort-Object Name)) {
+            $auditArgs += @('--zip', $lpZip.FullName)
+          }
+          .\.ocr-venv\Scripts\python.exe @auditArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Post-build ZIP privacy audit failed' }
+
+      - name: Smoke-test final Unified Portable ZIP & all Language Packs
+        shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          .\.ocr-venv\Scripts\python.exe -X utf8 .\tools\smoke_portable.py
+          if ($LASTEXITCODE -ne 0) { throw 'Unified portable smoke test failed' }
+
+      - name: Generate CycloneDX SBOM (Trivy Windows CLI) & refresh SHA256SUMS.txt
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = '${{ steps.release-meta.outputs.version }}'
+          $sbomOut = Join-Path 'dist' "PEP-HUD-v$ver-sbom.cdx.json"
+          $headers = @{ 'User-Agent' = 'PEP-HUD-Release-CI' }
+          if (-not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            $headers['Authorization'] = "Bearer $env:GH_TOKEN"
+          }
+          $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/aquasecurity/trivy/releases/latest' -Headers $headers
+          $asset = $rel.assets | Where-Object { $_.name -match 'windows-64bit\.zip$' } | Select-Object -First 1
+          if (-not $asset) {
+            throw 'Unable to locate Trivy windows-64bit.zip release asset'
+          }
+          $trivyZip = Join-Path $env:RUNNER_TEMP 'trivy-windows-64bit.zip'
+          $trivyDir = Join-Path $env:RUNNER_TEMP 'trivy-bin'
+          if (Test-Path -LiteralPath $trivyDir) { Remove-Item -LiteralPath $trivyDir -Recurse -Force }
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $trivyZip
+          Expand-Archive -LiteralPath $trivyZip -DestinationPath $trivyDir -Force
+          $trivyExe = Join-Path $trivyDir 'trivy.exe'
+          if (-not (Test-Path -LiteralPath $trivyExe)) {
+            $trivyExe = (Get-ChildItem -LiteralPath $trivyDir -Filter 'trivy.exe' -Recurse -File | Select-Object -First 1).FullName
+          }
+          if (-not $trivyExe -or -not (Test-Path -LiteralPath $trivyExe)) {
+            throw 'trivy.exe not found after extracting Trivy Windows archive'
+          }
+          & $trivyExe fs --format cyclonedx --output $sbomOut .
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sbomOut)) {
+            throw "Trivy CycloneDX SBOM generation failed ($sbomOut)"
+          }
+          Write-Output ("Generated CycloneDX SBOM: {0} ({1:N0} bytes)" -f $sbomOut, (Get-Item -LiteralPath $sbomOut).Length)
+          .\tools\build_portable.ps1 -Edition unified -WriteChecksumsOnly
+
+      - name: Generate GitHub Build Provenance Attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/PEP-HUD-*-win64-Setup.exe
+            dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-*-sbom.cdx.json
+            dist/PEP-HUD-catalog-*.zip
+            dist/PEP-HUD-langpack-*.zip
+            dist/lang-packs-manifest.json
+            dist/SHA256SUMS.txt
+
+      - name: Upload installer, portable & language pack artifacts to workflow run
+        uses: actions/upload-artifact@v7
+        with:
+          name: pep-hud-v${{ steps.release-meta.outputs.version }}-release-assets
+          path: |
+            dist/PEP-HUD-*-win64-Setup.exe
+            dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-*-sbom.cdx.json
+            dist/PEP-HUD-catalog-*.zip
+            dist/PEP-HUD-langpack-*.zip
+            dist/lang-packs-manifest.json
+            dist/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release-meta.outputs.tag }}
+          body: |
+
+            - **Official Installer (Recommended, Zero-UAC, LZMA2):** `PEP-HUD-${{ steps.release-meta.outputs.tag }}-win64-Setup.exe` — Bilingual Vietnamese & English Inno Setup 6 installer with smart non-OS drive selection, shortcuts, and optional Portable `data/` migration.
+            - **Unified Portable Archive (Zero-Install):** `PEP-HUD-${{ steps.release-meta.outputs.tag }}-win64-portable.zip` — Built-in offline Vietnamese (`vi`) & English (`en`) plus 15-language catalog; download any of the 13 additional Language Packs in-app with SHA-256 verification.
+            - **On-Demand Language Packs, OTA Game Catalog & Supply-Chain Verification:** 16 `PEP-HUD-langpack-*.zip` packages, `PEP-HUD-catalog-${{ steps.release-meta.outputs.tag }}.zip`, `lang-packs-manifest.json`, CycloneDX SBOM (`PEP-HUD-${{ steps.release-meta.outputs.tag }}-sbom.cdx.json`), and `SHA256SUMS.txt` with GitHub Build Provenance Attestation.
+
+            > **Note for `v1.0.3` users:** If `v1.0.3` fails updating due to an `_internal` folder lock, fully quit PEP HUD from the System Tray and install `v1.0.4` once while keeping your `data/` folder — this lock issue is fixed permanently from `v1.0.4` onward.
+            > *(Lưu ý cho người dùng `v1.0.3`: nếu cập nhật tự động từ `v1.0.3` gặp lỗi khóa thư mục `_internal`, hãy thoát hẳn PEP HUD ở Khay hệ thống rồi cài/giải nén `v1.0.4` một lần và giữ nguyên thư mục `data/` — lỗi này đã được khắc phục triệt để từ `v1.0.4` trở đi.)*
+          files: |
+            dist/PEP-HUD-*-win64-Setup.exe
+            dist/PEP-HUD-*-win64-portable.zip
+            dist/PEP-HUD-*-sbom.cdx.json
+            dist/PEP-HUD-catalog-*.zip
+            dist/PEP-HUD-langpack-*.zip
+            dist/lang-packs-manifest.json
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

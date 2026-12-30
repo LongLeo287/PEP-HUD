@@ -1,0 +1,3907 @@
+{
+  "_meta": {
+    "locale": "tr",
+    "native_name": "Türkçe",
+    "edition": "latin",
+    "status": "community_pending",
+    "ocr_model": "latin_PP-OCRv5",
+    "gameta_base_url": "https://gameta.gg/petit-planet/tr/",
+    "gameta_i18n_url": "https://gameta.gg/petit-planet/_i18n/4ffd782d/tr/messages.json",
+    "gameta_i18n_sha256": "98ae98427dd869fd325b0a37248ba09b32d185c984fae1befd3c653d9e13569a",
+    "hud_entities_covered": 597,
+    "hud_entities_total": 618,
+    "hud_coverage_pct": 96.6,
+    "full_catalog_entities_covered": 1979,
+    "hud_labels_covered": 40,
+    "missing_hud_entities_count": 21,
+    "terminology_source": "Gameta (https://gameta.gg/petit-planet/tr/) slug/ID import: 597/618 HUD entities (96.6%), 21 non-Gameta gather gaps pending"
+  },
+  "app": {
+    "name": {
+      "value": "PEP HUD",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD v{version}",
+      "origin": "app_ui"
+    },
+    "edition_latin": {
+      "value": "Standart",
+      "origin": "app_ui"
+    },
+    "edition_cjk": {
+      "value": "Genişletilmiş",
+      "origin": "app_ui"
+    },
+    "version_badge": {
+      "value": "v{version} · {edition}",
+      "origin": "app_ui"
+    },
+    "read_only_badge": {
+      "value": "Salt Okunur · Güvenli",
+      "origin": "app_ui"
+    },
+    "edition_latin_langs": {
+      "value": "Tiếng Việt · English · Español · Français · Deutsch · Português · Indonesia · Türkçe · Italiano",
+      "origin": "app_ui"
+    },
+    "edition_cjk_langs": {
+      "value": "简体中文 · 繁體中文 · 日本語 · 한국어 · ภาษาไทย · Русский",
+      "origin": "app_ui"
+    },
+    "edition_unified": {
+      "value": "Birleşik Taşınabilir",
+      "origin": "app_ui"
+    },
+    "already_running_notice": {
+      "value": "PEP HUD zaten açık — mevcut pencere öne getirildi.",
+      "origin": "app_ui"
+    }
+  },
+  "status": {
+    "game_attached": {
+      "value": "Petit Planet'e bağlı",
+      "origin": "app_ui"
+    },
+    "game_waiting": {
+      "value": "Oyun bekleniyor",
+      "origin": "app_ui"
+    },
+    "overlay_running": {
+      "value": "Katman çalışıyor",
+      "origin": "app_ui"
+    },
+    "overlay_stopped": {
+      "value": "Katman durdu",
+      "origin": "app_ui"
+    },
+    "uid_locked": {
+      "value": "Kilitli UID: {uid}",
+      "origin": "app_ui"
+    },
+    "uid_waiting": {
+      "value": "Otomatik UID algılaması bekleniyor",
+      "origin": "app_ui"
+    },
+    "live_connected": {
+      "value": "Bağlandı · Petit Planet",
+      "origin": "app_ui"
+    },
+    "live_waiting_overlay": {
+      "value": "Overlay başlatılmadı",
+      "origin": "app_ui"
+    },
+    "live_connecting": {
+      "value": "Bağlanıyor",
+      "origin": "app_ui"
+    },
+    "live_not_found": {
+      "value": "Oyun bulunamadı",
+      "origin": "app_ui"
+    },
+    "live_error": {
+      "value": "Bağlantı hatası",
+      "origin": "app_ui"
+    },
+    "live_game_not_open": {
+      "value": "Oyun açık değil (Petit Planet açın)",
+      "origin": "app_ui"
+    }
+  },
+  "status_bar": {
+    "clock": {
+      "value": "Saat",
+      "origin": "app_ui"
+    },
+    "playtime": {
+      "value": "Oyun",
+      "origin": "app_ui"
+    },
+    "stamina_current": {
+      "value": "Dayanıklılık",
+      "origin": "app_ui"
+    },
+    "stamina_spent": {
+      "value": "Harcanan Dayanıklılık",
+      "origin": "app_ui"
+    },
+    "telemetry": {
+      "value": "Sistem",
+      "origin": "app_ui"
+    },
+    "telemetry_unavailable": {
+      "value": "kullanılamıyor",
+      "origin": "app_ui"
+    },
+    "coins": {
+      "value": "Jeton",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "network": {
+      "value": "Ağ",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Hız",
+      "origin": "app_ui"
+    }
+  },
+  "activity": {
+    "title": {
+      "value": "Etkinlik",
+      "origin": "app_ui"
+    },
+    "unknown_owner": {
+      "value": "Bilinmeyen oyuncu",
+      "origin": "app_ui"
+    },
+    "foreign_owner": {
+      "value": "Başka oyuncunun yakalaması",
+      "origin": "app_ui"
+    },
+    "signal_lost": {
+      "value": "Sinyal kayboldu · Yeniden bağlanıyor",
+      "origin": "app_ui"
+    },
+    "low_confidence": {
+      "value": "Yetersiz tanıma kanıtı",
+      "origin": "app_ui"
+    },
+    "year_round": {
+      "value": "Yıl boyunca",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "all_day": {
+      "value": "Tüm Gün",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "any_weather": {
+      "value": "Herhangi",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "just_gathered": {
+      "value": "Toplandı",
+      "origin": "app_ui"
+    }
+  },
+  "fauna": {
+    "fish": {
+      "value": "Balıklar",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.fish.crumb"
+    },
+    "shellfish": {
+      "value": "Kıyı canlıları",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.shore.crumb"
+    },
+    "insect": {
+      "value": "Böcekler",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.bug.crumb"
+    },
+    "shellfish_short": {
+      "value": "Kıyı",
+      "origin": "app_ui"
+    }
+  },
+  "gather": {
+    "wood": {
+      "value": "Odun",
+      "origin": "gameta",
+      "source": "gameta._i18n.tre.wood"
+    },
+    "sap": {
+      "value": "Reçine",
+      "origin": "gameta",
+      "source": "gameta.materials.tree-sap"
+    },
+    "ore": {
+      "value": "Madencilik",
+      "origin": "gameta",
+      "source": "gameta._i18n.ss.sk1"
+    },
+    "fruit": {
+      "value": "Meyve",
+      "origin": "gameta",
+      "source": "gameta.recipes.aromatic-fruit-tea.ing0"
+    },
+    "flower": {
+      "value": "Çiçek",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.flowers.crumb"
+    },
+    "shell": {
+      "value": "Deniz Kabuğu",
+      "origin": "gameta",
+      "source": "gameta.mcnames.42016"
+    },
+    "coral": {
+      "value": "Mercan Dalı",
+      "origin": "gameta",
+      "source": "gameta.materials.coral-branch"
+    },
+    "mushroom": {
+      "value": "Mantar",
+      "origin": "gameta",
+      "source": "gameta.recipes.mushroom-soup.ing0"
+    },
+    "weed": {
+      "value": "Yabani Ot",
+      "origin": "gameta",
+      "source": "gameta.trees.wildgrass"
+    },
+    "crop": {
+      "value": "Mahsul",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    }
+  },
+  "tiers": {
+    "purple": {
+      "value": "Nadir",
+      "origin": "app_ui"
+    },
+    "gold": {
+      "value": "Altın",
+      "origin": "app_ui"
+    },
+    "white": {
+      "value": "Normal",
+      "origin": "gameta",
+      "source": "gameta._i18n.pl.k.normal"
+    },
+    "grey": {
+      "value": "Gri",
+      "origin": "gameta",
+      "source": "gameta._i18n.dye.gray"
+    }
+  },
+  "conditions": {
+    "all_year": {
+      "value": "Yıl boyunca",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.season"
+    },
+    "spring": {
+      "value": "İlkbahar",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season0"
+    },
+    "summer": {
+      "value": "Yaz",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season1"
+    },
+    "autumn": {
+      "value": "Sonbahar",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season2"
+    },
+    "winter": {
+      "value": "Kış",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.season3"
+    },
+    "spr": {
+      "value": "İlk",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea0"
+    },
+    "sum": {
+      "value": "Yaz",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea1"
+    },
+    "aut": {
+      "value": "Son",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea2"
+    },
+    "win": {
+      "value": "Kış",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.sea3"
+    },
+    "all_day": {
+      "value": "Tüm Gün",
+      "origin": "gameta",
+      "source": "gameta.fauna.time.all"
+    },
+    "day": {
+      "value": "Gündüz",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.day"
+    },
+    "night": {
+      "value": "Gece",
+      "origin": "gameta",
+      "source": "gameta._i18n.fa.t.night"
+    },
+    "any_weather": {
+      "value": "Herhangi",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.weather"
+    },
+    "rain": {
+      "value": "Yağmurlu",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.weather"
+    },
+    "snow": {
+      "value": "Karlı",
+      "origin": "gameta",
+      "source": "gameta.detail.chum-salmon.weather"
+    },
+    "ocean": {
+      "value": "Okyanus",
+      "origin": "gameta",
+      "source": "gameta.detail.yellowback-demoiselle.habitat"
+    },
+    "river": {
+      "value": "Nehir",
+      "origin": "gameta",
+      "source": "gameta.detail.calico-koi.habitat"
+    },
+    "mountain_lake": {
+      "value": "Dağ Gölü",
+      "origin": "gameta",
+      "source": "gameta.detail.red-spotted-loach.habitat"
+    },
+    "plains_lake": {
+      "value": "Ova Gölü",
+      "origin": "gameta",
+      "source": "gameta.detail.rice-fish.habitat"
+    },
+    "tidal_zone": {
+      "value": "Kıyı Şeridi",
+      "origin": "gameta",
+      "source": "gameta.detail.pea-pebble-crab.habitat"
+    },
+    "air": {
+      "value": "Hava",
+      "origin": "gameta",
+      "source": "gameta.detail.hummingbird-hawkmoth.habitat"
+    },
+    "trees": {
+      "value": "Ağaç",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-hornet.habitat"
+    },
+    "ground": {
+      "value": "Yüzey",
+      "origin": "gameta",
+      "source": "gameta.detail.six-spot-ground-beetle.habitat"
+    },
+    "rock": {
+      "value": "Taş",
+      "origin": "gameta",
+      "source": "gameta.detail.giant-land-snail.habitat"
+    },
+    "flowers": {
+      "value": "Çiçek Kümesi",
+      "origin": "gameta",
+      "source": "gameta.detail.honey-bee.habitat"
+    },
+    "bushes": {
+      "value": "Çalı",
+      "origin": "gameta",
+      "source": "gameta.detail.mantis.habitat"
+    },
+    "cliff": {
+      "value": "Uçurumlar",
+      "origin": "gameta",
+      "source": "gameta.detail.blizzard-leopard-gecko.habitat"
+    },
+    "crops": {
+      "value": "Mahsul",
+      "origin": "gameta",
+      "source": "gameta.detail.black-chafer-beetle.habitat"
+    },
+    "snowy_season": {
+      "value": "Karlı sezon",
+      "origin": "app_ui"
+    },
+    "all_areas": {
+      "value": "Tüm bölgeler",
+      "origin": "app_ui"
+    },
+    "star_island_specialty": {
+      "value": "Adacık Özeli",
+      "origin": "app_ui"
+    },
+    "star_island_hexia": {
+      "value": "Hexia (H83) Adacık Özeli",
+      "origin": "app_ui"
+    },
+    "star_island_taffeh": {
+      "value": "Taffeh (T31) Adacık Özeli",
+      "origin": "app_ui"
+    },
+    "star_island_snowy": {
+      "value": "Karlı Sezon Adacık Özeli",
+      "origin": "app_ui"
+    }
+  },
+  "servers": {
+    "asia": {
+      "value": "Asia (UTC+8)",
+      "origin": "app_ui"
+    },
+    "america": {
+      "value": "America (UTC-5)",
+      "origin": "app_ui"
+    },
+    "europe": {
+      "value": "Europe (UTC+1)",
+      "origin": "app_ui"
+    },
+    "tw_hk_mo": {
+      "value": "TW, HK, MO (UTC+8)",
+      "origin": "app_ui"
+    },
+    "reset_info": {
+      "value": "Günlük sıfırlama {hour:02d}:00 ({timezone})",
+      "origin": "app_ui"
+    },
+    "option_local_reset": {
+      "value": "{region_name} ({utc_short}) · Yerel {local_hhmm} sıfırlama",
+      "origin": "app_ui"
+    },
+    "reset_info_local": {
+      "value": "Günlük sıfırlama yerel {local_hhmm} ({timezone})",
+      "origin": "app_ui"
+    }
+  },
+  "tabs": {
+    "profiles": {
+      "value": "Profiller",
+      "origin": "app_ui"
+    },
+    "history": {
+      "value": "Geçmiş",
+      "origin": "app_ui"
+    },
+    "settings": {
+      "value": "Ayarlar",
+      "origin": "app_ui"
+    },
+    "orders": {
+      "value": "Siparişler",
+      "origin": "app_ui"
+    },
+    "checklist": {
+      "value": "Günlük",
+      "origin": "app_ui"
+    }
+  },
+  "profiles": {
+    "section_live": {
+      "value": "Oyun ve UID Durumu",
+      "origin": "app_ui"
+    },
+    "section_list": {
+      "value": "Algılanan UID Profilleri",
+      "origin": "app_ui"
+    },
+    "section_editor": {
+      "value": "Seçili Profili Düzenle",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID'yi Yeniden Tara",
+      "origin": "app_ui"
+    },
+    "rescan_sent": {
+      "value": "UID yeniden tarama sinyali katmana gönderildi.",
+      "origin": "app_ui"
+    },
+    "rescan_not_running": {
+      "value": "Katman çalışmıyor — UID taramak için katmanı başlatın.",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_name": {
+      "value": "Görünen Ad",
+      "origin": "app_ui"
+    },
+    "col_server": {
+      "value": "Sunucu",
+      "origin": "app_ui"
+    },
+    "field_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "field_display_name": {
+      "value": "Görünen Ad",
+      "origin": "app_ui"
+    },
+    "field_server": {
+      "value": "Sunucu",
+      "origin": "app_ui"
+    },
+    "copy_star_code": {
+      "value": "Kopyala",
+      "origin": "app_ui"
+    },
+    "copied_star_code": {
+      "value": "Kod panoya kopyalandı.",
+      "origin": "app_ui"
+    },
+    "empty_star_code": {
+      "value": "Bu profilde henüz kod yok.",
+      "origin": "app_ui"
+    },
+    "save_profile": {
+      "value": "Profili Kaydet",
+      "origin": "app_ui"
+    },
+    "saved_profile": {
+      "value": "UID {uid} profili kaydedildi.",
+      "origin": "app_ui"
+    },
+    "no_profiles": {
+      "value": "Henüz UID profili yok — otomatik algılama için oyunu açın.",
+      "origin": "app_ui"
+    },
+    "select_prompt": {
+      "value": "Düzenlemek için bir UID profili seçin.",
+      "origin": "app_ui"
+    },
+    "col_star_code": {
+      "value": "Yıldız Kodu",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "field_star_code": {
+      "value": "Yıldız Kodu",
+      "origin": "gameta",
+      "source": "gameta._i18n.sc.nav"
+    },
+    "delete_profile": {
+      "value": "Profili sil",
+      "origin": "app_ui"
+    },
+    "delete_confirm_title": {
+      "value": "Profili sil",
+      "origin": "app_ui"
+    },
+    "delete_confirm_body": {
+      "value": "UID {uid} profili silinsin mi? Kaydedilen etkinlikler güvenle korunur.",
+      "origin": "app_ui"
+    },
+    "deleted_profile": {
+      "value": "UID {uid} profili silindi.",
+      "origin": "app_ui"
+    },
+    "delete_active_blocked": {
+      "value": "UID {uid} oyunda kilitliyken silinemez.",
+      "origin": "app_ui"
+    },
+    "current_account": {
+      "value": "Geçerli hesap",
+      "origin": "app_ui"
+    },
+    "uid_unidentified": {
+      "value": "UID algılanmadı",
+      "origin": "app_ui"
+    },
+    "tracking_override_hint": {
+      "value": "Aktif izleme UID’sini geçersiz kıl",
+      "origin": "app_ui"
+    },
+    "set_tracking_uid": {
+      "value": "Takip UID Ayarla",
+      "origin": "app_ui"
+    },
+    "err_invalid_uid": {
+      "value": "UID sıfır olmayan 1 ila 32 ASCII rakamdan oluşmalıdır.",
+      "origin": "app_ui"
+    },
+    "err_star_code_type": {
+      "value": "Yıldız Kodu bir metin dizesi olmalıdır.",
+      "origin": "app_ui"
+    },
+    "err_star_code_length": {
+      "value": "Yıldız Kodu kontrol karakteri olmadan en fazla 64 karakter olabilir.",
+      "origin": "app_ui"
+    },
+    "err_schema_unsupported": {
+      "value": "Desteklenmeyen profil veritabanı şema sürümü.",
+      "origin": "app_ui"
+    },
+    "err_read_only": {
+      "value": "Profil deposu salt okunur modda açık.",
+      "origin": "app_ui"
+    },
+    "err_invalid_label": {
+      "value": "Profil adı kontrol karakteri olmadan 1–60 karakter olmalıdır.",
+      "origin": "app_ui"
+    },
+    "err_not_found": {
+      "value": "Bu UID ile eşleşen profil bulunamadı.",
+      "origin": "app_ui"
+    },
+    "err_uid_exists": {
+      "value": "Bu UID için zaten bir profil var.",
+      "origin": "app_ui"
+    },
+    "err_source_not_found": {
+      "value": "UID yeniden adlandırma için kaynak profil bulunamadı.",
+      "origin": "app_ui"
+    },
+    "err_target_uid_exists": {
+      "value": "Yeni UID profillerde zaten mevcut.",
+      "origin": "app_ui"
+    },
+    "err_truncated_uid": {
+      "value": "Reddedildi: UID, onaylanmış bir UID'nin kısaltılmış öneki.",
+      "origin": "app_ui"
+    },
+    "tracking_uid_set": {
+      "value": "UID {uid} aktif takip profili olarak ayarlandı.",
+      "origin": "app_ui"
+    }
+  },
+  "history": {
+    "filter_uid": {
+      "value": "UID Profili",
+      "origin": "app_ui"
+    },
+    "filter_date": {
+      "value": "Sunucu Tarihi",
+      "origin": "app_ui"
+    },
+    "all_uids": {
+      "value": "Tüm UID'ler",
+      "origin": "app_ui"
+    },
+    "all_dates": {
+      "value": "Tüm Tarihler",
+      "origin": "app_ui"
+    },
+    "refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "col_time": {
+      "value": "Zaman Aralığı",
+      "origin": "app_ui"
+    },
+    "col_duration": {
+      "value": "Süre",
+      "origin": "app_ui"
+    },
+    "col_stamina": {
+      "value": "Dayanıklılık",
+      "origin": "app_ui"
+    },
+    "col_fauna": {
+      "value": "Canlılar",
+      "origin": "app_ui"
+    },
+    "col_gather": {
+      "value": "Toplama",
+      "origin": "app_ui"
+    },
+    "detail_title": {
+      "value": "Seçili Oturum Ayrıntıları",
+      "origin": "app_ui"
+    },
+    "detail_fauna": {
+      "value": "Canlılar",
+      "origin": "app_ui"
+    },
+    "detail_gather": {
+      "value": "Toplama (10 Kategori)",
+      "origin": "app_ui"
+    },
+    "detail_items": {
+      "value": "Kaydedilen Öğeler",
+      "origin": "app_ui"
+    },
+    "col_item_name": {
+      "value": "Öğe Adı",
+      "origin": "app_ui"
+    },
+    "col_item_category": {
+      "value": "Kategori",
+      "origin": "app_ui"
+    },
+    "col_item_tier": {
+      "value": "Derece",
+      "origin": "app_ui"
+    },
+    "col_item_qty": {
+      "value": "Adet",
+      "origin": "app_ui"
+    },
+    "empty_sessions": {
+      "value": "Henüz oturum kaydedilmedi.",
+      "origin": "app_ui"
+    },
+    "empty_items": {
+      "value": "Bu oturumda öğe yok.",
+      "origin": "app_ui"
+    },
+    "ongoing": {
+      "value": "Aktif",
+      "origin": "app_ui"
+    },
+    "col_coins": {
+      "value": "Jeton",
+      "origin": "gameta",
+      "source": "gameta._i18n.fu.dough"
+    },
+    "search_placeholder": {
+      "value": "Öğe ara...",
+      "origin": "app_ui"
+    },
+    "filter_group": {
+      "value": "Grup",
+      "origin": "app_ui"
+    },
+    "filter_tier": {
+      "value": "Nadirlik",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Tümü",
+      "origin": "app_ui"
+    },
+    "fauna_shore_short": {
+      "value": "Kıyı",
+      "origin": "app_ui"
+    },
+    "kpi_empty": {
+      "value": "Bu oturumda henüz etkinlik kaydedilmedi.",
+      "origin": "app_ui"
+    },
+    "farm_rate": {
+      "value": "Hız",
+      "origin": "app_ui"
+    },
+    "preserved": {
+      "value": "Korundu",
+      "origin": "app_ui"
+    }
+  },
+  "settings": {
+    "settings_title": {
+      "value": "Ayarlar",
+      "origin": "app_ui"
+    },
+    "settings_subtitle": {
+      "value": "Görünüm ve HUD'ı özelleştirin.",
+      "origin": "app_ui"
+    },
+    "settings_search_placeholder": {
+      "value": "Ayarlarda ara...",
+      "origin": "app_ui"
+    },
+    "section_appearance": {
+      "value": "Dil ve Görünüm",
+      "origin": "app_ui"
+    },
+    "section_row3": {
+      "value": "Satır 3 — Toplama Kategorileri",
+      "origin": "app_ui"
+    },
+    "section_storage": {
+      "value": "Veri Klasörü",
+      "origin": "app_ui"
+    },
+    "section_behavior": {
+      "value": "Uygulama Davranışı",
+      "origin": "app_ui"
+    },
+    "section_updates": {
+      "value": "Güncellemeler",
+      "origin": "app_ui"
+    },
+    "language": {
+      "value": "Dil",
+      "origin": "app_ui"
+    },
+    "language_pending_suffix": {
+      "value": "Topluluk Bekleniyor",
+      "origin": "app_ui"
+    },
+    "language_pending_note": {
+      "value": "Bazı oyun terimleri doğrulama bekliyor; eksik alanlarda güvenli yedek kullanılır.",
+      "origin": "app_ui"
+    },
+    "theme": {
+      "value": "Tema",
+      "origin": "app_ui"
+    },
+    "theme_dark": {
+      "value": "Koyu",
+      "origin": "app_ui"
+    },
+    "theme_light": {
+      "value": "Açık",
+      "origin": "app_ui"
+    },
+    "theme_system": {
+      "value": "Sistem",
+      "origin": "app_ui"
+    },
+    "opacity": {
+      "value": "Opaklık",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture": {
+      "value": "HUD'ı ekran görüntüsü ve OBS'ten gizle",
+      "origin": "app_ui"
+    },
+    "exclude_from_capture_hint": {
+      "value": "Ekran görüntüsü ve OBS kayıtlarında HUD'ı gizler.",
+      "origin": "app_ui"
+    },
+    "streamer_mode": {
+      "value": "Yayıncı Modu",
+      "origin": "app_ui"
+    },
+    "streamer_mode_hint": {
+      "value": "PEP HUD'u OBS/kayıttan gizler ve UID'yi maskeler.",
+      "origin": "app_ui"
+    },
+    "show_row3": {
+      "value": "Satır 3'ü Göster (Toplama)",
+      "origin": "app_ui"
+    },
+    "data_folder": {
+      "value": "Etkin Klasör",
+      "origin": "app_ui"
+    },
+    "choose_folder": {
+      "value": "Klasör Seç...",
+      "origin": "app_ui"
+    },
+    "open_folder": {
+      "value": "Klasörü Aç",
+      "origin": "app_ui"
+    },
+    "folder_updated": {
+      "value": "Veri klasörü taşındı: {path}",
+      "origin": "app_ui"
+    },
+    "folder_error": {
+      "value": "Veri klasörü değiştirilemedi: {error}",
+      "origin": "app_ui"
+    },
+    "close_behavior": {
+      "value": "Kapatma Düğmesi (X)",
+      "origin": "app_ui"
+    },
+    "close_to_tray": {
+      "value": "Sistem Tepsisine Gizle",
+      "origin": "app_ui"
+    },
+    "close_exit": {
+      "value": "PEP HUD'dan tamamen çık",
+      "origin": "app_ui"
+    },
+    "close_confirm_title": {
+      "value": "Kapatmayı onayla",
+      "origin": "app_ui"
+    },
+    "close_confirm_body": {
+      "value": "Bu pencere kapatıldığında PEP HUD ne yapsın?",
+      "origin": "app_ui"
+    },
+    "close_confirm_remember": {
+      "value": "Seçimimi hatırla",
+      "origin": "app_ui"
+    },
+    "close_confirm_cancel": {
+      "value": "İptal",
+      "origin": "app_ui"
+    },
+    "start_with_windows": {
+      "value": "Windows ile başlat",
+      "origin": "app_ui"
+    },
+    "start_with_windows_saved": {
+      "value": "Windows başlangıç ayarı güncellendi.",
+      "origin": "app_ui"
+    },
+    "current_version": {
+      "value": "Geçerli Sürüm",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Güncellemeleri Denetle",
+      "origin": "app_ui"
+    },
+    "checking_updates": {
+      "value": "Son sürüm denetleniyor...",
+      "origin": "app_ui"
+    },
+    "up_to_date": {
+      "value": "En güncel sürümü kullanıyorsunuz (v{version}).",
+      "origin": "app_ui"
+    },
+    "update_available": {
+      "value": "Yeni sürüm v{latest} mevcut ({asset}).",
+      "origin": "app_ui"
+    },
+    "update_error": {
+      "value": "Güncellemeler denetlenemedi (çevrimdışı veya ağ hatası).",
+      "origin": "app_ui"
+    },
+    "apply_update": {
+      "value": "Şimdi Güncelle",
+      "origin": "app_ui"
+    },
+    "downloading_update": {
+      "value": "v{latest} güncellemesi indiriliyor...",
+      "origin": "app_ui"
+    },
+    "applying_update": {
+      "value": "Güncelleme uygulanıyor ve PEP HUD yeniden başlatılıyor...",
+      "origin": "app_ui"
+    },
+    "update_apply_error": {
+      "value": "Güncelleme başarısız: {error}",
+      "origin": "app_ui"
+    },
+    "update_readonly_error": {
+      "value": "Güncelleme burada uygulanamaz (klasör salt okunur veya kaynak koddan çalışıyor).",
+      "origin": "app_ui"
+    },
+    "saved_live": {
+      "value": "Ayarlar anında uygulandı.",
+      "origin": "app_ui"
+    },
+    "nav_general": {
+      "value": "Genel ve tema",
+      "origin": "app_ui"
+    },
+    "nav_row3": {
+      "value": "3. Satır (10 grup)",
+      "origin": "app_ui"
+    },
+    "nav_system": {
+      "value": "Veri ve sistem",
+      "origin": "app_ui"
+    },
+    "nav_updates": {
+      "value": "Güncellemeler",
+      "origin": "app_ui"
+    },
+    "recommended_badge": {
+      "value": "Önerilen",
+      "origin": "app_ui"
+    },
+    "row3_hint": {
+      "value": "3. satırda gösterilecek toplama kategorilerini seçin.",
+      "origin": "app_ui"
+    },
+    "update_badge_new": {
+      "value": "Güncelleme var",
+      "origin": "app_ui"
+    },
+    "auto_check_updates": {
+      "value": "Başlangıçta güncellemeleri otomatik kontrol et",
+      "origin": "app_ui"
+    },
+    "auto_install_updates": {
+      "value": "Arka planda sessiz indirmeye izin ver",
+      "origin": "app_ui"
+    },
+    "auto_install_updates_hint": {
+      "value": "Arka planda sessizce indirir, SHA-256 doğrular ve oyunu bölmeden kurulum bildirimi gösterir.",
+      "origin": "app_ui"
+    },
+    "nav_about": {
+      "value": "Hakkında",
+      "origin": "app_ui"
+    },
+    "section_about": {
+      "value": "Hakkında ve yasal",
+      "origin": "app_ui"
+    },
+    "about_watermark": {
+      "value": "✦ PEP HUD v{version} · LongLeo",
+      "origin": "app_ui"
+    },
+    "about_license_badge": {
+      "value": "AGPL-3.0 · Ücretsiz ve açık kaynak",
+      "origin": "app_ui"
+    },
+    "about_links_title": {
+      "value": "Resmi bağlantılar",
+      "origin": "app_ui"
+    },
+    "about_link_github": {
+      "value": "GitHub",
+      "origin": "app_ui"
+    },
+    "about_link_releases": {
+      "value": "Releases",
+      "origin": "app_ui"
+    },
+    "about_link_issues": {
+      "value": "Sorun bildir",
+      "origin": "app_ui"
+    },
+    "about_link_donate": {
+      "value": "Destek ol (Donate)",
+      "origin": "app_ui"
+    },
+    "about_commitments_title": {
+      "value": "Ücretsiz · Gizlilik · Güvenlik ve DMCA",
+      "origin": "app_ui"
+    },
+    "about_free_title": {
+      "value": "%100 ücretsiz ve açık kaynak (AGPL-3.0)",
+      "origin": "app_ui"
+    },
+    "about_free_body": {
+      "value": "Tamamen ücretsiz: ücret yok, reklam yok, kilitli özellik yok.",
+      "origin": "app_ui"
+    },
+    "about_readonly_title": {
+      "value": "Güvenli salt okunur (%100 Read-Only)",
+      "origin": "app_ui"
+    },
+    "about_readonly_body": {
+      "value": "Oyun belleğini asla okumaz/yazmaz, DLL enjekte etmez, oyun dosyalarını değiştirmez ve yapay giriş göndermez.",
+      "origin": "app_ui"
+    },
+    "about_privacy_title": {
+      "value": "Gizlilik ve yerel veriler",
+      "origin": "app_ui"
+    },
+    "about_privacy_body": {
+      "value": "Geçmiş, UID'ler ve Yıldız Kodları bilgisayarınızdaki ./data/ klasöründe %100 yerel kalır; sıfır telemetri ve sıfır kişisel veri yüklemesi.",
+      "origin": "app_ui"
+    },
+    "about_dmca_title": {
+      "value": "Telif hakkı ve DMCA",
+      "origin": "app_ui"
+    },
+    "about_dmca_body": {
+      "value": "Petit Planet için bağımsız, ticari olmayan hayran projesidir; HoYoverse / Cognosphere ile bağlantılı değildir. Orijinal varlıklar hak sahiplerine aittir; telif / DMCA talepleri GitHub Issues üzerinden şeffaf biçimde işlenir (LICENSE & THIRD_PARTY_NOTICES.md).",
+      "origin": "app_ui"
+    },
+    "donate_title": {
+      "value": "PEP HUD'ı Destekle",
+      "origin": "app_ui"
+    },
+    "donate_note": {
+      "value": "PEP HUD %100 ücretsiz ve açık kaynaktır (AGPL-3.0). Her türlü destek tamamen gönüllüdür — topluluğun parçası olduğunuz için teşekkürler!",
+      "origin": "app_ui"
+    },
+    "donate_qr_mbbank": {
+      "value": "MB Bank · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_qr_momo": {
+      "value": "MoMo · VietQR",
+      "origin": "app_ui"
+    },
+    "donate_open_github": {
+      "value": "GitHub #support'u aç",
+      "origin": "app_ui"
+    },
+    "donate_close": {
+      "value": "Kapat",
+      "origin": "app_ui"
+    },
+    "edition_note": {
+      "value": "{edition} · {langs}",
+      "origin": "app_ui"
+    },
+    "cancel_update": {
+      "value": "İptal",
+      "origin": "app_ui"
+    },
+    "update_cancelled": {
+      "value": "Güncelleme iptal edildi.",
+      "origin": "app_ui"
+    },
+    "verifying_update": {
+      "value": "SHA-256 doğrulanıyor...",
+      "origin": "app_ui"
+    },
+    "extracting_update": {
+      "value": "Güncelleme paketi hazırlanıyor...",
+      "origin": "app_ui"
+    },
+    "update_ready_status": {
+      "value": "v{latest} SHA-256 ile doğrulandı ve kuruluma hazır.",
+      "origin": "app_ui"
+    },
+    "install_restart_now": {
+      "value": "Şimdi Kur ve Yeniden Başlat",
+      "origin": "app_ui"
+    },
+    "update_later": {
+      "value": "Sonra",
+      "origin": "app_ui"
+    },
+    "update_eta_remaining": {
+      "value": "~{eta} kaldı",
+      "origin": "app_ui"
+    },
+    "update_confirm_title": {
+      "value": "PEP HUD v{latest} Kuruluma Hazır",
+      "origin": "app_ui"
+    },
+    "update_confirm_body": {
+      "value": "Güncelleme indirildi ve SHA-256 ile doğrulandı. PEP HUD'ı kısa süreliğine kapatıp (data/ verileriniz %100 korunur) yeni sürümü otomatik açmak için Şimdi Kur ve Yeniden Başlat'a tıklayın.",
+      "origin": "app_ui"
+    },
+    "nav_error_log": {
+      "value": "Hata Günlüğü",
+      "origin": "app_ui"
+    },
+    "section_error_log": {
+      "value": "Hata Günlüğü",
+      "origin": "app_ui"
+    },
+    "error_log_privacy_hint": {
+      "value": "Son hatalar (UID'ler ve kullanıcı adları otomatik gizlenir).",
+      "origin": "app_ui"
+    },
+    "error_log_empty": {
+      "value": "Kayıtlı hata yok.",
+      "origin": "app_ui"
+    },
+    "error_log_refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "error_log_copy": {
+      "value": "Günlüğü Kopyala",
+      "origin": "app_ui"
+    },
+    "error_log_copied": {
+      "value": "Gizlenmiş hata günlüğü panoya kopyalandı.",
+      "origin": "app_ui"
+    },
+    "error_log_open_folder": {
+      "value": "Log Klasörünü Aç",
+      "origin": "app_ui"
+    },
+    "error_log_clear": {
+      "value": "Eski Logları Sil",
+      "origin": "app_ui"
+    },
+    "error_log_cleared": {
+      "value": "Eski hata günlükleri temizlendi.",
+      "origin": "app_ui"
+    },
+    "error_log_count": {
+      "value": "Son {count} hata/uyarı satırı gösteriliyor (gizlenmiş).",
+      "origin": "app_ui"
+    },
+    "app_language": {
+      "value": "Uygulama Dili",
+      "origin": "app_ui"
+    },
+    "game_language": {
+      "value": "Oyun Dili",
+      "origin": "app_ui"
+    },
+    "game_language_auto": {
+      "value": "Otomatik Algıla (Önerilen)",
+      "origin": "app_ui"
+    },
+    "game_language_hint": {
+      "value": "Algılama için oyun içi metin diliyle eşleşir.",
+      "origin": "app_ui"
+    },
+    "section_status_extras": {
+      "value": "Farm Hızı ve Oturum Hedefi",
+      "origin": "app_ui"
+    },
+    "show_farm_rate": {
+      "value": "HUD'da hız kronometresi",
+      "origin": "app_ui"
+    },
+    "show_farm_rate_hint": {
+      "value": "Yakalama hızını ölçmek için kronometre gösterir.",
+      "origin": "app_ui"
+    },
+    "session_goal_enabled": {
+      "value": "Oturum Hedefi",
+      "origin": "app_ui"
+    },
+    "session_goal_hint": {
+      "value": "Her canlı kategorisi için ayrı hedef belirleyin.",
+      "origin": "app_ui"
+    },
+    "session_goal_metric": {
+      "value": "Hedef türü",
+      "origin": "app_ui"
+    },
+    "session_goal_target": {
+      "value": "Hedef",
+      "origin": "app_ui"
+    },
+    "session_goal_apply": {
+      "value": "Uygula",
+      "origin": "app_ui"
+    },
+    "goal_metric_creatures": {
+      "value": "Tüm canlılar",
+      "origin": "app_ui"
+    },
+    "goal_metric_fish": {
+      "value": "Balıklar",
+      "origin": "app_ui"
+    },
+    "goal_metric_coins": {
+      "value": "Jeton",
+      "origin": "app_ui"
+    },
+    "goal_metric_stamina": {
+      "value": "Harcanan dayanıklılık",
+      "origin": "app_ui"
+    },
+    "farm_timer_side": {
+      "value": "Hız ve hedef çubuğu yönü",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_left": {
+      "value": "Sol",
+      "origin": "app_ui"
+    },
+    "farm_timer_side_right": {
+      "value": "Sağ",
+      "origin": "app_ui"
+    },
+    "nav_farm_goal": {
+      "value": "Sayaç ve Hedef",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide": {
+      "value": "Boşta Satır 3'ü otomatik gizle",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_hint": {
+      "value": "Boştayken 3. satırı gizler; sayım sürer.",
+      "origin": "app_ui"
+    },
+    "row3_auto_hide_always": {
+      "value": "0sn (Her zaman göster)",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game": {
+      "value": "Oyunla birlikte Overlay’i otomatik başlat",
+      "origin": "app_ui"
+    },
+    "auto_start_with_game_hint": {
+      "value": "Oyun açıldığında katmanı otomatik başlatır.",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button": {
+      "value": "HUD'da hedef düğmesi",
+      "origin": "app_ui"
+    },
+    "show_farm_goal_button_hint": {
+      "value": "Oturum hedef çubuklarını hızla açıp kapatır.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide": {
+      "value": "Boştayken durum çubuğunu daralt",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_hint": {
+      "value": "Boştayken 1. satırı korur; etkinlikte genişler.",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_off": {
+      "value": "Kapalı (her zaman göster)",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_30s": {
+      "value": "30 saniye",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_1m": {
+      "value": "1 dakika",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_3m": {
+      "value": "3 dakika",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_5m": {
+      "value": "5 dakika",
+      "origin": "app_ui"
+    },
+    "status_auto_hide_10m": {
+      "value": "10 dakika",
+      "origin": "app_ui"
+    },
+    "group_overlay": {
+      "value": "Katman ve HUD",
+      "origin": "app_ui"
+    },
+    "group_system": {
+      "value": "Sistem ve veri",
+      "origin": "app_ui"
+    },
+    "group_diagnostics": {
+      "value": "Tanılama ve destek",
+      "origin": "app_ui"
+    },
+    "subtitle_general": {
+      "value": "Dil ve açık/koyu tema.",
+      "origin": "app_ui"
+    },
+    "subtitle_row3": {
+      "value": "3. satırdaki toplama kategorileri.",
+      "origin": "app_ui"
+    },
+    "subtitle_farm_goal": {
+      "value": "Hız çubuğu ve oturum hedefleri.",
+      "origin": "app_ui"
+    },
+    "subtitle_system": {
+      "value": "Veri klasörü, başlangıç ve yedekleme.",
+      "origin": "app_ui"
+    },
+    "subtitle_updates": {
+      "value": "Uygulama güncellemelerini kontrol et ve yönet.",
+      "origin": "app_ui"
+    },
+    "subtitle_error_log": {
+      "value": "Uygulama durumu, gizlenmiş günlükler ve hata bildirimleri.",
+      "origin": "app_ui"
+    },
+    "subtitle_about": {
+      "value": "Resmi bağlantılar, lisans ve destek.",
+      "origin": "app_ui"
+    },
+    "settings_search_empty": {
+      "value": "Aramanızla eşleşen ayar yok.",
+      "origin": "app_ui"
+    },
+    "settings_search_count": {
+      "value": "{count} bölüm eşleşti",
+      "origin": "app_ui"
+    },
+    "toggle_on": {
+      "value": "AÇIK",
+      "origin": "app_ui"
+    },
+    "toggle_off": {
+      "value": "KAPALI",
+      "origin": "app_ui"
+    },
+    "app_language_hint": {
+      "value": "Uygulama arayüz dili.",
+      "origin": "app_ui"
+    },
+    "theme_hint": {
+      "value": "Koyu, Açık veya Windows'u takip et.",
+      "origin": "app_ui"
+    },
+    "opacity_hint": {
+      "value": "Oyun içi HUD opaklığı (%20–%100).",
+      "origin": "app_ui"
+    },
+    "data_folder_hint": {
+      "value": "Profilleri, geçmişi ve ayarları saklar.",
+      "origin": "app_ui"
+    },
+    "start_with_windows_hint": {
+      "value": "Windows oturum açılışında tepsiye küçültülmüş başlar.",
+      "origin": "app_ui"
+    },
+    "section_backup_reset": {
+      "value": "Yedekle, geri yükle ve sıfırla",
+      "origin": "app_ui"
+    },
+    "backup_reset_hint": {
+      "value": "UID içermez. Sıfırlama geçmişi korur.",
+      "origin": "app_ui"
+    },
+    "backup_export_btn": {
+      "value": "Yedek dışa aktar",
+      "origin": "app_ui"
+    },
+    "backup_restore_btn": {
+      "value": "Yedeği geri yükle",
+      "origin": "app_ui"
+    },
+    "reset_defaults_btn": {
+      "value": "Varsayılana dön",
+      "origin": "app_ui"
+    },
+    "backup_exported": {
+      "value": "Ayar yedeği güvenle dışa aktarıldı.",
+      "origin": "app_ui"
+    },
+    "backup_restored": {
+      "value": "Ayarlar yedekten geri yüklendi (eski dosyalar .bak olarak saklandı).",
+      "origin": "app_ui"
+    },
+    "backup_error": {
+      "value": "Ayar yedekleme/geri yükleme başarısız: {error}",
+      "origin": "app_ui"
+    },
+    "reset_confirm_title": {
+      "value": "Ayarlar varsayılana sıfırlansın mı?",
+      "origin": "app_ui"
+    },
+    "reset_confirm_body": {
+      "value": "Katman ve durum çubuğu ayarları varsayılana döner. Profilleriniz, UID ve geçmişiniz SİLİNMEZ.",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Ayarlar varsayılana sıfırlandı (eski dosyalar .bak olarak kaydedildi).",
+      "origin": "app_ui"
+    },
+    "section_diagnostics": {
+      "value": "Çalışma tanılaması (salt okunur)",
+      "origin": "app_ui"
+    },
+    "diagnostics_hint": {
+      "value": "Kişisel veri içermeyen salt okunur durum kontrolü.",
+      "origin": "app_ui"
+    },
+    "diagnostics_refresh": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "diagnostics_copy": {
+      "value": "Tanılamayı kopyala",
+      "origin": "app_ui"
+    },
+    "diagnostics_copied": {
+      "value": "Gizlenmiş tanılama bilgileri panoya kopyalandı.",
+      "origin": "app_ui"
+    },
+    "diagnostics_export": {
+      "value": "Tanılama ZIP dışa aktar",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_title": {
+      "value": "Yerel tanılama paketini dışa aktar",
+      "origin": "app_ui"
+    },
+    "diagnostics_export_confirm_body": {
+      "value": "Gizlenmiş yerel tanılama ZIP'i kaydedilsin mi (UID, oyuncu adı, yol, belirteç, ekran görüntüsü veya veritabanı içermez)? Ağ üzerinden gönderilmez.",
+      "origin": "app_ui"
+    },
+    "diagnostics_exported": {
+      "value": "Yerel tanılama paketi dışa aktarıldı: {name}",
+      "origin": "app_ui"
+    },
+    "diag_app_label": {
+      "value": "Uygulama ve sürüm",
+      "origin": "app_ui"
+    },
+    "diag_lang_label": {
+      "value": "Dil",
+      "origin": "app_ui"
+    },
+    "diag_db_label": {
+      "value": "Veritabanları",
+      "origin": "app_ui"
+    },
+    "diag_runtime_label": {
+      "value": "Çalışma ve raporlama",
+      "origin": "app_ui"
+    },
+    "nav_cleanup": {
+      "value": "Yerel temizlik",
+      "origin": "app_ui"
+    },
+    "subtitle_cleanup": {
+      "value": "Geçici dosyaları temizle ve saklamayı yönet.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding": {
+      "value": "İlk kurulumu sıfırla",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_title": {
+      "value": "İlk kurulumu sıfırla",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_confirm_body": {
+      "value": "Bu taşınabilir veri klasörünün ilk kurulum işareti temizlensin mi? Sonraki açılışta kurulum ekranı yeniden gösterilir.",
+      "origin": "app_ui"
+    },
+    "diagnostics_reset_onboarding_done": {
+      "value": "İlk kurulum sıfırlandı. Sonraki açılışta yeniden görünecek.",
+      "origin": "app_ui"
+    },
+    "nav_hud_overlay": {
+      "value": "HUD ve katman",
+      "origin": "app_ui"
+    },
+    "section_hud_overlay": {
+      "value": "Görünüm ve gizlilik",
+      "origin": "app_ui"
+    },
+    "subtitle_hud_overlay": {
+      "value": "Opaklık, gizlilik ve 3. satır.",
+      "origin": "app_ui"
+    },
+    "nav_appearance_hud": {
+      "value": "Görünüm ve HUD",
+      "origin": "app_ui"
+    },
+    "subtitle_appearance_hud": {
+      "value": "Diller, tema, otomatik gizleme, durum çubuğu, bildirimler ve siparişler",
+      "origin": "app_ui"
+    },
+    "tab_general": {
+      "value": "Genel",
+      "origin": "app_ui"
+    },
+    "tab_status_bar": {
+      "value": "Durum çubuğu",
+      "origin": "app_ui"
+    },
+    "tab_noti_orders": {
+      "value": "Bildirimler ve siparişler",
+      "origin": "app_ui"
+    },
+    "section_display_privacy": {
+      "value": "Görünüm ve gizlilik",
+      "origin": "app_ui"
+    },
+    "master_auto_hide": {
+      "value": "Boştayken tüm HUD'ı otomatik gizle",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_hint": {
+      "value": "Boştayken 2–3. satırları, bildirimleri ve siparişleri birlikte gizler.",
+      "origin": "app_ui"
+    },
+    "master_auto_hide_override_note": {
+      "value": "Genel HUD otomatik gizleme tarafından yönetilir",
+      "origin": "app_ui"
+    },
+    "hud_transition_speed": {
+      "value": "Gizleme/Gösterme animasyon hızı",
+      "origin": "app_ui"
+    },
+    "transition_off": {
+      "value": "Kapalı (0ms)",
+      "origin": "app_ui"
+    },
+    "transition_fast": {
+      "value": "Hızlı (150ms)",
+      "origin": "app_ui"
+    },
+    "transition_smooth": {
+      "value": "Akıcı (250ms)",
+      "origin": "app_ui"
+    },
+    "transition_slow": {
+      "value": "Yavaş (400ms)",
+      "origin": "app_ui"
+    },
+    "unit_minute_short": {
+      "value": "dk",
+      "origin": "app_ui"
+    },
+    "display_style": {
+      "value": "Görünüm stili",
+      "origin": "app_ui"
+    },
+    "mode_full_icons": {
+      "value": "Tam (simgeli)",
+      "origin": "app_ui"
+    },
+    "mode_compact_no_icons": {
+      "value": "Kompakt (simgesiz)",
+      "origin": "app_ui"
+    },
+    "mode_full": {
+      "value": "Tam",
+      "origin": "app_ui"
+    },
+    "mode_compact": {
+      "value": "Kompakt",
+      "origin": "app_ui"
+    },
+    "row1_card_title": {
+      "value": "1. Satır — Oturum istatistikleri",
+      "origin": "app_ui"
+    },
+    "row1_always_visible_badge": {
+      "value": "Her zaman görünür",
+      "origin": "app_ui"
+    },
+    "row2_card_title": {
+      "value": "2. Satır — Yakalanan canlılar",
+      "origin": "app_ui"
+    },
+    "row3_card_title": {
+      "value": "3. Satır — Toplanan öğeler",
+      "origin": "app_ui"
+    },
+    "per_item_auto_hide": {
+      "value": "Boştayken otomatik gizle",
+      "origin": "app_ui"
+    },
+    "activity_card_title": {
+      "value": "Etkinlik bildirimleri",
+      "origin": "app_ui"
+    },
+    "activity_card_hint": {
+      "value": "Son yakalama/toplama kartını gösterir ve boşta kalınca gizler.",
+      "origin": "app_ui"
+    },
+    "orders_overlay_card_title": {
+      "value": "Sipariş katmanı",
+      "origin": "app_ui"
+    },
+    "donate_qr_missing": {
+      "value": "QR görseli bulunamadı.\nLütfen aşağıdaki GitHub #support'u açın.",
+      "origin": "app_ui"
+    },
+    "folder_not_writable": {
+      "value": "Klasöre yazılamıyor: {path}",
+      "origin": "app_ui"
+    },
+    "hud_motion_toggle": {
+      "value": "Hareket efektleri",
+      "origin": "app_ui"
+    },
+    "hud_motion_hint": {
+      "value": "Akıcı HUD açılış/kapanış animasyonunu (250 ms) açar; kapalıyken anında görünür.",
+      "origin": "app_ui"
+    },
+    "updates_hero_tagline": {
+      "value": "Petit Planet için hafif yardımcı · Açık kaynak",
+      "origin": "app_ui"
+    },
+    "updates_hero_meta": {
+      "value": "Windows x64 · {edition} Sürümü",
+      "origin": "app_ui"
+    },
+    "updates_homepage_btn": {
+      "value": "Proje Sayfası",
+      "origin": "app_ui"
+    },
+    "updates_changelog_btn": {
+      "value": "Değişiklik Günlüğü",
+      "origin": "app_ui"
+    },
+    "about_hero_subtitle": {
+      "value": "Geliştirici: LongLeo · Petit Planet için hafif, ücretsiz ve açık kaynak yardımcı",
+      "origin": "app_ui"
+    },
+    "nav_lang_packs": {
+      "value": "Dil Paketleri",
+      "origin": "app_ui"
+    },
+    "subtitle_lang_packs": {
+      "value": "İsteğe bağlı dil, yazı tipi ve OCR paketlerini indir veya kaldır",
+      "origin": "app_ui"
+    },
+    "tab_hotkeys": {
+      "value": "Kısayollar",
+      "origin": "app_ui"
+    },
+    "retry_update": {
+      "value": "Tekrar Dene",
+      "origin": "app_ui"
+    },
+    "install_staged_ready_btn": {
+      "value": "v{latest} Hazır — Şimdi Kur",
+      "origin": "app_ui"
+    },
+    "update_verified_badge": {
+      "value": "✓ SHA-256 Doğrulandı",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Veri klasörü açıldı.",
+      "origin": "app_ui"
+    },
+    "link_opened": {
+      "value": "Bağlantı tarayıcıda açıldı.",
+      "origin": "app_ui"
+    },
+    "refreshed_toast": {
+      "value": "Veriler yenilendi.",
+      "origin": "app_ui"
+    },
+    "update_version_btn": {
+      "value": "v{version} Güncelle",
+      "origin": "app_ui"
+    },
+    "install_version_btn": {
+      "value": "v{version} Yükle",
+      "origin": "app_ui"
+    },
+    "install_restart_compact": {
+      "value": "Yükle ve Yeniden Başlat",
+      "origin": "app_ui"
+    },
+    "update_confirm_title_short": {
+      "value": "PEP HUD v{latest} Kurulumu",
+      "origin": "app_ui"
+    },
+    "update_confirm_body_short": {
+      "value": "Kurulumdan sonra otomatik yeniden başlar ve tüm verilerin korunur.",
+      "origin": "app_ui"
+    }
+  },
+  "tray": {
+    "status_attached": {
+      "value": "PEP HUD · Bağlı",
+      "origin": "app_ui"
+    },
+    "status_waiting": {
+      "value": "PEP HUD · Oyun bekleniyor",
+      "origin": "app_ui"
+    },
+    "open_manager": {
+      "value": "PEP HUD'u Aç",
+      "origin": "app_ui"
+    },
+    "toggle_theme": {
+      "value": "Koyu / Açık Değiştir",
+      "origin": "app_ui"
+    },
+    "rescan_uid": {
+      "value": "UID'yi Yeniden Tara",
+      "origin": "app_ui"
+    },
+    "open_data_folder": {
+      "value": "Veri Klasörünü Aç",
+      "origin": "app_ui"
+    },
+    "exit_app": {
+      "value": "PEP HUD'dan Çık",
+      "origin": "app_ui"
+    },
+    "status_error": {
+      "value": "PEP HUD · Bağlantı Hatası",
+      "origin": "app_ui"
+    },
+    "toggle_overlay": {
+      "value": "Katmanı aç/kapat",
+      "origin": "app_ui"
+    },
+    "check_updates": {
+      "value": "Güncellemeleri denetle",
+      "origin": "app_ui"
+    },
+    "minimized_notice": {
+      "value": "PEP HUD sistem tepsisine küçültüldü",
+      "origin": "app_ui"
+    },
+    "tooltip_update_available": {
+      "value": "PEP HUD · Güncelleme v{latest}",
+      "origin": "app_ui"
+    },
+    "update_balloon_title": {
+      "value": "PEP HUD — Yeni sürüm v{latest} mevcut",
+      "origin": "app_ui"
+    },
+    "update_balloon_body": {
+      "value": "Yeni sürümü yüklemek için Ayarlar → Güncellemeler'i açın.",
+      "origin": "app_ui"
+    },
+    "status_stopped": {
+      "value": "PEP HUD · Durduruldu",
+      "origin": "app_ui"
+    }
+  },
+  "controls": {
+    "start_overlay": {
+      "value": "Katmanı Başlat",
+      "origin": "app_ui"
+    },
+    "stop_overlay": {
+      "value": "Katmanı Durdur",
+      "origin": "app_ui"
+    },
+    "overlay_started": {
+      "value": "Salt okunur katman başlatıldı (PID {pid}).",
+      "origin": "app_ui"
+    },
+    "overlay_already_running": {
+      "value": "Katman zaten çalışıyor.",
+      "origin": "app_ui"
+    },
+    "overlay_stopped_ok": {
+      "value": "Katmana durdurma sinyali gönderildi.",
+      "origin": "app_ui"
+    },
+    "overlay_not_running": {
+      "value": "Katman şu anda çalışmıyor.",
+      "origin": "app_ui"
+    },
+    "overlay_started_ok": {
+      "value": "Overlay başlatıldı.",
+      "origin": "app_ui"
+    },
+    "overlay_auto_stopped_game_exit": {
+      "value": "Oyun kapatıldığı için Overlay otomatik durduruldu ve oturum kaydedildi.",
+      "origin": "app_ui"
+    }
+  },
+  "farm_rate": {
+    "sec_per_catch": {
+      "value": "{sec}sn/av",
+      "origin": "app_ui"
+    },
+    "min_sec_per_catch": {
+      "value": "{min}dk {sec}sn/av",
+      "origin": "app_ui"
+    },
+    "count_unit": {
+      "value": "{count}",
+      "origin": "app_ui"
+    },
+    "dock_alt_click_hint": {
+      "value": "Alt basılı tut + simgeye tıkla",
+      "origin": "app_ui"
+    }
+  },
+  "report_issue": {
+    "button": {
+      "value": "Hata Bildir",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "Sorun Bildir ve Geri Bildirim",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Doğrudan geliştiriciye gönder · UID ve kişisel bilgiler otomatik olarak gizlenir.",
+      "origin": "app_ui"
+    },
+    "category_label": {
+      "value": "Sorun türü",
+      "origin": "app_ui"
+    },
+    "cat_bug": {
+      "value": "Hata / Çökme",
+      "origin": "app_ui"
+    },
+    "cat_ocr": {
+      "value": "OCR / Banner algılama",
+      "origin": "app_ui"
+    },
+    "cat_overlay_ui": {
+      "value": "Katman / Pencere arayüzü",
+      "origin": "app_ui"
+    },
+    "cat_updater": {
+      "value": "Otomatik güncelleyici",
+      "origin": "app_ui"
+    },
+    "cat_other": {
+      "value": "Diğer / Soru",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Kısa başlık",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Örn.: Sulama moduna geçince overlay kayıyor...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Ek ayrıntılar (isteğe bağlı)",
+      "origin": "app_ui"
+    },
+    "preview_label": {
+      "value": "Gizlenmiş önizleme (gönderilecek içerik — UID, ad, dosya yolu veya ekran görüntüsü yok)",
+      "origin": "app_ui"
+    },
+    "refresh_preview": {
+      "value": "Önizlemeyi yenile",
+      "origin": "app_ui"
+    },
+    "consent_label": {
+      "value": "Yukarıdaki gizlenmiş önizlemeyi inceledim ve bu raporu göndermeyi onaylıyorum",
+      "origin": "app_ui"
+    },
+    "attach_zip_label": {
+      "value": "Gizlenmiş tanılama ZIP paketini yerel olarak da kaydet",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Rapor Gönder",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "Tanılama dosyasını kaydet (.zip)",
+      "origin": "app_ui"
+    },
+    "sign_in_btn": {
+      "value": "GitHub ile giriş yap",
+      "origin": "app_ui"
+    },
+    "sign_out_btn": {
+      "value": "Çıkış yap",
+      "origin": "app_ui"
+    },
+    "auth_signed_in": {
+      "value": "GitHub yetkilendirildi (yalnızca issue oluşturma)",
+      "origin": "app_ui"
+    },
+    "auth_not_signed_in": {
+      "value": "GitHub oturumu kapalı — Gönder tarayıcı girişini açar veya ZIP dışa aktarabilirsiniz",
+      "origin": "app_ui"
+    },
+    "auth_device_prompt": {
+      "value": "PEP HUD'ı yetkilendirmek için tarayıcıda ({url}) {code} kodunu girin, bekleniyor...",
+      "origin": "app_ui"
+    },
+    "consent_required": {
+      "value": "Lütfen önce gizlenmiş önizlemeyi inceleyip onay kutusunu işaretleyin.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Rapor gönderiliyor...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Rapor #{number} başarıyla gönderildi! ({url})",
+      "origin": "app_ui"
+    },
+    "duplicate_blocked": {
+      "value": "Aynı rapor zaten gönderildi ({url}).",
+      "origin": "app_ui"
+    },
+    "fallback_success": {
+      "value": "Tanılama dosyası kaydedildi ({filename}). Bu dosyayı geliştiriciyle paylaşabilirsiniz.",
+      "origin": "app_ui"
+    },
+    "api_failed_fallback": {
+      "value": "GitHub erişilemiyor ({error}). ZIP Dışa Aktar ve GitHub'ı Aç seçeneğini kullanın.",
+      "origin": "app_ui"
+    },
+    "close": {
+      "value": "Kapat",
+      "origin": "app_ui"
+    },
+    "cat_general": {
+      "value": "Emin değilim / Genel sorun",
+      "origin": "app_ui"
+    },
+    "cat_recognition": {
+      "value": "Algılamama / Yanlış sayım",
+      "origin": "app_ui"
+    },
+    "cat_overlay": {
+      "value": "Katman görünümü / Konum",
+      "origin": "app_ui"
+    },
+    "cat_orders": {
+      "value": "Siparişler",
+      "origin": "app_ui"
+    },
+    "cat_crash": {
+      "value": "Çökme / Beklenmeyen kapanma",
+      "origin": "app_ui"
+    },
+    "cat_feature": {
+      "value": "Geri bildirim / Özellik isteği",
+      "origin": "app_ui"
+    },
+    "crash_dialog_title": {
+      "value": "PEP HUD beklenmedik şekilde kapandı",
+      "origin": "app_ui"
+    },
+    "crash_detected_banner": {
+      "value": "Uygulama geçen sefer beklenmedik şekilde kapandı — inceleyebilmemiz için aşağıdaki Rapor Gönder düğmesine tıklayın.",
+      "origin": "app_ui"
+    },
+    "crash_summary_prior": {
+      "value": "Uygulama önceki çalıştırmada beklenmedik şekilde kapandı",
+      "origin": "app_ui"
+    },
+    "crash_summary_startup": {
+      "value": "Uygulama başlangıçta çöktü",
+      "origin": "app_ui"
+    },
+    "crash_summary_overlay": {
+      "value": "Katman çalışırken beklenmedik şekilde kapandı",
+      "origin": "app_ui"
+    },
+    "crash_summary_runtime": {
+      "value": "Uygulama beklenmeyen bir hatayla karşılaştı",
+      "origin": "app_ui"
+    },
+    "duplicate_in_flight": {
+      "value": "Bu rapor zaten gönderiliyor.",
+      "origin": "app_ui"
+    },
+    "duplicate_submitted": {
+      "value": "Az önce aynı rapor zaten gönderildi.",
+      "origin": "app_ui"
+    },
+    "relay_rate_limited": {
+      "value": "Yakın zamanda çok fazla veya yinelenen rapor gönderildi. Birkaç dakika sonra deneyin veya (.zip) dışa aktarın.",
+      "origin": "app_ui"
+    },
+    "relay_unavailable": {
+      "value": "Rapor sunucusu geçici olarak kullanılamıyor. Bunun yerine tanılama paketini (.zip) dışa aktarabilirsiniz.",
+      "origin": "app_ui"
+    },
+    "relay_network_error": {
+      "value": "Rapor sunucusuna ulaşılamadı (ağ hatası veya zaman aşımı). Bunun yerine tanılama paketini (.zip) dışa aktarabilirsiniz.",
+      "origin": "app_ui"
+    },
+    "relay_failed": {
+      "value": "Rapor gönderilemedi: {error}",
+      "origin": "app_ui"
+    },
+    "tab_new": {
+      "value": "Rapor Gönder",
+      "origin": "app_ui"
+    },
+    "tab_replies": {
+      "value": "Yanıtlar",
+      "origin": "app_ui"
+    },
+    "inbox_note": {
+      "value": "Gönderdiğiniz raporlar için geliştiricinin anonim yanıtlarını görüntüleyin.",
+      "origin": "app_ui"
+    },
+    "inbox_check_btn": {
+      "value": "Yanıtları Kontrol Et",
+      "origin": "app_ui"
+    },
+    "inbox_checking": {
+      "value": "Yanıtlar kontrol ediliyor...",
+      "origin": "app_ui"
+    },
+    "inbox_checked_none": {
+      "value": "Henüz yeni yanıt yok.",
+      "origin": "app_ui"
+    },
+    "inbox_checked_found": {
+      "value": "{count} yeni güncelleme bulundu!",
+      "origin": "app_ui"
+    },
+    "inbox_empty": {
+      "value": "Bu bilgisayardan henüz bir rapor göndermediniz.",
+      "origin": "app_ui"
+    },
+    "inbox_status_open": {
+      "value": "Açık",
+      "origin": "app_ui"
+    },
+    "inbox_status_closed": {
+      "value": "Çözüldü",
+      "origin": "app_ui"
+    },
+    "inbox_pending_reply": {
+      "value": "Yanıt bekleniyor — yeni bir yanıt geldiğinde PEP HUD sizi otomatik olarak bilgilendirir.",
+      "origin": "app_ui"
+    },
+    "inbox_open_github": {
+      "value": "Ayrıntıları gör ↗",
+      "origin": "app_ui"
+    },
+    "details_placeholder": {
+      "value": "Bu sorun yaşandığında ne yapıyordunuz?",
+      "origin": "app_ui"
+    },
+    "preview_toggle_show": {
+      "value": "▸ Gönderilecek teknik bilgileri göster (UID ve PC bilgileri gizli)",
+      "origin": "app_ui"
+    },
+    "preview_toggle_hide": {
+      "value": "▾ Teknik bilgileri gizle",
+      "origin": "app_ui"
+    },
+    "summary_required": {
+      "value": "Göndermeden önce lütfen kısa bir başlık yazın.",
+      "origin": "app_ui"
+    }
+  },
+  "onboarding": {
+    "window_title": {
+      "value": "PEP HUD'a Hoş Geldiniz",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD'a Hoş Geldiniz",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Bu taşınabilir veri klasörü için tek seferlik hızlı kurulum. Yönetici izni gerekmez.",
+      "origin": "app_ui"
+    },
+    "language_label": {
+      "value": "Uygulama dili",
+      "origin": "app_ui"
+    },
+    "language_hint": {
+      "value": "Yönetim penceresi, durum çubuğu ve geçmiş için arayüz dilini seçin.",
+      "origin": "app_ui"
+    },
+    "shortcut_label": {
+      "value": "Masaüstü kısayolu oluştur",
+      "origin": "app_ui"
+    },
+    "shortcut_hint": {
+      "value": "PEP HUD'ı açmak için isteğe bağlı kısayol. Hata olursa uygulama güvenle devam eder.",
+      "origin": "app_ui"
+    },
+    "shortcut_error_title": {
+      "value": "Kısayol oluşturulamadı",
+      "origin": "app_ui"
+    },
+    "shortcut_error_body": {
+      "value": "Masaüstü kısayolu oluşturulamadı ({error}). PEP HUD onsuz devam edecek.",
+      "origin": "app_ui"
+    },
+    "portable_note": {
+      "value": "Yalnızca bu taşınabilir veri klasörüne kaydedilir.",
+      "origin": "app_ui"
+    },
+    "finish_btn": {
+      "value": "Başla",
+      "origin": "app_ui"
+    },
+    "auto_start_game_label": {
+      "value": "Oyun açıldığında otomatik başlat",
+      "origin": "app_ui"
+    },
+    "auto_start_game_hint": {
+      "value": "Petit Planet açılır açılmaz katmanı otomatik başlatır.",
+      "origin": "app_ui"
+    }
+  },
+  "cleanup": {
+    "section_files": {
+      "value": "Önbellek ve geçici dosyalar",
+      "origin": "app_ui"
+    },
+    "files_hint": {
+      "value": "Yalnızca önbellek ve geçici dosyaları temizler; verileriniz korunur.",
+      "origin": "app_ui"
+    },
+    "cache_label": {
+      "value": "Önbellek dosyaları",
+      "origin": "app_ui"
+    },
+    "temp_label": {
+      "value": "Geçici dosyalar",
+      "origin": "app_ui"
+    },
+    "clear_cache_btn": {
+      "value": "Önbelleği temizle",
+      "origin": "app_ui"
+    },
+    "clear_temp_btn": {
+      "value": "Geçicileri sil",
+      "origin": "app_ui"
+    },
+    "summary_files": {
+      "value": "{count} dosya · {size}",
+      "origin": "app_ui"
+    },
+    "section_retention": {
+      "value": "Günlük ve geçmiş saklama",
+      "origin": "app_ui"
+    },
+    "retention_hint": {
+      "value": "Bir süre seçin, ardından elle Uygula'ya tıklayın.",
+      "origin": "app_ui"
+    },
+    "retention_label": {
+      "value": "Saklama süresi",
+      "origin": "app_ui"
+    },
+    "retention_never": {
+      "value": "Silme",
+      "origin": "app_ui"
+    },
+    "retention_7": {
+      "value": "7 gün",
+      "origin": "app_ui"
+    },
+    "retention_15": {
+      "value": "15 gün",
+      "origin": "app_ui"
+    },
+    "retention_30": {
+      "value": "30 gün",
+      "origin": "app_ui"
+    },
+    "retention_saved": {
+      "value": "Saklama tercihi kaydedildi: {choice}. Hiçbir şey silinmedi.",
+      "origin": "app_ui"
+    },
+    "retention_disabled_summary": {
+      "value": "Saklama süresine göre silme kapalı (Silme).",
+      "origin": "app_ui"
+    },
+    "retention_summary": {
+      "value": "{days} günden eski: {logs} günlük dosyası, {sessions} tamamlanmış oturum.",
+      "origin": "app_ui"
+    },
+    "apply_retention_btn": {
+      "value": "Saklamayı uygula",
+      "origin": "app_ui"
+    },
+    "confirm_cache_title": {
+      "value": "Önbellek dosyalarını temizle",
+      "origin": "app_ui"
+    },
+    "confirm_cache_body": {
+      "value": "Aktif taşınabilir veri klasöründeki {count} güvenli önbellek dosyası ({size}) silinsin mi? Yerel olarak yalnızca gizlenmiş bir tanılama özeti kaydedilir.",
+      "origin": "app_ui"
+    },
+    "confirm_temp_title": {
+      "value": "Geçici dosyaları temizle",
+      "origin": "app_ui"
+    },
+    "confirm_temp_body": {
+      "value": "Aktif taşınabilir veri klasöründeki {count} güvenli geçici dosya ({size}) silinsin mi? Yerel olarak yalnızca gizlenmiş bir tanılama özeti kaydedilir.",
+      "origin": "app_ui"
+    },
+    "confirm_retention_title": {
+      "value": "Günlük ve geçmiş saklama süresini uygula",
+      "origin": "app_ui"
+    },
+    "confirm_retention_body": {
+      "value": "Aktif taşınabilir veri klasöründe {days} günden eski {logs} günlük dosyası ve {sessions} tamamlanmış oturum silinsin mi? Aktif oturumlar, profiller ve ayarlar korunur.",
+      "origin": "app_ui"
+    },
+    "done_files": {
+      "value": "{count} dosya silindi ({size}).",
+      "origin": "app_ui"
+    },
+    "done_retention": {
+      "value": "{logs} günlük ve {sessions} tamamlanmış oturum silindi.",
+      "origin": "app_ui"
+    },
+    "cancelled": {
+      "value": "Temizleme iptal edildi. Hiçbir şey silinmedi.",
+      "origin": "app_ui"
+    }
+  },
+  "orders": {
+    "tab_title": {
+      "value": "Siparişler",
+      "origin": "app_ui"
+    },
+    "overlay_toggle_label": {
+      "value": "Sipariş katmanı",
+      "origin": "app_ui"
+    },
+    "btn_reset_overlay_pos": {
+      "value": "Konumu sıfırla",
+      "origin": "app_ui"
+    },
+    "overlay_pos_reset": {
+      "value": "Sipariş katmanı konumu sıfırlandı.",
+      "origin": "app_ui"
+    },
+    "btn_add_order": {
+      "value": "+ Sipariş ekle",
+      "origin": "app_ui"
+    },
+    "btn_start": {
+      "value": "Başlat",
+      "origin": "app_ui"
+    },
+    "btn_pause": {
+      "value": "Duraklat",
+      "origin": "app_ui"
+    },
+    "btn_resume": {
+      "value": "Devam et",
+      "origin": "app_ui"
+    },
+    "btn_reset": {
+      "value": "Sıfırla",
+      "origin": "app_ui"
+    },
+    "btn_cancel": {
+      "value": "İptal",
+      "origin": "app_ui"
+    },
+    "btn_confirm_reset": {
+      "value": "Emin misin?",
+      "origin": "app_ui"
+    },
+    "btn_confirm_cancel": {
+      "value": "Emin misin?",
+      "origin": "app_ui"
+    },
+    "btn_next": {
+      "value": "Sonraki",
+      "origin": "app_ui"
+    },
+    "btn_next_order": {
+      "value": "Sonrakini başlat",
+      "origin": "app_ui"
+    },
+    "btn_done": {
+      "value": "Bitti",
+      "origin": "app_ui"
+    },
+    "btn_complete_early": {
+      "value": "Erken tamamla",
+      "origin": "app_ui"
+    },
+    "btn_edit": {
+      "value": "Düzenle",
+      "origin": "app_ui"
+    },
+    "btn_delete": {
+      "value": "Sil",
+      "origin": "app_ui"
+    },
+    "btn_all_three": {
+      "value": "Üçü de",
+      "origin": "app_ui"
+    },
+    "btn_add_to_queue": {
+      "value": "Sıraya ekle",
+      "origin": "app_ui"
+    },
+    "btn_add_and_start": {
+      "value": "Ekle ve başlat",
+      "origin": "app_ui"
+    },
+    "btn_save_changes": {
+      "value": "Değişiklikleri kaydet",
+      "origin": "app_ui"
+    },
+    "btn_dialog_cancel": {
+      "value": "Kapat",
+      "origin": "app_ui"
+    },
+    "status_idle": {
+      "value": "Boşta",
+      "origin": "app_ui"
+    },
+    "status_queued": {
+      "value": "Sırada",
+      "origin": "app_ui"
+    },
+    "status_active": {
+      "value": "Devam ediyor",
+      "origin": "app_ui"
+    },
+    "status_paused": {
+      "value": "Duraklatıldı",
+      "origin": "app_ui"
+    },
+    "status_completed": {
+      "value": "Tamamlandı",
+      "origin": "app_ui"
+    },
+    "status_cancelled": {
+      "value": "İptal edildi",
+      "origin": "app_ui"
+    },
+    "active_empty_title": {
+      "value": "Aktif sipariş yok",
+      "origin": "app_ui"
+    },
+    "active_empty_hint": {
+      "value": "Yeni sipariş oluşturmak için \"+ Sipariş ekle\"ye tıklayın veya sıradan başlatın.",
+      "origin": "app_ui"
+    },
+    "active_empty_with_queue": {
+      "value": "Sırada {count} sipariş bekliyor — başlatmak için tıklayın.",
+      "origin": "app_ui"
+    },
+    "section_queue": {
+      "value": "Sipariş sırası",
+      "origin": "app_ui"
+    },
+    "queue_empty": {
+      "value": "Sipariş sırası şu anda boş.",
+      "origin": "app_ui"
+    },
+    "section_history": {
+      "value": "Sipariş geçmişi",
+      "origin": "app_ui"
+    },
+    "daily_summary_prefix": {
+      "value": "Bugün ({date}) · {completed} tamamlandı",
+      "origin": "app_ui"
+    },
+    "filter_queued": {
+      "value": "Sırada",
+      "origin": "app_ui"
+    },
+    "filter_completed": {
+      "value": "Tamamlandı",
+      "origin": "app_ui"
+    },
+    "filter_cancelled": {
+      "value": "İptal edildi",
+      "origin": "app_ui"
+    },
+    "filter_all": {
+      "value": "Tümü",
+      "origin": "app_ui"
+    },
+    "search_placeholder": {
+      "value": "Kod, müşteri, UID ara...",
+      "origin": "app_ui"
+    },
+    "col_code": {
+      "value": "Kod",
+      "origin": "app_ui"
+    },
+    "col_completed_at": {
+      "value": "Tamamlanma",
+      "origin": "app_ui"
+    },
+    "col_customer": {
+      "value": "Müşteri",
+      "origin": "app_ui"
+    },
+    "col_uid": {
+      "value": "UID",
+      "origin": "app_ui"
+    },
+    "col_items": {
+      "value": "Hedef detayı",
+      "origin": "app_ui"
+    },
+    "col_actual_target": {
+      "value": "Gerçek/Hedef",
+      "origin": "app_ui"
+    },
+    "col_elapsed": {
+      "value": "Süre",
+      "origin": "app_ui"
+    },
+    "col_status": {
+      "value": "Durum",
+      "origin": "app_ui"
+    },
+    "col_actions": {
+      "value": "İşlemler",
+      "origin": "app_ui"
+    },
+    "overlay_idle_empty": {
+      "value": "Siparişler · Boşta",
+      "origin": "app_ui"
+    },
+    "overlay_idle_queued": {
+      "value": "Siparişler · Sırada {count}",
+      "origin": "app_ui"
+    },
+    "overlay_idle_hint": {
+      "value": "Taşımak veya yöneticiyi açmak için Alt'a basılı tutun",
+      "origin": "app_ui"
+    },
+    "overlay_queue_short": {
+      "value": "Sıra: {count}",
+      "origin": "app_ui"
+    },
+    "overlay_completed_hint": {
+      "value": "Tamamlandı · Sonraki / Bitti için Alt'a basılı tutun",
+      "origin": "app_ui"
+    },
+    "dialog_add_title": {
+      "value": "Yeni sipariş ekle",
+      "origin": "app_ui"
+    },
+    "dialog_edit_title": {
+      "value": "{code} siparişini düzenle",
+      "origin": "app_ui"
+    },
+    "dialog_edit_preserve_hint": {
+      "value": "Korunan kategorilerdeki mevcut sayımlar muhafaza edilir.",
+      "origin": "app_ui"
+    },
+    "form_categories_label": {
+      "value": "Canlı kategorileri ve hedefleri seçin",
+      "origin": "app_ui"
+    },
+    "form_quick_presets": {
+      "value": "Hızlı:",
+      "origin": "app_ui"
+    },
+    "form_order_count": {
+      "value": "Sipariş adedi",
+      "origin": "app_ui"
+    },
+    "form_order_count_hint": {
+      "value": "Sırada art arda bağımsız siparişler oluşturur",
+      "origin": "app_ui"
+    },
+    "form_customer_name": {
+      "value": "Müşteri adı",
+      "origin": "app_ui"
+    },
+    "form_customer_uid": {
+      "value": "Müşteri UID",
+      "origin": "app_ui"
+    },
+    "form_customer_uid_hint": {
+      "value": "Yalnızca yerel · Yayıncı Modunda otomatik gizlenir",
+      "origin": "app_ui"
+    },
+    "form_note": {
+      "value": "Not",
+      "origin": "app_ui"
+    },
+    "form_optional": {
+      "value": "İsteğe bağlı",
+      "origin": "app_ui"
+    },
+    "error_select_category": {
+      "value": "Lütfen en az bir canlı kategorisi seçin.",
+      "origin": "app_ui"
+    },
+    "error_invalid_target": {
+      "value": "Hedef pozitif bir tam sayı olmalıdır.",
+      "origin": "app_ui"
+    },
+    "error_invalid_batch": {
+      "value": "Sipariş sayısı 1 ile 100 arasında bir tam sayı olmalıdır.",
+      "origin": "app_ui"
+    },
+    "confirm_reset_title": {
+      "value": "Sipariş ilerlemesini sıfırla",
+      "origin": "app_ui"
+    },
+    "confirm_reset_body": {
+      "value": "{code} siparişinin sayacı 0'a sıfırlansın mı? Durum çubuğu ve oturum geçmişi etkilenmez.",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_title": {
+      "value": "Siparişi iptal et",
+      "origin": "app_ui"
+    },
+    "confirm_cancel_body": {
+      "value": "Aktif sipariş {code} iptal edilsin mi? Durum çubuğu ve oturum geçmişi etkilenmez.",
+      "origin": "app_ui"
+    },
+    "quick_create_title": {
+      "value": "Hızlı sipariş oluştur",
+      "origin": "app_ui"
+    },
+    "tab_queue_fmt": {
+      "value": "Sıra ({count})",
+      "origin": "app_ui"
+    },
+    "tab_history_fmt": {
+      "value": "Geçmiş ({count})",
+      "origin": "app_ui"
+    },
+    "queue_remaining_badge": {
+      "value": "Sırada {count}",
+      "origin": "app_ui"
+    },
+    "queue_empty_badge": {
+      "value": "Sıra boş",
+      "origin": "app_ui"
+    },
+    "quick_customer_placeholder": {
+      "value": "Müşteri (isteğe bağlı)",
+      "origin": "app_ui"
+    },
+    "quick_uid_placeholder": {
+      "value": "UID (isteğe bağlı)",
+      "origin": "app_ui"
+    },
+    "quick_count_label": {
+      "value": "Adet",
+      "origin": "app_ui"
+    },
+    "btn_create_start_short": {
+      "value": "+ Oluştur ve başlat",
+      "origin": "app_ui"
+    },
+    "btn_queue_short": {
+      "value": "+ Sıra",
+      "origin": "app_ui"
+    },
+    "today_short": {
+      "value": "Bugün: {completed} bitti",
+      "origin": "app_ui"
+    },
+    "tab_in_progress_fmt": {
+      "value": "Devam eden ({count})",
+      "origin": "app_ui"
+    },
+    "in_progress_empty": {
+      "value": "Şu anda devam eden sipariş yok.",
+      "origin": "app_ui"
+    },
+    "btn_finish_short": {
+      "value": "Bitir",
+      "origin": "app_ui"
+    },
+    "active_empty_with_paused": {
+      "value": "Devam eden sekmesinde {count} duraklatılmış sipariş — devam etmek için tıklayın.",
+      "origin": "app_ui"
+    },
+    "footer_queued_one": {
+      "value": "Sırada {count} sipariş",
+      "origin": "app_ui"
+    },
+    "footer_queued": {
+      "value": "Sırada {count} sipariş",
+      "origin": "app_ui"
+    },
+    "footer_no_queued": {
+      "value": "Sırada sipariş yok",
+      "origin": "app_ui"
+    },
+    "footer_empty": {
+      "value": "Henüz sipariş yok",
+      "origin": "app_ui"
+    },
+    "form_assignee": {
+      "value": "Görevli",
+      "origin": "app_ui"
+    },
+    "assignee_chip_fmt": {
+      "value": "Görevli: {assignee}",
+      "origin": "app_ui"
+    },
+    "btn_complete_short": {
+      "value": "✓ Tamamla",
+      "origin": "app_ui"
+    },
+    "confirm_complete_title": {
+      "value": "{code} siparişi tamamlansın mı?",
+      "origin": "app_ui"
+    },
+    "confirm_complete_body": {
+      "value": "{code} siparişi tamamlandı olarak işaretlenip geçmişe taşınsın mı?",
+      "origin": "app_ui"
+    },
+    "btn_create_order": {
+      "value": "Sipariş oluştur",
+      "origin": "app_ui"
+    },
+    "chime_section_title": {
+      "value": "Sipariş Tamamlanma Sesi",
+      "origin": "app_ui"
+    },
+    "chime_section_hint": {
+      "value": "Aktif sipariş %100'e ulaştığında bir kez yumuşak bildirim sesi çalar.",
+      "origin": "app_ui"
+    },
+    "chime_tone_label": {
+      "value": "Ton",
+      "origin": "app_ui"
+    },
+    "chime_tone_soft_bell": {
+      "value": "Yumuşak Zil",
+      "origin": "app_ui"
+    },
+    "chime_tone_cozy_chime": {
+      "value": "Sıcak Akor",
+      "origin": "app_ui"
+    },
+    "chime_tone_gentle_pop": {
+      "value": "Hafif Tık",
+      "origin": "app_ui"
+    },
+    "chime_volume_label": {
+      "value": "Ses",
+      "origin": "app_ui"
+    },
+    "chime_preview_btn": {
+      "value": "Dinle",
+      "origin": "app_ui"
+    },
+    "chime_preview_toast": {
+      "value": "Sipariş bildirim sesi denendi ({volume}%).",
+      "origin": "app_ui"
+    }
+  },
+  "dialog": {
+    "confirm": {
+      "value": "Onayla",
+      "origin": "app_ui"
+    },
+    "cancel": {
+      "value": "İptal",
+      "origin": "app_ui"
+    }
+  },
+  "update_popup": {
+    "title": {
+      "value": "Yeni sürüm v{latest} hazır",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "v{current}  →  v{latest}",
+      "origin": "app_ui"
+    },
+    "notes_label": {
+      "value": "Yenilikler",
+      "origin": "app_ui"
+    },
+    "notes_fallback": {
+      "value": "İyileştirmeler ve hata düzeltmeleri içeren yeni sürüm hazır.",
+      "origin": "app_ui"
+    },
+    "btn_update_now": {
+      "value": "Şimdi güncelle",
+      "origin": "app_ui"
+    },
+    "btn_view_details": {
+      "value": "Detayları gör",
+      "origin": "app_ui"
+    },
+    "btn_later": {
+      "value": "Sonra",
+      "origin": "app_ui"
+    },
+    "safety_note": {
+      "value": "✓ Verilerinizin (data/), oturum geçmişinizin ve siparişlerinizin %100'ü korunur.",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip": {
+      "value": "Yeni sürüm: v{latest} — Güncellemek için tıklayın",
+      "origin": "app_ui"
+    },
+    "footer_btn_tooltip_staged": {
+      "value": "v{latest} kuruluma hazır — Kurmak için tıklayın",
+      "origin": "app_ui"
+    },
+    "body_short": {
+      "value": "Yeni güncelleme hazır. Hızlıca güncellenir ve tüm verilerin korunur.",
+      "origin": "app_ui"
+    }
+  },
+  "lang_packs": {
+    "manager_title": {
+      "value": "Dil Paketi Yöneticisi",
+      "origin": "app_ui"
+    },
+    "manager_subtitle": {
+      "value": "Vietnamca ve İngilizce yerleşiktir. Diğer 13 resmi dil taşınabilir veri klasörüne isteğe bağlı indirilir ve güncellemelerde korunur.",
+      "origin": "app_ui"
+    },
+    "refresh_btn": {
+      "value": "Yenile",
+      "origin": "app_ui"
+    },
+    "refreshing": {
+      "value": "Dil paketi listesi yenileniyor...",
+      "origin": "app_ui"
+    },
+    "refreshed_ok": {
+      "value": "Dil paketi listesi güncellendi.",
+      "origin": "app_ui"
+    },
+    "refresh_offline_fallback": {
+      "value": "Sunucuya ulaşılamadı — çevrimdışı liste kullanılıyor.",
+      "origin": "app_ui"
+    },
+    "storage_used": {
+      "value": "Kullanılan alan: {size}",
+      "origin": "app_ui"
+    },
+    "section_builtin": {
+      "value": "Yerleşik",
+      "origin": "app_ui"
+    },
+    "section_installed": {
+      "value": "Yüklü",
+      "origin": "app_ui"
+    },
+    "section_available": {
+      "value": "İndirilebilir",
+      "origin": "app_ui"
+    },
+    "badge_builtin": {
+      "value": "Yerleşik",
+      "origin": "app_ui"
+    },
+    "badge_active": {
+      "value": "Etkin",
+      "origin": "app_ui"
+    },
+    "none_installed": {
+      "value": "Henüz ek dil paketi yüklenmedi.",
+      "origin": "app_ui"
+    },
+    "all_installed": {
+      "value": "Tüm resmi dil paketleri yüklü.",
+      "origin": "app_ui"
+    },
+    "shared_assets_note": {
+      "value": "Yazı tipi ve OCR paketini paylaşır",
+      "origin": "app_ui"
+    },
+    "download_size_hint": {
+      "value": "İndirme boyutu: ~{size}",
+      "origin": "app_ui"
+    },
+    "download_btn": {
+      "value": "İndir",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Sil",
+      "origin": "app_ui"
+    },
+    "cancel_btn": {
+      "value": "İptal",
+      "origin": "app_ui"
+    },
+    "retry_btn": {
+      "value": "Tekrar Dene",
+      "origin": "app_ui"
+    },
+    "phase_downloading": {
+      "value": "{language} indiriliyor...",
+      "origin": "app_ui"
+    },
+    "phase_verifying": {
+      "value": "SHA-256 doğrulanıyor ({language})...",
+      "origin": "app_ui"
+    },
+    "phase_installing": {
+      "value": "{language} yükleniyor...",
+      "origin": "app_ui"
+    },
+    "phase_done": {
+      "value": "{language} yüklendi",
+      "origin": "app_ui"
+    },
+    "error_checksum": {
+      "value": "SHA-256 doğrulaması başarısız oldu. İndirilen paket güvenlik için silindi.",
+      "origin": "app_ui"
+    },
+    "error_cancelled": {
+      "value": "Dil paketi indirmesi iptal edildi.",
+      "origin": "app_ui"
+    },
+    "error_download": {
+      "value": "Dil paketi indirilemedi: {error}",
+      "origin": "app_ui"
+    },
+    "delete_active_title": {
+      "value": "Dil Şu Anda Etkin",
+      "origin": "app_ui"
+    },
+    "delete_active_body": {
+      "value": "{language} şu anda arayüz veya oyun OCR için etkin. Önce İngilizceye geçip bu paketi silmek ister misiniz?",
+      "origin": "app_ui"
+    },
+    "delete_switch_btn": {
+      "value": "Değiştir ve Sil",
+      "origin": "app_ui"
+    },
+    "installed_toast": {
+      "value": "{language} dil paketi yüklendi.",
+      "origin": "app_ui"
+    },
+    "deleted_toast": {
+      "value": "{language} dil paketi silindi.",
+      "origin": "app_ui"
+    },
+    "phase_retrying": {
+      "value": "{language} yeniden deneniyor ({attempt}/{max_attempts})...",
+      "origin": "app_ui"
+    },
+    "phase_extracting": {
+      "value": "{language} çıkarılıyor...",
+      "origin": "app_ui"
+    },
+    "retry_badge": {
+      "value": "Deneme {attempt}/{max_attempts}",
+      "origin": "app_ui"
+    },
+    "autoprompt_banner": {
+      "value": "Oyunun {language} dilinde çalıştığı algılandı (paket kurulu değil, ~{size})",
+      "origin": "app_ui"
+    },
+    "autoprompt_download_btn": {
+      "value": "Şimdi ~{size} indir",
+      "origin": "app_ui"
+    },
+    "autoprompt_later_btn": {
+      "value": "Sonra",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_title": {
+      "value": "PEP HUD — Oyun Dili Algılandı",
+      "origin": "app_ui"
+    },
+    "autoprompt_tray_body": {
+      "value": "Oyun {language} dilinde (~{size} paketi kurulu değil). İndirmek için PEP HUD'u açın.",
+      "origin": "app_ui"
+    },
+    "ota_auto_toggle": {
+      "value": "Dil paketlerini ve oyun verilerini sessizce güncelle",
+      "origin": "app_ui"
+    },
+    "ota_auto_desc": {
+      "value": "Yüklü dil paketlerini ve oyun kataloğunu yeniden kurmadan arka planda otomatik günceller.",
+      "origin": "app_ui"
+    },
+    "ota_check_btn": {
+      "value": "Veri Güncellemesi",
+      "origin": "app_ui"
+    },
+    "ota_checking": {
+      "value": "Dil ve veri güncellemeleri denetleniyor...",
+      "origin": "app_ui"
+    },
+    "ota_up_to_date": {
+      "value": "En güncel verilerle senkronize",
+      "origin": "app_ui"
+    },
+    "ota_updated_packs": {
+      "value": "{count} dil paketi arka planda güncellendi",
+      "origin": "app_ui"
+    },
+    "ota_updated_catalog": {
+      "value": "Oyun kataloğu arka planda güncellendi",
+      "origin": "app_ui"
+    },
+    "ota_updated_both": {
+      "value": "{count} dil paketi ve oyun verileri güncellendi",
+      "origin": "app_ui"
+    },
+    "ota_offline": {
+      "value": "Çevrimdışı — mevcut yerel veriler korunuyor",
+      "origin": "app_ui"
+    },
+    "ota_disabled": {
+      "value": "Arka plan otomatik güncelleme kapalı",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys": {
+    "section_title": {
+      "value": "Genel Kısayollar",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "Oyun kontrollerine müdahale etmeden standart Windows kısayollarını kullanır.",
+      "origin": "app_ui"
+    },
+    "master_enable": {
+      "value": "Genel kısayolları etkinleştir",
+      "origin": "app_ui"
+    },
+    "action_toggle_overlay": {
+      "value": "Tüm Arayüzü Hızlı Gizle/Göster",
+      "origin": "app_ui"
+    },
+    "desc_toggle_overlay": {
+      "value": "Oturumu durdurmadan Durum Çubuğu, Etkinlik ve Siparişleri gizler/gösterir.",
+      "origin": "app_ui"
+    },
+    "action_toggle_streamer_mode": {
+      "value": "Yayıncı Modunu Hızlı Aç/Kapat",
+      "origin": "app_ui"
+    },
+    "desc_toggle_streamer_mode": {
+      "value": "Yakalama gizleme ve UID maskelemesini anında değiştirir.",
+      "origin": "app_ui"
+    },
+    "action_rescan_uid_language": {
+      "value": "UID ve Oyun Dilini Yeniden Tara",
+      "origin": "app_ui"
+    },
+    "desc_rescan_uid_language": {
+      "value": "Tek seferlik UID ve oyun dili taraması başlatır.",
+      "origin": "app_ui"
+    },
+    "recording_prompt": {
+      "value": "Tuş kombinasyonuna basın... (İptal: Esc)",
+      "origin": "app_ui"
+    },
+    "unbound": {
+      "value": "Atanmamış",
+      "origin": "app_ui"
+    },
+    "reset_defaults": {
+      "value": "Varsayılanları Sıfırla",
+      "origin": "app_ui"
+    },
+    "reset_done": {
+      "value": "Genel kısayollar varsayılanlara döndürüldü.",
+      "origin": "app_ui"
+    },
+    "status_enabled": {
+      "value": "Genel kısayollar etkin.",
+      "origin": "app_ui"
+    },
+    "status_disabled": {
+      "value": "Genel kısayollar devre dışı.",
+      "origin": "app_ui"
+    },
+    "err_require_modifier": {
+      "value": "Oyun tuşlarını korumak için Ctrl, Alt veya Shift (veya F1–F12) gerekir.",
+      "origin": "app_ui"
+    },
+    "err_unsupported_key": {
+      "value": "Bu tuş genel kısayol olarak desteklenmiyor.",
+      "origin": "app_ui"
+    },
+    "err_duplicate": {
+      "value": "Kısayol \"{other}\" ile çakışıyor.",
+      "origin": "app_ui"
+    },
+    "err_os_conflict": {
+      "value": "{combo} Windows'ta başka bir uygulama tarafından kullanılıyor.",
+      "origin": "app_ui"
+    },
+    "toast_toggle_overlay": {
+      "value": "Arayüz görünürlüğü değiştirildi.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_on": {
+      "value": "Yayıncı Modu kısayolla açıldı.",
+      "origin": "app_ui"
+    },
+    "toast_streamer_off": {
+      "value": "Yayıncı Modu kısayolla kapatıldı.",
+      "origin": "app_ui"
+    },
+    "toast_rescan": {
+      "value": "UID ve oyun dili taraması istendi.",
+      "origin": "app_ui"
+    },
+    "cleared_toast": {
+      "value": "Kısayol temizlendi.",
+      "origin": "app_ui"
+    }
+  },
+  "backup": {
+    "section_title": {
+      "value": "Veri Yedekleme ve Geri Yükleme (data/)",
+      "origin": "app_ui"
+    },
+    "section_hint": {
+      "value": "SQLite geçmişini, profilleri, siparişleri ve ayarları güvenli yerel .zip arşivine paketler (log/önbellek hariç).",
+      "origin": "app_ui"
+    },
+    "auto_status_label": {
+      "value": "Otomatik yedekler: {count} kayıt (en yeni 3) · Son: {latest}",
+      "origin": "app_ui"
+    },
+    "auto_status_empty": {
+      "value": "Otomatik yedekler: Henüz yok (güncelleme veya veritabanı geçişinden önce oluşur).",
+      "origin": "app_ui"
+    },
+    "export_btn": {
+      "value": "Şimdi Yedekle",
+      "origin": "app_ui"
+    },
+    "restore_btn": {
+      "value": "Yedeği Geri Yükle",
+      "origin": "app_ui"
+    },
+    "export_success": {
+      "value": "Tam veri yedeği dışa aktarıldı: {filename}",
+      "origin": "app_ui"
+    },
+    "restore_success": {
+      "value": "Veriler {filename} dosyasından geri yüklendi (önce güvenlik yedeği alındı).",
+      "origin": "app_ui"
+    },
+    "restore_confirm_title": {
+      "value": "Veri Yedeği Geri Yüklensin mi?",
+      "origin": "app_ui"
+    },
+    "restore_confirm_body": {
+      "value": "PEP HUD {filename} bütünlüğünü doğrulayacak, mevcut verilerinizin güvenlik yedeğini alacak ve ardından oturumları, profilleri, siparişleri ve ayarları geri yükleyecek.",
+      "origin": "app_ui"
+    },
+    "error": {
+      "value": "Yedekleme işlemi başarısız: {error}",
+      "origin": "app_ui"
+    },
+    "open_folder_btn": {
+      "value": "Yedek Klasörünü Aç",
+      "origin": "app_ui"
+    },
+    "folder_opened": {
+      "value": "Yedek klasörü açıldı.",
+      "origin": "app_ui"
+    }
+  },
+  "presets": {
+    "bar_title": {
+      "value": "Tek Tıkla HUD Ön Ayarları",
+      "origin": "app_ui"
+    },
+    "custom_badge": {
+      "value": "Özel",
+      "origin": "app_ui"
+    },
+    "full": {
+      "value": "Tam",
+      "origin": "app_ui"
+    },
+    "full_desc": {
+      "value": "3 satırlı Durum Çubuğu, 4 sn Etkinlik ve tam Sipariş arayüzü.",
+      "origin": "app_ui"
+    },
+    "minimal": {
+      "value": "Minimal",
+      "origin": "app_ui"
+    },
+    "minimal_desc": {
+      "value": "Kompakt 2 satırlı Durum Çubuğu, 3. Satır ve Siparişler kapalı.",
+      "origin": "app_ui"
+    },
+    "orders_grind": {
+      "value": "Sipariş Odaklı",
+      "origin": "app_ui"
+    },
+    "orders_grind_desc": {
+      "value": "Tam Sipariş arayüzü + tamamlanma sesi ve kompakt durum çubuğu.",
+      "origin": "app_ui"
+    },
+    "livestream": {
+      "value": "Yayın",
+      "origin": "app_ui"
+    },
+    "livestream_desc": {
+      "value": "Yayıncı Modu açık (OBS gizleme + UID maskesi) ve kompakt HUD.",
+      "origin": "app_ui"
+    },
+    "applied_toast": {
+      "value": "HUD ön ayarı uygulandı: {preset}.",
+      "origin": "app_ui"
+    }
+  },
+  "hotkeys.err_altgr_conflict": "Ctrl+Alt uluslararası klavyelerde AltGr tuşuyla çakışır. Bunun yerine Ctrl+Shift veya Alt+tuş kullanın.",
+  "hotkeys.err_shift_symbol_conflict": "Shift ile noktalama işaretleri klavye düzenine göre değişir. Bunun yerine Ctrl veya Alt kullanın.",
+  "changelog": {
+    "title": {
+      "value": "Güncelleme Günlüğü",
+      "origin": "app_ui"
+    },
+    "updated_at_label": {
+      "value": "Güncelleme tarihi:",
+      "origin": "app_ui"
+    },
+    "content_label": {
+      "value": "Güncelleme içeriği:",
+      "origin": "app_ui"
+    },
+    "latest_badge": {
+      "value": "Yeni",
+      "origin": "app_ui"
+    },
+    "empty_fallback": {
+      "value": "Bu sürüm için değişiklik notu yok.",
+      "origin": "app_ui"
+    },
+    "sec_added": {
+      "value": "Yeni Özellikler",
+      "origin": "app_ui"
+    },
+    "sec_changed": {
+      "value": "İyileştirmeler",
+      "origin": "app_ui"
+    },
+    "sec_fixed": {
+      "value": "Hata Düzeltmeleri",
+      "origin": "app_ui"
+    },
+    "sec_security": {
+      "value": "Güvenlik ve Kararlılık",
+      "origin": "app_ui"
+    },
+    "sec_removed": {
+      "value": "Kaldırılanlar",
+      "origin": "app_ui"
+    }
+  },
+  "feedback": {
+    "button": {
+      "value": "Öneri",
+      "origin": "app_ui"
+    },
+    "title": {
+      "value": "PEP HUD İçin Öneri Gönder",
+      "origin": "app_ui"
+    },
+    "subtitle": {
+      "value": "Özellik fikirlerini veya arayüz önerilerini doğrudan GitHub Issues'a ilet.",
+      "origin": "app_ui"
+    },
+    "type_label": {
+      "value": "Konu",
+      "origin": "app_ui"
+    },
+    "type_feature": {
+      "value": "Yeni Özellik",
+      "origin": "app_ui"
+    },
+    "type_ui_ux": {
+      "value": "Arayüz / UX",
+      "origin": "app_ui"
+    },
+    "type_performance": {
+      "value": "Performans",
+      "origin": "app_ui"
+    },
+    "type_other": {
+      "value": "Diğer",
+      "origin": "app_ui"
+    },
+    "summary_label": {
+      "value": "Kısa başlık",
+      "origin": "app_ui"
+    },
+    "summary_placeholder": {
+      "value": "Örnek: Oturum geçmişine bölge filtresi ekle...",
+      "origin": "app_ui"
+    },
+    "details_label": {
+      "value": "Detaylar",
+      "origin": "app_ui"
+    },
+    "privacy_note": {
+      "value": "✓ Yalnızca uygulama sürümü, işletim sistemi, dil ve öneriniz gönderilir (log veya UID eklenmez).",
+      "origin": "app_ui"
+    },
+    "submit_btn": {
+      "value": "Gönder",
+      "origin": "app_ui"
+    },
+    "fallback_btn": {
+      "value": "GitHub Issues Aç",
+      "origin": "app_ui"
+    },
+    "empty_error": {
+      "value": "Lütfen göndermeden önce bir başlık veya açıklama girin.",
+      "origin": "app_ui"
+    },
+    "submitting": {
+      "value": "Öneri GitHub Issues'a gönderiliyor...",
+      "origin": "app_ui"
+    },
+    "submit_success": {
+      "value": "Teşekkürler! Öneriniz başarıyla gönderildi.",
+      "origin": "app_ui"
+    },
+    "submit_failed": {
+      "value": "Otomatik gönderilemedi ({error}). GitHub Issues sayfasını açabilirsiniz.",
+      "origin": "app_ui"
+    },
+    "fallback_opened": {
+      "value": "GitHub Issues sayfası tarayıcıda açıldı.",
+      "origin": "app_ui"
+    }
+  },
+  "checklist": {
+    "title": {
+      "value": "Günlük Kontrol Listesi",
+      "origin": "app_ui"
+    },
+    "overlay_title": {
+      "value": "Günlük Görevler",
+      "origin": "app_ui"
+    },
+    "countdown_daily": {
+      "value": "Günlük {time}",
+      "origin": "app_ui"
+    },
+    "countdown_market": {
+      "value": "Pazar {time}",
+      "origin": "app_ui"
+    },
+    "countdown_weekly": {
+      "value": "Haftalık {time}",
+      "origin": "app_ui"
+    },
+    "overlay_toggle": {
+      "value": "Günlük Katman",
+      "origin": "app_ui"
+    },
+    "reset_pos_btn": {
+      "value": "Konumu Sıfırla",
+      "origin": "app_ui"
+    },
+    "add_custom_btn": {
+      "value": "+ Görev Ekle",
+      "origin": "app_ui"
+    },
+    "customize_btn": {
+      "value": "Özelleştir",
+      "origin": "app_ui"
+    },
+    "customize_done_btn": {
+      "value": "Bitti",
+      "origin": "app_ui"
+    },
+    "reset_today_btn": {
+      "value": "Bugünü Sıfırla",
+      "origin": "app_ui"
+    },
+    "reset_today_confirm": {
+      "value": "Etkin hesap için bugünkü tüm işaretler sıfırlansın mı?",
+      "origin": "app_ui"
+    },
+    "stage_all": {
+      "value": "Tümü",
+      "origin": "app_ui"
+    },
+    "stage_phone": {
+      "value": "Telefon",
+      "origin": "app_ui"
+    },
+    "stage_planet": {
+      "value": "Gezegen",
+      "origin": "app_ui"
+    },
+    "stage_neighbors": {
+      "value": "Komşular",
+      "origin": "app_ui"
+    },
+    "stage_extra": {
+      "value": "Ek ve Haftalık",
+      "origin": "app_ui"
+    },
+    "pin_overlay": {
+      "value": "Sabitle",
+      "origin": "app_ui"
+    },
+    "show_task": {
+      "value": "Göster",
+      "origin": "app_ui"
+    },
+    "hide_task": {
+      "value": "Gizle",
+      "origin": "app_ui"
+    },
+    "delete_btn": {
+      "value": "Sil",
+      "origin": "app_ui"
+    },
+    "edit_neighbors_btn": {
+      "value": "Komşu Seç",
+      "origin": "app_ui"
+    },
+    "bond_lv": {
+      "value": "Bağ Sv.{lv}+",
+      "origin": "app_ui"
+    },
+    "birthday_today": {
+      "value": "Bugün doğum günü",
+      "origin": "app_ui"
+    },
+    "birthday_soon": {
+      "value": "Doğum günü yakında",
+      "origin": "app_ui"
+    },
+    "custom_section": {
+      "value": "Özel Görevler",
+      "origin": "app_ui"
+    },
+    "weekly_section": {
+      "value": "Haftalık",
+      "origin": "app_ui"
+    },
+    "modal_add_title": {
+      "value": "Özel Görev Ekle",
+      "origin": "app_ui"
+    },
+    "modal_name_label": {
+      "value": "Görev Adı",
+      "origin": "app_ui"
+    },
+    "modal_name_placeholder": {
+      "value": "Örn: Arkadaşın çiçeklerini sula",
+      "origin": "app_ui"
+    },
+    "modal_type_label": {
+      "value": "Tür",
+      "origin": "app_ui"
+    },
+    "modal_type_checkbox": {
+      "value": "Onay kutusu (1x)",
+      "origin": "app_ui"
+    },
+    "modal_type_counter": {
+      "value": "Sayaç (0/N)",
+      "origin": "app_ui"
+    },
+    "modal_target_label": {
+      "value": "Hedef",
+      "origin": "app_ui"
+    },
+    "modal_cycle_label": {
+      "value": "Sıfırlama döngüsü",
+      "origin": "app_ui"
+    },
+    "modal_cycle_daily": {
+      "value": "Günlük ({time})",
+      "origin": "app_ui"
+    },
+    "modal_cycle_weekly": {
+      "value": "Haftalık (Pzt {time})",
+      "origin": "app_ui"
+    },
+    "modal_pin_label": {
+      "value": "Günlük Katmanda Göster",
+      "origin": "app_ui"
+    },
+    "modal_save_btn": {
+      "value": "Kaydet",
+      "origin": "app_ui"
+    },
+    "pre_reset_alert": {
+      "value": "Sunucu sıfırlamasına {time}",
+      "origin": "app_ui"
+    },
+    "pre_reset_peek_btn": {
+      "value": "Şimdi Bak",
+      "origin": "app_ui"
+    },
+    "overlay_alt_hint": {
+      "value": "Alt+Tık işaretle · Alt+Sürükle taşı",
+      "origin": "app_ui"
+    },
+    "overlay_more_items": {
+      "value": "+{count} tane daha",
+      "origin": "app_ui"
+    },
+    "settings_card_title": {
+      "value": "Günlük Kontrol Katmanı",
+      "origin": "app_ui"
+    },
+    "settings_enable": {
+      "value": "Oyunda Günlük Kontrol Katmanını göster",
+      "origin": "app_ui"
+    },
+    "settings_compact": {
+      "value": "Kompakt görünüm",
+      "origin": "app_ui"
+    },
+    "settings_dock": {
+      "value": "Varsayılan konum",
+      "origin": "app_ui"
+    },
+    "settings_dock_left": {
+      "value": "Sol Üst-Orta",
+      "origin": "app_ui"
+    },
+    "settings_dock_right": {
+      "value": "Sağ Kenar (Siparişlerin altı)",
+      "origin": "app_ui"
+    },
+    "settings_pre_reset": {
+      "value": "Sıfırlamadan 5 dk önce sayaç uyarısı",
+      "origin": "app_ui"
+    },
+    "settings_fade_delay": {
+      "value": "Tamamlananları gizleme süresi",
+      "origin": "app_ui"
+    },
+    "settings_fade_sec": {
+      "value": "{sec} sn",
+      "origin": "app_ui"
+    },
+    "settings_reset_pos": {
+      "value": "Katman Konumunu Sıfırla",
+      "origin": "app_ui"
+    },
+    "settings_open_link": {
+      "value": "Günlük Katman Ayarları",
+      "origin": "app_ui"
+    },
+    "empty_stage": {
+      "value": "Bu kategoride etkin öğe yok.",
+      "origin": "app_ui"
+    },
+    "talked": {
+      "value": "Sohbet Edildi",
+      "origin": "game_term"
+    },
+    "given": {
+      "value": "Hediye Edildi",
+      "origin": "game_term"
+    },
+    "stage_title_phone": {
+      "value": "Hızlı İşler",
+      "origin": "app_ui"
+    },
+    "stage_title_planet": {
+      "value": "Gezegende",
+      "origin": "app_ui"
+    },
+    "stage_title_neighbors": {
+      "value": "Komşular",
+      "origin": "game_term"
+    },
+    "stage_title_extra": {
+      "value": "Ek Etkinlikler",
+      "origin": "app_ui"
+    },
+    "nb_game": {
+      "stones": {
+        "value": "Taş kır",
+        "origin": "game_term"
+      },
+      "hat": {
+        "value": "Şapka Kutusu",
+        "origin": "game_term"
+      },
+      "plush": {
+        "value": "Pelüş Takası",
+        "origin": "game_term"
+      },
+      "exped": {
+        "value": "Keşif",
+        "origin": "game_term"
+      },
+      "wing": {
+        "value": "Wing Chun Antrenmanı",
+        "origin": "game_term"
+      },
+      "traffic": {
+        "value": "Yıldız Denizi Trafik Sınavı",
+        "origin": "game_term"
+      },
+      "beetle": {
+        "value": "Böcek Dövüşü",
+        "origin": "game_term"
+      }
+    },
+    "task": {
+      "phone_star_anchors": {
+        "value": "3 Yıldız Demiri al",
+        "origin": "game_term"
+      },
+      "phone_daily_footprints": {
+        "value": "Günlük Ayak İzleri",
+        "origin": "game_term"
+      },
+      "phone_stardash": {
+        "value": "Yıldız Gurme siparişleri",
+        "origin": "game_term"
+      },
+      "phone_event_rewards": {
+        "value": "Etkinlik Ödülleri",
+        "origin": "game_term"
+      },
+      "phone_mailbox": {
+        "value": "Posta kutusunu kontrol et",
+        "origin": "game_term"
+      },
+      "phone_hoyolab": {
+        "value": "HoYoLAB girişi",
+        "origin": "game_term"
+      },
+      "phone_vip_card": {
+        "value": "Aylık Kart ödülünü al",
+        "origin": "game_term"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Ansiklopedi ödüllerini al",
+        "origin": "game_term"
+      },
+      "planet_greenmarket": {
+        "value": "Yeşil Pazar fiyatlarını gör ve sat",
+        "origin": "game_term"
+      },
+      "planet_glenns_goods": {
+        "value": "Glenn'in Dükkanına uğra",
+        "origin": "game_term"
+      },
+      "planet_water_crops": {
+        "value": "Mahsulleri ve çiçekleri sula",
+        "origin": "game_term"
+      },
+      "planet_luca_arbor": {
+        "value": "Luca Ağacına bak",
+        "origin": "game_term"
+      },
+      "planet_wood_rocks": {
+        "value": "Kütük, taş, toprak yığını",
+        "origin": "game_term"
+      },
+      "planet_stars": {
+        "value": "Kayan ve Sürüklenen Yıldızlar",
+        "origin": "game_term"
+      },
+      "planet_snowmen": {
+        "value": "Kar küre",
+        "origin": "game_term"
+      },
+      "planet_composter": {
+        "value": "Gübre kutusunu kontrol et",
+        "origin": "game_term"
+      },
+      "time_starsea_voyage": {
+        "value": "Yıldız Denizi Yolculuğu",
+        "origin": "game_term"
+      },
+      "time_bazaar_jellies": {
+        "value": "Çarşı Jölesi",
+        "origin": "game_term"
+      },
+      "time_cook_proficiency": {
+        "value": "Ustalık için yemek pişir",
+        "origin": "game_term"
+      },
+      "time_gallery_quiz": {
+        "value": "Evrensel Galeri testi",
+        "origin": "game_term"
+      },
+      "time_box_hexia": {
+        "value": "Hexia Fikir Kutusu",
+        "origin": "game_term"
+      },
+      "time_box_taffeh": {
+        "value": "Taffeh Fikir Kutusu",
+        "origin": "game_term"
+      },
+      "extra_buy_other_planet": {
+        "value": "Başka gezegenlerde alışveriş",
+        "origin": "game_term"
+      },
+      "extra_hat_wheel": {
+        "value": "Şapka Çıkartan Sihirli Çark",
+        "origin": "game_term"
+      },
+      "extra_gift_starlights": {
+        "value": "3 Yıldız Işığı hediye et",
+        "origin": "game_term"
+      },
+      "extra_star_notes": {
+        "value": "3 Yıldız Notu yaz",
+        "origin": "game_term"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Sihirli Baloncuk Takası",
+        "origin": "game_term"
+      },
+      "weekly_host_meals": {
+        "value": "2 yemek ver",
+        "origin": "game_term"
+      },
+      "periodic_gallery_donate": {
+        "value": "Omni-Galeri'ye yeni canlı bağışla",
+        "origin": "game_term"
+      }
+    },
+    "subtitle": {
+      "value": "Sunucu sıfırlamasına göre günlük ilerleme takibi.",
+      "origin": "app_ui"
+    },
+    "reset_in_hm": {
+      "value": "Yeni güne {hours} sa {mins} dk",
+      "origin": "app_ui"
+    },
+    "reset_in_m": {
+      "value": "Yeni güne {mins} dk",
+      "origin": "app_ui"
+    },
+    "edit_list_btn": {
+      "value": "Listeyi Düzenle",
+      "origin": "app_ui"
+    },
+    "modal_edit_title": {
+      "value": "Listeyi Özelleştir",
+      "origin": "app_ui"
+    },
+    "modal_tab_tasks": {
+      "value": "Görevler",
+      "origin": "app_ui"
+    },
+    "modal_tab_neighbors": {
+      "value": "Komşular",
+      "origin": "app_ui"
+    },
+    "add_own_task_btn": {
+      "value": "+ Kendi görevini ekle",
+      "origin": "app_ui"
+    },
+    "open_btn": {
+      "value": "Aç",
+      "origin": "app_ui"
+    },
+    "legend_daily_game": {
+      "value": "Günlük oyun",
+      "origin": "app_ui"
+    },
+    "nb_tap_unmet": {
+      "value": "Henüz tanışmadığın Komşulara dokun",
+      "origin": "app_ui"
+    },
+    "nb_games_heading": {
+      "value": "Günlük oyunlar: açılmamış olanları kapat",
+      "origin": "app_ui"
+    },
+    "hint": {
+      "phone_star_anchors": {
+        "value": "Loomix Mağazasında",
+        "origin": "app_ui"
+      },
+      "phone_daily_footprints": {
+        "value": "İlk turlar en yüksek ödülü verir",
+        "origin": "app_ui"
+      },
+      "phone_event_rewards": {
+        "value": "Aktif etkinlik ödüllerini al",
+        "origin": "app_ui"
+      },
+      "phone_stardash": {
+        "value": "Günlük sipariş sayısı sınırlıdır",
+        "origin": "app_ui"
+      },
+      "phone_hoyolab": {
+        "value": "Saat {time} sıfırlanır",
+        "origin": "app_ui"
+      },
+      "phone_mailbox": {
+        "value": "Hediyeleri ve mesajları kontrol et",
+        "origin": "app_ui"
+      },
+      "phone_vip_card": {
+        "value": "Aylık kart günlük ödülünü al",
+        "origin": "app_ui"
+      },
+      "phone_omnidex_rewards": {
+        "value": "Yeni koleksiyon ödüllerini al",
+        "origin": "app_ui"
+      },
+      "planet_water_crops": {
+        "value": "Yağmur veya karda gerekmez",
+        "origin": "app_ui"
+      },
+      "planet_wood_rocks": {
+        "value": "Her gün yenilenir",
+        "origin": "app_ui"
+      },
+      "planet_stars": {
+        "value": "Gökyüzüne ve sahile göz at",
+        "origin": "app_ui"
+      },
+      "planet_snowmen": {
+        "value": "Sadece karlı günlerde",
+        "origin": "app_ui"
+      },
+      "planet_greenmarket": {
+        "value": "Fiyatlar {t1} ve {t2}'de değişir",
+        "origin": "app_ui"
+      },
+      "planet_glenns_goods": {
+        "value": "Günlük yenilenen ürünleri kontrol et",
+        "origin": "app_ui"
+      },
+      "planet_luca_arbor": {
+        "value": "Her gün bakım yap ve topla",
+        "origin": "app_ui"
+      },
+      "planet_composter": {
+        "value": "Topla ve yeni karışım başlat",
+        "origin": "app_ui"
+      },
+      "weekly_host_meals": {
+        "value": "Bu hafta. Pazartesi sıfırlanır",
+        "origin": "app_ui"
+      },
+      "time_starsea_voyage": {
+        "value": "Her ada bir Yıldız Çapası gerektirir",
+        "origin": "app_ui"
+      },
+      "time_bazaar_jellies": {
+        "value": "Pazardaki günlük etkileşimden",
+        "origin": "app_ui"
+      },
+      "time_cook_proficiency": {
+        "value": "Her yemeğin günlük sınırı vardır",
+        "origin": "app_ui"
+      },
+      "time_gallery_quiz": {
+        "value": "Günde bir canlı sorusu",
+        "origin": "app_ui"
+      },
+      "time_box_hexia": {
+        "value": "Hexia mobilya tarifleri",
+        "origin": "app_ui"
+      },
+      "time_box_taffeh": {
+        "value": "Taffeh mobilya tarifleri",
+        "origin": "app_ui"
+      },
+      "extra_buy_other_planet": {
+        "value": "Arkadaş gezegenlerinden alışveriş yap",
+        "origin": "app_ui"
+      },
+      "extra_hat_wheel": {
+        "value": "Pazar Jölesiyle bilet takası",
+        "origin": "app_ui"
+      },
+      "extra_gift_starlights": {
+        "value": "Arkadaşlara günde 3 ücretsiz hediye",
+        "origin": "app_ui"
+      },
+      "extra_star_notes": {
+        "value": "Yüksek seviyede daha fazla not",
+        "origin": "app_ui"
+      },
+      "extra_nimue_spellbubble_monthly": {
+        "value": "Aylık · Nimue · 10 Altın çiçek = 1",
+        "origin": "app_ui"
+      },
+      "periodic_gallery_donate": {
+        "value": "Yeni yakalanan türleri bağışla",
+        "origin": "app_ui"
+      }
+    },
+    "header_status_hm": {
+      "value": "Sıfırlama {time} · {hours} sa {mins} dk kaldı",
+      "origin": "app_ui"
+    },
+    "header_status_m": {
+      "value": "Sıfırlama {time} · {mins} dk kaldı",
+      "origin": "app_ui"
+    },
+    "modal_done_btn": {
+      "value": "Tamam",
+      "origin": "app_ui"
+    },
+    "modal_add_new_btn": {
+      "value": "+ Yeni Görev Ekle",
+      "origin": "app_ui"
+    },
+    "modal_add_confirm_btn": {
+      "value": "Ekle",
+      "origin": "app_ui"
+    },
+    "open_pill_btn": {
+      "value": "Aç ↗",
+      "origin": "app_ui"
+    },
+    "modal_nb_residents_heading": {
+      "value": "Gezegen Sakinleri",
+      "origin": "app_ui"
+    },
+    "pin_chip_label": {
+      "value": "HUD",
+      "origin": "app_ui"
+    }
+  }
+}
